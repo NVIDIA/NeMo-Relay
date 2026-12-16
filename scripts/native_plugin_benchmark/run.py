@@ -96,7 +96,7 @@ panic = "unwind"
 id = "bench.native"
 kind = "rust_dynamic"
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 native_api = "{native_api}"
 [defaults]
 enabled = false

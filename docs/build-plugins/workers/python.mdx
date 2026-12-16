@@ -6,7 +6,7 @@ position: 31
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 SPDX-License-Identifier: Apache-2.0 */}
 
-The `examples/python-grpc-worker-plugin` package uses `nemo-relay-plugin` 1.0.0.
+The `examples/python-grpc-worker-plugin` package uses `nemo-relay-plugin` 1.1.0.
 It supports all 17 [callback types](/build-plugins/workers/middleware-and-continuations).
 Its configuration selects which callbacks to register. The SDK handles generated
 protobuf bindings, the authenticated server, and task cancellation.
@@ -193,7 +193,7 @@ and runtime cleanup. A source digest mismatch fails the packaging check.
 Relay creates the managed environment from the package root named by the
 [manifest](/build-plugins/package-discoverable-plugins). A
 minimal `pyproject.toml` therefore needs a standard build backend, a package, and the
-1.0.0 worker SDK dependency:
+1.1.0 worker SDK dependency:
 
 <Code src="../_code/python-worker/pyproject.toml" language="toml" title="pyproject.toml" lines="4-19" showLineNumbers={false} />
 

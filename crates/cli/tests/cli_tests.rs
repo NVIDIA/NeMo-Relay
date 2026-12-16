@@ -220,7 +220,7 @@ id = {plugin_id}
 kind = "worker"
 
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 worker_protocol = "nvidia.nemo.relay.worker.v1"
 
 [defaults]
@@ -261,7 +261,7 @@ fn write_native_dynamic_plugin_manifest(dir: &Path, plugin_id: &str, api: &str) 
 id = {plugin_id:?}
 kind = "rust_dynamic"
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 native_api = {api:?}
 [defaults]
 enabled = false
@@ -311,7 +311,7 @@ id = {plugin_id}
 kind = "worker"
 
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 worker_protocol = "nvidia.nemo.relay.worker.v1"
 
 [defaults]

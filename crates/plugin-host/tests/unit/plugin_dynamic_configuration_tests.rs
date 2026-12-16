@@ -30,7 +30,7 @@ id = {plugin_id:?}
 kind = "worker"
 
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 worker_protocol = "nvidia.nemo.relay.worker.v1"
 
 [defaults]
@@ -124,7 +124,7 @@ id = "fixture.trust"
 kind = "worker"
 
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 worker_protocol = "nvidia.nemo.relay.worker.v1"
 
 [defaults]
@@ -312,7 +312,7 @@ id = "fixture.opaque-config"
 kind = "worker"
 
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 worker_protocol = "nvidia.nemo.relay.worker.v1"
 
 [defaults]
@@ -405,7 +405,7 @@ id = "fixture.layered"
 kind = "worker"
 
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 worker_protocol = "nvidia.nemo.relay.worker.v1"
 
 [defaults]
@@ -502,7 +502,7 @@ fn relay_compatibility_respects_lifecycle_selection_and_startup_policy() {
         let source = fs::read_to_string(&manifest_path).unwrap();
         fs::write(
             &manifest_path,
-            source.replace(">=1.0.0,<2.0", ">=0.11.0,<1.0"),
+            source.replace(">=1.1.0,<2.0", ">=0.11.0,<1.0"),
         )
         .unwrap();
 
@@ -1273,7 +1273,7 @@ manifest_version = 1
 id = "fixture.trust"
 kind = {kind:?}
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 {compatibility}
 [defaults]
 enabled = false

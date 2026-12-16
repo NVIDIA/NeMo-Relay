@@ -5332,7 +5332,7 @@ async fn fake_worker_instance(
                 allows_multiple_components: false,
                 config: serde_json::Map::new(),
                 validation_diagnostics: Vec::new(),
-                relay_compat: ">=1.0.0,<2.0".into(),
+                relay_compat: ">=1.1.0,<2.0".into(),
                 registrations: tokio::sync::OnceCell::new_with(Some(registrations)),
                 runtime: OwnedWorkerRuntime::new(
                     RuntimeBuilder::new_multi_thread()

@@ -14,7 +14,7 @@ use codecs during a callback, emit marks, and manage scope stacks.
 The current contract is `nvidia.nemo.relay.worker.v1`, version `1.0.0`, introduced
 in Relay 1.0. Upgrade the host and worker SDK together, regenerate custom bindings,
 and set `compat.worker_protocol = "nvidia.nemo.relay.worker.v1"` in the manifest.
-Set `compat.relay = ">=1.0.0,<2.0"` for the current SDK. Old `grpc-v1` workers
+Set `compat.relay = ">=1.1.0,<2.0"` for the current SDK. Old `grpc-v1` workers
 cannot use these services. Package versions continue to follow Relay releases.
 
 Tool callbacks and `ToolNext` continuations preserve an application `result` and
