@@ -11,7 +11,7 @@ to register. The example shows annotations, pending marks, codec access, lazy
 streams, and cleanup of scopes and cancelled work.
 
 The worker targets Relay 1.x using the `nvidia.nemo.relay.worker.v1` protocol
-(contract `1.0.0`). Its manifest requires `compat.relay = ">=1.0.0,<2.0"`.
+(contract `1.0.0`). Its manifest requires `compat.relay = ">=1.1.0,<2.0"`.
 Non-streaming and streaming LLM execution callbacks receive request codec
 context before their continuation. Non-streaming callbacks also receive
 completed-response codec context; streaming callbacks do not because chunks

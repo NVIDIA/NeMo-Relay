@@ -680,7 +680,7 @@ id = {plugin_id}
 kind = "rust_dynamic"
 
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 native_api = "v1.0"
 
 [defaults]
@@ -917,7 +917,7 @@ manifest_version = 1
 id = "fixture_worker"
 kind = "worker"
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 worker_protocol = "nvidia.nemo.relay.worker.v1"
 [defaults]
 enabled = false

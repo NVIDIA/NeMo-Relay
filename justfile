@@ -454,13 +454,12 @@ print(match.group(1))
 PY
 }
 
-set_cargo_workspace_version() {
+validate_cargo_version() {
     local version="$1"
     local python_executable=""
     python_executable="$(uv_python_executable)"
 
     "$python_executable" - "$version" <<'PY'
-from pathlib import Path
 import re
 import sys
 
@@ -478,6 +477,21 @@ if not re.fullmatch(
         f"Unsupported Cargo version '{version}'; use 0.1.0, prereleases like "
         "0.1.0-rc.1, or build metadata like 0.1.0+deadbeef"
     )
+PY
+}
+
+set_cargo_workspace_version() {
+    local version="$1"
+    local python_executable=""
+    python_executable="$(uv_python_executable)"
+    validate_cargo_version "$version"
+
+    "$python_executable" - "$version" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+version = sys.argv[1]
 
 path = Path("Cargo.toml")
 text = path.read_text()
@@ -654,6 +668,23 @@ for manifest in [
 ]:
     replace_one(manifest, r'(\nversion = ")[^"]+("\n)', rf'\g<1>{python_version}\2')
 
+# Keep the standalone manifests displayed in the authoring guides aligned with
+# the workspace SDKs. Their illustrative plugin versions are independent.
+for manifest, dependency in [
+    ("docs/build-plugins/_code/native-rust/Cargo.toml", "nemo-relay-plugin"),
+    ("docs/build-plugins/_code/rust-worker/Cargo.toml", "nemo-relay-worker"),
+]:
+    replace_one(
+        manifest,
+        rf'({re.escape(dependency)} = \{{ version = ")[^"]+',
+        rf'\g<1>{version}',
+    )
+replace_one(
+    "docs/build-plugins/_code/python-worker/pyproject.toml",
+    r'(nemo-relay-plugin>=)[^"\n]+',
+    rf'\g<1>{python_version}',
+)
+
 node_example = Path("examples/language-binding-plugin/node/package.json")
 manifest = json.loads(node_example.read_text())
 dependency = manifest.get("dependencies", {}).get("nemo-relay-node")
@@ -674,6 +705,14 @@ set_node_package_version() {
 
 set_project_version() {
     local version="$1"
+    local previous_version=""
+    local python_executable=""
+    previous_version="$(read_workspace_version)"
+    python_executable="$(uv_python_executable)"
+    validate_cargo_version "$version"
+    # Finish compatibility updates before advancing their source version, so a
+    # partial update can retry the same transition using the original version.
+    "$python_executable" scripts/set_relay_compatibility.py "$previous_version" "$version"
     set_cargo_workspace_version "$version"
     set_node_package_versions "$version"
     set_example_package_versions "$version"
@@ -682,6 +721,12 @@ set_project_version() {
     set_coding_agent_plugin_versions "$version"
     # Resolve only after every workspace manifest has its final version.
     cargo metadata --format-version 1 >/dev/null
+    # These independent fixtures consume the live SDK; retain their other pins.
+    # Frozen ABI generations have separate versions and must remain unchanged.
+    for fixture in current current-missing current-dependency; do
+        cargo metadata --format-version 1 \
+            --manifest-path "crates/plugin-abi/tests/fixtures/$fixture/Cargo.toml" >/dev/null
+    done
     # Keep existing dependency pins; allow fetching build backends for dynamic metadata.
     uv lock
 }

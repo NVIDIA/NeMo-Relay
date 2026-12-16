@@ -288,7 +288,7 @@ manifest_version = 1
 id = "fixture_native"
 kind = "rust_dynamic"
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 native_api = "v1.0"
 [defaults]
 enabled = false
@@ -423,7 +423,7 @@ manifest_version = 1
 id = "fixture.skipped"
 kind = "{kind}"
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 {compat}
 [defaults]
 enabled = false

@@ -14,7 +14,7 @@ Crate and wheel release versions remain independent of this contract version.
 
 Upgrade the host and workers together. Set
 `compat.worker_protocol = "nvidia.nemo.relay.worker.v1"` and
-`compat.relay = ">=1.0.0,<2.0"` in worker manifests. Regenerate custom bindings or
+`compat.relay = ">=1.1.0,<2.0"` in worker manifests. Regenerate custom bindings or
 rebuild workers with the new SDK. Old `grpc-v1` workers cannot connect. The old
 schema and generated bindings have been removed. Their definitions remain in
 Git history.
