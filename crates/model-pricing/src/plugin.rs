@@ -22,7 +22,8 @@ pub const PRICING_PLUGIN_KIND: &str = "pricing";
 
 /// Diagnostic code for a model pricing configuration that cannot be used.
 ///
-/// Validation reports it as an error. Plugin hosts start anyway with model pricing disabled.
+/// Validation reports it as an error. Activation reports it as a warning and disables model
+/// pricing, so plugin hosts must not stop on this validation error.
 pub const INVALID_PRICING_CONFIG_CODE: &str = "pricing.invalid_config";
 
 /// Built-in model pricing component.
@@ -67,6 +68,13 @@ impl Plugin for PricingPlugin {
                         plugin_kind = PRICING_PLUGIN_KIND;
                         "Model pricing is disabled: {message}"
                     );
+                    ctx.record_activation_diagnostic(ConfigDiagnostic {
+                        level: DiagnosticLevel::Warning,
+                        code: INVALID_PRICING_CONFIG_CODE.into(),
+                        component: Some(PRICING_PLUGIN_KIND.into()),
+                        field: None,
+                        message: format!("{message}; model pricing is disabled"),
+                    });
                     PricingResolver::default()
                 }
             };

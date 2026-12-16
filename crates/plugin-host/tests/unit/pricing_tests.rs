@@ -149,11 +149,10 @@ fn test_invalid_pricing_config_starts_host_with_pricing_disabled() {
             .unwrap();
 
         assert!(!report.has_errors());
-        let diagnostic = report
-            .diagnostics
-            .iter()
-            .find(|diagnostic| diagnostic.code == "pricing.invalid_config")
-            .unwrap();
+        let [diagnostic] = report.diagnostics.as_slice() else {
+            panic!("expected one diagnostic, got {:?}", report.diagnostics);
+        };
+        assert_eq!(diagnostic.code, "pricing.invalid_config");
         assert_eq!(diagnostic.level, DiagnosticLevel::Warning);
         assert!(
             diagnostic.message.contains(expected)
