@@ -70,8 +70,10 @@ before the provider callback because response handling is selected from the
 original request.
 
 Gemini names the model in the URL, so Relay exposes it as
-`annotated_request.model`. An intercept cannot change it: Relay rejects such an
-edit with a 400 response, and the request does not reach the provider. Gemini
+`annotated_request.model`. While the request still targets Gemini, an intercept
+cannot change or clear it: Relay rejects such an edit with a 400 response, and
+the request does not reach the provider. An intercept that translates the
+request to another provider sets that provider's model instead. Gemini
 selects streaming through the URL action, so a `stream` field in the request
 body does not change how Relay handles a `generateContent` request.
 

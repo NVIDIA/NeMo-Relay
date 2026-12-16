@@ -314,6 +314,13 @@ pub(super) fn gemini_generate_content_model(path: &str) -> Option<&str> {
     (!model.is_empty() && model != "." && model != ".." && plain_name).then_some(model)
 }
 
+// Returns the Gemini model named anywhere in a resolved upstream path, so a configured base path
+// such as `/relay` does not hide it. The model segment keeps the same restrictions.
+pub(super) fn gemini_generate_content_model_in_path(path: &str) -> Option<&str> {
+    let start = path.rfind("/v1beta/models/")?;
+    gemini_generate_content_model(&path[start..])
+}
+
 pub(super) fn normalize_v1_path_for_base(base: &str, path_and_query: &str) -> String {
     match (base.ends_with("/v1"), path_and_query.starts_with("/v1/")) {
         (true, true) => path_and_query

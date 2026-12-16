@@ -6370,7 +6370,14 @@ fn gemini_model_edits_by_request_intercepts_are_rejected() {
         content: json!({"model": "gemini-2.5-pro", "contents": []}),
     };
     assert!(
-        reject_gemini_model_edit(ProviderRoute::GeminiGenerateContent, Some(&edited), url).is_err()
+        check_gemini_model_edit(
+            ProviderRoute::GeminiGenerateContent,
+            ProviderRoute::GeminiGenerateContent,
+            Some(&edited),
+            url,
+            url
+        )
+        .is_err()
     );
 
     let unchanged = LlmRequest {
@@ -6378,8 +6385,14 @@ fn gemini_model_edits_by_request_intercepts_are_rejected() {
         content: json!({"model": "gemini-2.5-flash", "contents": []}),
     };
     assert!(
-        reject_gemini_model_edit(ProviderRoute::GeminiGenerateContent, Some(&unchanged), url)
-            .is_ok()
+        check_gemini_model_edit(
+            ProviderRoute::GeminiGenerateContent,
+            ProviderRoute::GeminiGenerateContent,
+            Some(&unchanged),
+            url,
+            url
+        )
+        .is_ok()
     );
 }
 
@@ -6448,4 +6461,81 @@ fn transparent_proxy_accepts_its_token_in_the_gemini_key_header() {
         }
     );
     assert!(headers.is_empty());
+}
+
+#[test]
+fn gemini_model_check_follows_the_resolved_target_and_path_prefix() {
+    let gemini = ProviderRoute::GeminiGenerateContent;
+    let source =
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
+    let request = |content: Value| LlmRequest {
+        headers: Map::new(),
+        content,
+    };
+
+    // A cleared model is rejected while the target is still Gemini.
+    let cleared = request(json!({"contents": []}));
+    assert!(check_gemini_model_edit(gemini, gemini, Some(&cleared), source, source).is_err());
+
+    // A configured base path does not hide the model the URL selects.
+    let prefixed = "https://proxy.example/relay/v1beta/models/gemini-2.5-flash:generateContent";
+    let changed = request(json!({"model": "gemini-2.5-pro", "contents": []}));
+    assert!(check_gemini_model_edit(gemini, gemini, Some(&changed), prefixed, prefixed).is_err());
+    let unchanged = request(json!({"model": "gemini-2.5-flash", "contents": []}));
+    assert!(check_gemini_model_edit(gemini, gemini, Some(&unchanged), prefixed, prefixed).is_ok());
+
+    // A request translated to another provider keeps that provider's model.
+    let translated = request(json!({"model": "gpt-test", "messages": []}));
+    assert!(
+        check_gemini_model_edit(
+            gemini,
+            ProviderRoute::OpenAiChatCompletions,
+            Some(&translated),
+            "https://openai.example/v1/chat/completions",
+            source
+        )
+        .is_ok()
+    );
+}
+
+#[test]
+fn gemini_translation_to_another_provider_keeps_its_model() {
+    let source =
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
+    let original_body = br#"{"contents":[{"role":"user","parts":[{"text":"hello"}]}]}"#;
+    let translated = LlmRequest {
+        headers: Map::from_iter([
+            (
+                INTERNAL_DISPATCH_URL_HEADER.to_string(),
+                json!("https://openai.example/v1/chat/completions"),
+            ),
+            (
+                INTERNAL_DISPATCH_ROUTE_HEADER.to_string(),
+                json!("openai_chat"),
+            ),
+        ]),
+        content: json!({"model": "gpt-test", "messages": [{"role": "user", "content": "hello"}]}),
+    };
+
+    let effective = effective_dispatch_request(
+        &Bytes::from_static(original_body),
+        &HeaderMap::new(),
+        Some(&translated),
+        source,
+        ProviderRoute::GeminiGenerateContent,
+        None,
+    );
+
+    assert_eq!(effective.target_route, ProviderRoute::OpenAiChatCompletions);
+    let body: Value = serde_json::from_slice(&effective.body_bytes).unwrap();
+    assert_eq!(body["model"], "gpt-test");
+    assert!(
+        reject_gemini_model_edit(
+            ProviderRoute::GeminiGenerateContent,
+            &effective,
+            Some(&translated),
+            source
+        )
+        .is_ok()
+    );
 }

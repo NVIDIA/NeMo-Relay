@@ -1868,7 +1868,6 @@ async fn forward_upstream_request(
             .provider_credential_present(),
         crate::provider_auth::has_provider_credential(headers)
     );
-    reject_gemini_model_edit(forwarding.source_route, effective_request, url)?;
     let effective = effective_dispatch_request(
         body_bytes,
         headers,
@@ -1877,6 +1876,7 @@ async fn forward_upstream_request(
         forwarding.source_route,
         source_body,
     );
+    reject_gemini_model_edit(forwarding.source_route, &effective, effective_request, url)?;
     let allow_configured_auth = matches!(
         effective.credential_policy,
         TargetCredentialPolicy::SourceOrEnvironment
@@ -2004,10 +2004,15 @@ fn effective_dispatch_request(
         return source_request(body_bytes, headers, url, route);
     };
     let body_unchanged = source_body.is_some_and(|source| source.matches(&request.content));
-    // The gateway adds Gemini's path model to the content intercepts see; Gemini does not accept it
-    // in the body, so it is removed before the content is re-encoded.
+    // The gateway adds Gemini's path model to the content intercepts see. When the resolved target
+    // is still Gemini, which does not accept it in the body, it is removed before re-encoding; a
+    // request translated to another provider keeps the model that provider requires.
+    let target_route = dispatch_overrides(&request.headers).route.unwrap_or(route);
     let without_model;
-    let request = if route.is_gemini() && request.content.get("model").is_some() {
+    let request = if route.is_gemini()
+        && target_route.is_gemini()
+        && request.content.get("model").is_some()
+    {
         let mut copy = request.clone();
         if let Some(object) = copy.content.as_object_mut() {
             object.remove("model");
@@ -2060,35 +2065,55 @@ fn source_request(
     }
 }
 
-// Gemini selects the model in the URL. A request intercept that changes it cannot be honored by
-// editing the body, so the gateway rejects the edit while the destination is still a Gemini URL.
-fn reject_gemini_model_edit(
+// Gemini selects the model in the URL. When both the source and the resolved target are Gemini, a
+// request intercept must leave the model the URL names; a changed or cleared model cannot be
+// honored by editing the body, so the gateway rejects it before dispatch. The model is read from
+// the resolved URL wherever its Gemini route appears, so a configured base path does not hide it.
+fn check_gemini_model_edit(
     source_route: ProviderRoute,
+    target_route: ProviderRoute,
     effective_request: Option<&LlmRequest>,
-    url: &str,
+    target_url: &str,
+    source_url: &str,
 ) -> Result<(), CliError> {
-    if !source_route.is_gemini() {
+    if !source_route.is_gemini() || !target_route.is_gemini() {
         return Ok(());
     }
-    let Some(requested) = effective_request
-        .and_then(|request| request.content.get("model"))
-        .and_then(Value::as_str)
-    else {
+    let Some(request) = effective_request.filter(|request| !request.content.is_null()) else {
         return Ok(());
     };
-    let Some(path_model) = reqwest::Url::parse(url)
-        .ok()
-        .and_then(|url| routes::gemini_generate_content_model(url.path()).map(str::to_owned))
-    else {
-        return Ok(());
+    let path_model = |url: &str| {
+        reqwest::Url::parse(url).ok().and_then(|url| {
+            routes::gemini_generate_content_model_in_path(url.path()).map(str::to_owned)
+        })
     };
-    if requested == path_model {
+    let selected = path_model(target_url).or_else(|| path_model(source_url));
+    let requested = request.content.get("model").and_then(Value::as_str);
+    if selected.is_some() && requested == selected.as_deref() {
         Ok(())
     } else {
         Err(CliError::InvalidPayload(
-            "a request intercept cannot change a Gemini model, which is selected in the URL".into(),
+            "a request intercept cannot change or clear a Gemini model, which is selected in the URL"
+                .into(),
         ))
     }
+}
+
+// Checks a request intercept's Gemini model edit against the resolved dispatch target, so the
+// caller cannot pass the source route or URL in its place.
+fn reject_gemini_model_edit(
+    source_route: ProviderRoute,
+    effective: &EffectiveUpstreamRequest,
+    effective_request: Option<&LlmRequest>,
+    source_url: &str,
+) -> Result<(), CliError> {
+    check_gemini_model_edit(
+        source_route,
+        effective.target_route,
+        effective_request,
+        &effective.url,
+        source_url,
+    )
 }
 
 fn reencode_request_body(
