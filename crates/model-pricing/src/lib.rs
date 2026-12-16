@@ -177,7 +177,8 @@ impl PricingCatalog {
         })
     }
 
-    fn validate(&self) -> Result<(), PricingCatalogError> {
+    /// Checks a catalog that was not loaded through [`PricingCatalog::from_json_str`].
+    pub fn validate(&self) -> Result<(), PricingCatalogError> {
         if self.version != PRICING_CATALOG_VERSION {
             return Err(PricingCatalogError::UnsupportedVersion {
                 version: self.version,

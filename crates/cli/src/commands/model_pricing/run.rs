@@ -192,6 +192,16 @@ fn pricing_catalog_sources_from_current_config() -> Result<Vec<PricingCatalogSou
         return Ok(vec![]);
     };
     let pricing_config = pricing_config_from_component(component).map_err(pricing_config_error)?;
+    for (index, source) in pricing_config.sources.iter().enumerate() {
+        // Reading a file source validates it, but inline catalogs are only deserialized.
+        if let PricingSourceConfig::Inline { catalog } = source {
+            catalog.validate().map_err(|error| {
+                CliError::Config(format!(
+                    "invalid model pricing catalog 'inline:{index}': {error}"
+                ))
+            })?;
+        }
+    }
     pricing_catalog_sources_from_config(&pricing_config, read_pricing_catalog)
 }
 
