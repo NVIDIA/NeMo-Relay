@@ -65,6 +65,12 @@ entry, Relay omits the estimate instead of guessing. Counts that the estimate
 folds in from `api_specific`, such as Gemini tool-use prompt tokens, are priced
 at the selected tier's rates.
 
+Tier bounds are inclusive. Relay rejects a catalog when two tiers overlap or
+when consecutive tiers leave a gap between them. Start each tier one token above
+the previous tier's `max_prompt_tokens`. If the lowest tier starts above zero or
+the highest tier sets `max_prompt_tokens`, Relay omits the estimate for requests
+outside that range.
+
 The following catalog entry applies one pricing tier to the full request.
 
 ```json title="Example catalog entry"

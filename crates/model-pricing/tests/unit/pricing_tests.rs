@@ -1029,10 +1029,10 @@ fn test_pricing_catalog_rejects_invalid_rate_schedules() {
             }
         }
     ]));
-    assert!(
-        reversed_bounds
-            .to_string()
-            .contains("rate_schedule.tiers.prompt_tokens")
+    assert_eq!(
+        reversed_bounds.to_string(),
+        "model pricing entry 0 has min_prompt_tokens 20 greater than max_prompt_tokens 10 \
+         at rate_schedule.tiers[0]"
     );
 
     let invalid_tier_rate = pricing_catalog_error(json!([
@@ -1062,6 +1062,59 @@ fn test_pricing_catalog_rejects_invalid_rate_schedules() {
             .to_string()
             .contains("rate_schedule.tiers[0].rates.input_per_million")
     );
+}
+
+#[test]
+fn test_pricing_catalog_rejects_overlapping_or_gapped_tiers() {
+    let overlap = |first, second, tokens| {
+        format!(
+            "model pricing entry 0 has overlapping rate_schedule.tiers[{first}] and \
+             rate_schedule.tiers[{second}]: both match {tokens} input tokens"
+        )
+    };
+    let gap = |first, second, start, end| {
+        format!(
+            "model pricing entry 0 has a gap between rate_schedule.tiers[{first}] and \
+             rate_schedule.tiers[{second}]: no tier matches {start} to {end} input tokens"
+        )
+    };
+
+    for (bounds, expected) in [
+        (
+            vec![(None, Some(200_000)), (Some(100_000), None)],
+            overlap(0, 1, 100_000),
+        ),
+        // Bounds are inclusive, so a shared boundary matches both tiers.
+        (
+            vec![(None, Some(100)), (Some(100), None)],
+            overlap(0, 1, 100),
+        ),
+        (vec![(None, None), (Some(100), None)], overlap(0, 1, 100)),
+        (
+            vec![(None, Some(100)), (Some(200), None)],
+            gap(0, 1, 101, 199),
+        ),
+        // Errors name tiers by their position in the catalog, not by sorted order.
+        (
+            vec![(Some(200), None), (None, Some(100))],
+            gap(1, 0, 101, 199),
+        ),
+    ] {
+        let err = pricing_catalog_error(json!([tiered_pricing_entry(&bounds)]));
+        assert_eq!(err.to_string(), expected, "bounds: {bounds:?}");
+    }
+}
+
+#[test]
+fn test_pricing_catalog_accepts_contiguous_tiers() {
+    for bounds in [
+        vec![(None, Some(100)), (Some(101), Some(200)), (Some(201), None)],
+        vec![(Some(101), None), (None, Some(100))],
+        // The outer bounds may leave token counts unpriced.
+        vec![(Some(128), Some(256))],
+    ] {
+        pricing_catalog(json!([tiered_pricing_entry(&bounds)]));
+    }
 }
 
 #[test]
@@ -1301,6 +1354,27 @@ fn flat_pricing_entry(
 
 fn pricing_catalog(entries: Value) -> PricingCatalog {
     PricingCatalog::from_json_str(&json!({ "version": 1, "entries": entries }).to_string()).unwrap()
+}
+
+fn tiered_pricing_entry(bounds: &[(Option<u64>, Option<u64>)]) -> Value {
+    let tiers: Vec<Value> = bounds
+        .iter()
+        .map(|(min, max)| {
+            json!({
+                "min_prompt_tokens": min,
+                "max_prompt_tokens": max,
+                "rates": { "input_per_million": 1.0, "output_per_million": 2.0 }
+            })
+        })
+        .collect();
+    json!({
+        "provider": "configured",
+        "model_id": "tiered-model",
+        "pricing_as_of": "2026-06-04",
+        "pricing_source": "test",
+        "rate_schedule": { "type": "prompt_token_threshold", "tiers": tiers },
+        "prompt_cache": { "read_accounting": "separate" }
+    })
 }
 
 fn pricing_catalog_error(entries: Value) -> PricingCatalogError {

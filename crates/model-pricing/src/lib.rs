@@ -76,6 +76,54 @@ pub enum PricingCatalogError {
         /// Invalid field value.
         value: f64,
     },
+    /// A rate-schedule tier has a lower bound above its upper bound.
+    #[error(
+        "model pricing entry {entry_index} has min_prompt_tokens {min} greater than \
+         max_prompt_tokens {max} at rate_schedule.tiers[{tier_index}]"
+    )]
+    InvalidTierRange {
+        /// Zero-based index of the invalid catalog entry.
+        entry_index: usize,
+        /// Zero-based index of the invalid tier.
+        tier_index: usize,
+        /// Inclusive lower bound of the tier.
+        min: u64,
+        /// Inclusive upper bound of the tier.
+        max: u64,
+    },
+    /// Two rate-schedule tiers match the same input token count.
+    #[error(
+        "model pricing entry {entry_index} has overlapping rate_schedule.tiers[{first_tier_index}] \
+         and rate_schedule.tiers[{second_tier_index}]: both match {prompt_tokens} input tokens"
+    )]
+    OverlappingTiers {
+        /// Zero-based index of the invalid catalog entry.
+        entry_index: usize,
+        /// Zero-based index of the tier with the lower range.
+        first_tier_index: usize,
+        /// Zero-based index of the tier with the higher range.
+        second_tier_index: usize,
+        /// Smallest input token count that both tiers match.
+        prompt_tokens: u64,
+    },
+    /// No rate-schedule tier covers the input token counts between two tiers.
+    #[error(
+        "model pricing entry {entry_index} has a gap between rate_schedule.tiers[{first_tier_index}] \
+         and rate_schedule.tiers[{second_tier_index}]: no tier matches {gap_start} to {gap_end} \
+         input tokens"
+    )]
+    TierGap {
+        /// Zero-based index of the invalid catalog entry.
+        entry_index: usize,
+        /// Zero-based index of the tier below the gap.
+        first_tier_index: usize,
+        /// Zero-based index of the tier above the gap.
+        second_tier_index: usize,
+        /// First input token count in the gap.
+        gap_start: u64,
+        /// Last input token count in the gap.
+        gap_end: u64,
+    },
     /// A model pricing catalog file could not be read.
     #[error("could not read model pricing catalog file '{}': {source}", path.display())]
     FileRead {
@@ -583,10 +631,55 @@ impl TokenRateSchedule {
                 for (tier_index, tier) in tiers.iter().enumerate() {
                     tier.validate(entry_index, tier_index)?;
                 }
-                Ok(())
+                validate_tier_coverage(entry_index, tiers)
             }
         }
     }
+}
+
+/// Rejects tiers that overlap or leave a gap between them, in any listed order.
+///
+/// The lowest tier may start above zero and the highest tier may have an upper bound.
+/// Each tier's own bounds must already be valid.
+fn validate_tier_coverage(
+    entry_index: usize,
+    tiers: &[TokenRateTier],
+) -> Result<(), PricingCatalogError> {
+    let mut ranges: Vec<_> = tiers
+        .iter()
+        .enumerate()
+        .map(|(tier_index, tier)| {
+            (
+                tier.min_prompt_tokens.unwrap_or(0),
+                tier.max_prompt_tokens.unwrap_or(u64::MAX),
+                tier_index,
+            )
+        })
+        .collect();
+    ranges.sort_unstable();
+
+    for pair in ranges.windows(2) {
+        let (_, first_max, first_tier_index) = pair[0];
+        let (second_min, _, second_tier_index) = pair[1];
+        if second_min <= first_max {
+            return Err(PricingCatalogError::OverlappingTiers {
+                entry_index,
+                first_tier_index,
+                second_tier_index,
+                prompt_tokens: second_min,
+            });
+        }
+        if second_min - first_max > 1 {
+            return Err(PricingCatalogError::TierGap {
+                entry_index,
+                first_tier_index,
+                second_tier_index,
+                gap_start: first_max + 1,
+                gap_end: second_min - 1,
+            });
+        }
+    }
+    Ok(())
 }
 
 /// How a selected rate-schedule tier applies to billable usage.
@@ -625,10 +718,11 @@ impl TokenRateTier {
         if let (Some(min), Some(max)) = (self.min_prompt_tokens, self.max_prompt_tokens)
             && min > max
         {
-            return Err(PricingCatalogError::InvalidRate {
+            return Err(PricingCatalogError::InvalidTierRange {
                 entry_index,
-                field: "rate_schedule.tiers.prompt_tokens".to_string(),
-                value: min as f64,
+                tier_index,
+                min,
+                max,
             });
         }
         self.rates.validate(
