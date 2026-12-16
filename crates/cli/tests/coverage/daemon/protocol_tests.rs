@@ -186,6 +186,48 @@ fn descriptors_reject_oversized_untrusted_fields() {
     );
 }
 
+/// Daemons and MCPs of different versions share a route, so the worker information must be
+/// invisible to a peer that predates it and optional for one that knows it.
+#[test]
+fn reused_worker_information_is_compatible_in_both_directions() {
+    #[derive(Debug, PartialEq, Deserialize)]
+    #[serde(tag = "directive", rename_all = "snake_case")]
+    enum OlderDirective {
+        ReuseWorker { endpoint: String },
+    }
+    let endpoint = "http://127.0.0.1:41000".to_owned();
+    let older = format!(r#"{{"directive":"reuse_worker","endpoint":"{endpoint}"}}"#);
+    let without_worker = BrokerDirective::ReuseWorker {
+        endpoint: endpoint.clone(),
+        worker: None,
+    };
+    assert_eq!(
+        serde_json::from_str::<BrokerDirective>(&older).unwrap(),
+        without_worker
+    );
+    assert_eq!(serde_json::to_string(&without_worker).unwrap(), older);
+
+    let with_worker = BrokerDirective::ReuseWorker {
+        endpoint: endpoint.clone(),
+        worker: Some(ReusedWorker {
+            activation_id: "activation-1".to_owned(),
+            process: WorkerProcess {
+                pid: 4242,
+                start_identity: u64::MAX,
+            },
+        }),
+    };
+    let encoded = serde_json::to_string(&with_worker).unwrap();
+    assert_eq!(
+        serde_json::from_str::<BrokerDirective>(&encoded).unwrap(),
+        with_worker
+    );
+    assert_eq!(
+        serde_json::from_str::<OlderDirective>(&encoded).unwrap(),
+        OlderDirective::ReuseWorker { endpoint }
+    );
+}
+
 #[test]
 fn activation_token_is_redacted_from_debug_but_serialized() {
     let directive = WorkerLaunch {

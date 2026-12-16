@@ -375,6 +375,26 @@ impl IdleDaemon {
         setup
     }
 
+    /// Kills the daemon and starts another on the same port, as a service manager would.
+    async fn restart(&mut self) {
+        self.daemon.0.kill().unwrap();
+        self.daemon.0.wait().unwrap();
+        let address = self.address.strip_prefix("http://").unwrap();
+        let (_, port) = address.rsplit_once(':').unwrap();
+        let mut child = account_command(self.root.path(), "daemon")
+            .args(["daemon", "--port", port])
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        self.logs = Capture::read(child.stderr.take().unwrap());
+        self.daemon = ChildGuard(child);
+        wait_until("restarted daemon listener", || {
+            std::net::TcpStream::connect(address).ok()
+        })
+        .await;
+    }
+
     async fn mcp(&self) -> Mcp {
         let child = account_command(self.root.path(), "user")
             .args(["daemon", "mcp", "--daemon-address", &self.address])
@@ -738,6 +758,43 @@ async fn forced_worker_death_stops_its_plugin() {
     .await;
     daemon.descendants_exited().await;
     mcp.cancel().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_reusing_mcp_replaces_a_crashed_worker_after_its_launcher_closed() {
+    reusing_mcp_replaces_a_crashed_worker(false).await;
+}
+
+/// A restarted daemon knows the worker's process only from its recovery.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_reusing_mcp_replaces_a_crashed_worker_that_recovered_after_a_daemon_restart() {
+    reusing_mcp_replaces_a_crashed_worker(true).await;
+}
+
+/// With the launching MCP closed, only an MCP that reused the worker can see it crash. Its report
+/// has to arrive within `WAIT`, half of the daemon's 30-second reconnect grace.
+async fn reusing_mcp_replaces_a_crashed_worker(restart_daemon: bool) {
+    let mut daemon = IdleDaemon::start(0).await;
+    let launcher = daemon.mcp().await;
+    daemon.entered().await;
+    let plugin = daemon.descendants[0];
+    let worker = daemon.descendants[1];
+    daemon.release_gate();
+    daemon.ready().await;
+    if restart_daemon {
+        daemon.restart().await;
+        daemon.ready().await;
+    }
+    let reuser = daemon.mcp().await;
+    launcher.finish().await;
+    assert!(worker.kill(), "the worker is killed abruptly");
+    wait_until("the reusing MCP's exit report", || {
+        daemon.logs.events("worker_exit_reported").first().cloned()
+    })
+    .await;
+    daemon.entered_after(Some(plugin.pid)).await;
+    reuser.finish().await;
+    daemon.descendants_exited().await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

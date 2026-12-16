@@ -197,6 +197,7 @@ async fn pending_owner_disconnect_and_reconnect_preserve_session_identity() {
             activation_id: bootstrap.activation_id.clone(),
             activation_token: bootstrap.activation_token,
             tls_root_certificate: None,
+            process: None,
         }));
         tokio::pin!(admission);
         if registered_before_disconnect {
@@ -451,6 +452,7 @@ async fn worker_ready_is_pushed_recovery_reprobes_and_drain_survives_disconnect(
         activation_id: activation_id.clone(),
         activation_token,
         tls_root_certificate: None,
+        process: None,
     };
     let registration: WorkerRegisterResponse = worker
         .request(Command::RegisterWorker(register.clone()))
@@ -602,6 +604,7 @@ async fn worker_ready_is_pushed_recovery_reprobes_and_drain_survives_disconnect(
             worker_id: "worker".into(),
             endpoint: endpoint.clone(),
             tls_root_certificate: None,
+            process: None,
             generation_grant: registration.generation_grant.clone(),
         }))
         .await
@@ -681,6 +684,7 @@ async fn worker_ready_is_pushed_recovery_reprobes_and_drain_survives_disconnect(
             worker_id: "worker".into(),
             endpoint,
             tls_root_certificate: None,
+            process: None,
             generation_grant: registration.generation_grant,
         }))
         .await
@@ -765,6 +769,7 @@ async fn activation_cancellation_before_socket_publication_rejects_admission() {
                 activation_id: bootstrap.activation_id,
                 activation_token: bootstrap.activation_token,
                 tls_root_certificate: None,
+                process: None,
             }))
             .await
     });
@@ -856,6 +861,7 @@ async fn blocked_worker_admission_publication_does_not_stall_health() {
                 activation_id: bootstrap.activation_id,
                 activation_token: bootstrap.activation_token,
                 tls_root_certificate: None,
+                process: None,
             }))
             .await
     });
@@ -931,6 +937,7 @@ async fn activation_cancellation_fences_an_in_progress_readiness_probe() {
             activation_id: bootstrap.activation_id.clone(),
             activation_token: bootstrap.activation_token,
             tls_root_certificate: None,
+            process: None,
         }))
         .await
         .unwrap();
@@ -1377,6 +1384,7 @@ async fn recovering_worker() -> RecoveryFixture {
             activation_id,
             activation_token,
             tls_root_certificate: None,
+            process: None,
         }))
         .await
         .unwrap();
@@ -1469,6 +1477,7 @@ async fn recovering_worker() -> RecoveryFixture {
             worker_id: "worker".into(),
             endpoint: endpoint.clone(),
             tls_root_certificate: None,
+            process: None,
             generation_grant: registration.generation_grant.clone(),
         }))
         .await
@@ -1599,6 +1608,7 @@ async fn slow_probe_does_not_block_other_control_sessions_or_stale_publication()
             worker_id: "worker".into(),
             endpoint: fixture.target.endpoint().into(),
             tls_root_certificate: None,
+            process: None,
             generation_grant: fixture.registration.generation_grant.clone(),
         }))
         .await
@@ -1855,6 +1865,7 @@ async fn worker_setup_failure_releases_staged_sessions_before_disconnect_grace()
             activation_id: bootstrap.activation_id.clone(),
             activation_token: bootstrap.activation_token,
             tls_root_certificate: None,
+            process: None,
         }))
         .await
         .unwrap();
@@ -1902,6 +1913,12 @@ async fn worker_setup_failure_releases_staged_sessions_before_disconnect_grace()
     assert_eq!(snapshot.reference_count, 1);
     daemon_task.abort();
 }
+
+const WORKER_PROCESS: crate::daemon::common::protocol::WorkerProcess =
+    crate::daemon::common::protocol::WorkerProcess {
+        pid: 4242,
+        start_identity: 7,
+    };
 
 struct ReadyWorker {
     state: Arc<DaemonState>,
@@ -1953,6 +1970,7 @@ async fn ready_worker() -> ReadyWorker {
             activation_id: activation_id.clone(),
             activation_token: activation_token.clone(),
             tls_root_certificate: None,
+            process: Some(WORKER_PROCESS),
         }))
         .await
         .unwrap();
@@ -2067,6 +2085,130 @@ async fn worker_crash_reported_by_its_launching_mcp_skips_the_reconnect_grace() 
     .await
     .expect("reported worker is removed and a replacement is nominated without the grace");
     drop(fixture.owner);
+    for task in fixture.tasks {
+        task.abort();
+    }
+}
+
+/// Every MCP on the route watches the worker, so after its launching MCP leaves, the ones that
+/// reused it all report the same crash. That launches one replacement, and a report that arrives
+/// after it cannot touch the new worker.
+#[tokio::test]
+async fn reusing_mcps_replace_a_crashed_worker_once() {
+    let mut fixture = ready_worker().await;
+    let mut reusers = Vec::new();
+    for id in ["reuser-a", "reuser-b"] {
+        let client = Client::default();
+        let registration = mcp(&client, &fixture.origin, &fixture.identity, id).await;
+        assert_eq!(
+            registration.directive,
+            BrokerDirective::ReuseWorker {
+                endpoint: fixture.endpoint.clone(),
+                worker: Some(crate::daemon::common::protocol::ReusedWorker {
+                    activation_id: fixture.activation_id.clone(),
+                    process: WORKER_PROCESS,
+                }),
+            }
+        );
+        fixture
+            .tasks
+            .push(tokio::spawn(acknowledge_directives(client.clone())));
+        reusers.push((id, client, registration.session_token));
+    }
+    let release = SessionRequest::new(
+        "owner".into(),
+        fixture.owner_session_token.clone(),
+        1,
+        crate::daemon::common::control::ReleasePayload::default(),
+    )
+    .unwrap();
+    fixture
+        .owner
+        .request::<()>(Command::Release(release))
+        .await
+        .unwrap();
+    crash_worker(&mut fixture).await;
+
+    let gone = |report: &Result<(), CliError>| {
+        matches!(report, Err(CliError::Launch(message))
+            if message == "worker activation is not on this route"
+                || message == "worker control is not known")
+    };
+    let reports = futures_util::future::join_all(reusers.iter().map(|(id, client, token)| {
+        client.request::<()>(worker_exited(id, token.clone(), &fixture.activation_id))
+    }))
+    .await;
+    assert!(reports.iter().any(Result::is_ok), "{reports:?}");
+    assert!(
+        reports.iter().all(|report| report.is_ok() || gone(report)),
+        "{reports:?}"
+    );
+    let launches = || {
+        reusers
+            .iter()
+            .filter_map(|(id, ..)| {
+                let directive = fixture
+                    .state
+                    .registry
+                    .current_directive(
+                        fixture.identity.fingerprint(),
+                        &McpSessionId::new(*id).unwrap(),
+                    )
+                    .unwrap();
+                crate::daemon::common::control::WorkerBootstrap::from_directive(directive)
+            })
+            .collect::<Vec<_>>()
+    };
+    let bootstrap = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            if let Some(bootstrap) = launches().pop() {
+                return bootstrap;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the reports replace the worker without the grace");
+    assert_eq!(launches().len(), 1);
+
+    let replacement = Client::default();
+    let handshake = begin_handshake(
+        &replacement,
+        &fixture.origin,
+        ComponentRole::Worker,
+        &fixture.identity,
+        "replacement",
+        None,
+    )
+    .await
+    .unwrap();
+    let _: WorkerRegisterResponse = replacement
+        .request(Command::RegisterWorker(WorkerRegisterRequest {
+            diagnostics: None,
+            proof: handshake.proof,
+            worker_id: "replacement".into(),
+            endpoint: "http://127.0.0.1:41000".into(),
+            activation_id: bootstrap.activation_id,
+            activation_token: bootstrap.activation_token,
+            tls_root_certificate: None,
+            process: Some(WORKER_PROCESS),
+        }))
+        .await
+        .unwrap();
+    let (id, client, token) = &reusers[0];
+    let stale = SessionRequest::new(
+        (*id).into(),
+        token.clone(),
+        2,
+        crate::daemon::common::control::WorkerExitedPayload {
+            activation_id: fixture.activation_id.clone(),
+        },
+    )
+    .unwrap();
+    let stale = client.request::<()>(Command::WorkerExited(stale)).await;
+    assert!(gone(&stale), "{stale:?}");
+    assert!(lock(&fixture.state.worker_sessions).contains_key("replacement"));
+    assert!(lock(&fixture.state.sockets.exiting_workers).is_empty());
     for task in fixture.tasks {
         task.abort();
     }
@@ -2295,6 +2437,7 @@ async fn worker_registration_is_rejected_after_an_announced_exit() {
             activation_id: fixture.activation_id.clone(),
             activation_token: fixture.activation_token.clone(),
             tls_root_certificate: None,
+            process: None,
         }))
         .await;
     assert!(
@@ -2378,6 +2521,7 @@ async fn worker_recovery_is_rejected_after_an_announced_exit() {
             worker_id: "worker".into(),
             endpoint: fixture.endpoint.clone(),
             tls_root_certificate: None,
+            process: None,
             generation_grant: fixture.generation_grant.clone(),
         }))
         .await;
