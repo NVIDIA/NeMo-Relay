@@ -62,6 +62,7 @@ from nemo_relay._native import (
 from nemo_relay._native import (
     llm_stream_call_execute as _native_llm_stream_call_execute,
 )
+from nemo_relay.guardrails import GuardrailRejectedError, _claim_rejection, _claim_rejection_on_done
 
 if TYPE_CHECKING:
     from nemo_relay._native import (
@@ -296,7 +297,7 @@ def execute(
         )
     """
     ensure_scope_stack()
-    return _native_llm_call_execute(
+    future = _native_llm_call_execute(
         name,
         request,
         func,
@@ -310,6 +311,7 @@ def execute(
         execution_options=execution_options,
         execution_context=execution_context,
     )
+    return _claim_rejection_on_done(future)
 
 
 def stream_execute(
@@ -422,7 +424,7 @@ def stream_execute(
             print(chunk)
     """
     ensure_scope_stack()
-    return _native_llm_stream_call_execute(
+    future = _native_llm_stream_call_execute(
         name,
         request,
         func,
@@ -438,6 +440,7 @@ def stream_execute(
         execution_options=execution_options,
         execution_context=execution_context,
     )
+    return _claim_rejection_on_done(future)
 
 
 def request_intercepts(
@@ -494,7 +497,12 @@ def conditional_execution(request: LLMRequest) -> Awaitable[None] | None:
         Exception: An exception raised by a guardrail.
     """
     ensure_scope_stack()
-    return _native_llm_conditional_execution(request)
+    try:
+        result = _native_llm_conditional_execution(request)
+    except GuardrailRejectedError as error:
+        _claim_rejection(error)
+        raise
+    return _claim_rejection_on_done(result)
 
 
 __all__ = [

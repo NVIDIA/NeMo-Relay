@@ -2009,6 +2009,87 @@ def test_tool_message_mode_raises_rejections_of_intercept_calls(
 
 
 @pytest.mark.parametrize("use_async", [False, True])
+def test_tool_message_mode_raises_rejections_of_intercept_llm_calls(
+    use_async: bool, tool_call_request: ToolCallRequest
+) -> None:
+    """A rejected LLM call made by an execution intercept keeps ``tool_name=None`` and raises."""
+    from nemo_relay.integrations.langchain.middleware import NemoRelayMiddleware
+
+    middleware = NemoRelayMiddleware(on_guardrail_rejection="tool_message")
+
+    async def judge_with_llm(
+        context: nemo_relay.ToolExecutionContext,
+        next_call: Callable[[nemo_relay.Json], Awaitable[nemo_relay.ToolExecutionResult[nemo_relay.Json]]],
+    ) -> nemo_relay.ToolExecutionInterceptOutcome:
+        """Make an LLM call that an LLM guardrail rejects before the wrapped tool runs."""
+        await nemo_relay.llm.execute(
+            "judge",
+            nemo_relay.LLMRequest({}, {"messages": [], "model": "judge-model"}),
+            lambda _request: {"verdict": "allow"},
+        )
+        result = await next_call(context.args)
+        return nemo_relay.ToolExecutionInterceptOutcome(result.result, annotation=result.annotation)
+
+    def handler(_request: ToolCallRequest) -> ToolMessage:
+        raise AssertionError("the wrapped tool must not run")
+
+    async def async_handler(request: ToolCallRequest) -> ToolMessage:
+        return handler(request)
+
+    nemo_relay.guardrails.register_llm_conditional_execution("judge-policy", 10, lambda _request: "judge blocked")
+    nemo_relay.intercepts.register_tool_execution("llm-judge", 10, judge_with_llm)
+    try:
+        with pytest.raises(nemo_relay.guardrails.GuardrailRejectedError) as error:
+            if use_async:
+                asyncio.run(middleware.awrap_tool_call(tool_call_request, async_handler))
+            else:
+                middleware.wrap_tool_call(tool_call_request, handler)
+    finally:
+        nemo_relay.intercepts.deregister_tool_execution("llm-judge")
+        nemo_relay.guardrails.deregister_llm_conditional_execution("judge-policy")
+    assert error.value.reason == "judge blocked"
+    assert error.value.tool_name is None
+    assert error.value.tool_call_id is None
+
+
+@pytest.mark.parametrize("use_async", [False, True])
+def test_tool_message_mode_keeps_tool_fields_set_by_intercept(
+    use_async: bool, tool_call_request: ToolCallRequest
+) -> None:
+    """A rejection raised with its own tool fields keeps them, so it is not this call's rejection."""
+    from nemo_relay.integrations.langchain.middleware import NemoRelayMiddleware
+
+    middleware = NemoRelayMiddleware(on_guardrail_rejection="tool_message")
+
+    async def reject_for_other_tool(
+        _context: nemo_relay.ToolExecutionContext,
+        _next_call: Callable[[nemo_relay.Json], Awaitable[nemo_relay.ToolExecutionResult[nemo_relay.Json]]],
+    ) -> nemo_relay.ToolExecutionInterceptOutcome:
+        """Raise a rejection that names a different tool call."""
+        raise nemo_relay.guardrails.GuardrailRejectedError(
+            "other blocked", tool_name="other_tool", tool_call_id="other-id"
+        )
+
+    def handler(_request: ToolCallRequest) -> ToolMessage:
+        raise AssertionError("the wrapped tool must not run")
+
+    async def async_handler(request: ToolCallRequest) -> ToolMessage:
+        return handler(request)
+
+    nemo_relay.intercepts.register_tool_execution("reject-for-other-tool", 10, reject_for_other_tool)
+    try:
+        with pytest.raises(nemo_relay.guardrails.GuardrailRejectedError) as error:
+            if use_async:
+                asyncio.run(middleware.awrap_tool_call(tool_call_request, async_handler))
+            else:
+                middleware.wrap_tool_call(tool_call_request, handler)
+    finally:
+        nemo_relay.intercepts.deregister_tool_execution("reject-for-other-tool")
+    assert error.value.tool_name == "other_tool"
+    assert error.value.tool_call_id == "other-id"
+
+
+@pytest.mark.parametrize("use_async", [False, True])
 def test_tool_message_mode_raises_rejections_of_calls_without_id(
     use_async: bool, tool_call_request: ToolCallRequest
 ) -> None:

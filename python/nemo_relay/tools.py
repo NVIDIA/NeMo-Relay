@@ -50,6 +50,7 @@ from nemo_relay._native import (
 from nemo_relay._native import (
     tool_request_intercepts as _native_tool_request_intercepts,
 )
+from nemo_relay.guardrails import GuardrailRejectedError, _claim_rejection, _claim_rejection_on_done
 
 
 def call(
@@ -276,7 +277,7 @@ def _execute_with_interruption(
 ) -> Awaitable[ToolExecutionResult[Json]]:
     """Run ``execute``, recording a call paused by ``interruption`` as ``UNSET``."""
     ensure_scope_stack()
-    return _native_tool_call_execute_with_interruption(
+    future = _native_tool_call_execute_with_interruption(
         name,
         args,
         func,
@@ -289,6 +290,7 @@ def _execute_with_interruption(
         execution_context=execution_context,
         interruption=interruption,
     )
+    return _claim_rejection_on_done(future, tool_name=name, tool_call_id=tool_call_id)
 
 
 def request_intercepts(name: str, args: Json) -> Json | Awaitable[Json]:
@@ -341,7 +343,12 @@ def conditional_execution(name: str, args: Json) -> Awaitable[None] | None:
         Exception: An exception raised by a guardrail.
     """
     ensure_scope_stack()
-    return _native_tool_conditional_execution(name, args)
+    try:
+        result = _native_tool_conditional_execution(name, args)
+    except GuardrailRejectedError as error:
+        _claim_rejection(error, tool_name=name)
+        raise
+    return _claim_rejection_on_done(result, tool_name=name)
 
 
 __all__ = ["call", "call_end", "execute", "request_intercepts", "conditional_execution"]

@@ -34,24 +34,6 @@ const SERDE_JSON_RAW_VALUE_KEY: &str = "$serde_json::private::RawValue";
 /// rejection as `nemo_relay.guardrails.GuardrailRejectedError`, and all
 /// others as `RuntimeError`.
 pub(crate) fn flow_error_to_py_err(error: FlowError) -> PyErr {
-    flow_error_to_py_err_for_tool(error, None, None)
-}
-
-/// Convert a [`FlowError`] from a tool call, recording the tool name and
-/// tool-call ID on a guardrail rejection.
-pub(crate) fn tool_flow_error_to_py_err(
-    error: FlowError,
-    tool_name: &str,
-    tool_call_id: Option<&str>,
-) -> PyErr {
-    flow_error_to_py_err_for_tool(error, Some(tool_name), tool_call_id)
-}
-
-fn flow_error_to_py_err_for_tool(
-    error: FlowError,
-    tool_name: Option<&str>,
-    tool_call_id: Option<&str>,
-) -> PyErr {
     try_attach(move |py| {
         let original = match &error {
             FlowError::CallbackException {
@@ -70,10 +52,8 @@ fn flow_error_to_py_err_for_tool(
                 original
             }
             None => match &error {
-                FlowError::GuardrailRejected(reason) => {
-                    guardrail_rejected_py_err(py, reason, tool_name, tool_call_id)
-                        .unwrap_or_else(|_| PyRuntimeError::new_err(error.to_string()))
-                }
+                FlowError::GuardrailRejected(reason) => guardrail_rejected_py_err(py, reason)
+                    .unwrap_or_else(|_| PyRuntimeError::new_err(error.to_string())),
                 _ => PyRuntimeError::new_err(error.to_string()),
             },
         }
@@ -81,21 +61,14 @@ fn flow_error_to_py_err_for_tool(
     .unwrap_or_else(|| InterpreterShutdown.into())
 }
 
-fn guardrail_rejected_py_err(
-    py: Python<'_>,
-    reason: &str,
-    tool_name: Option<&str>,
-    tool_call_id: Option<&str>,
-) -> PyResult<PyErr> {
+/// Build `nemo_relay.guardrails.GuardrailRejectedError` for a rejection.
+///
+/// The Python wrappers add the tool name and tool-call ID.
+fn guardrail_rejected_py_err(py: Python<'_>, reason: &str) -> PyResult<PyErr> {
     let error_type = py
         .import(intern!(py, "nemo_relay.guardrails"))?
         .getattr(intern!(py, "GuardrailRejectedError"))?;
-    let kwargs = PyDict::new(py);
-    kwargs.set_item(intern!(py, "tool_name"), tool_name)?;
-    kwargs.set_item(intern!(py, "tool_call_id"), tool_call_id)?;
-    Ok(PyErr::from_value(
-        error_type.call((reason,), Some(&kwargs))?,
-    ))
+    Ok(PyErr::from_value(error_type.call1((reason,))?))
 }
 
 pub(crate) fn depythonize<T: DeserializeOwned>(

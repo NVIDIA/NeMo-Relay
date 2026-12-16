@@ -914,6 +914,60 @@ class TestToolGuardrailsAsync:
         assert type(error.value) is RuntimeError
         assert str(error.value) == "guardrail rejected: blocked by policy"
 
+    async def test_conditional_execution_direct_rejects_inside_event_loop(self) -> None:
+        """Inside an event loop, the standalone helper returns a future that raises the typed rejection."""
+        guardrails.register_tool_conditional_execution(
+            "py_async_cond_direct", 1, lambda name, arguments: "blocked directly"
+        )
+        try:
+            pending = tools.conditional_execution("direct_tool", {})
+            assert asyncio.isfuture(pending)
+            with pytest.raises(
+                guardrails.GuardrailRejectedError, match="^guardrail rejected: blocked directly$"
+            ) as error:
+                await pending
+        finally:
+            guardrails.deregister_tool_conditional_execution("py_async_cond_direct")
+        assert error.value.reason == "blocked directly"
+        assert error.value.tool_name == "direct_tool"
+        assert error.value.tool_call_id is None
+
+    async def test_unawaited_rejection_is_reported_once(self) -> None:
+        """asyncio still reports a rejection that the caller never retrieves, exactly once."""
+        loop = asyncio.get_running_loop()
+        reported: list[dict[str, object]] = []
+        previous_handler = loop.get_exception_handler()
+        loop.set_exception_handler(lambda _loop, context: reported.append(context))
+        guardrails.register_tool_conditional_execution("py_unawaited_blocker", 1, lambda name, arguments: "blocked")
+        try:
+            pending = tools.execute("blocked_tool", {}, lambda _arguments: ToolExecutionResult({}))
+            await asyncio.wait({pending})
+            del pending
+            gc.collect()
+            await asyncio.sleep(0)
+        finally:
+            guardrails.deregister_tool_conditional_execution("py_unawaited_blocker")
+            loop.set_exception_handler(previous_handler)
+        assert [type(context.get("exception")) for context in reported] == [guardrails.GuardrailRejectedError]
+
+    async def test_cancel_before_await_cancels_native_call(self) -> None:
+        """Cancelling the returned future before awaiting it also cancels the native call."""
+        completed = asyncio.Event()
+
+        async def short_tool(_arguments: object) -> ToolExecutionResult:
+            await asyncio.sleep(0.1)
+            completed.set()
+            return ToolExecutionResult({})
+
+        pending = tools.execute("cancel_before_await_tool", {}, short_tool)
+        assert asyncio.isfuture(pending)
+        pending.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await pending
+        # The tool may or may not have started, but it must not run to completion.
+        await asyncio.sleep(0.4)
+        assert not completed.is_set()
+
 
 class TestToolIntercepts:
     def test_request_intercept_register_deregister(self) -> None:

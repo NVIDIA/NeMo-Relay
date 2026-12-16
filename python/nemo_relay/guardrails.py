@@ -20,6 +20,9 @@ Example::
     nemo_relay.guardrails.register_tool_sanitize_request("redact", 10, redact)
 """
 
+import asyncio
+from typing import Any, TypeVar, cast
+
 from nemo_relay import (
     EventSanitizeGuardrail,
     LlmConditionalExecutionGuardrail,
@@ -95,6 +98,10 @@ class GuardrailRejectedError(RuntimeError):
             tool call, or ``None`` when the call had no ID.
     """
 
+    # Set by the first Relay wrapper the rejection reaches, which is the call
+    # that was rejected. Outer wrappers leave claimed rejections unchanged.
+    _claimed: bool = False
+
     def __init__(self, reason: str, *, tool_name: str | None = None, tool_call_id: str | None = None) -> None:
         super().__init__(f"guardrail rejected: {reason}")
         self.reason = reason
@@ -103,7 +110,73 @@ class GuardrailRejectedError(RuntimeError):
 
     def __reduce__(self) -> tuple[object, ...]:
         # The default reduction would pass the formatted message back as ``reason``.
-        return type(self), (self.reason,), {"tool_name": self.tool_name, "tool_call_id": self.tool_call_id}
+        return type(self), (self.reason,), self.__dict__.copy()
+
+
+# Bound at import so claiming does not depend on the module attribute.
+_GuardrailRejectedError = GuardrailRejectedError
+
+
+def _claim_rejection(
+    error: BaseException | None, *, tool_name: str | None = None, tool_call_id: str | None = None
+) -> None:
+    """Record which managed call a guardrail rejection belongs to.
+
+    The native layer re-raises exceptions from callbacks as the original object,
+    so a rejection of a nested call (for example, one made by an execution
+    intercept) reaches every enclosing wrapper. The innermost wrapper sees the
+    rejection first and claims it. Outer wrappers leave it unchanged.
+    """
+    if not isinstance(error, _GuardrailRejectedError) or error._claimed:
+        return
+    error._claimed = True
+    # Keep tool fields that the code raising the rejection set itself.
+    if tool_name is not None and error.tool_name is None:
+        error.tool_name = tool_name
+        error.tool_call_id = tool_call_id
+
+
+_T = TypeVar("_T")
+
+
+def _claim_rejection_on_done(future: _T, *, tool_name: str | None = None, tool_call_id: str | None = None) -> _T:
+    """Return a future that claims a rejection raised by a native ``asyncio.Future``.
+
+    The returned future mirrors the native one: it takes the native result,
+    exception or cancellation, and cancelling it cancels the native future. It
+    stays an ``asyncio.Future``, so callers can still cancel it before it is
+    awaited. An exception the caller never retrieves is still reported by
+    asyncio. Values that are not futures, such as the ``None`` returned by a
+    synchronous ``conditional_execution`` call, are returned unchanged.
+    """
+    if not asyncio.isfuture(future):
+        return future
+    source = cast("asyncio.Future[Any]", future)
+    claimed: asyncio.Future[Any] = source.get_loop().create_future()
+
+    def _copy_outcome(done: asyncio.Future[Any]) -> None:
+        if claimed.done():
+            return
+        if done.cancelled():
+            claimed.cancel()
+            return
+        error = done.exception()
+        if error is None:
+            claimed.set_result(done.result())
+            return
+        try:
+            _claim_rejection(error, tool_name=tool_name, tool_call_id=tool_call_id)
+        finally:
+            # Always settle the returned future, so the caller cannot hang.
+            claimed.set_exception(error)
+
+    def _cancel_source(done: asyncio.Future[Any]) -> None:
+        if done.cancelled() and not source.done():
+            source.cancel()
+
+    source.add_done_callback(_copy_outcome)
+    claimed.add_done_callback(_cancel_source)
+    return cast("_T", claimed)
 
 
 # ---------------------------------------------------------------------------
