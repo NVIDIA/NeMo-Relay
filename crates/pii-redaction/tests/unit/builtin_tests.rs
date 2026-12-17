@@ -33,6 +33,56 @@ fn builtin_redact_matches_entire_compressed_ipv6_addresses() {
 }
 
 #[test]
+fn builtin_ipv6_detector_covers_embedded_ipv4_addresses() {
+    let backend = |action: &str| {
+        CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: action.into(),
+                detector: Some("ipv6".into()),
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap()
+    };
+    let redact = backend("redact");
+    let mask = backend("mask");
+
+    for (address, masked) in [
+        ("::ffff:192.0.2.10", "::****:***.***.***.10"),
+        ("::192.0.2.10", "::***.***.***.10"),
+        ("64:ff9b::192.0.2.10", "****:****::***.***.***.10"),
+        (
+            "64:ff9b:1::ab:192.0.2.10",
+            "****:****:****::****:***.***.***.10",
+        ),
+        (
+            "0:0:0:0:0:ffff:192.0.2.10",
+            "****:****:****:****:****:****:***.***.***.10",
+        ),
+    ] {
+        let input = Json::String(format!("peer [{address}]:8443"));
+        assert_eq!(
+            redact.sanitize_json_with_change(input.clone()),
+            (Json::String("peer [[REDACTED]]:8443".into()), true),
+            "address: {address}"
+        );
+        assert_eq!(
+            mask.sanitize_json_with_change(input),
+            (Json::String(format!("peer [{masked}]:8443")), true),
+            "address: {address}"
+        );
+    }
+
+    // A plain IPv4 address belongs to the `ip_address` detector.
+    let ipv4 = Json::String("peer:192.0.2.10:8443".into());
+    assert_eq!(
+        redact.sanitize_json_with_change(ipv4.clone()),
+        (ipv4, false)
+    );
+}
+
+#[test]
 fn change_tracking_distinguishes_a_removed_key_from_an_already_null_slot() {
     for (path, input, expected, changed) in [
         (
