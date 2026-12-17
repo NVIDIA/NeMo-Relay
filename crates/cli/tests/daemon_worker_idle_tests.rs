@@ -17,6 +17,9 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System};
 
+#[path = "coverage/shared/pidfd_probe.rs"]
+mod pidfd_probe;
+
 // Process-test exception to the five-second synchronization guard: fresh MCP
 // processes must start and disconnect while plugin registration stays blocked.
 // Initialization, process exit, stdout EOF, and disconnect checks each get WAIT,
@@ -28,6 +31,8 @@ const WAIT: Duration = Duration::from_secs(15);
 // Under coverage, worker startup can take most of WAIT before the plugin
 // process starts. Allow time for both startup and registration.
 const REGISTRATION_WAIT: Duration = Duration::from_secs(30);
+// An MCP polls its watch every 200 ms and retries a refused report for up to one second.
+const EXIT_REPORT_WAIT: Duration = Duration::from_secs(2);
 // Allow the existing request-drain interval plus test observation slack.
 const EXIT_WAIT: Duration = Duration::from_secs(150);
 
@@ -793,9 +798,23 @@ async fn worker_serves_a_request(daemon: &IdleDaemon) {
     .await;
 }
 
-/// With the launching MCP closed, only an MCP that reused the worker can see it crash. Its report
-/// has to arrive within `WAIT`, half of the daemon's 30-second reconnect grace.
+/// The report has its own deadline, so slow detection fails even though a replacement can take
+/// much longer to start.
+async fn crash_is_reported(daemon: &IdleDaemon, worker: ProcessIdentity) {
+    assert!(worker.kill(), "the worker is killed abruptly");
+    wait_until_deadline(
+        "the reusing MCP's exit report",
+        Instant::now() + EXIT_REPORT_WAIT,
+        || daemon.logs.events("worker_exit_reported").first().cloned(),
+    )
+    .await;
+}
+
+/// With the launching MCP closed, only an MCP that reused the worker can see it crash.
 async fn reusing_mcp_replaces_a_crashed_worker(restart_daemon: bool) {
+    if !pidfd_probe::host_can_watch_processes() {
+        return;
+    }
     let mut daemon = IdleDaemon::start(0).await;
     let launcher = daemon.mcp().await;
     daemon.entered().await;
@@ -809,11 +828,7 @@ async fn reusing_mcp_replaces_a_crashed_worker(restart_daemon: bool) {
     let crashed = daemon.ready().await["worker_id"].clone();
     let reuser = daemon.mcp().await;
     launcher.finish().await;
-    assert!(worker.kill(), "the worker is killed abruptly");
-    wait_until("the reusing MCP's exit report", || {
-        daemon.logs.events("worker_exit_reported").first().cloned()
-    })
-    .await;
+    crash_is_reported(&daemon, worker).await;
     daemon.entered_after(Some(plugin.pid)).await;
     assert_ne!(daemon.ready().await["worker_id"], crashed);
     worker_serves_a_request(&daemon).await;
