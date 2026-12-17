@@ -1423,6 +1423,50 @@ def test_langchain_model_response_codec_maps_finish_reasons(
 
 
 @pytest.mark.parametrize(
+    ("finish_reason", "normalized_finish_reason", "has_tool_call", "expected_finish_reason"),
+    [
+        ("completed", "stop", False, "complete"),
+        ("completed", "tool_call", True, "tool_use"),
+        ("completed", "stop", True, "tool_use"),
+        ("completed", "refusal", False, "content_filter"),
+        ("incomplete", "length", False, "length"),
+        ("incomplete", "content_filter", False, "content_filter"),
+        ("incomplete", "other", False, "incomplete"),
+        ("length", "stop", False, "length"),
+    ],
+)
+def test_langchain_model_response_codec_uses_normalized_finish_reasons(
+    finish_reason: str,
+    normalized_finish_reason: str,
+    has_tool_call: bool,
+    expected_finish_reason: str,
+) -> None:
+    from langchain.agents.middleware import ModelResponse
+    from langchain_core.messages import AIMessage
+
+    from nemo_relay.integrations.langchain._serialization import LangChainCodec, model_response_to_json
+
+    response = ModelResponse(
+        result=[
+            AIMessage(
+                content="done",
+                tool_calls=[{"name": "get_weather", "args": {}, "id": "call-1"}] if has_tool_call else [],
+                response_metadata={
+                    "finish_reason": finish_reason,
+                    "normalized_finish_reason": normalized_finish_reason,
+                },
+            )
+        ]
+    )
+
+    annotated = LangChainCodec().decode_response(
+        model_response_to_json(response, nemo_relay.typed.BestEffortAnyCodec())
+    )
+
+    assert annotated.finish_reason == expected_finish_reason
+
+
+@pytest.mark.parametrize(
     ("finish_reason", "expected_finish_reason"),
     [("STOP", "tool_use"), ("MAX_TOKENS", "length")],
 )

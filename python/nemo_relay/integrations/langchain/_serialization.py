@@ -69,6 +69,14 @@ _FINISH_REASON_MAP = {
     "IMAGE_PROHIBITED_CONTENT": "content_filter",
     "IMAGE_RECITATION": "content_filter",
 }
+# Values that LangChain providers set on ``normalized_finish_reason``.
+_NORMALIZED_FINISH_REASON_MAP = {
+    "stop": "complete",
+    "tool_call": "tool_use",
+    "length": "length",
+    "content_filter": "content_filter",
+    "refusal": "content_filter",
+}
 
 
 def get_model_name(model: Any) -> str | None:
@@ -899,7 +907,16 @@ def _message_finish_reason(message: BaseMessage) -> str | dict[str, str] | None:
             # Gemini also reports STOP when the model ends its turn with tool calls.
             if value == "STOP" and isinstance(message, AIMessage) and message.tool_calls:
                 return "tool_use"
-            return _FINISH_REASON_MAP.get(value, {"unknown": value})
+            if value in _FINISH_REASON_MAP:
+                return _FINISH_REASON_MAP[value]
+            # OpenAI Responses puts its status here, so use the reason LangChain derived from it.
+            normalized = metadata.get("normalized_finish_reason")
+            if not isinstance(normalized, str) or normalized not in _NORMALIZED_FINISH_REASON_MAP:
+                return {"unknown": value}
+            # Streamed tool calls can arrive before the finish reason.
+            if normalized == "stop" and isinstance(message, AIMessage) and message.tool_calls:
+                return "tool_use"
+            return _NORMALIZED_FINISH_REASON_MAP[normalized]
     return None
 
 
