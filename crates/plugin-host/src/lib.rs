@@ -1605,14 +1605,7 @@ async fn initialize_plugins_exact_inner(
         diagnostics,
         ..ConfigReport::default()
     };
-    let mut validation_config = config.clone();
-    // An invalid pricing config must not block activation. The pricing component checks its
-    // own config when it registers, and reports a warning if it disables model pricing.
-    for component in &mut validation_config.components {
-        if component.kind == nemo_relay_model_pricing::plugin::PRICING_PLUGIN_KIND {
-            component.config.clear();
-        }
-    }
+    let validation_config = config.clone();
     let validation =
         tokio::task::spawn_blocking(move || validate_static_plugin_config(&validation_config))
             .await

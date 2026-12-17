@@ -156,14 +156,14 @@ fallback.
 
 ## Invalid Pricing Configuration
 
-If any pricing source is invalid or unreadable, Relay starts with model pricing
-disabled for all sources. It logs an error and adds a `pricing.invalid_config`
-warning to the plugin activation report. LLM calls and other plugins keep
-working, but Relay does not estimate costs. Correct the configuration and
-restart Relay to restore estimates.
+If any enabled pricing source is invalid or unreadable, plugin activation fails
+with an error that describes the problem. Relay does not skip the invalid source
+or continue with model pricing disabled. Correct the configuration, then start
+Relay again.
 
-Validation commands, including `nemo-relay model-pricing validate` and
-`nemo-relay doctor`, still report the problem as a failure.
+Run `nemo-relay model-pricing validate <path/to/pricing.json>` to check a catalog
+file, or `nemo-relay doctor` to check the configured sources, before you start
+Relay.
 
 ## Verify the Active Configuration
 
