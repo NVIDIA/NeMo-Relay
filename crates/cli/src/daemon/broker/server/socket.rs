@@ -865,9 +865,10 @@ fn release_worker(
     StatusCode::NO_CONTENT.into_response()
 }
 
-/// Records a worker process exit reported by an MCP on the worker's route, usually the MCP that
-/// launched it. The report only counts once the worker's own control connection is gone, so it can
-/// end a crashed worker's reconnect grace early but never take down a live worker.
+/// Records a worker process exit reported by an MCP on the worker's route. Several can report the
+/// same exit; the first one that lands replaces the worker. The report only counts once the
+/// worker's own control connection is gone, so it can end a crashed worker's reconnect grace early
+/// but never take down a live worker.
 async fn worker_exited(
     state: &Arc<DaemonState>,
     request: &SessionRequest<crate::daemon::common::control::WorkerExitedPayload>,
@@ -889,16 +890,7 @@ async fn worker_exited(
     let worker_id = lock(&state.worker_sessions)
         .iter()
         .find_map(|(worker_id, session)| {
-            let launched = match &session.publication {
-                WorkerPublication::Activation {
-                    activation_id: launched,
-                    ..
-                } => Some(launched.as_str()),
-                WorkerPublication::Recovery {
-                    launch_activation_id,
-                    ..
-                } => launch_activation_id.as_deref(),
-            };
+            let launched = session.publication.launch_activation_id();
             (session.fingerprint == authenticated.fingerprint && launched == Some(activation_id))
                 .then(|| worker_id.clone())
         });

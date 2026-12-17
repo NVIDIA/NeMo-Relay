@@ -3,6 +3,8 @@
 
 use super::*;
 use crate::daemon::common::control::ACTIVATION_LIFETIME_MS;
+use crate::daemon::common::protocol::WorkerProcess;
+use crate::process::exit_watch::tests::pidfd_probe::host_can_watch_processes;
 use tokio::net::TcpListener;
 
 #[test]
@@ -362,6 +364,7 @@ async fn ready_directives_complete_without_spawning_or_polling() {
         &mut lease,
         BrokerDirective::ReuseWorker {
             endpoint: "http://127.0.0.1:2".into(),
+            worker: None,
         },
     )
     .await
@@ -385,6 +388,7 @@ fn test_lease(daemon_origin: String) -> McpSession {
         retained_activation_id: None,
         worker_exit_report: false,
         watched_worker: None,
+        reused_worker: None,
     }
 }
 
@@ -1216,6 +1220,174 @@ async fn supervise_route_reports_a_dead_watched_worker() {
     .unwrap();
     assert!(lease.watched_worker.is_none(), "an exit is reported once");
     server.abort();
+}
+
+fn reuse_directive(activation_id: &str, process: WorkerProcess) -> BrokerDirective {
+    BrokerDirective::ReuseWorker {
+        endpoint: "http://127.0.0.1:2".into(),
+        worker: Some(ReusedWorker {
+            activation_id: activation_id.into(),
+            process,
+        }),
+    }
+}
+
+fn worker_process(child: &ActivationChild) -> WorkerProcess {
+    let pid = match &child.child {
+        WorkerChild::Local { child, .. } => child.id().unwrap(),
+        #[cfg(windows)]
+        WorkerChild::Detached { .. } => unreachable!("fixtures are local children"),
+    };
+    WorkerProcess {
+        pid,
+        start_identity: crate::bootstrap::state::process_identity(pid).unwrap(),
+        pid_namespace: crate::process::exit_watch::pid_namespace().unwrap(),
+    }
+}
+
+/// Once the launching MCP has exited, an MCP that only reused the worker is the one left to see
+/// it crash; without its report the route waits out the broker's reconnect grace.
+#[tokio::test]
+async fn an_mcp_reports_the_exit_of_a_worker_it_reused() {
+    use crate::daemon::common::socket::Request;
+    use futures_util::StreamExt;
+
+    if !host_can_watch_processes() {
+        return;
+    }
+    let (mut child, _address) = pending_worker_fixture().await;
+    let stdin = child.child.take_stdin().unwrap();
+    let directive = reuse_directive("activation-1", worker_process(&child));
+    let (watch, watching) = tokio::sync::oneshot::channel();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let (shutdown, mut stop) = tokio::sync::watch::channel(Shutdown::Running);
+    let server = tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.unwrap();
+        let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+        // A live worker is never reported.
+        watching.await.unwrap();
+        assert!(
+            tokio::time::timeout(Duration::from_millis(500), socket.next())
+                .await
+                .is_err()
+        );
+        drop(stdin);
+        let message = socket.next().await.unwrap().unwrap();
+        let request: Request = serde_json::from_str(message.to_text().unwrap()).unwrap();
+        let ControlCommand::WorkerExited(report) = request.command else {
+            panic!("worker exit report expected")
+        };
+        assert_eq!(report.payload.activation_id, "activation-1");
+        reply(
+            &mut socket,
+            request.request_id,
+            204,
+            serde_json::Value::Null,
+        )
+        .await;
+        shutdown.send(Shutdown::Normal).unwrap();
+        let _ = socket.next().await;
+    });
+    let mut lease = test_lease(origin);
+    lease
+        .client
+        .connect(&lease.daemon_origin, ComponentRole::Mcp)
+        .await
+        .unwrap();
+    lease.worker_exit_report = true;
+    supervise_route(&mut lease, directive, None).await.unwrap();
+    watch.send(()).unwrap();
+    let waiting = BrokerDirective::WaitForWorker {
+        retry_after_ms: 1_000,
+    };
+    tokio::time::timeout(
+        Duration::from_secs(10),
+        supervise_route(&mut lease, waiting, Some(&mut stop)),
+    )
+    .await
+    .expect("the exit is reported while waiting for the broker")
+    .unwrap();
+    assert!(lease.reused_worker.is_none(), "an exit is reported once");
+    server.abort();
+}
+
+/// Anything short of the exact live process keeps the broker's reconnect grace: a reused PID, a
+/// worker in another PID namespace, a worker or daemon that sends no process, and a daemon that
+/// would not accept the report.
+#[tokio::test]
+async fn a_reused_worker_that_cannot_be_identified_is_not_watched() {
+    let (mut child, _address) = pending_worker_fixture().await;
+    let _stdin = child.child.take_stdin().unwrap();
+    let process = worker_process(&child);
+    let reused_pid = WorkerProcess {
+        start_identity: process.start_identity + 1,
+        ..process
+    };
+    let another_namespace = WorkerProcess {
+        pid_namespace: process.pid_namespace + 1,
+        ..process
+    };
+    let older_peer = BrokerDirective::ReuseWorker {
+        endpoint: "http://127.0.0.1:2".into(),
+        worker: None,
+    };
+    for (directive, accepts_reports) in [
+        (reuse_directive("activation-1", reused_pid), true),
+        (reuse_directive("activation-1", another_namespace), true),
+        (older_peer, true),
+        (reuse_directive("activation-1", process), false),
+    ] {
+        let mut lease = test_lease("http://127.0.0.1:9".into());
+        lease.worker_exit_report = accepts_reports;
+        supervise_route(&mut lease, directive.clone(), None)
+            .await
+            .unwrap();
+        assert!(lease.reused_worker.is_none(), "{directive:?}");
+    }
+}
+
+/// The launching MCP keeps its child handle, which also cleans up after the worker, and a
+/// replacement launched by another MCP is watched instead of the worker it replaced. A directive
+/// repeated after the exit must not drop the watch that is about to report it.
+#[tokio::test]
+async fn the_watch_follows_the_worker_on_the_route() {
+    if !host_can_watch_processes() {
+        return;
+    }
+    let (mut child, _address) = pending_worker_fixture().await;
+    let stdin = child.child.take_stdin().unwrap();
+    let process = worker_process(&child);
+    let mut lease = test_lease("http://127.0.0.1:9".into());
+    lease.worker_exit_report = true;
+    lease.watched_worker = Some(("launched-here".into(), child));
+    supervise_route(&mut lease, reuse_directive("launched-here", process), None)
+        .await
+        .unwrap();
+    assert!(lease.watched_worker.is_some());
+    assert!(lease.reused_worker.is_none());
+    for activation_id in ["launched-elsewhere", "its-replacement"] {
+        supervise_route(&mut lease, reuse_directive(activation_id, process), None)
+            .await
+            .unwrap();
+        let watched = lease.reused_worker.as_ref().map(|(id, _)| id.as_str());
+        assert_eq!(watched, Some(activation_id));
+    }
+    drop(stdin);
+    let (_, child) = lease.watched_worker.as_mut().unwrap();
+    let exited = child.child.wait_for_exit(Duration::from_secs(10)).await;
+    assert!(exited.unwrap().is_some());
+    supervise_route(
+        &mut lease,
+        reuse_directive("its-replacement", process),
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        take_exited_worker(&mut lease).as_deref(),
+        Some("its-replacement")
+    );
 }
 
 /// The worker's control socket can close a moment after the process exits, so a refusal for a
