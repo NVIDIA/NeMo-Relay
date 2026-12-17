@@ -17,7 +17,7 @@ use super::identity::{
 };
 use super::protocol::{
     BrokerDirective, ComponentDescriptor, ComponentRole, HandshakeProof, HandshakeTranscript,
-    SensitiveString,
+    SensitiveString, WorkerProcess,
 };
 use crate::error::CliError;
 
@@ -321,6 +321,8 @@ pub(crate) struct WorkerRegisterRequest {
     pub(crate) activation_id: String,
     pub(crate) activation_token: SensitiveString,
     pub(crate) tls_root_certificate: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) process: Option<WorkerProcess>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -332,6 +334,8 @@ pub(crate) struct WorkerRecoverRequest {
     pub(crate) endpoint: String,
     pub(crate) tls_root_certificate: Option<String>,
     pub(crate) generation_grant: WorkerGenerationGrant,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) process: Option<WorkerProcess>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -548,10 +552,10 @@ pub(crate) enum ActivationCancellation {
 
 pub(crate) const ACTIVATION_CANCEL_CAPABILITY: &str = "activation_cancel_v1";
 pub(crate) const WORKER_IDLE_RETENTION_CAPABILITY: &str = "worker_idle_retention_v1";
-/// The daemon accepts `WorkerExited` from the MCP that launched a worker.
+/// The daemon accepts `WorkerExited` from an MCP on the worker's route.
 pub(crate) const WORKER_EXIT_REPORT_CAPABILITY: &str = "worker_exit_report_v1";
 
-/// Sent by the MCP that launched a worker when that worker process exits after publication.
+/// Sent by an MCP that saw a published worker's process exit.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct WorkerExitedPayload {
     pub(crate) activation_id: String,
