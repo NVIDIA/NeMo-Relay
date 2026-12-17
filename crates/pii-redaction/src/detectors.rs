@@ -75,9 +75,15 @@ const BUILTIN_DETECTOR_SPECS: &[BuiltinDetectorSpec] = &[
         name: "ipv6",
         category: BuiltinDetectorCategory::CommonPii,
         // Leftmost-first matching needs the alternatives with more groups after `::` first.
+        // Addresses with an embedded IPv4 tail, such as `::ffff:192.0.2.1`, must come before
+        // the forms that would stop at the first octet.
         // Keep the existing captures for full addresses and addresses ending in `::`.
         regex_pattern: r"(?x)
-            ([A-Fa-f0-9]{1,4}:){7}[A-Fa-f0-9]{1,4}
+            (?:
+                (?:[A-Fa-f0-9]{1,4}:){6}
+                | (?:(?:[A-Fa-f0-9]{1,4}:){1,5}|:):(?:[A-Fa-f0-9]{1,4}:){0,5}
+            )(?:\d{1,3}\.){3}\d{1,3}\b
+            | ([A-Fa-f0-9]{1,4}:){7}[A-Fa-f0-9]{1,4}
             | [A-Fa-f0-9]{1,4}:(?::[A-Fa-f0-9]{1,4}){1,6}
             | (?:[A-Fa-f0-9]{1,4}:){1,2}(?::[A-Fa-f0-9]{1,4}){1,5}
             | (?:[A-Fa-f0-9]{1,4}:){1,3}(?::[A-Fa-f0-9]{1,4}){1,4}
@@ -413,6 +419,11 @@ fn mask_ipv6(text: &str, mask_char: &str) -> String {
         if !segment.is_empty() {
             *segment = mask_char.repeat(4);
         }
+    }
+    if let Some(tail) = segments.last_mut()
+        && tail.contains('.')
+    {
+        *tail = mask_ip_address(tail, mask_char);
     }
     segments.join(":")
 }
