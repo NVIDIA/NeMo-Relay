@@ -492,10 +492,16 @@ launches one replacement. The daemon refuses a report while the worker's control
 connection is open, and only an MCP client on the worker's route can send one.
 
 The 30-second recovery window still applies when no client can confirm that the
-process exited. Examples are an MCP client in another process ID namespace, such
-as a separate container, a Linux kernel older than 5.3, and a daemon, worker, or
-MCP client from a release that does not share the worker process. It also
-applies to a worker that exits before it reconnects to a restarted daemon.
+process exited, for example when:
+
+- The MCP client runs in another process ID namespace, such as a separate
+  container.
+- The Linux kernel is older than 5.3.
+- The daemon, worker, or MCP client comes from a release that does not share the
+  worker process.
+
+The window also applies to a worker that exits before it reconnects to a
+restarted daemon.
 
 When the last MCP reference leaves, a ready worker starts draining immediately
 by default, or after the configured idle period expires. A session arriving
