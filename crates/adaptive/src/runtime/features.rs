@@ -46,6 +46,7 @@ use crate::learner::latency::LatencySensitivityLearner;
 use crate::learner::traits::Learner;
 use crate::runtime::backend::build_backend;
 use crate::runtime::validation::validate_config;
+use crate::runtime_diagnostics::{Operation as RuntimeOperation, RuntimeDiagnostics};
 use crate::storage::traits::StorageBackendDyn;
 use crate::subscriber::create_subscriber_with_counter;
 use crate::tool_parallelism_learner::ToolParallelismLearner;
@@ -66,6 +67,7 @@ pub struct AdaptiveRuntime {
     hot_cache: Arc<RwLock<HotCache>>,
     diagnostic_context: Diagnostics,
     diagnostics: AcgDiagnostics,
+    runtime_diagnostics: RuntimeDiagnostics,
     cache_diagnostics_tracker: Arc<RwLock<CacheDiagnosticsTracker>>,
     pending_events: Arc<AtomicUsize>,
     event_tx: Option<tokio::sync::mpsc::UnboundedSender<Event>>,
@@ -226,6 +228,7 @@ impl AdaptiveRuntime {
         Ok(Self {
             diagnostic_context: context.cloned().unwrap_or_default(),
             diagnostics: AcgDiagnostics::new(context, config.acg.is_some()),
+            runtime_diagnostics: RuntimeDiagnostics::default(),
             config,
             report,
             registered_agent_id: None,
@@ -437,7 +440,12 @@ impl AdaptiveRuntime {
 
         let agent_id = self.agent_id();
         self.registered_agent_id = Some(agent_id.clone());
-        Self::seed_hot_cache(self.backend.clone(), self.hot_cache.clone(), &agent_id).await;
+        self.runtime_diagnostics = RuntimeDiagnostics::new(
+            &self.diagnostic_context,
+            &self.config,
+            self.backend.is_some(),
+        );
+        self.seed_hot_cache(&agent_id).await;
 
         if self.config.acg.is_some()
             && let Some(backend) = self.backend.as_ref()
@@ -474,26 +482,35 @@ impl AdaptiveRuntime {
             .unwrap_or_else(|| "default-agent".to_string())
     }
 
-    async fn seed_hot_cache(
-        backend: Option<Arc<dyn StorageBackendDyn + Send + Sync>>,
-        hot_cache: Arc<RwLock<HotCache>>,
-        agent_id: &str,
-    ) {
-        let Some(backend) = backend else {
+    async fn seed_hot_cache(&mut self, agent_id: &str) {
+        let Some(backend) = &self.backend else {
             return;
         };
 
         match backend.load_plan_dyn(agent_id).await {
-            Ok(plan) => {
-                if let Ok(mut guard) = hot_cache.write() {
-                    guard.plan = plan;
+            Ok(plan) => match self.hot_cache.write() {
+                Ok(mut guard) => guard.plan = plan,
+                Err(error) => {
+                    drop(error);
+                    self.runtime_diagnostics.poisoned_cache(
+                        RuntimeOperation::PlanSeed,
+                        "Could not seed the execution plan because the hot-cache lock is poisoned",
+                    );
                 }
+            },
+            Err(error) => {
+                self.runtime_diagnostics.storage_failure(
+                    RuntimeOperation::PlanSeed,
+                    &error,
+                    "Could not load the persisted execution plan during activation",
+                    "Could not decode the persisted execution plan during activation",
+                );
+                log::warn!(
+                    target: "nemo_relay.runtime",
+                    event = "adaptive_hot_cache_seed_failed";
+                    "Adaptive runtime could not seed the hot cache"
+                );
             }
-            Err(_) => log::warn!(
-                target: "nemo_relay.runtime",
-                event = "adaptive_hot_cache_seed_failed";
-                "Adaptive runtime could not seed the hot cache"
-            ),
         }
     }
 
@@ -504,6 +521,7 @@ impl AdaptiveRuntime {
         {
             pending.push(Box::new(TelemetryFeature::new(
                 &self.diagnostics,
+                &self.runtime_diagnostics,
                 config,
                 agent_id.to_string(),
                 self.runtime_id,
@@ -548,6 +566,7 @@ impl AdaptiveRuntime {
             if let Some(task) = self.drain_task.take() {
                 task.handle.abort();
             }
+            self.runtime_diagnostics = RuntimeDiagnostics::default();
             self.registered = false;
             return Err(error);
         }
@@ -579,6 +598,7 @@ impl AdaptiveRuntime {
         // finish naturally. The synchronous API cannot await it, so supervise
         // the detached drain with the same bounded timeout as shutdown.
         self.event_tx.take();
+        self.runtime_diagnostics = RuntimeDiagnostics::default();
         if let Some(task) = self.drain_task.take() {
             let TelemetryDrainTask {
                 mut handle,
@@ -616,6 +636,7 @@ impl AdaptiveRuntime {
             guard.clear();
         }
         self.event_tx.take();
+        self.runtime_diagnostics = RuntimeDiagnostics::default();
         self.registered = false;
 
         if let Some(TelemetryDrainTask { mut handle, .. }) = self.drain_task.take()
@@ -650,6 +671,7 @@ struct TelemetryFeature {
 impl TelemetryFeature {
     fn new(
         diagnostics: &AcgDiagnostics,
+        runtime_diagnostics: &RuntimeDiagnostics,
         config: TelemetryComponentConfig,
         agent_id: String,
         runtime_id: Uuid,
@@ -661,6 +683,7 @@ impl TelemetryFeature {
         Self {
             learners: build_learners(
                 diagnostics,
+                runtime_diagnostics,
                 &agent_id,
                 &config.learners,
                 acg_config.as_ref(),
@@ -685,6 +708,7 @@ impl AdaptiveFeature for TelemetryFeature {
             let agent_id = self.agent_id.clone();
             let learners = std::mem::take(&mut self.learners);
             let pending_events = ctx.runtime.pending_events.clone();
+            let diagnostics = ctx.runtime.runtime_diagnostics.clone();
             let runtime = tokio::runtime::Handle::current();
             ctx.set_drain_task(
                 runtime.spawn(async move {
@@ -695,6 +719,7 @@ impl AdaptiveFeature for TelemetryFeature {
                         pending_events,
                         agent_id,
                         learners,
+                        diagnostics,
                     )
                     .await;
                 }),
@@ -754,7 +779,8 @@ impl AdaptiveFeature for AdaptiveHintsFeature {
         Box::pin(async move {
             let adaptive_hints =
                 AdaptiveHintsIntercept::new(self.hot_cache.clone(), self.agent_id.clone())
-                    .with_injection(self.inject_header, &self.inject_body_path);
+                    .with_injection(self.inject_header, &self.inject_body_path)
+                    .with_diagnostics(ctx.runtime.runtime_diagnostics.clone());
             ctx.register_llm_request_intercept(
                 &self.name,
                 self.priority,
@@ -799,6 +825,7 @@ impl AdaptiveFeature for ToolParallelismFeature {
                 create_tool_execution_intercept_with_mode(
                     self.hot_cache.clone(),
                     self.mode.clone(),
+                    ctx.runtime.runtime_diagnostics.clone(),
                 ),
             )
         })
@@ -909,6 +936,7 @@ impl AdaptiveFeature for AcgFeature {
 
 fn build_learners(
     diagnostics: &AcgDiagnostics,
+    runtime_diagnostics: &RuntimeDiagnostics,
     agent_id: &str,
     learners: &[String],
     acg_config: Option<&AcgComponentConfig>,
@@ -916,11 +944,16 @@ fn build_learners(
     let mut built: Vec<Box<dyn Learner>> = vec![];
     for learner in learners {
         match learner.as_str() {
-            "latency_sensitivity" => built.push(Box::new(LatencySensitivityLearner::new(
-                agent_id,
-                crate::trie::builder::SensitivityConfig::default(),
-            ))),
-            "tool_parallelism" => built.push(Box::new(ToolParallelismLearner::new(agent_id))),
+            "latency_sensitivity" => built.push(Box::new(
+                LatencySensitivityLearner::new(
+                    agent_id,
+                    crate::trie::builder::SensitivityConfig::default(),
+                )
+                .with_diagnostics(runtime_diagnostics.clone()),
+            )),
+            "tool_parallelism" => built.push(Box::new(
+                ToolParallelismLearner::new(agent_id).with_diagnostics(runtime_diagnostics.clone()),
+            )),
             "acg" => {
                 if let Some(config) = acg_config {
                     built.push(Box::new(

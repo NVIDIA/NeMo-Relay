@@ -20,6 +20,7 @@ use crate::context_helpers::{
     extract_scope_path, read_manual_latency_sensitivity, resolve_agent_id,
 };
 use crate::intercepts::AGENT_HINTS_HEADER_KEY;
+use crate::runtime_diagnostics::{Operation, RuntimeDiagnostics};
 use crate::trie::builder::SensitivityConfig;
 use crate::trie::lookup::PredictionTrieLookup;
 use crate::types::cache::HotCache;
@@ -171,6 +172,7 @@ pub struct AdaptiveHintsIntercept {
     agent_id: String,
     call_counter: AtomicU32,
     injection: HintInjection,
+    diagnostics: RuntimeDiagnostics,
 }
 
 impl AdaptiveHintsIntercept {
@@ -182,6 +184,7 @@ impl AdaptiveHintsIntercept {
             agent_id,
             call_counter: AtomicU32::new(1),
             injection: HintInjection::default(),
+            diagnostics: RuntimeDiagnostics::default(),
         }
     }
 
@@ -189,6 +192,11 @@ impl AdaptiveHintsIntercept {
     /// are written to.
     pub fn with_injection(mut self, inject_header: bool, inject_body_path: &str) -> Self {
         self.injection = HintInjection::new(inject_header, inject_body_path);
+        self
+    }
+
+    pub(crate) fn with_diagnostics(mut self, diagnostics: RuntimeDiagnostics) -> Self {
+        self.diagnostics = diagnostics;
         self
     }
 
@@ -203,8 +211,16 @@ impl AdaptiveHintsIntercept {
         call_index: u32,
         scope_depth: usize,
     ) -> Option<AgentHints> {
-        let Ok(cache_guard) = self.hot_cache.read() else {
-            return None;
+        let cache_guard = match self.hot_cache.read() {
+            Ok(guard) => guard,
+            Err(error) => {
+                drop(error);
+                self.diagnostics.poisoned_cache(
+                    Operation::HintsLookup,
+                    "Could not read cached adaptive hints because the hot-cache lock is poisoned",
+                );
+                return None;
+            }
         };
 
         if let Some(ref trie) = cache_guard.trie {
