@@ -131,7 +131,7 @@ Name of the invalid field.
 InvalidRate
 ```
 
-A price was negative or non-finite.
+A price was negative or non-finite, or a rate-schedule tier bound was invalid.
 
 #### Fields
 
@@ -141,7 +141,7 @@ Zero-based index of the invalid catalog entry.
 
 ### `field: String`
 
-Name of the invalid rate field.
+Name of the invalid field. For tier bounds, this also describes the conflict.
 
 ### `value: f64`
 
