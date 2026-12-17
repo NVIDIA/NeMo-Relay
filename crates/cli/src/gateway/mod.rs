@@ -1876,7 +1876,7 @@ async fn forward_upstream_request(
         forwarding.source_route,
         source_body,
     );
-    reject_gemini_model_edit(forwarding.source_route, &effective, effective_request, url)?;
+    validate_dispatch_target(forwarding.source_route, &effective, effective_request, url)?;
     let allow_configured_auth = matches!(
         effective.credential_policy,
         TargetCredentialPolicy::SourceOrEnvironment
@@ -2099,14 +2099,23 @@ fn check_gemini_model_edit(
     }
 }
 
-// Checks a request intercept's Gemini model edit against the resolved dispatch target, so the
+// Validates the resolved dispatch before anything is sent. An unrecognized route label is
+// rejected, so a request never falls back to the source upstream with credentials meant for
+// another destination, and a Gemini model edit is checked against the resolved target, so the
 // caller cannot pass the source route or URL in its place.
-fn reject_gemini_model_edit(
+fn validate_dispatch_target(
     source_route: ProviderRoute,
     effective: &EffectiveUpstreamRequest,
     effective_request: Option<&LlmRequest>,
     source_url: &str,
 ) -> Result<(), CliError> {
+    if effective_request
+        .is_some_and(|request| dispatch_overrides(&request.headers).unrecognized_route)
+    {
+        return Err(CliError::InvalidPayload(
+            "a request intercept named an unrecognized dispatch route".into(),
+        ));
+    }
     check_gemini_model_edit(
         source_route,
         effective.target_route,
@@ -2142,6 +2151,8 @@ struct DispatchOverrides {
     url: Option<String>,
     route: Option<ProviderRoute>,
     route_header_seen: bool,
+    /// A route label was given but is not one the gateway recognizes.
+    unrecognized_route: bool,
 }
 
 impl DispatchOverrides {
@@ -2162,19 +2173,24 @@ fn dispatch_overrides(headers: &serde_json::Map<String, Value>) -> DispatchOverr
     let mut url = None;
     let mut route = None;
     let mut route_header_seen = false;
+    let mut unrecognized_route = false;
     for (name, value) in headers {
         if name.eq_ignore_ascii_case(INTERNAL_DISPATCH_URL_HEADER) {
             url = json_header_string(value);
         } else if name.eq_ignore_ascii_case(INTERNAL_DISPATCH_ROUTE_HEADER) {
             route_header_seen = true;
-            route = json_header_string(value)
-                .and_then(|value| ProviderRoute::from_dispatch_override(&value));
+            let label = json_header_string(value);
+            route = label
+                .as_deref()
+                .and_then(ProviderRoute::from_dispatch_override);
+            unrecognized_route = label.is_some() && route.is_none();
         }
     }
     DispatchOverrides {
         url,
         route,
         route_header_seen,
+        unrecognized_route,
     }
 }
 

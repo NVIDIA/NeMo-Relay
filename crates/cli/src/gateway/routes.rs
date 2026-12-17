@@ -146,6 +146,9 @@ impl ProviderRoute {
             "openai_models" | "openai.models" | "/models" | "/v1/models" => {
                 Some(Self::OpenAiModels)
             }
+            "gemini_generate_content" | "gemini.generate_content" => {
+                Some(Self::GeminiGenerateContent)
+            }
             "anthropic_messages" | "anthropic.messages" | "/v1/messages" => {
                 Some(Self::AnthropicMessages)
             }

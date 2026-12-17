@@ -6484,6 +6484,14 @@ fn gemini_model_check_follows_the_resolved_target_and_path_prefix() {
     let unchanged = request(json!({"model": "gemini-2.5-flash", "contents": []}));
     assert!(check_gemini_model_edit(gemini, gemini, Some(&unchanged), prefixed, prefixed).is_ok());
 
+    // An explicit Gemini target URL selects the model Gemini runs, not the source URL.
+    let target =
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent";
+    let pro = request(json!({"model": "gemini-2.5-pro", "contents": []}));
+    assert!(check_gemini_model_edit(gemini, gemini, Some(&pro), target, source).is_ok());
+    let flash = request(json!({"model": "gemini-2.5-flash", "contents": []}));
+    assert!(check_gemini_model_edit(gemini, gemini, Some(&flash), target, source).is_err());
+
     // A request translated to another provider keeps that provider's model.
     let translated = request(json!({"model": "gpt-test", "messages": []}));
     assert!(
@@ -6530,12 +6538,111 @@ fn gemini_translation_to_another_provider_keeps_its_model() {
     let body: Value = serde_json::from_slice(&effective.body_bytes).unwrap();
     assert_eq!(body["model"], "gpt-test");
     assert!(
-        reject_gemini_model_edit(
+        validate_dispatch_target(
             ProviderRoute::GeminiGenerateContent,
             &effective,
             Some(&translated),
             source
         )
         .is_ok()
+    );
+}
+
+#[test]
+fn dispatch_overrides_recognize_the_gemini_route_and_flag_unknown_labels() {
+    for label in ["gemini_generate_content", "gemini.generate_content"] {
+        let overrides = dispatch_overrides(&Map::from_iter([(
+            INTERNAL_DISPATCH_ROUTE_HEADER.to_string(),
+            json!(label),
+        )]));
+        assert_eq!(
+            overrides.route,
+            Some(ProviderRoute::GeminiGenerateContent),
+            "{label}"
+        );
+        assert!(!overrides.unrecognized_route, "{label}");
+    }
+    let unknown = dispatch_overrides(&Map::from_iter([(
+        INTERNAL_DISPATCH_ROUTE_HEADER.to_string(),
+        json!("not-a-route"),
+    )]));
+    assert!(unknown.unrecognized_route);
+}
+
+async fn prepare_gemini_body(body: Value) -> Result<PreparedGatewayRequest, CliError> {
+    let path = "/v1beta/models/gemini-2.5-flash:generateContent";
+    let request = Request::post(path)
+        .header("x-goog-api-key", "caller-key")
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    prepare_gateway_request(
+        &GatewayConfig::default(),
+        request,
+        environment_authorization(),
+        path,
+    )
+    .await
+}
+
+#[tokio::test]
+async fn gemini_snake_case_fields_are_normalized_before_dispatch() {
+    let prepared = prepare_gemini_body(json!({
+        "system_instruction": {"parts": [{"text": "be brief"}]},
+        "contents": [{"role": "user", "parts": [
+            {"text": "hello"},
+            {"inline_data": {"mime_type": "image/png", "data": "AAAA"}}
+        ]}],
+        "generation_config": {
+            "max_output_tokens": 64,
+            "top_p": 0.5,
+            "thinking_config": {"thinking_budget": 0}
+        },
+        "tools": [{"function_declarations": [{
+            "name": "lookup",
+            "parameters": {"type": "object", "properties": {"user_id": {"type": "string"}}}
+        }]}]
+    }))
+    .await
+    .unwrap();
+
+    let sent: Value = serde_json::from_slice(&prepared.body_bytes).unwrap();
+    assert_eq!(prepared.request_json, sent);
+    assert_eq!(sent["systemInstruction"]["parts"][0]["text"], "be brief");
+    assert_eq!(sent["generationConfig"]["maxOutputTokens"], 64);
+    assert_eq!(sent["generationConfig"]["topP"], 0.5);
+    assert_eq!(
+        sent["generationConfig"]["thinkingConfig"]["thinkingBudget"],
+        0
+    );
+    assert_eq!(
+        sent["contents"][0]["parts"][1]["inlineData"]["mimeType"],
+        "image/png"
+    );
+    assert_eq!(
+        sent["tools"][0]["functionDeclarations"][0]["parameters"]["properties"]["user_id"]["type"],
+        "string"
+    );
+    assert!(sent.get("system_instruction").is_none());
+    assert!(sent.get("generation_config").is_none());
+}
+
+#[tokio::test]
+async fn gemini_ambiguous_or_mismatched_fields_are_rejected() {
+    let both = json!({
+        "contents": [],
+        "systemInstruction": {"parts": [{"text": "a"}]},
+        "system_instruction": {"parts": [{"text": "b"}]}
+    });
+    assert!(prepare_gemini_body(both).await.is_err());
+    assert!(
+        prepare_gemini_body(json!({"contents": [], "model": "body-model"}))
+            .await
+            .is_err()
+    );
+    assert!(
+        prepare_gemini_body(json!({"contents": [], "model": "models/gemini-2.5-flash"}))
+            .await
+            .is_ok()
     );
 }

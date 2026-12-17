@@ -76,6 +76,12 @@ the request does not reach the provider. An intercept that translates the
 request to another provider sets that provider's model instead. Gemini
 selects streaming through the URL action, so a `stream` field in the request
 body does not change how Relay handles a `generateContent` request.
+Relay also accepts Gemini's snake_case field names, such as
+`system_instruction` and `generation_config`, and rewrites them to camelCase
+before intercepts, recording, or the provider see the request; a field sent in
+both spellings is rejected with a 400 response. A `model` field in the request
+body must name the same model as the URL, or Relay rejects the request with a
+400 response.
 
 The following diagram shows how Relay resolves an intercept outcome before
 managed execution.

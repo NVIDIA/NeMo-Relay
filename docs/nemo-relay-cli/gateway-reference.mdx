@@ -83,6 +83,10 @@ private Relay authentication and routing headers before forwarding requests.
 - `GET /v1/live` and `GET /v1/realtime` with a WebSocket upgrade (also available
   as `/live` and `/realtime`)
 
+For Gemini `generateContent`, the gateway rewrites Gemini's snake_case field
+names to camelCase before forwarding, and rejects a field sent in both spellings
+or a body `model` that differs from the model in the URL.
+
 ### Recorded Request Headers
 
 For managed inference calls, the gateway records eligible request headers under

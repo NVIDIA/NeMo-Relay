@@ -9334,12 +9334,17 @@ async fn spawn_gemini_capture_upstream() -> (TestServer, Arc<Mutex<Vec<Value>>>)
         request: Request<Body>,
     ) -> impl IntoResponse {
         let path = request.uri().path().to_string();
+        let goog_key = request
+            .headers()
+            .get("x-goog-api-key")
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
         let body = request.into_body().collect().await.unwrap().to_bytes();
         let payload: Value = serde_json::from_slice(&body).unwrap();
         captured
             .lock()
             .unwrap()
-            .push(json!({"path": path, "body": payload}));
+            .push(json!({"path": path, "goog_key": goog_key, "body": payload}));
         Json(json!({
             "candidates": [{
                 "content": {"role": "model", "parts": [{"text": "ok"}]},
@@ -9441,4 +9446,151 @@ async fn gateway_exposes_the_gemini_path_model_and_rejects_model_edits() {
         "/v1beta/models/gemini-2.5-flash:generateContent"
     );
     assert!(requests[0]["body"].get("model").is_none());
+}
+
+#[tokio::test]
+async fn gateway_sends_intercept_credentials_only_to_a_recognized_gemini_target() {
+    let intercept_name = "server-gateway-gemini-explicit-target";
+    let _ = deregister_llm_request_intercept(intercept_name);
+    let _cleanup = RequestInterceptCleanup(intercept_name);
+    let (target, target_requests) = spawn_gemini_capture_upstream().await;
+    let target_url = format!(
+        "{}/v1beta/models/gemini-2.5-flash:generateContent",
+        target.url()
+    );
+    register_llm_request_intercept(
+        intercept_name,
+        1,
+        false,
+        Arc::new(move |_name, mut request, annotated| {
+            let target_url = target_url.clone();
+            Box::pin(async move {
+                let Some(label) = request
+                    .headers
+                    .get("x-gemini-target-route")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+                else {
+                    return Ok(LlmRequestInterceptOutcome::new(request, annotated));
+                };
+                request.headers.insert(
+                    "x-nemo-relay-internal-dispatch-url".into(),
+                    json!(target_url),
+                );
+                request
+                    .headers
+                    .insert("x-nemo-relay-internal-dispatch-route".into(), json!(label));
+                request
+                    .headers
+                    .insert("x-goog-api-key".into(), json!("replacement-key"));
+                Ok(LlmRequestInterceptOutcome::new(request, annotated))
+            })
+        }),
+    )
+    .unwrap();
+
+    let (source, source_requests) = spawn_gemini_capture_upstream().await;
+    let mut config = test_config();
+    config.gemini_base_url = source.url();
+    let app = router(config);
+    let send = |label: &'static str| {
+        app.clone().oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v1beta/models/gemini-2.5-flash:generateContent")
+                .header("content-type", "application/json")
+                .header("x-goog-api-key", "caller-key")
+                .header("x-gemini-target-route", label)
+                .body(Body::from(
+                    json!({"contents": [{"role": "user", "parts": [{"text": "hello"}]}]})
+                        .to_string(),
+                ))
+                .unwrap(),
+        )
+    };
+
+    assert_eq!(
+        send("gemini.generate_content").await.unwrap().status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        send("not-a-route").await.unwrap().status(),
+        StatusCode::BAD_REQUEST
+    );
+
+    assert!(source_requests.lock().unwrap().is_empty());
+    let delivered = target_requests.lock().unwrap().clone();
+    assert_eq!(delivered.len(), 1);
+    assert_eq!(delivered[0]["goog_key"], "replacement-key");
+}
+
+#[tokio::test]
+async fn gateway_normalizes_gemini_snake_case_fields_for_intercepts_and_upstream() {
+    let intercept_name = "server-gateway-gemini-snake-case";
+    let _ = deregister_llm_request_intercept(intercept_name);
+    let _cleanup = RequestInterceptCleanup(intercept_name);
+    let observed = Arc::new(Mutex::new(Vec::new()));
+    let seen = observed.clone();
+    register_llm_request_intercept(
+        intercept_name,
+        1,
+        false,
+        Arc::new(move |_name, request, annotated| {
+            let seen = seen.clone();
+            Box::pin(async move {
+                if request.headers.get("x-gemini-snake-test").is_none() {
+                    return Ok(LlmRequestInterceptOutcome::new(request, annotated));
+                }
+                let annotated = annotated.expect("the Gemini route has a codec");
+                seen.lock().unwrap().push((
+                    serde_json::to_string(&annotated.messages).unwrap(),
+                    format!(
+                        "{:?}",
+                        annotated
+                            .params
+                            .as_ref()
+                            .and_then(|params| params.max_tokens)
+                    ),
+                ));
+                Ok(LlmRequestInterceptOutcome::new(request, Some(annotated)))
+            })
+        }),
+    )
+    .unwrap();
+
+    let (upstream, captured) = spawn_gemini_capture_upstream().await;
+    let mut config = test_config();
+    config.gemini_base_url = upstream.url();
+    let response = router(config)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v1beta/models/gemini-2.5-flash:generateContent")
+                .header("content-type", "application/json")
+                .header("x-goog-api-key", "caller-key")
+                .header("x-gemini-snake-test", "1")
+                .body(Body::from(
+                    json!({
+                        "system_instruction": {"parts": [{"text": "be brief"}]},
+                        "contents": [{"role": "user", "parts": [{"text": "hello"}]}],
+                        "generation_config": {"max_output_tokens": 64}
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let (messages, max_output_tokens) = observed.lock().unwrap()[0].clone();
+    assert!(messages.contains("be brief"), "{messages}");
+    assert_eq!(max_output_tokens, "Some(64)");
+    let requests = captured.lock().unwrap().clone();
+    assert_eq!(requests.len(), 1);
+    let body = &requests[0]["body"];
+    assert_eq!(body["systemInstruction"]["parts"][0]["text"], "be brief");
+    assert_eq!(body["generationConfig"]["maxOutputTokens"], 64);
+    assert!(body.get("system_instruction").is_none());
+    assert!(body.get("generation_config").is_none());
 }
