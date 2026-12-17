@@ -9,7 +9,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from nemo_relay.integrations.deepagents._events import emit_mark, event_base_name
-from nemo_relay.integrations.langchain.middleware import NemoRelayMiddleware
+from nemo_relay.integrations.langchain.middleware import GuardrailRejectionMode, NemoRelayMiddleware
 
 
 class NemoRelayDeepAgentsMiddleware(NemoRelayMiddleware):
@@ -18,6 +18,9 @@ class NemoRelayDeepAgentsMiddleware(NemoRelayMiddleware):
     Deep Agents is built on LangChain ``AgentMiddleware`` and LangGraph. This
     middleware keeps the existing NeMo Relay LangChain wrapping behavior, then
     emits Deep Agents configuration marks.
+
+    ``on_guardrail_rejection`` has the same meaning as in
+    ``NemoRelayMiddleware``.
     """
 
     def __init__(
@@ -28,8 +31,9 @@ class NemoRelayDeepAgentsMiddleware(NemoRelayMiddleware):
         skills: Sequence[str] | None = None,
         subagents: Sequence[Mapping[str, Any]] | None = None,
         backend_name: str | None = None,
+        on_guardrail_rejection: GuardrailRejectionMode = "raise",
     ) -> None:
-        super().__init__(name=name)
+        super().__init__(name=name, on_guardrail_rejection=on_guardrail_rejection)
         self._agent_name = agent_name
         self._skills = list(skills) if skills is not None else None
         self._subagents = list(subagents) if subagents is not None else None

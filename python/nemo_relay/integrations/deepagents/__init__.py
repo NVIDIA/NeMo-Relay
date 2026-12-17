@@ -10,6 +10,7 @@ from typing import Any, Literal
 
 from nemo_relay.integrations.deepagents.callbacks import NemoRelayDeepAgentsCallbackHandler
 from nemo_relay.integrations.deepagents.middleware import NemoRelayDeepAgentsMiddleware
+from nemo_relay.integrations.langchain.middleware import GuardrailRejectionMode
 
 
 def add_nemo_relay_integration(
@@ -17,6 +18,7 @@ def add_nemo_relay_integration(
     *,
     instrument_subagents: bool = True,
     position: Literal["outer", "inner"] = "inner",
+    on_guardrail_rejection: GuardrailRejectionMode = "raise",
     **overrides: Any,
 ) -> dict[str, Any]:
     """Attach NeMo Relay observability to ``create_deep_agent`` keyword arguments.
@@ -37,13 +39,20 @@ def add_nemo_relay_integration(
             This setting also applies to custom subagents defined as dictionaries.
             Deep Agents controls the order of built-in middleware. Existing
             Relay middleware keeps its position.
+        on_guardrail_rejection: Passed to each Relay middleware the helper
+            adds, including subagent middleware. ``"raise"`` (the default)
+            raises ``GuardrailRejectedError`` when a conditional-execution
+            guardrail rejects a tool call. ``"tool_message"`` returns the
+            rejection to the model as a ``ToolMessage``. Existing Relay
+            middleware keeps its own setting.
         **overrides: Keyword arguments that override values from ``kwargs``.
 
     Returns:
         dict[str, Any]: Arguments ready to pass to ``create_deep_agent``.
 
     Raises:
-        ValueError: If ``position`` is not ``"outer"`` or ``"inner"``.
+        ValueError: If ``position`` is not ``"outer"`` or ``"inner"``, or
+            ``on_guardrail_rejection`` is not ``"raise"`` or ``"tool_message"``.
     """
     if position not in ("outer", "inner"):
         raise ValueError('position must be "outer" or "inner"')
@@ -65,13 +74,16 @@ def add_nemo_relay_integration(
             skills=skills,
             subagents=subagent_summaries,
             backend_name=backend_name,
+            on_guardrail_rejection=on_guardrail_rejection,
         ),
         position,
     )
     observed["middleware"] = middleware
 
     if instrument_subagents and subagents:
-        observed["subagents"] = [_instrument_subagent(subagent, position) for subagent in subagents]
+        observed["subagents"] = [
+            _instrument_subagent(subagent, position, on_guardrail_rejection) for subagent in subagents
+        ]
 
     return observed
 
@@ -89,7 +101,11 @@ def _insert_middleware(
         middleware.append(new_middleware)
 
 
-def _instrument_subagent(subagent: Any, position: Literal["outer", "inner"]) -> Any:
+def _instrument_subagent(
+    subagent: Any,
+    position: Literal["outer", "inner"],
+    on_guardrail_rejection: GuardrailRejectionMode,
+) -> Any:
     if not isinstance(subagent, dict):
         return subagent
 
@@ -101,6 +117,7 @@ def _instrument_subagent(subagent: Any, position: Literal["outer", "inner"]) -> 
             agent_name=observed.get("name"),
             skills=_string_sequence(observed.get("skills")),
             subagents=None,
+            on_guardrail_rejection=on_guardrail_rejection,
         ),
         position,
     )
