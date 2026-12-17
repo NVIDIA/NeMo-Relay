@@ -254,7 +254,8 @@ When `detector` is set and you do not specify `unmasked_prefix` or
 - `phone`: Preserves the last four digits while keeping separators intact
 - `api_key`: Preserves the vendor-style prefix such as `sk-` and the last four characters
 - `ip_address`: Preserves the last octet
-- `ipv6`: Preserves the last segment
+- `ipv6`: Preserves the last segment, or only the last octet when the address ends in an
+  embedded IPv4 address such as `::ffff:192.0.2.1`
 - `url`: Preserves the scheme and host, then collapses the path/query tail
 - `uuid`: Preserves the last four characters
 - `bearer_token`: Preserves the auth scheme and the last four characters
