@@ -25,6 +25,9 @@ Route Deep Agents model/tool calls through NeMo Relay and emit semantic events.
 Deep Agents is built on LangChain ``AgentMiddleware`` and LangGraph. This
 middleware keeps the existing NeMo Relay LangChain wrapping behavior, then
 emits Deep Agents configuration marks.
+
+``on_guardrail_rejection`` has the same meaning as in
+``NemoRelayMiddleware``.
 ```
 
 #### Methods
@@ -32,7 +35,7 @@ emits Deep Agents configuration marks.
 ##### `NemoRelayDeepAgentsMiddleware`
 
 ```python
-def NemoRelayDeepAgentsMiddleware(*, name: str = 'NemoRelayDeepAgentsMiddleware', agent_name: str | None = None, skills: Sequence[str] | None = None, subagents: Sequence[Mapping[str, Any]] | None = None, backend_name: str | None = None) -> None
+def NemoRelayDeepAgentsMiddleware(*, name: str = 'NemoRelayDeepAgentsMiddleware', agent_name: str | None = None, skills: Sequence[str] | None = None, subagents: Sequence[Mapping[str, Any]] | None = None, backend_name: str | None = None, on_guardrail_rejection: GuardrailRejectionMode = 'raise') -> None
 ```
 
 Create an instance.

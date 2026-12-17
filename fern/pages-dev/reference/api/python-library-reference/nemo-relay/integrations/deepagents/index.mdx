@@ -20,7 +20,7 @@ NeMo Relay integrations for Deep Agents.
 ### `add_nemo_relay_integration`
 
 ```python
-def add_nemo_relay_integration(kwargs: Mapping[str, Any] | None = None, *, instrument_subagents: bool = True, position: Literal['outer', 'inner'] = 'inner', **overrides: Any) -> dict[str, Any]
+def add_nemo_relay_integration(kwargs: Mapping[str, Any] | None = None, *, instrument_subagents: bool = True, position: Literal['outer', 'inner'] = 'inner', on_guardrail_rejection: GuardrailRejectionMode = 'raise', **overrides: Any) -> dict[str, Any]
 ```
 
 Attach NeMo Relay observability to `create_deep_agent` keyword arguments.
@@ -42,17 +42,25 @@ Args:
         This setting also applies to custom subagents defined as dictionaries.
         Deep Agents controls the order of built-in middleware. Existing
         Relay middleware keeps its position.
+    on_guardrail_rejection: Passed to each Relay middleware the helper
+        adds, including subagent middleware. ``"raise"`` (the default)
+        raises ``GuardrailRejectedError`` when a conditional-execution
+        guardrail rejects a tool call. ``"tool_message"`` returns the
+        rejection to the model as a ``ToolMessage``. Existing Relay
+        middleware keeps its own setting.
     **overrides: Keyword arguments that override values from ``kwargs``.
 
 Returns:
     dict[str, Any]: Arguments ready to pass to ``create_deep_agent``.
 
 Raises:
-    ValueError: If ``position`` is not ``"outer"`` or ``"inner"``.
+    ValueError: If ``position`` is not ``"outer"`` or ``"inner"``, or
+        ``on_guardrail_rejection`` is not ``"raise"`` or ``"tool_message"``.
 ```
 
 ## Re-exports
 
+- [`GuardrailRejectionMode`](/reference/api/python-library-reference/nemo-relay/integrations/langchain/middleware#type-aliases-and-constants)
 - [`NemoRelayDeepAgentsCallbackHandler`](/reference/api/python-library-reference/nemo-relay/integrations/deepagents/callbacks#classes)
 - [`NemoRelayDeepAgentsMiddleware`](/reference/api/python-library-reference/nemo-relay/integrations/deepagents/middleware#classes)
 

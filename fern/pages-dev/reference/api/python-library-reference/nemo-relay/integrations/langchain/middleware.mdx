@@ -24,6 +24,14 @@ Route LangChain agent model and tool calls through NeMo Relay.
 ```text
 This uses LangChain's public ``AgentMiddleware`` hooks. It applies to agents
 built with ``langchain.agents.create_agent(..., middleware=[...])``.
+
+Args:
+    name: Middleware name used by LangChain graph nodes and traces.
+    on_guardrail_rejection: What to do when a conditional-execution
+        guardrail rejects a tool call. ``"raise"`` (the default) raises
+        ``GuardrailRejectedError`` and ends the agent run. ``"tool_message"``
+        returns a ``ToolMessage`` with ``status="error"`` instead, so the
+        model sees the rejection and the agent loop continues.
 ```
 
 #### Attributes
@@ -43,7 +51,7 @@ Middleware name used by LangChain graph nodes and traces.
 ##### `NemoRelayMiddleware`
 
 ```python
-def NemoRelayMiddleware(*, name: str = 'NemoRelayMiddleware') -> None
+def NemoRelayMiddleware(*, name: str = 'NemoRelayMiddleware', on_guardrail_rejection: GuardrailRejectionMode = 'raise') -> None
 ```
 
 Create an instance.
@@ -79,4 +87,8 @@ async def awrap_tool_call(request: ToolCallRequest, handler: Callable[[ToolCallR
 ```
 
 Wrap an async LangChain agent tool call in NeMo Relay tool execution.
+
+## Type Aliases And Constants
+
+- `GuardrailRejectionMode`
 

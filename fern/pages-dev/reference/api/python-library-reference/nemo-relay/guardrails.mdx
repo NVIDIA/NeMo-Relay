@@ -33,6 +33,37 @@ Example::
     nemo_relay.guardrails.register_tool_sanitize_request("redact", 10, redact)
 ```
 
+## Classes
+
+### `GuardrailRejectedError(RuntimeError)`
+
+A conditional-execution guardrail rejected a tool or LLM call.
+
+```text
+Subclasses ``RuntimeError``, so existing ``except RuntimeError`` handlers
+still catch rejections. The message keeps the ``guardrail rejected: <reason>``
+form.
+
+Attributes:
+    reason: Rejection reason returned by the guardrail.
+    tool_name: Name of the rejected tool. ``None`` for LLM calls, for the
+        standalone ``conditional_execution`` helpers, and for rejections a
+        callback raises without setting it.
+    tool_call_id: Provider tool-call ID passed to the rejected managed
+        tool call. ``None`` when the call had no ID, and in the same cases
+        as ``tool_name``.
+```
+
+#### Methods
+
+##### `GuardrailRejectedError`
+
+```python
+def GuardrailRejectedError(reason: str, *, tool_name: str | None = None, tool_call_id: str | None = None) -> None
+```
+
+Create an instance.
+
 ## Functions
 
 ### `register_mark_sanitize`
