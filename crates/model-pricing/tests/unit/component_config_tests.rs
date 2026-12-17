@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use super::*;
-use crate::catalog::{pricing_catalog_sources_from_config, resolve_pricing};
+use crate::catalog::{
+    pricing_catalog_sources_from_config, resolve_pricing,
+    validated_pricing_catalog_sources_from_config,
+};
 use crate::{PricingCatalog, PricingSourceConfig};
 use serde_json::{Value, json};
 
@@ -63,6 +66,65 @@ fn component_config_and_source_resolution_preserve_precedence() {
         "model"
     );
     assert!(resolve_pricing(&sources, Some("other"), "missing-model").is_none());
+}
+
+#[test]
+fn validated_sources_keep_overlapping_tiers_from_resolution() {
+    let mut document = catalog_json();
+    let rates = document["entries"][0]["rates"].take();
+    document["entries"][0]["rates"] = Value::Null;
+    document["entries"][0]["rate_schedule"] = json!({
+        "type": "prompt_token_threshold",
+        "tiers": [
+            { "max_prompt_tokens": 200, "rates": rates },
+            { "min_prompt_tokens": 100, "rates": rates }
+        ]
+    });
+    // Deserializing skips validation, as it does for inline catalogs in plugin config.
+    let overlapping: PricingCatalog = serde_json::from_value(document).unwrap();
+
+    for (source, label) in [
+        (
+            PricingSourceConfig::Inline {
+                catalog: overlapping.clone(),
+            },
+            "inline:1",
+        ),
+        (
+            PricingSourceConfig::File {
+                path: "pricing.json".into(),
+            },
+            "file:pricing.json",
+        ),
+    ] {
+        let config = PricingConfig {
+            sources: vec![PricingSourceConfig::Inline { catalog: catalog() }, source],
+        };
+        let error = validated_pricing_catalog_sources_from_config(
+            &config,
+            |_| Ok(overlapping.clone()),
+            |source, error| format!("{source}: {error}"),
+        )
+        .unwrap_err();
+        assert_eq!(
+            error,
+            format!(
+                "{label}: model pricing entry 0 has invalid \
+                 rate_schedule.tiers[1].min_prompt_tokens \
+                 (overlaps rate_schedule.tiers[0] with max_prompt_tokens 200): 100"
+            )
+        );
+    }
+
+    let sources = validated_pricing_catalog_sources_from_config(
+        &PricingConfig {
+            sources: vec![PricingSourceConfig::Inline { catalog: catalog() }],
+        },
+        |_| unreachable!("no file sources"),
+        |_, error| error,
+    )
+    .unwrap();
+    assert!(resolve_pricing(&sources, Some("test"), "model").is_some());
 }
 
 #[test]

@@ -154,6 +154,17 @@ running either command. Use `--user` for the user configuration file or
 source ahead of existing sources by default. Use `--append` to keep it as a
 fallback.
 
+## Invalid Pricing Configuration
+
+If any enabled pricing source is invalid or unreadable, plugin activation fails
+with an error that describes the problem. Relay does not skip the invalid source
+or continue with model pricing disabled. Correct the configuration, then start
+Relay again.
+
+Run `nemo-relay model-pricing validate <path/to/pricing.json>` to check a catalog
+file, or `nemo-relay doctor` to check the configured sources, before you start
+Relay.
+
 ## Verify the Active Configuration
 
 Run the following command to resolve a model against the configured catalogs:
