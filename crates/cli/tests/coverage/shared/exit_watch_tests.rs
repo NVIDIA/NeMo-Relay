@@ -7,6 +7,9 @@ use std::time::{Duration, Instant};
 use super::*;
 use crate::bootstrap::state::process_identity;
 
+#[path = "pidfd_probe.rs"]
+pub(crate) mod pidfd_probe;
+
 #[test]
 fn waiting_child_fixture() {
     if std::env::var_os("NEMO_RELAY_TEST_EXIT_WATCH_FIXTURE").is_some() {
@@ -29,11 +32,21 @@ fn waiting_child() -> Child {
         .unwrap()
 }
 
+fn attach(pid: u32, start_identity: u64) -> Option<ProcessExitWatch> {
+    ProcessExitWatch::attach(pid, start_identity, pid_namespace().unwrap())
+}
+
 #[test]
 fn an_exit_is_reported_only_once_it_happened() {
     let mut child = waiting_child();
-    let identity = process_identity(child.id()).unwrap();
-    let watch = ProcessExitWatch::attach(child.id(), identity).expect("a live process is watched");
+    let watch = attach(child.id(), process_identity(child.id()).unwrap());
+    if !pidfd_probe::host_can_watch_processes() {
+        assert!(watch.is_none(), "an unsupported host gives no watch");
+        drop(child.stdin.take());
+        child.wait().unwrap();
+        return;
+    }
+    let watch = watch.expect("a live process is watched");
     std::thread::sleep(Duration::from_millis(100));
     assert!(!watch.has_exited());
     drop(child.stdin.take());
@@ -45,16 +58,19 @@ fn an_exit_is_reported_only_once_it_happened() {
     child.wait().unwrap();
 }
 
-/// A PID alone proves nothing: it can be reused, or belong to a process that is already gone.
+/// A PID alone proves nothing: it can be reused, belong to a process that is already gone, or
+/// name a different process in another PID namespace.
 #[test]
 fn only_the_expected_live_process_is_watched() {
     let mut child = waiting_child();
     let pid = child.id();
     let identity = process_identity(pid).unwrap();
-    assert!(ProcessExitWatch::attach(pid, identity + 1).is_none());
-    assert!(ProcessExitWatch::attach(0, identity).is_none());
+    let another_namespace = pid_namespace().unwrap() + 1;
+    assert!(ProcessExitWatch::attach(pid, identity, another_namespace).is_none());
+    assert!(attach(pid, identity + 1).is_none());
+    assert!(attach(0, identity).is_none());
     drop(child.stdin.take());
     child.wait().unwrap();
     // Windows keeps an exited process visible while anything holds a handle to it.
-    assert!(ProcessExitWatch::attach(pid, identity).is_none_or(|watch| watch.has_exited()));
+    assert!(attach(pid, identity).is_none_or(|watch| watch.has_exited()));
 }

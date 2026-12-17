@@ -485,17 +485,17 @@ reported by the MCP clients on its route, which watch the worker process. The
 client that launched the worker watches its own child. Other clients watch the
 process that the daemon describes in `ReuseWorker`: the worker sends its process
 ID and start time when it registers or recovers, and a client watches only a
-running process that matches both. Once the worker's control connection has
-closed, the daemon accepts the first report, skips the 30-second recovery
-window, and launches one replacement. The daemon refuses a report while the
-worker's control connection is open, and only an MCP client on the worker's
-route can send one.
+running process that matches both. On Linux, the client must also share the
+worker's process ID namespace. Once the worker's control connection has closed,
+the daemon accepts the first report, skips the 30-second recovery window, and
+launches one replacement. The daemon refuses a report while the worker's control
+connection is open, and only an MCP client on the worker's route can send one.
 
 The 30-second recovery window still applies when no client can confirm that the
-process exited. Examples are an MCP client in another process namespace, a Linux
-kernel older than 5.3, and a daemon, worker, or MCP client from a release that
-does not share the worker process. It also applies to a worker that exits
-before it reconnects to a restarted daemon.
+process exited. Examples are an MCP client in another process ID namespace, such
+as a separate container, a Linux kernel older than 5.3, and a daemon, worker, or
+MCP client from a release that does not share the worker process. It also
+applies to a worker that exits before it reconnects to a restarted daemon.
 
 When the last MCP reference leaves, a ready worker starts draining immediately
 by default, or after the configured idle period expires. A session arriving

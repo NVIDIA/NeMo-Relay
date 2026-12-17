@@ -214,6 +214,7 @@ fn reused_worker_information_is_compatible_in_both_directions() {
             process: WorkerProcess {
                 pid: 4242,
                 start_identity: u64::MAX,
+                pid_namespace: 9,
             },
         }),
     };

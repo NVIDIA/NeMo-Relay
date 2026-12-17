@@ -5,14 +5,35 @@
 
 use crate::bootstrap::state::process_identity;
 
+/// Identifies the namespace that this process's PIDs belong to.
+#[cfg(target_os = "linux")]
+pub(crate) fn pid_namespace() -> Option<u64> {
+    use std::os::unix::fs::MetadataExt;
+
+    // The link resolves to the namespace itself, whose inode is its identity on this host.
+    std::fs::metadata("/proc/self/ns/pid")
+        .ok()
+        .map(|namespace| namespace.ino())
+}
+
+/// Every process on these platforms shares one PID namespace.
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn pid_namespace() -> Option<u64> {
+    Some(0)
+}
+
 /// Watches one process until the operating system reports that it exited.
 pub(crate) struct ProcessExitWatch(platform::Handle);
 
 impl ProcessExitWatch {
     /// Attaches to the expected process, or returns `None` if another one holds the PID or the
-    /// platform cannot watch it. A missing process is not evidence of an exit: the caller may be
-    /// in another PID namespace, or lack permission to see it.
-    pub(crate) fn attach(pid: u32, start_identity: u64) -> Option<Self> {
+    /// platform cannot watch it. A missing process is not evidence of an exit: the caller may lack
+    /// permission to see it.
+    pub(crate) fn attach(pid: u32, start_identity: u64, namespace: u64) -> Option<Self> {
+        // Another namespace can have an unrelated process with the same PID and start tick.
+        if pid_namespace()? != namespace {
+            return None;
+        }
         // The handle pins whichever process holds the PID now, so checking the identity after
         // opening it rules out a PID reused before or during the attach.
         let handle = platform::open(pid)?;
@@ -141,4 +162,4 @@ mod platform {
 
 #[cfg(test)]
 #[path = "../../tests/coverage/shared/exit_watch_tests.rs"]
-mod tests;
+pub(crate) mod tests;

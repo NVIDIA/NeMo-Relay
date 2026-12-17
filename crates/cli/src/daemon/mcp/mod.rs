@@ -1183,7 +1183,7 @@ fn watch_reused_worker(lease: &mut McpSession, worker: Option<ReusedWorker>) {
         .filter(|_| lease.worker_exit_report && !launched_here)
         .and_then(|worker| {
             let process = worker.process;
-            ProcessExitWatch::attach(process.pid, process.start_identity)
+            ProcessExitWatch::attach(process.pid, process.start_identity, process.pid_namespace)
                 .map(|watch| (worker.activation_id, watch))
         });
 }

@@ -463,20 +463,23 @@ impl WorkerLaunch {
 }
 
 /// Identifies one worker process on the machine that runs it. The start identity tells the
-/// process apart from a later one that reuses its PID.
+/// process apart from a later one that reuses its PID, and the namespace from one that has the
+/// same PID in another container.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct WorkerProcess {
     pub(crate) pid: u32,
     pub(crate) start_identity: u64,
+    pub(crate) pid_namespace: u64,
 }
 
 impl WorkerProcess {
-    /// Returns `None` where the platform has no process start identity.
+    /// Returns `None` where the process cannot be identified.
     pub(crate) fn current() -> Option<Self> {
         let pid = std::process::id();
         Some(Self {
             pid,
             start_identity: crate::bootstrap::state::process_identity(pid)?,
+            pid_namespace: crate::process::exit_watch::pid_namespace()?,
         })
     }
 }

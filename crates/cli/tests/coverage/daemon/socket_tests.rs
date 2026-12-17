@@ -1918,6 +1918,7 @@ const WORKER_PROCESS: crate::daemon::common::protocol::WorkerProcess =
     crate::daemon::common::protocol::WorkerProcess {
         pid: 4242,
         start_identity: 7,
+        pid_namespace: 9,
     };
 
 struct ReadyWorker {

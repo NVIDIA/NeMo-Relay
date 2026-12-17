@@ -5175,6 +5175,7 @@ async fn a_recovered_worker_is_watchable_only_with_its_launch_and_process() {
     let process = WorkerProcess {
         pid: 4242,
         start_identity: 7,
+        pid_namespace: 9,
     };
     for (launch, process, watchable) in [
         (Some("launch-activation"), Some(process), true),

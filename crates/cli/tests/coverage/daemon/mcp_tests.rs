@@ -4,6 +4,7 @@
 use super::*;
 use crate::daemon::common::control::ACTIVATION_LIFETIME_MS;
 use crate::daemon::common::protocol::WorkerProcess;
+use crate::process::exit_watch::tests::pidfd_probe::host_can_watch_processes;
 use tokio::net::TcpListener;
 
 #[test]
@@ -1240,6 +1241,7 @@ fn worker_process(child: &ActivationChild) -> WorkerProcess {
     WorkerProcess {
         pid,
         start_identity: crate::bootstrap::state::process_identity(pid).unwrap(),
+        pid_namespace: crate::process::exit_watch::pid_namespace().unwrap(),
     }
 }
 
@@ -1250,6 +1252,9 @@ async fn an_mcp_reports_the_exit_of_a_worker_it_reused() {
     use crate::daemon::common::socket::Request;
     use futures_util::StreamExt;
 
+    if !host_can_watch_processes() {
+        return;
+    }
     let (mut child, _address) = pending_worker_fixture().await;
     let stdin = child.child.take_stdin().unwrap();
     let directive = reuse_directive("activation-1", worker_process(&child));
@@ -1308,7 +1313,8 @@ async fn an_mcp_reports_the_exit_of_a_worker_it_reused() {
 }
 
 /// Anything short of the exact live process keeps the broker's reconnect grace: a reused PID, a
-/// worker or daemon that sends no process, and a daemon that would not accept the report.
+/// worker in another PID namespace, a worker or daemon that sends no process, and a daemon that
+/// would not accept the report.
 #[tokio::test]
 async fn a_reused_worker_that_cannot_be_identified_is_not_watched() {
     let (mut child, _address) = pending_worker_fixture().await;
@@ -1318,12 +1324,17 @@ async fn a_reused_worker_that_cannot_be_identified_is_not_watched() {
         start_identity: process.start_identity + 1,
         ..process
     };
+    let another_namespace = WorkerProcess {
+        pid_namespace: process.pid_namespace + 1,
+        ..process
+    };
     let older_peer = BrokerDirective::ReuseWorker {
         endpoint: "http://127.0.0.1:2".into(),
         worker: None,
     };
     for (directive, accepts_reports) in [
         (reuse_directive("activation-1", reused_pid), true),
+        (reuse_directive("activation-1", another_namespace), true),
         (older_peer, true),
         (reuse_directive("activation-1", process), false),
     ] {
@@ -1341,6 +1352,9 @@ async fn a_reused_worker_that_cannot_be_identified_is_not_watched() {
 /// repeated after the exit must not drop the watch that is about to report it.
 #[tokio::test]
 async fn the_watch_follows_the_worker_on_the_route() {
+    if !host_can_watch_processes() {
+        return;
+    }
     let (mut child, _address) = pending_worker_fixture().await;
     let stdin = child.child.take_stdin().unwrap();
     let process = worker_process(&child);
