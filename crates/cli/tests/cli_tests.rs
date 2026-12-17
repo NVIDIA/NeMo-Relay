@@ -4802,6 +4802,10 @@ tiers = [
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", &xdg)
         .env("HOME", temp.path())
+        .env(
+            "NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR",
+            temp.path().join("system"),
+        )
         .args(["model-pricing", "resolve", "custom-model"])
         .args(["--prompt-tokens", "150"])
         .output()
@@ -4811,7 +4815,9 @@ tiers = [
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
         stderr.contains("invalid model pricing catalog 'inline:0'")
-            && stderr.contains("overlapping rate_schedule.tiers[0] and rate_schedule.tiers[1]"),
+            && stderr.contains(
+                "rate_schedule.tiers[1].min_prompt_tokens (overlaps rate_schedule.tiers[0]"
+            ),
         "stderr was:\n{stderr}"
     );
 }

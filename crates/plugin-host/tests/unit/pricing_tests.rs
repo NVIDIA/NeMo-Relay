@@ -127,7 +127,7 @@ fn test_overlapping_pricing_tiers_stop_host_activation() {
         .to_string();
 
     assert!(
-        error.contains("overlapping rate_schedule.tiers[0] and rate_schedule.tiers[1]"),
+        error.contains("rate_schedule.tiers[1].min_prompt_tokens (overlaps rate_schedule.tiers[0]"),
         "unexpected error: {error}"
     );
 }

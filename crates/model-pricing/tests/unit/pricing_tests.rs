@@ -1031,8 +1031,8 @@ fn test_pricing_catalog_rejects_invalid_rate_schedules() {
     ]));
     assert_eq!(
         reversed_bounds.to_string(),
-        "model pricing entry 0 has min_prompt_tokens 20 greater than max_prompt_tokens 10 \
-         at rate_schedule.tiers[0]"
+        "model pricing entry 0 has invalid rate_schedule.tiers[0].min_prompt_tokens \
+         (greater than max_prompt_tokens 10): 20"
     );
 
     let invalid_tier_rate = pricing_catalog_error(json!([
@@ -1066,38 +1066,64 @@ fn test_pricing_catalog_rejects_invalid_rate_schedules() {
 
 #[test]
 fn test_pricing_catalog_rejects_overlapping_or_gapped_tiers() {
-    let overlap = |first, second, tokens| {
+    let invalid = |tier, problem, min| {
         format!(
-            "model pricing entry 0 has overlapping rate_schedule.tiers[{first}] and \
-             rate_schedule.tiers[{second}]: both match {tokens} input tokens"
-        )
-    };
-    let gap = |first, second, start, end| {
-        format!(
-            "model pricing entry 0 has a gap between rate_schedule.tiers[{first}] and \
-             rate_schedule.tiers[{second}]: no tier matches {start} to {end} input tokens"
+            "model pricing entry 0 has invalid rate_schedule.tiers[{tier}].min_prompt_tokens \
+             ({problem}): {min}"
         )
     };
 
     for (bounds, expected) in [
         (
             vec![(None, Some(200_000)), (Some(100_000), None)],
-            overlap(0, 1, 100_000),
+            invalid(
+                1,
+                "overlaps rate_schedule.tiers[0] with max_prompt_tokens 200000",
+                100_000,
+            ),
         ),
         // Bounds are inclusive, so a shared boundary matches both tiers.
         (
             vec![(None, Some(100)), (Some(100), None)],
-            overlap(0, 1, 100),
+            invalid(
+                1,
+                "overlaps rate_schedule.tiers[0] with max_prompt_tokens 100",
+                100,
+            ),
         ),
-        (vec![(None, None), (Some(100), None)], overlap(0, 1, 100)),
+        (
+            vec![(None, None), (Some(100), None)],
+            invalid(
+                1,
+                "overlaps rate_schedule.tiers[0] without max_prompt_tokens",
+                100,
+            ),
+        ),
+        // Two unbounded tiers both start at zero.
+        (
+            vec![(None, Some(100)), (None, None)],
+            invalid(
+                0,
+                "overlaps rate_schedule.tiers[1] without max_prompt_tokens",
+                0,
+            ),
+        ),
         (
             vec![(None, Some(100)), (Some(200), None)],
-            gap(0, 1, 101, 199),
+            invalid(
+                1,
+                "leaves a gap after rate_schedule.tiers[0] with max_prompt_tokens 100",
+                200,
+            ),
         ),
         // Errors name tiers by their position in the catalog, not by sorted order.
         (
             vec![(Some(200), None), (None, Some(100))],
-            gap(1, 0, 101, 199),
+            invalid(
+                0,
+                "leaves a gap after rate_schedule.tiers[1] with max_prompt_tokens 100",
+                200,
+            ),
         ),
     ] {
         let err = pricing_catalog_error(json!([tiered_pricing_entry(&bounds)]));
