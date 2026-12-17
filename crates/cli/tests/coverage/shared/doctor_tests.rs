@@ -3303,6 +3303,15 @@ async fn collect_observability_reports_pricing_disabled_empty_inline_and_invalid
     assert_eq!(checks[0].status, Status::Pass);
     assert!(checks[0].details.contains("inline:0 valid (1 entries)"));
 
+    let invalid_inline: PricingSourceConfig = serde_json::from_value(serde_json::json!({
+        "type": "inline",
+        "catalog": {"version": 2, "entries": []}
+    }))
+    .unwrap();
+    let invalid_check = pricing_source_check(0, &invalid_inline);
+    assert_eq!(invalid_check.status, Status::Fail);
+    assert!(invalid_check.details.contains("inline:0 invalid catalog"));
+
     let temp = tempfile::tempdir().unwrap();
     let invalid = temp.path().join("pricing.json");
     std::fs::write(&invalid, r#"{"version":1,"entries":[{"bad":true}]}"#).unwrap();
