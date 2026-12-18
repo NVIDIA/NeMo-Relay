@@ -1876,6 +1876,8 @@ pub struct EventLookupMaps {
     pub tool_call_ids: std::collections::HashMap<Uuid, String>,
     pub suppressed_llm_events: HashSet<Uuid>,
     pub supplemental_llm_metrics: HashMap<Uuid, AtifMetrics>,
+    mirrored_gateway_usage: HashSet<Uuid>,
+    mirrored_usage_owners: HashSet<Uuid>,
     /// Bookkeeping-only `llm` and `tool` scopes (Hermes shared-metrics scopes and
     /// response-less wrapping `llm` containers) skipped uniformly for both start and end.
     pub bookkeeping_scope_uuids: HashSet<Uuid>,
@@ -1952,6 +1954,8 @@ impl EventLookupMaps {
             tool_call_ids: build_tool_call_correlations(&filtered_tool_correlation_events),
             suppressed_llm_events: llm_dedupe.suppressed_events,
             supplemental_llm_metrics: llm_dedupe.supplemental_metrics,
+            mirrored_gateway_usage: llm_dedupe.mirrored_gateway_usage,
+            mirrored_usage_owners: llm_dedupe.mirrored_usage_owners,
             bookkeeping_scope_uuids,
         }
     }
@@ -2181,6 +2185,8 @@ fn llm_end_is_bookkeeping(event: &EventView<'_>) -> bool {
 pub struct LlmDedupeLookups {
     pub suppressed_events: HashSet<Uuid>,
     pub supplemental_metrics: HashMap<Uuid, AtifMetrics>,
+    mirrored_gateway_usage: HashSet<Uuid>,
+    mirrored_usage_owners: HashSet<Uuid>,
 }
 
 #[derive(Default)]
@@ -2206,6 +2212,8 @@ pub struct LlmSpanCandidate {
     pub hook_instrumentation: bool,
     pub gateway_instrumentation: bool,
     pub non_exact_provider_payload: bool,
+    response_id: Option<String>,
+    switchyard_completion: bool,
 }
 
 pub(crate) fn build_llm_dedupe(events: &[&EventView<'_>]) -> LlmDedupeLookups {
@@ -2217,6 +2225,56 @@ pub(crate) fn build_llm_dedupe(events: &[&EventView<'_>]) -> LlmDedupeLookups {
             if same_physical_llm_request(left, right) {
                 suppress_lower_fidelity_llm_span(left, right, &mut lookups);
             }
+        }
+    }
+
+    // The gateway carries the client response; its native completion owns the usage.
+    // Keep both steps and move supplementary usage fields to the physical completion.
+    for gateway in candidates
+        .iter()
+        .filter(|span| span.gateway_instrumentation)
+    {
+        let Some(gateway_usage) = &gateway.end_metrics else {
+            continue;
+        };
+        if gateway.response_id.is_none()
+            || gateway_usage.prompt_tokens.is_none()
+            || gateway_usage.completion_tokens.is_none()
+            || lookups.suppressed_events.contains(&gateway.uuid)
+        {
+            continue;
+        }
+        // A provider or replay may reuse response IDs. Prefer the final matching completion.
+        let completion = candidates
+            .iter()
+            .filter(|span| {
+                span.switchyard_completion
+                    && span.parent_uuid == Some(gateway.uuid)
+                    && span.response_id == gateway.response_id
+                    && gateway.start_ts <= span.start_ts
+                    && span.end_ts <= gateway.end_ts
+                    && compatible_model_names(gateway, span)
+                    && !lookups.suppressed_events.contains(&span.uuid)
+                    && span.end_metrics.as_ref().is_some_and(|usage| {
+                        usage.prompt_tokens == gateway_usage.prompt_tokens
+                            && usage.completion_tokens == gateway_usage.completion_tokens
+                    })
+            })
+            .max_by_key(|span| (span.end_ts, span.uuid));
+        if let Some(completion) = completion {
+            lookups.mirrored_gateway_usage.insert(gateway.uuid);
+            lookups.mirrored_usage_owners.insert(completion.uuid);
+            let mut transferred_usage = gateway_usage.clone();
+            if let Some(supplemental) = lookups.supplemental_metrics.get(&gateway.uuid) {
+                merge_metrics_fields(&mut transferred_usage, supplemental);
+            }
+            merge_metrics_fields(
+                lookups
+                    .supplemental_metrics
+                    .entry(completion.uuid)
+                    .or_default(),
+                &transferred_usage,
+            );
         }
     }
 
@@ -2279,6 +2337,16 @@ impl LlmSpanCandidate {
                 || is_gateway_instrumented_llm_event(end),
             non_exact_provider_payload: has_non_exact_provider_payload(start)
                 || has_non_exact_provider_payload(end),
+            response_id: end
+                .data()
+                .and_then(|output| json_string_at(output, &["id"]))
+                .filter(|id| !id.is_empty()),
+            switchyard_completion: end.name() == "libsy.client_call"
+                && end
+                    .metadata()
+                    .and_then(|meta| meta.get("switchyard.call_phase"))
+                    .and_then(Json::as_str)
+                    == Some("completion"),
         })
     }
 }
@@ -2858,6 +2926,7 @@ impl PendingAgentStep {
 #[doc(hidden)]
 pub struct StepConversionState {
     pub steps: Vec<AtifStep>,
+    mirrored_usage_owner_steps: HashSet<usize>,
     pub last_tool_call_map: std::collections::HashMap<String, String>,
     pub tool_scope_call_ids: std::collections::HashMap<Uuid, String>,
     pub active_tool_call_id: Option<String>,
@@ -3254,19 +3323,28 @@ impl StepConversionState {
             "nemo_relay",
         );
 
-        let metrics = merge_metrics(
-            {
-                let normalized_response = event.normalized_llm_response();
-                extract_metrics(
-                    event.host.pricing_snapshot().as_ref(),
-                    output,
-                    Some(event.name()),
-                    paired_start_model.or_else(|| event.model_name()),
-                    normalized_response.as_deref(),
+        let mirrored_gateway_usage = lookups.mirrored_gateway_usage.contains(&event.uuid());
+        let metrics = (!mirrored_gateway_usage)
+            .then(|| {
+                merge_metrics(
+                    {
+                        let normalized_response = event.normalized_llm_response();
+                        extract_metrics(
+                            event.host.pricing_snapshot().as_ref(),
+                            output,
+                            Some(event.name()),
+                            paired_start_model.or_else(|| event.model_name()),
+                            normalized_response.as_deref(),
+                        )
+                    },
+                    lookups.supplemental_llm_metrics.get(&event.uuid()),
                 )
-            },
-            lookups.supplemental_llm_metrics.get(&event.uuid()),
-        );
+            })
+            .flatten();
+
+        if lookups.mirrored_usage_owners.contains(&event.uuid()) {
+            self.mirrored_usage_owner_steps.insert(self.steps.len());
+        }
 
         self.steps.push(AtifStep {
             step_id: 0,
@@ -3282,7 +3360,7 @@ impl StepConversionState {
             tool_calls,
             observation: None,
             metrics,
-            llm_call_count: Some(1),
+            llm_call_count: Some(u64::from(!mirrored_gateway_usage)),
             is_copied_context: None,
             extra: None,
         });
@@ -3620,7 +3698,7 @@ impl StepConversionState {
         self.flush_observations();
         self.flush_deferred_observations_as_standalone();
         self.finalize_agent_extra();
-        remove_projected_tool_call_duplicates(&mut self.steps);
+        remove_projected_tool_call_duplicates(&mut self.steps, &self.mirrored_usage_owner_steps);
         for step in &mut self.steps {
             fold_codex_shell_wrapper(step);
         }
@@ -3798,7 +3876,10 @@ fn codex_command_literal(value: &str) -> Option<(String, &str)> {
     None
 }
 
-pub(crate) fn remove_projected_tool_call_duplicates(steps: &mut Vec<AtifStep>) {
+pub(crate) fn remove_projected_tool_call_duplicates(
+    steps: &mut Vec<AtifStep>,
+    usage_owner_steps: &HashSet<usize>,
+) {
     let mut observed_later = HashSet::new();
     let mut keep = vec![true; steps.len()];
 
@@ -3807,7 +3888,9 @@ pub(crate) fn remove_projected_tool_call_duplicates(steps: &mut Vec<AtifStep>) {
             observed_later.clear();
             continue;
         }
-        if projected_tool_call_duplicate(step, &observed_later) {
+        // The mirrored gateway no longer carries the completion's usage.
+        if !usage_owner_steps.contains(&idx) && projected_tool_call_duplicate(step, &observed_later)
+        {
             keep[idx] = false;
         }
         extend_observed_tool_call_keys(&mut observed_later, step);
