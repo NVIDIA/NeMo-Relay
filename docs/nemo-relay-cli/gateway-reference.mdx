@@ -89,7 +89,8 @@ arguments and responses, schemas, request labels, part metadata, and MCP server
 headers as sent, and uses Google's custom JSON names where the API defines them.
 It rejects a malformed field name, a field sent in more than one spelling, a key
 repeated within an object, or a body `model` that differs from the model in the
-URL.
+URL. The route sends and expects JSON, so it also rejects an `alt` query
+parameter other than `json`, and the `$ct` and `callback` query parameters.
 
 ### Recorded Request Headers
 

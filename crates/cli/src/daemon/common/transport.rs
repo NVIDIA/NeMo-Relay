@@ -276,9 +276,9 @@ where
     crate::upstream_auth::prepare_http_model_request(request.headers_mut(), &url, config)?;
     // A remote HTTP model request carries no credentials, including Gemini's `key` query parameter,
     // which a middleware-selected destination could otherwise carry in its URI.
-    let destination = if remote_http && url.query_pairs().any(|(name, _)| name == "key") {
+    let destination = if remote_http && crate::upstream_auth::has_query_credential(&url) {
         let mut credential_free = url.clone();
-        crate::upstream_auth::remove_query_credential(&mut credential_free, "key");
+        crate::upstream_auth::remove_query_credentials(&mut credential_free);
         credential_free.as_str().parse::<Uri>().map_err(|_| {
             crate::error::CliError::UpstreamTransport(TransportError::InvalidDestination)
         })?

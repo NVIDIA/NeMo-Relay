@@ -2180,8 +2180,8 @@ fn explicit_target_url(overrides: &DispatchOverrides, source_url: &str) -> Strin
         return url;
     }
     match reqwest::Url::parse(&url) {
-        Ok(mut parsed) if parsed.query_pairs().any(|(name, _)| name == "key") => {
-            crate::upstream_auth::remove_query_credential(&mut parsed, "key");
+        Ok(mut parsed) if crate::upstream_auth::has_query_credential(&parsed) => {
+            crate::upstream_auth::remove_query_credentials(&mut parsed);
             parsed.to_string()
         }
         _ => url,
@@ -2315,7 +2315,7 @@ async fn inject_provider_auth(
     // route label, because middleware can change the route without changing the URL. HTTPS
     // requests keep it.
     if crate::configuration::remote_http(&destination) {
-        crate::upstream_auth::remove_query_credential(request.url_mut(), "key");
+        crate::upstream_auth::remove_query_credentials(request.url_mut());
     }
     Ok(request)
 }

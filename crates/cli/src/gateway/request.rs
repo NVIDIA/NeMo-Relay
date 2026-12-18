@@ -95,6 +95,9 @@ pub(super) async fn prepare_gateway_request(
     } else {
         (body_bytes, request_json)
     };
+    if provider.is_gemini() {
+        reject_unsupported_gemini_query(parts.uri.query())?;
+    }
     let path_and_query = provider_path_and_query(provider_path, parts.uri.query());
     // Agent-implied routing first, so an existing harness override keeps its exact behavior; a
     // request that names its own upstream is consulted only when nothing else claimed the route.
@@ -605,4 +608,28 @@ impl<'de> serde::de::Visitor<'de> for UniqueKeysVisitor {
         }
         Ok(UniqueKeys)
     }
+}
+
+// Google system parameters can change how a request or response is encoded. This route sends and
+// expects JSON, so `alt` must be `json`, and a content-type override (`$ct`) or a JSONP callback is
+// rejected. Names are compared after decoding, so `%24alt` is `$alt`.
+fn reject_unsupported_gemini_query(query: Option<&str>) -> Result<(), CliError> {
+    let Some(query) = query else {
+        return Ok(());
+    };
+    let mut url = reqwest::Url::parse("http://gateway.invalid/").expect("static URL is valid");
+    url.set_query(Some(query));
+    for (name, value) in url.query_pairs() {
+        let unsupported = match name.as_ref() {
+            "alt" | "$alt" => value != "json",
+            "$ct" | "callback" | "$callback" => true,
+            _ => false,
+        };
+        if unsupported {
+            return Err(CliError::InvalidPayload(format!(
+                "the Gemini generateContent route sends and expects JSON and does not support the `{name}` query parameter here"
+            )));
+        }
+    }
+    Ok(())
 }

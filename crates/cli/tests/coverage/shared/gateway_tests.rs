@@ -6946,3 +6946,82 @@ async fn gemini_query_key_is_removed_from_an_intercept_url_whatever_the_route() 
     .unwrap();
     assert_eq!(built.url().query(), None);
 }
+
+#[tokio::test]
+async fn gemini_dollar_key_query_parameter_is_treated_as_a_credential() {
+    let config = GatewayConfig {
+        gemini_base_url: "http://model.test:9000".into(),
+        insecure_http_model_hosts: crate::configuration::HttpModelHosts::parse(vec![
+            "model.test".into(),
+        ])
+        .unwrap(),
+        ..GatewayConfig::default()
+    };
+    let built = inject_provider_auth(
+        test_http_client().post(
+            "http://model.test:9000/v1beta/models/gemini-2.5-flash:generateContent?%24key=query-secret&alt=json",
+        ),
+        ProviderRoute::GeminiGenerateContent,
+        true,
+        &config,
+    )
+    .await
+    .unwrap();
+    assert_eq!(built.url().query(), Some("alt=json"));
+
+    let source = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?%24key=source-key&alt=json";
+    let route_only = LlmRequest {
+        headers: Map::from_iter([(
+            INTERNAL_DISPATCH_ROUTE_HEADER.to_string(),
+            json!("gemini.generate_content"),
+        )]),
+        content: Value::Null,
+    };
+    let effective = effective_dispatch_request(
+        &Bytes::from_static(b"{}"),
+        &HeaderMap::new(),
+        Some(&route_only),
+        source,
+        ProviderRoute::GeminiGenerateContent,
+        None,
+    );
+    let url = reqwest::Url::parse(&effective.url).unwrap();
+    assert!(url.query_pairs().all(|(name, _)| name != "$key"));
+    assert!(
+        url.query_pairs()
+            .any(|(name, value)| name == "alt" && value == "json")
+    );
+}
+
+async fn prepare_gemini_query(query: &'static str) -> Result<PreparedGatewayRequest, CliError> {
+    let path = "/v1beta/models/gemini-2.5-flash:generateContent";
+    let request = Request::post(format!("{path}?{query}"))
+        .header("x-goog-api-key", "caller-key")
+        .header("content-type", "application/json")
+        .body(Body::from(r#"{"contents":[]}"#))
+        .unwrap();
+    prepare_gateway_request(
+        &GatewayConfig::default(),
+        request,
+        environment_authorization(),
+        path,
+    )
+    .await
+}
+
+#[tokio::test]
+async fn gemini_query_parameters_that_change_the_encoding_are_rejected() {
+    for query in [
+        "alt=sse",
+        "%24alt=proto",
+        "alt=media",
+        "%24ct=text%2Fplain",
+        "callback=f",
+        "%24callback=f",
+    ] {
+        assert!(prepare_gemini_query(query).await.is_err(), "{query}");
+    }
+    for query in ["alt=json", "%24alt=json", "prettyPrint=false"] {
+        assert!(prepare_gemini_query(query).await.is_ok(), "{query}");
+    }
+}

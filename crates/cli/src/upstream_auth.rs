@@ -251,14 +251,23 @@ pub(crate) fn prepare_http_model_request(
 
 /// Remove a credential sent as a query parameter, such as Gemini's `key`, from a credential-free
 /// HTTP model request. Other query parameters are kept.
-pub(crate) fn remove_query_credential(url: &mut reqwest::Url, name: &str) {
-    if !url.query_pairs().any(|(key, _)| key == name) {
+// Google APIs accept an API key as the `key` or `$key` query parameter (Google system parameters).
+pub(crate) const QUERY_CREDENTIALS: [&str; 2] = ["key", "$key"];
+
+pub(crate) fn has_query_credential(url: &reqwest::Url) -> bool {
+    url.query_pairs()
+        .any(|(name, _)| QUERY_CREDENTIALS.contains(&name.as_ref()))
+}
+
+// Removes every query-string API key. Names are compared after decoding, so `%24key` is `$key`.
+pub(crate) fn remove_query_credentials(url: &mut reqwest::Url) {
+    if !has_query_credential(url) {
         return;
     }
     let retained: Vec<(String, String)> = url
         .query_pairs()
-        .filter(|(key, _)| key != name)
-        .map(|(key, value)| (key.into_owned(), value.into_owned()))
+        .filter(|(name, _)| !QUERY_CREDENTIALS.contains(&name.as_ref()))
+        .map(|(name, value)| (name.into_owned(), value.into_owned()))
         .collect();
     if retained.is_empty() {
         url.set_query(None);

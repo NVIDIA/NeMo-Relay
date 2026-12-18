@@ -1484,3 +1484,29 @@ fn http_model_hosts_provider_hop_removes_the_gemini_query_key() {
     .unwrap();
     assert_eq!(prepared.uri().query(), Some("key=query-secret"));
 }
+
+#[test]
+fn http_model_hosts_provider_hop_removes_the_gemini_dollar_key() {
+    let config = crate::configuration::GatewayConfig {
+        gemini_base_url: "http://model.test:8000".into(),
+        insecure_http_model_hosts: crate::configuration::HttpModelHosts::parse(vec![
+            "model.test".into(),
+        ])
+        .unwrap(),
+        ..Default::default()
+    };
+    let request = Request::post("/v1/responses")
+        .body(Full::new(Bytes::from_static(b"{}")))
+        .unwrap();
+    let prepared = prepare_provider_request(
+        request,
+        "http://model.test:8000/v1/responses?%24key=query-secret&alt=json"
+            .parse()
+            .unwrap(),
+        &[],
+        &config,
+        false,
+    )
+    .unwrap();
+    assert_eq!(prepared.uri().query(), Some("alt=json"));
+}
