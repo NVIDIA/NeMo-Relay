@@ -78,8 +78,10 @@ selects streaming through the URL action, so a `stream` field in the request
 body does not change how Relay handles a `generateContent` request.
 Relay also accepts Gemini's snake_case field names, such as
 `system_instruction` and `generation_config`, and rewrites them to camelCase
-before intercepts, recording, or the provider see the request; a field sent in
-both spellings is rejected with a 400 response. A `model` field in the request
+before intercepts, recording, or the provider see the request. Function
+arguments and responses, and schemas, keep their keys as sent. A malformed
+field name, or a field sent in more than one spelling, is rejected with a 400
+response. A `model` field in the request
 body must name the same model as the URL, or Relay rejects the request with a
 400 response.
 

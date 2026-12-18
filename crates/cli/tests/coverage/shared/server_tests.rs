@@ -9473,13 +9473,14 @@ async fn gateway_sends_intercept_credentials_only_to_a_recognized_gemini_target(
                 else {
                     return Ok(LlmRequestInterceptOutcome::new(request, annotated));
                 };
+                let label: Value = serde_json::from_str(&label).unwrap();
                 request.headers.insert(
                     "x-nemo-relay-internal-dispatch-url".into(),
                     json!(target_url),
                 );
                 request
                     .headers
-                    .insert("x-nemo-relay-internal-dispatch-route".into(), json!(label));
+                    .insert("x-nemo-relay-internal-dispatch-route".into(), label);
                 request
                     .headers
                     .insert("x-goog-api-key".into(), json!("replacement-key"));
@@ -9510,13 +9511,21 @@ async fn gateway_sends_intercept_credentials_only_to_a_recognized_gemini_target(
     };
 
     assert_eq!(
-        send("gemini.generate_content").await.unwrap().status(),
+        send(r#""gemini.generate_content""#).await.unwrap().status(),
         StatusCode::OK
     );
-    assert_eq!(
-        send("not-a-route").await.unwrap().status(),
-        StatusCode::BAD_REQUEST
-    );
+    for label in [
+        r#""not-a-route""#,
+        r#"" ""#,
+        "null",
+        r#"["gemini.generate_content"]"#,
+    ] {
+        assert_eq!(
+            send(label).await.unwrap().status(),
+            StatusCode::BAD_REQUEST,
+            "{label}"
+        );
+    }
 
     assert!(source_requests.lock().unwrap().is_empty());
     let delivered = target_requests.lock().unwrap().clone();

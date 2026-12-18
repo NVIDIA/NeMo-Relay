@@ -361,9 +361,9 @@ fn with_gemini_path_model(provider: ProviderRoute, path: &str, mut content: Valu
 
 // Gemini accepts both camelCase and snake_case field names. The gateway rewrites Gemini's own field
 // names to camelCase before request intercepts, recording, or dispatch see the body, so all of them
-// see the same request; values such as function arguments, responses, and schemas are left as sent.
-// A field spelled both ways is ambiguous and rejected, and a body `model` must name the model the
-// URL selects.
+// see the same request. Values that carry caller data (function arguments and responses, and
+// schemas) are left as sent. A field spelled more than one way is ambiguous and rejected, and a body
+// `model`, checked after the rewrite, must name the model the URL selects.
 fn normalize_gemini_request(
     path: &str,
     body_bytes: Bytes,
@@ -373,8 +373,9 @@ fn normalize_gemini_request(
     let Some(object) = request_json.as_object_mut() else {
         return Ok((body_bytes, request_json));
     };
+    let changed = canonicalize_gemini_object(object)?;
     reject_mismatched_gemini_body_model(path, object)?;
-    if !canonicalize_gemini_request(object)? {
+    if !changed {
         return Ok((body_bytes, request_json));
     }
     let canonical = serde_json::to_vec(&request_json).map_err(|error| {
@@ -405,35 +406,69 @@ fn reject_mismatched_gemini_body_model(
     }
 }
 
+// Gemini fields whose values carry caller data rather than Gemini field names; their contents are
+// left as sent.
+const GEMINI_CALLER_DATA_FIELDS: &[&str] = &[
+    "args",
+    "response",
+    "parameters",
+    "parametersJsonSchema",
+    "responseSchema",
+    "responseJsonSchema",
+];
+
+// Returns the camelCase form of a well-formed snake_case name: lowercase ASCII segments joined by
+// single underscores. Gemini field names never take any other form with an underscore.
 fn snake_to_camel(key: &str) -> Option<String> {
-    if !key.contains('_') {
+    let mut segments = key.split('_');
+    let first = segments.next()?;
+    let rest: Vec<&str> = segments.collect();
+    let well_formed = |segment: &str| {
+        !segment.is_empty()
+            && segment
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+    };
+    if rest.is_empty()
+        || !first.starts_with(|ch: char| ch.is_ascii_lowercase())
+        || !well_formed(first)
+        || !rest.iter().all(|segment| well_formed(segment))
+    {
         return None;
     }
-    let mut camel = String::with_capacity(key.len());
-    let mut upper = false;
-    for ch in key.chars() {
-        if ch == '_' {
-            upper = true;
-        } else if upper {
-            camel.extend(ch.to_uppercase());
-            upper = false;
-        } else {
-            camel.push(ch);
+    let mut camel = first.to_owned();
+    for segment in rest {
+        let mut chars = segment.chars();
+        if let Some(head) = chars.next() {
+            camel.extend(head.to_uppercase());
+            camel.push_str(chars.as_str());
         }
     }
     Some(camel)
 }
 
-// Renames one object's snake_case keys to camelCase, rejecting a field spelled both ways.
+// Renames one object's snake_case keys to camelCase. A malformed name with an underscore, a rename
+// onto an existing key, or two keys with the same camelCase form make the request ambiguous.
 fn camel_case_keys(object: &mut serde_json::Map<String, Value>) -> Result<bool, CliError> {
+    if let Some(key) = object
+        .keys()
+        .find(|key| key.contains('_') && snake_to_camel(key).is_none())
+    {
+        return Err(CliError::InvalidPayload(format!(
+            "Gemini request has a malformed field name `{key}`"
+        )));
+    }
     let renames: Vec<(String, String)> = object
         .keys()
         .filter_map(|key| snake_to_camel(key).map(|camel| (key.clone(), camel)))
         .collect();
-    if let Some((snake, camel)) = renames.iter().find(|(_, camel)| object.contains_key(camel)) {
-        return Err(CliError::InvalidPayload(format!(
-            "Gemini request sets both `{snake}` and `{camel}`"
-        )));
+    let mut targets = std::collections::HashSet::new();
+    for (snake, camel) in &renames {
+        if object.contains_key(camel) || !targets.insert(camel.as_str()) {
+            return Err(CliError::InvalidPayload(format!(
+                "Gemini request spells `{camel}` more than one way, including `{snake}`"
+            )));
+        }
     }
     for (snake, camel) in &renames {
         if let Some(value) = object.remove(snake) {
@@ -443,89 +478,28 @@ fn camel_case_keys(object: &mut serde_json::Map<String, Value>) -> Result<bool, 
     Ok(!renames.is_empty())
 }
 
-fn camel_case_object(value: Option<&mut Value>) -> Result<bool, CliError> {
+fn canonicalize_gemini_object(
+    object: &mut serde_json::Map<String, Value>,
+) -> Result<bool, CliError> {
+    let mut changed = camel_case_keys(object)?;
+    for (key, value) in object.iter_mut() {
+        if !GEMINI_CALLER_DATA_FIELDS.contains(&key.as_str()) {
+            changed |= canonicalize_gemini_value(value)?;
+        }
+    }
+    Ok(changed)
+}
+
+fn canonicalize_gemini_value(value: &mut Value) -> Result<bool, CliError> {
     match value {
-        Some(Value::Object(object)) => camel_case_keys(object),
+        Value::Object(object) => canonicalize_gemini_object(object),
+        Value::Array(items) => {
+            let mut changed = false;
+            for item in items {
+                changed |= canonicalize_gemini_value(item)?;
+            }
+            Ok(changed)
+        }
         _ => Ok(false),
     }
-}
-
-fn canonicalize_gemini_request(
-    request: &mut serde_json::Map<String, Value>,
-) -> Result<bool, CliError> {
-    let mut changed = camel_case_keys(request)?;
-    if let Some(Value::Array(contents)) = request.get_mut("contents") {
-        for content in contents {
-            changed |= canonicalize_gemini_content(content)?;
-        }
-    }
-    if let Some(content) = request.get_mut("systemInstruction") {
-        changed |= canonicalize_gemini_content(content)?;
-    }
-    if let Some(Value::Object(config)) = request.get_mut("generationConfig") {
-        changed |= camel_case_keys(config)?;
-        changed |= camel_case_object(config.get_mut("thinkingConfig"))?;
-    }
-    if let Some(Value::Array(tools)) = request.get_mut("tools") {
-        for tool in tools {
-            changed |= canonicalize_gemini_tool(tool)?;
-        }
-    }
-    if let Some(Value::Object(tool_config)) = request.get_mut("toolConfig") {
-        changed |= camel_case_keys(tool_config)?;
-        changed |= camel_case_object(tool_config.get_mut("functionCallingConfig"))?;
-    }
-    if let Some(Value::Array(settings)) = request.get_mut("safetySettings") {
-        for setting in settings {
-            changed |= camel_case_object(Some(setting))?;
-        }
-    }
-    Ok(changed)
-}
-
-fn canonicalize_gemini_content(content: &mut Value) -> Result<bool, CliError> {
-    let Value::Object(content) = content else {
-        return Ok(false);
-    };
-    let mut changed = camel_case_keys(content)?;
-    if let Some(Value::Array(parts)) = content.get_mut("parts") {
-        for part in parts {
-            changed |= canonicalize_gemini_part(part)?;
-        }
-    }
-    Ok(changed)
-}
-
-// A part's own fields and its data objects' fields are Gemini field names; function arguments and
-// responses inside them are left as sent.
-fn canonicalize_gemini_part(part: &mut Value) -> Result<bool, CliError> {
-    let Value::Object(part) = part else {
-        return Ok(false);
-    };
-    let mut changed = camel_case_keys(part)?;
-    for key in [
-        "inlineData",
-        "fileData",
-        "functionCall",
-        "functionResponse",
-        "executableCode",
-        "codeExecutionResult",
-        "videoMetadata",
-    ] {
-        changed |= camel_case_object(part.get_mut(key))?;
-    }
-    Ok(changed)
-}
-
-fn canonicalize_gemini_tool(tool: &mut Value) -> Result<bool, CliError> {
-    let Value::Object(tool) = tool else {
-        return Ok(false);
-    };
-    let mut changed = camel_case_keys(tool)?;
-    if let Some(Value::Array(declarations)) = tool.get_mut("functionDeclarations") {
-        for declaration in declarations {
-            changed |= camel_case_object(Some(declaration))?;
-        }
-    }
-    Ok(changed)
 }

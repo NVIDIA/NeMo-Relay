@@ -2109,11 +2109,9 @@ fn validate_dispatch_target(
     effective_request: Option<&LlmRequest>,
     source_url: &str,
 ) -> Result<(), CliError> {
-    if effective_request
-        .is_some_and(|request| dispatch_overrides(&request.headers).unrecognized_route)
-    {
+    if effective_request.is_some_and(|request| dispatch_overrides(&request.headers).invalid) {
         return Err(CliError::InvalidPayload(
-            "a request intercept named an unrecognized dispatch route".into(),
+            "a request intercept supplied a dispatch route or URL that does not resolve".into(),
         ));
     }
     check_gemini_model_edit(
@@ -2151,8 +2149,8 @@ struct DispatchOverrides {
     url: Option<String>,
     route: Option<ProviderRoute>,
     route_header_seen: bool,
-    /// A route label was given but is not one the gateway recognizes.
-    unrecognized_route: bool,
+    /// An explicitly supplied URL or route did not resolve, or was supplied more than once.
+    invalid: bool,
 }
 
 impl DispatchOverrides {
@@ -2173,24 +2171,31 @@ fn dispatch_overrides(headers: &serde_json::Map<String, Value>) -> DispatchOverr
     let mut url = None;
     let mut route = None;
     let mut route_header_seen = false;
-    let mut unrecognized_route = false;
+    let mut invalid = false;
+    let mut url_headers = 0;
+    let mut route_headers = 0;
     for (name, value) in headers {
         if name.eq_ignore_ascii_case(INTERNAL_DISPATCH_URL_HEADER) {
+            url_headers += 1;
             url = json_header_string(value);
+            invalid |= url
+                .as_deref()
+                .is_none_or(|url| reqwest::Url::parse(url).is_err());
         } else if name.eq_ignore_ascii_case(INTERNAL_DISPATCH_ROUTE_HEADER) {
+            route_headers += 1;
             route_header_seen = true;
-            let label = json_header_string(value);
-            route = label
+            route = json_header_string(value)
                 .as_deref()
                 .and_then(ProviderRoute::from_dispatch_override);
-            unrecognized_route = label.is_some() && route.is_none();
+            invalid |= route.is_none();
         }
     }
+    invalid |= url_headers > 1 || route_headers > 1;
     DispatchOverrides {
         url,
         route,
         route_header_seen,
-        unrecognized_route,
+        invalid,
     }
 }
 

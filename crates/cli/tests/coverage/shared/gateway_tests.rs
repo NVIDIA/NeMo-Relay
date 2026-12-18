@@ -6549,24 +6549,64 @@ fn gemini_translation_to_another_provider_keeps_its_model() {
 }
 
 #[test]
-fn dispatch_overrides_recognize_the_gemini_route_and_flag_unknown_labels() {
+fn dispatch_overrides_reject_explicit_values_that_do_not_resolve() {
+    let overrides = |pairs: &[(&str, Value)]| {
+        dispatch_overrides(
+            &pairs
+                .iter()
+                .map(|(name, value)| ((*name).to_string(), value.clone()))
+                .collect::<Map<String, Value>>(),
+        )
+    };
     for label in ["gemini_generate_content", "gemini.generate_content"] {
-        let overrides = dispatch_overrides(&Map::from_iter([(
-            INTERNAL_DISPATCH_ROUTE_HEADER.to_string(),
-            json!(label),
-        )]));
+        let parsed = overrides(&[(INTERNAL_DISPATCH_ROUTE_HEADER, json!(label))]);
         assert_eq!(
-            overrides.route,
+            parsed.route,
             Some(ProviderRoute::GeminiGenerateContent),
             "{label}"
         );
-        assert!(!overrides.unrecognized_route, "{label}");
+        assert!(!parsed.invalid, "{label}");
     }
-    let unknown = dispatch_overrides(&Map::from_iter([(
-        INTERNAL_DISPATCH_ROUTE_HEADER.to_string(),
+    for value in [
         json!("not-a-route"),
-    )]));
-    assert!(unknown.unrecognized_route);
+        json!(" "),
+        Value::Null,
+        json!(["gemini.generate_content"]),
+        json!(1),
+    ] {
+        assert!(
+            overrides(&[(INTERNAL_DISPATCH_ROUTE_HEADER, value.clone())]).invalid,
+            "route {value}"
+        );
+    }
+    for value in [
+        json!(" "),
+        Value::Null,
+        json!(["https://example.com/v1/chat/completions"]),
+        json!("not a url"),
+    ] {
+        assert!(
+            overrides(&[(INTERNAL_DISPATCH_URL_HEADER, value.clone())]).invalid,
+            "url {value}"
+        );
+    }
+    assert!(
+        !overrides(&[(
+            INTERNAL_DISPATCH_URL_HEADER,
+            json!("https://example.com/v1/chat/completions")
+        )])
+        .invalid
+    );
+    assert!(
+        overrides(&[
+            (INTERNAL_DISPATCH_ROUTE_HEADER, json!("openai_chat")),
+            (
+                "X-NeMo-Relay-Internal-Dispatch-Route",
+                json!("anthropic_messages")
+            ),
+        ])
+        .invalid
+    );
 }
 
 async fn prepare_gemini_body(body: Value) -> Result<PreparedGatewayRequest, CliError> {
@@ -6645,4 +6685,46 @@ async fn gemini_ambiguous_or_mismatched_fields_are_rejected() {
             .await
             .is_ok()
     );
+}
+
+#[tokio::test]
+async fn gemini_normalization_is_strict_and_reaches_nested_config() {
+    let prepared = prepare_gemini_body(json!({
+        "contents": [],
+        "system_instruction": {"parts": [{"text": "kept"}]},
+        "generation_config": {"image_config": {"aspect_ratio": "16:9"}}
+    }))
+    .await
+    .unwrap();
+    let sent: Value = serde_json::from_slice(&prepared.body_bytes).unwrap();
+    assert_eq!(sent["systemInstruction"]["parts"][0]["text"], "kept");
+    assert_eq!(
+        sent["generationConfig"]["imageConfig"]["aspectRatio"],
+        "16:9"
+    );
+
+    for body in [
+        json!({"contents": [], "model_": "bad"}),
+        json!({
+            "contents": [],
+            "system_instruction": {"parts": [{"text": "a"}]},
+            "system__instruction": {"parts": [{"text": "b"}]}
+        }),
+        json!({"contents": [], "generationConfig": {"imageConfig": {"aspect_ratio": "1:1", "aspectRatio": "16:9"}}}),
+        json!({"contents": [], "generationConfig": {"top_k1": 1, "top_k_1": 2}}),
+    ] {
+        assert!(prepare_gemini_body(body.clone()).await.is_err(), "{body}");
+    }
+
+    let prepared = prepare_gemini_body(json!({
+        "contents": [{"role": "model", "parts": [
+            {"function_call": {"name": "lookup", "args": {"user_id": "u1", "bad__name": 1}}}
+        ]}]
+    }))
+    .await
+    .unwrap();
+    let sent: Value = serde_json::from_slice(&prepared.body_bytes).unwrap();
+    let args = &sent["contents"][0]["parts"][0]["functionCall"]["args"];
+    assert_eq!(args["user_id"], "u1");
+    assert_eq!(args["bad__name"], 1);
 }
