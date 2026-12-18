@@ -90,6 +90,14 @@ pub(super) async fn prepare_gateway_request(
         }
         Some(Err(_)) | None => Value::Null,
     };
+    // Relay owns inspection of Gemini bodies, so a body it cannot decode is rejected rather than
+    // forwarded uninspected: every Gemini rule must run on what is sent. Parsed JSON that is not an
+    // object is rejected by the Gemini codec.
+    if provider.is_gemini() && request_json.is_null() {
+        return Err(CliError::InvalidPayload(
+            "the Gemini route requires a JSON request body that Relay can decode; supported content encodings are identity and zstd".into(),
+        ));
+    }
     let (body_bytes, request_json) = if provider.is_gemini() {
         normalize_gemini_request(provider_path, body_bytes, request_json, &mut parts.headers)?
     } else {

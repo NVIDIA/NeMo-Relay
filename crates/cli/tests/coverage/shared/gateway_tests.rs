@@ -7067,3 +7067,49 @@ fn intercept_gemini_target_urls_follow_the_json_only_query_rule() {
         );
     }
 }
+
+async fn prepare_gemini_encoded(
+    encoding: Option<&'static str>,
+    body: &'static [u8],
+) -> Result<PreparedGatewayRequest, CliError> {
+    let path = "/v1beta/models/gemini-2.5-flash:generateContent";
+    let mut builder = Request::post(path)
+        .header("x-goog-api-key", "caller-key")
+        .header("content-type", "application/json");
+    if let Some(encoding) = encoding {
+        builder = builder.header("content-encoding", encoding);
+    }
+    prepare_gateway_request(
+        &GatewayConfig::default(),
+        builder.body(Body::from(body)).unwrap(),
+        environment_authorization(),
+        path,
+    )
+    .await
+}
+
+#[tokio::test]
+async fn gemini_bodies_relay_cannot_inspect_are_rejected() {
+    let rejected: [(Option<&'static str>, &'static [u8]); 4] = [
+        (Some("gzip"), b"\x1f\x8b\x08\x00\x00\x00\x00\x00"),
+        (Some("br"), br#"{"contents":[]}"#),
+        (Some("x-unknown"), br#"{"contents":[]}"#),
+        (None, b"null"),
+    ];
+    for (encoding, body) in rejected {
+        assert!(
+            prepare_gemini_encoded(encoding, body).await.is_err(),
+            "{encoding:?}"
+        );
+    }
+    assert!(
+        prepare_gemini_encoded(None, br#"{"contents":[]}"#)
+            .await
+            .is_ok()
+    );
+    assert!(
+        prepare_gemini_encoded(Some("identity"), br#"{"contents":[]}"#)
+            .await
+            .is_ok()
+    );
+}
