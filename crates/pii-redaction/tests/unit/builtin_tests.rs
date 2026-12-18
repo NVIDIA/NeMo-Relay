@@ -139,6 +139,26 @@ fn builtin_url_detector_leaves_trailing_punctuation_in_the_text() {
             "https://example.com/* end",
             "<https://example.com/a.b,c;d!e?f=g'h> end",
         ),
+        // A `)` that closes a later `(` stays, whatever came before it.
+        (
+            "https://x/a)b(c) end",
+            "[REDACTED] end",
+            "https://x/* end",
+            "<https://x/a)b(c)> end",
+        ),
+        (
+            "https://example.com/)(a) end",
+            "[REDACTED] end",
+            "https://example.com/* end",
+            "<https://example.com/)(a)> end",
+        ),
+        // Punctuation before a trimmed `)` is trimmed too.
+        (
+            "(see https://example.com/a.) next",
+            "(see [REDACTED].) next",
+            "(see https://example.com/*.) next",
+            "(see <https://example.com/a>.) next",
+        ),
         // At least one character after `://` stays in the match.
         (
             "https://x. end",
@@ -164,6 +184,28 @@ fn builtin_url_detector_leaves_trailing_punctuation_in_the_text() {
             "regex_replace: {input}"
         );
     }
+}
+
+#[test]
+fn builtin_url_detector_trims_a_long_run_of_closing_parentheses() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "redact".into(),
+            detector: Some("url".into()),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+    let closing = ")".repeat(40_000);
+
+    // Every `)` is unmatched, so all of them stay in the text.
+    assert_eq!(
+        backend
+            .sanitize_json_with_change(Json::String(format!("https://x/{closing}")))
+            .0,
+        Json::String(format!("[REDACTED]{closing}"))
+    );
 }
 
 #[test]

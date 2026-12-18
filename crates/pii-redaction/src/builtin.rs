@@ -3,7 +3,8 @@
 
 use std::collections::BTreeSet;
 use std::num::NonZeroU64;
-use std::sync::Arc;
+use std::ops::Range;
+use std::sync::{Arc, LazyLock};
 
 use regex::Regex;
 use serde::Serialize;
@@ -347,17 +348,24 @@ enum BuiltinAction {
 #[derive(Clone)]
 struct BuiltinMatcher {
     regex: Arc<Regex>,
-    protect_phone_timestamps: bool,
-    trim_url_punctuation: bool,
+    /// The detector the pattern came from. It selects the phone and URL boundary handling.
+    detector: Option<BuiltinDetector>,
 }
 
+/// Matches a whole string, so `$0` can be expanded from a resolved match boundary.
+static WHOLE_MATCH: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?s)\A.*\z").expect("whole-match pattern must compile"));
+
 impl BuiltinMatcher {
-    /// Returns the end of `matched` in `segment`, leaving out punctuation that follows a URL.
-    fn match_end(&self, segment: &str, matched: &regex::Match<'_>) -> usize {
-        if self.trim_url_punctuation {
-            matched.start() + url_match_len(&segment[matched.range()])
-        } else {
-            matched.end()
+    /// Resolves the span of `matched` that an action applies to.
+    ///
+    /// A `url` match leaves out a trailing `)` without a matching `(`.
+    fn match_range(&self, matched: &regex::Match<'_>) -> Range<usize> {
+        match self.detector {
+            Some(BuiltinDetector::Url) if matched.as_str().ends_with(')') => {
+                matched.start()..matched.start() + url_match_len(matched.as_str())
+            }
+            _ => matched.range(),
         }
     }
 
@@ -365,10 +373,10 @@ impl BuiltinMatcher {
         self.replace_unprotected(text, |segment, output| {
             let mut cursor = 0;
             for matched in self.regex.find_iter(segment) {
-                let end = self.match_end(segment, &matched);
-                output.push_str(&segment[cursor..matched.start()]);
-                output.push_str(&replacement(&segment[matched.start()..end]));
-                cursor = end;
+                let range = self.match_range(&matched);
+                output.push_str(&segment[cursor..range.start]);
+                output.push_str(&replacement(&segment[range.clone()]));
+                cursor = range.end;
             }
             output.push_str(&segment[cursor..]);
         })
@@ -381,19 +389,19 @@ impl BuiltinMatcher {
                 let matched = captures
                     .get(0)
                     .expect("regular-expression captures always include the full match");
-                let trimmed_end = self.match_end(segment, &matched);
-                output.push_str(&segment[cursor..matched.start()]);
-                // Expand against the trimmed match so `$0` leaves out the punctuation.
-                let trimmed = (trimmed_end < matched.end())
-                    .then(|| self.regex.captures(&segment[matched.start()..trimmed_end]))
-                    .flatten();
-                cursor = if let Some(trimmed) = trimmed {
-                    trimmed.expand(replacement, output);
-                    trimmed_end
-                } else {
+                let range = self.match_range(&matched);
+                output.push_str(&segment[cursor..range.start]);
+                if range == matched.range() {
                     captures.expand(replacement, output);
-                    matched.end()
-                };
+                } else {
+                    // Only a `url` match is shortened, and its pattern has no capture groups,
+                    // so `$0` is the one group to expand.
+                    WHOLE_MATCH
+                        .captures(&segment[range.clone()])
+                        .expect("the whole-match pattern matches any string")
+                        .expand(replacement, output);
+                }
+                cursor = range.end;
             }
             output.push_str(&segment[cursor..]);
         })
@@ -406,7 +414,7 @@ impl BuiltinMatcher {
     ) -> String {
         let mut output = String::with_capacity(text.len());
         let mut cursor = 0;
-        if self.protect_phone_timestamps {
+        if self.detector == Some(BuiltinDetector::Phone) {
             for span in phone_timestamp_spans(text, &self.regex) {
                 replace_segment(&text[cursor..span.start], &mut output);
                 output.push_str(&text[span.clone()]);
@@ -2018,8 +2026,7 @@ fn compile_builtin_matcher(
     })?;
     Ok(Some(Arc::new(BuiltinMatcher {
         regex: Arc::new(pattern),
-        protect_phone_timestamps: detector == Some(BuiltinDetector::Phone),
-        trim_url_punctuation: detector == Some(BuiltinDetector::Url),
+        detector,
     })))
 }
 

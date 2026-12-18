@@ -97,7 +97,9 @@ const BUILTIN_DETECTOR_SPECS: &[BuiltinDetectorSpec] = &[
         detector: BuiltinDetector::Url,
         name: "url",
         category: BuiltinDetectorCategory::CommonPii,
-        regex_pattern: r#"https?://[^\s"<>]+"#,
+        // At least one character after `://`, and never end on sentence punctuation or a
+        // quote. A trailing `)` stays in the candidate so `url_match_len` can check it.
+        regex_pattern: r#"https?://[^\s"<>](?:[^\s"<>]*[^\s"<>.,;:!?'])?"#,
     },
     BuiltinDetectorSpec {
         detector: BuiltinDetector::Uuid,
@@ -152,27 +154,36 @@ const BUILTIN_DETECTOR_SPECS: &[BuiltinDetectorSpec] = &[
     },
 ];
 
-/// Returns where a `url` match ends once trailing punctuation is left out.
+/// Returns where a `url` match ends once a trailing `)` without a matching `(` is left out.
 ///
-/// Sentence punctuation, a closing quote, and a `)` without a matching `(` are legal in a
-/// URL, but in prose and Markdown they usually follow the link rather than belong to it.
-/// At least one character after `://` always stays in the match.
+/// The `url` pattern already stops before trailing sentence punctuation and quotes. A `)` is
+/// legal in a URL, as in `/wiki/Rust_(programming_language)`, but in prose and Markdown an
+/// unmatched one usually closes the text around the link. One left-to-right pass keeps every
+/// byte up to the last one that is neither punctuation nor an unmatched `)`, so punctuation
+/// that came before a trimmed `)` is trimmed too. The first character after `://` always stays.
 pub(super) fn url_match_len(url: &str) -> usize {
-    let min_len = url.find("://").map_or(0, |index| index + 4);
-    let mut end = url.len();
-    while end > min_len {
-        let trim = match url.as_bytes()[end - 1] {
-            b'.' | b',' | b';' | b':' | b'!' | b'?' | b'\'' => true,
-            b')' => {
-                let kept = &url[..end];
-                kept.matches(')').count() > kept.matches('(').count()
+    let Some(rest) = url.find("://").map(|index| index + 3) else {
+        return url.len();
+    };
+    let mut end = rest + url[rest..].chars().next().map_or(0, char::len_utf8);
+    let mut open = 0usize;
+    for (index, byte) in url.bytes().enumerate().skip(rest) {
+        let keep = match byte {
+            b'.' | b',' | b';' | b':' | b'!' | b'?' | b'\'' => false,
+            b'(' => {
+                open += 1;
+                true
             }
-            _ => false,
+            b')' if open > 0 => {
+                open -= 1;
+                true
+            }
+            b')' => false,
+            _ => true,
         };
-        if !trim {
-            break;
+        if keep {
+            end = end.max(index + 1);
         }
-        end -= 1;
     }
     end
 }
