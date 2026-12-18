@@ -152,6 +152,31 @@ const BUILTIN_DETECTOR_SPECS: &[BuiltinDetectorSpec] = &[
     },
 ];
 
+/// Returns where a `url` match ends once trailing punctuation is left out.
+///
+/// Sentence punctuation, a closing quote, and a `)` without a matching `(` are legal in a
+/// URL, but in prose and Markdown they usually follow the link rather than belong to it.
+/// At least one character after `://` always stays in the match.
+pub(super) fn url_match_len(url: &str) -> usize {
+    let min_len = url.find("://").map_or(0, |index| index + 4);
+    let mut end = url.len();
+    while end > min_len {
+        let trim = match url.as_bytes()[end - 1] {
+            b'.' | b',' | b';' | b':' | b'!' | b'?' | b'\'' => true,
+            b')' => {
+                let kept = &url[..end];
+                kept.matches(')').count() > kept.matches('(').count()
+            }
+            _ => false,
+        };
+        if !trim {
+            break;
+        }
+        end -= 1;
+    }
+    end
+}
+
 // Locate ISO-style candidates before checking their calendar and time values.
 static PHONE_TIMESTAMP_CANDIDATE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(

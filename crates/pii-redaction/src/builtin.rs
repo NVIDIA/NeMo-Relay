@@ -33,7 +33,7 @@ use super::component::{
     BuiltinBackendConfig, DEFAULT_CUSTOM_MARK_PAYLOAD_POLICY,
     validate_metric_string_attribute_allowlist,
 };
-use super::detectors::{BuiltinDetector, phone_timestamp_spans};
+use super::detectors::{BuiltinDetector, phone_timestamp_spans, url_match_len};
 use super::trajectory::{CustomMarkPayloadPolicy, TrajectorySanitizer, is_relay_metric_mark};
 
 #[derive(Clone)]
@@ -348,16 +348,27 @@ enum BuiltinAction {
 struct BuiltinMatcher {
     regex: Arc<Regex>,
     protect_phone_timestamps: bool,
+    trim_url_punctuation: bool,
 }
 
 impl BuiltinMatcher {
+    /// Returns the end of `matched` in `segment`, leaving out punctuation that follows a URL.
+    fn match_end(&self, segment: &str, matched: &regex::Match<'_>) -> usize {
+        if self.trim_url_punctuation {
+            matched.start() + url_match_len(&segment[matched.range()])
+        } else {
+            matched.end()
+        }
+    }
+
     fn replace_all(&self, text: &str, mut replacement: impl FnMut(&str) -> String) -> String {
         self.replace_unprotected(text, |segment, output| {
             let mut cursor = 0;
             for matched in self.regex.find_iter(segment) {
+                let end = self.match_end(segment, &matched);
                 output.push_str(&segment[cursor..matched.start()]);
-                output.push_str(&replacement(matched.as_str()));
-                cursor = matched.end();
+                output.push_str(&replacement(&segment[matched.start()..end]));
+                cursor = end;
             }
             output.push_str(&segment[cursor..]);
         })
@@ -370,9 +381,19 @@ impl BuiltinMatcher {
                 let matched = captures
                     .get(0)
                     .expect("regular-expression captures always include the full match");
+                let trimmed_end = self.match_end(segment, &matched);
                 output.push_str(&segment[cursor..matched.start()]);
-                captures.expand(replacement, output);
-                cursor = matched.end();
+                // Expand against the trimmed match so `$0` leaves out the punctuation.
+                let trimmed = (trimmed_end < matched.end())
+                    .then(|| self.regex.captures(&segment[matched.start()..trimmed_end]))
+                    .flatten();
+                cursor = if let Some(trimmed) = trimmed {
+                    trimmed.expand(replacement, output);
+                    trimmed_end
+                } else {
+                    captures.expand(replacement, output);
+                    matched.end()
+                };
             }
             output.push_str(&segment[cursor..]);
         })
@@ -1998,6 +2019,7 @@ fn compile_builtin_matcher(
     Ok(Some(Arc::new(BuiltinMatcher {
         regex: Arc::new(pattern),
         protect_phone_timestamps: detector == Some(BuiltinDetector::Phone),
+        trim_url_punctuation: detector == Some(BuiltinDetector::Url),
     })))
 }
 
