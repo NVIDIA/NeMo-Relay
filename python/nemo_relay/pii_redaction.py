@@ -150,6 +150,43 @@ class DocumentTarget:
 
 
 @dataclass(slots=True)
+class PiiRedactionProfile:
+    """One ordered redaction policy in ``PiiRedactionConfig.profiles``."""
+
+    enabled: bool = True
+    mode: Literal["builtin", "targeted", "local_model"] = "builtin"
+    priority: int = 100
+    targets: list[DocumentTarget] = field(default_factory=list)
+    builtin: BuiltinConfig | None = None
+    local: LocalModelConfig | None = None
+
+    def to_dict(self) -> JsonObject:
+        """Serialize this profile to the canonical JSON object shape."""
+        return _normalize_object(
+            {
+                "enabled": self.enabled,
+                "mode": self.mode,
+                "priority": self.priority,
+                "targets": self.targets or None,
+                "builtin": self.builtin,
+                "local": self.local,
+            }
+        )
+
+
+# Single-policy fields and their defaults. Relay rejects these keys next to ``profiles``.
+_LEGACY_FIELD_DEFAULTS: tuple[tuple[str, Json], ...] = (
+    ("mode", "builtin"),
+    ("input", True),
+    ("output", True),
+    ("tool_input", True),
+    ("tool_output", True),
+    ("mark", True),
+    ("priority", 100),
+)
+
+
+@dataclass(slots=True)
 class PiiRedactionConfig:
     """Canonical config document for the top-level PII redaction component."""
 
@@ -170,26 +207,34 @@ class PiiRedactionConfig:
     local: LocalModelConfig | None = None
     policy: ConfigPolicy = field(default_factory=ConfigPolicy)
     targets: list[DocumentTarget] = field(default_factory=list)
+    profiles: list[PiiRedactionProfile | JsonObject] = field(default_factory=list)
 
     def to_dict(self) -> JsonObject:
-        """Serialize this PII redaction config to the canonical JSON object shape."""
-        return _normalize_object(
-            {
-                "version": self.version,
-                "mode": self.mode,
-                "targets": self.targets or None,
-                "input": self.input,
-                "output": self.output,
-                "tool_input": self.tool_input,
-                "tool_output": self.tool_output,
-                "mark": self.mark,
-                "priority": self.priority,
-                "codec": self.codec,
-                "builtin": self.builtin,
-                "local": self.local,
-                "policy": self.policy,
-            }
-        )
+        """Serialize this PII redaction config to the canonical JSON object shape.
+
+        With ``profiles``, single-policy fields left at their defaults are omitted.
+        """
+        config: dict[str, object] = {
+            "version": self.version,
+            "mode": self.mode,
+            "profiles": self.profiles or None,
+            "targets": self.targets or None,
+            "input": self.input,
+            "output": self.output,
+            "tool_input": self.tool_input,
+            "tool_output": self.tool_output,
+            "mark": self.mark,
+            "priority": self.priority,
+            "codec": self.codec,
+            "builtin": self.builtin,
+            "local": self.local,
+            "policy": self.policy,
+        }
+        if self.profiles:
+            for name, default in _LEGACY_FIELD_DEFAULTS:
+                if config[name] == default:
+                    config[name] = None
+        return _normalize_object(config)
 
 
 PII_REDACTION_PLUGIN_KIND = "pii_redaction"
@@ -239,5 +284,6 @@ __all__ = [
     "LocalModelConfig",
     "PII_REDACTION_PLUGIN_KIND",
     "PiiRedactionConfig",
+    "PiiRedactionProfile",
     "validate_config",
 ]

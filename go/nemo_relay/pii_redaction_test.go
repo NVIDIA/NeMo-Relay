@@ -62,6 +62,59 @@ func TestPiiRedactionConfigHelpers(t *testing.T) {
 	}
 }
 
+func TestPiiRedactionProfilesOmitLegacyFields(t *testing.T) {
+	disabled := false
+	firstPriority := int32(0)
+	config := PiiRedactionConfig{
+		Version: 1,
+		Profiles: []PiiRedactionProfile{
+			{Priority: &firstPriority, Builtin: &PiiRedactionBuiltinConfig{Action: "mask", Detector: "email"}},
+			{
+				Mode:    "targeted",
+				Targets: []PiiRedactionDocumentTarget{{Document: "llm.response.normalized", Globs: []string{"/reasoning_parts/*/text"}}},
+				Builtin: &PiiRedactionBuiltinConfig{Action: "redact", Detector: "api_key"},
+			},
+			{Enabled: &disabled, Builtin: &PiiRedactionBuiltinConfig{Action: "redact", Detector: "phone"}},
+		},
+	}
+
+	component := PiiRedactionComponent(config)
+	for _, field := range []string{"mode", "input", "output", "mark", "tool_input", "tool_output", "priority"} {
+		if _, ok := component.Config[field]; ok {
+			t.Fatalf("profiles config must omit %q: %#v", field, component.Config)
+		}
+	}
+	profiles, ok := component.Config["profiles"].([]any)
+	if !ok || len(profiles) != 3 {
+		t.Fatalf("expected three serialized profiles: %#v", component.Config["profiles"])
+	}
+	first, _ := profiles[0].(map[string]any)
+	second, _ := profiles[1].(map[string]any)
+	third, _ := profiles[2].(map[string]any)
+	if first["priority"] != float64(0) || second["mode"] != "targeted" || third["enabled"] != false {
+		t.Fatalf("unexpected serialized profiles: %#v", profiles)
+	}
+	if _, ok := second["enabled"]; ok {
+		t.Fatalf("an unset Enabled must use the runtime default: %#v", second)
+	}
+	report, err := ValidatePiiRedactionConfig(config)
+	if err != nil {
+		t.Fatalf("ValidatePiiRedactionConfig failed: %v", err)
+	}
+	if len(report.Diagnostics) != 0 {
+		t.Fatalf("expected profiles config to validate: %#v", report.Diagnostics)
+	}
+
+	config.Mode = "targeted"
+	report, err = ValidatePiiRedactionConfig(config)
+	if err != nil {
+		t.Fatalf("ValidatePiiRedactionConfig failed: %v", err)
+	}
+	if len(report.Diagnostics) != 1 || report.Diagnostics[0].Field == nil || *report.Diagnostics[0].Field != "mode" {
+		t.Fatalf("expected a mode diagnostic next to profiles, got %#v", report.Diagnostics)
+	}
+}
+
 func TestPiiRedactionValidationRejectsBadValues(t *testing.T) {
 	config := NewPiiRedactionConfig()
 	config.Input = false
