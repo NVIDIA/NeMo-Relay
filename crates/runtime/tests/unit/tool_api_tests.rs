@@ -410,6 +410,80 @@ fn tool_call_execute_adds_otel_status_metadata_to_end_events() {
     );
 }
 
+#[test]
+fn tool_guardrail_rejection_and_failure_mark_guardrail_scope_end_as_error() {
+    use crate::api::registry::register_tool_conditional_execution_guardrail;
+    let _guard = lock_global_runtime();
+    reset_global();
+
+    let guardrail_ends = Arc::new(Mutex::new(Vec::<Option<Json>>::new()));
+    let captured = guardrail_ends.clone();
+    register_subscriber(
+        "tool-guardrail-status",
+        Arc::new(move |event| {
+            if event.name() == "refund-policy" && event.scope_category() == Some(ScopeCategory::End)
+            {
+                captured.lock().unwrap().push(event.metadata().cloned());
+            }
+        }),
+    )
+    .unwrap();
+    register_tool_conditional_execution_guardrail(
+        "refund-policy",
+        0,
+        Arc::new(|_, args| {
+            Box::pin(async move {
+                match args["amount"].as_i64() {
+                    Some(amount) => {
+                        Ok((amount > 500).then(|| "refund exceeds the limit".to_string()))
+                    }
+                    None => Err(FlowError::application("amount missing", "PolicyError")),
+                }
+            })
+        }),
+    )
+    .unwrap();
+
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        for amount in [json!(100), json!(600), json!(null)] {
+            let _ = tool_call_execute(
+                ToolCallExecuteParams::builder()
+                    .name("issue_refund")
+                    .args(json!({"amount": amount}))
+                    .func(Arc::new(|args| Box::pin(async move { Ok(args.into()) })))
+                    .metadata(json!({"caller": "support"}))
+                    .build(),
+            )
+            .await;
+        }
+    });
+    flush_subscribers().unwrap();
+    assert!(deregister_subscriber("tool-guardrail-status").unwrap());
+
+    let ends = guardrail_ends.lock().unwrap();
+    assert_eq!(ends.len(), 3);
+    assert_eq!(ends[0], Some(json!({"caller": "support"})));
+    assert_eq!(
+        ends[1],
+        Some(json!({
+            "caller": "support",
+            "otel.status_code": "ERROR",
+            "otel.status_description": "refund exceeds the limit",
+            "error.type": "guardrail_rejected",
+        }))
+    );
+    assert_eq!(
+        ends[2],
+        Some(json!({
+            "caller": "support",
+            "otel.status_code": "ERROR",
+            "otel.status_description": "amount missing",
+            "error.type": "application_error",
+            "exception.type": "PolicyError",
+        }))
+    );
+}
+
 /// Check stage order, result annotations, and lifecycle events for all tool option combinations.
 #[test]
 fn execution_options_select_stages_and_preserve_results_and_lifecycle() {

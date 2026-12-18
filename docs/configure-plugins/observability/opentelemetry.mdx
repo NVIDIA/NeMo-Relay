@@ -1522,12 +1522,18 @@ For managed LLM, tool, and stream failures, NeMo Relay maps structured
 
 <Note>
 A conditional-execution rejection happens before Relay starts the managed tool
-span. Although `GuardrailRejected` maps to `guardrail_rejected` when recorded on
-a failure span, this path emits no managed tool start or end event to carry that
-attribute. In Relay events, a subscriber sees the `guardrail` scope start/end
-events and the following mark's `data.rejected` and `data.rejection_reason`.
-In [trace exports](#trace-projections), the scope becomes a span; `full` and
-`openinference` export the mark with `nemo_relay.mark.data.rejected` and
+span, so this path emits no managed tool start or end event. Instead, the
+rejecting guardrail's scope end event carries `otel.status_code: "ERROR"`, the
+rejection reason as `otel.status_description`, and
+`error.type: "guardrail_rejected"` in its metadata. Relay does not set a status
+for guardrails that allow the call. In Relay events, a subscriber sees the
+`guardrail` scope start/end events and the following mark's `data.rejected` and
+`data.rejection_reason`. In [trace exports](#trace-projections), the scope
+becomes a span with an `ERROR` status described by the rejection reason, and
+`full` and `gen_ai` set `error.type`. A rejection is not an exception, so the
+span has no `exception` event. If the guardrail callback itself fails, its span
+records the failure like a failed tool span. `full` and `openinference` export
+the mark with `nemo_relay.mark.data.rejected` and
 `nemo_relay.mark.data.rejection_reason`, while `gen_ai` omits marks. When the
 log exporter's severity threshold admits it, the mark is also sent as an OTLP
 log record. See

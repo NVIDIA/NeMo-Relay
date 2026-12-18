@@ -46,7 +46,9 @@ use crate::api::runtime::llm_execution_context::LlmExecutionCodecLeaseGuard;
 use crate::api::runtime::subscriber_dispatcher;
 use crate::api::runtime::{LlmExecutionContext, LlmExecutionFn, LlmStreamExecutionFn};
 use crate::api::scope::{CreateScopeHandleParams, EndScopeHandleParams, ScopeHandle, ScopeType};
-use crate::api::shared::{metadata_with_otel_status, snapshot_event_sanitizers};
+use crate::api::shared::{
+    metadata_with_otel_error, metadata_with_otel_status, snapshot_event_sanitizers,
+};
 use crate::api::tool::ToolHandle;
 use crate::api::tool::{
     CreateToolHandleParams, EndToolHandleParams, ToolExecutionInterceptOutcome,
@@ -211,14 +213,20 @@ impl GuardrailScopeCompletion<'_> {
         }
     }
 
-    fn finish(mut self, output: Json) {
+    fn finish(mut self, output: Json, result: &crate::error::Result<Option<String>>) {
         let handle = self.handle.take().expect("guardrail scope handle");
+        let metadata = match result {
+            Ok(None) => handle.metadata.clone(),
+            Ok(Some(reason)) => guardrail_rejection_metadata(handle.metadata.clone(), reason),
+            Err(error) => metadata_with_otel_error(handle.metadata.clone(), error),
+        };
         subscriber_dispatcher::PendingPublication::sync_scope(
             self.pending_publication.as_ref(),
             || {
                 NemoRelayContextState::emit_guardrail_scope_end(
                     &handle,
                     output,
+                    metadata,
                     self.subscribers,
                     self.scope_stack.clone(),
                 );
@@ -242,12 +250,29 @@ impl Drop for GuardrailScopeCompletion<'_> {
                         "cancelled": true,
                         "error": "guardrail evaluation cancelled",
                     }),
+                    handle.metadata.clone(),
                     self.subscribers,
                     self.scope_stack.clone(),
                 );
             },
         );
     }
+}
+
+/// Mark a rejected guardrail scope as an OpenTelemetry error.
+///
+/// A rejection blocks the guarded call, so the guardrail span carries an
+/// `ERROR` status described by the rejection reason, like a failed tool span.
+fn guardrail_rejection_metadata(metadata: Option<Json>, reason: &str) -> Option<Json> {
+    let mut metadata = metadata_with_otel_status(metadata, "ERROR", Some(reason.to_owned()));
+    if let Some(Json::Object(metadata)) = metadata.as_mut() {
+        metadata.insert(
+            "error.type".to_string(),
+            // Same classification `FlowError::otel_error_type` uses for rejections.
+            Json::String("guardrail_rejected".to_string()),
+        );
+    }
+    metadata
 }
 
 /// Process-global runtime state backing middleware and event emission.
@@ -906,6 +931,7 @@ impl NemoRelayContextState {
     fn emit_guardrail_scope_end(
         handle: &ScopeHandle,
         output: Json,
+        metadata: Option<Json>,
         subscribers: &[EventSubscriberFn],
         scope_stack: ScopeStackHandle,
     ) {
@@ -916,7 +942,7 @@ impl NemoRelayContextState {
                 .timestamp(end_timestamp_after(handle.started_at))
                 .name(handle.name.as_str())
                 .data(output)
-                .metadata_opt(handle.metadata.clone())
+                .metadata_opt(metadata)
                 .build(),
             ScopeCategory::End,
             scope_attributes_to_strings(handle.attributes),
@@ -1253,7 +1279,9 @@ impl NemoRelayContextState {
     /// global and scope-local registries so subscriber callbacks run without
     /// registry locks held. If `entries` is empty, no guardrail scopes are
     /// emitted. Guardrail start events identify the guardrail and target but
-    /// intentionally omit raw tool arguments from their event data.
+    /// intentionally omit raw tool arguments from their event data. The end
+    /// event of a rejecting or failing guardrail carries an `ERROR`
+    /// OpenTelemetry status described by the rejection reason or error.
     ///
     /// # Parameters
     /// - `name`: Tool name associated with the request.
@@ -1323,7 +1351,7 @@ impl NemoRelayContextState {
                     "error": error.to_string(),
                 }),
             };
-            completion.finish(output);
+            completion.finish(output, &result);
             if let Some(error) = result? {
                 return Ok(Some(error));
             }
@@ -1671,7 +1699,9 @@ impl NemoRelayContextState {
     /// global and scope-local registries so subscriber callbacks run without
     /// registry locks held. If `entries` is empty, no guardrail scopes are
     /// emitted. Guardrail start events identify the guardrail but intentionally
-    /// omit raw LLM requests from their event data.
+    /// omit raw LLM requests from their event data. The end event of a
+    /// rejecting or failing guardrail carries an `ERROR` OpenTelemetry status
+    /// described by the rejection reason or error.
     ///
     /// # Parameters
     /// - `request`: LLM request to validate.
@@ -1736,7 +1766,7 @@ impl NemoRelayContextState {
                     "error": error.to_string(),
                 }),
             };
-            completion.finish(output);
+            completion.finish(output, &result);
             if let Some(error) = result? {
                 return Ok(Some(error));
             }

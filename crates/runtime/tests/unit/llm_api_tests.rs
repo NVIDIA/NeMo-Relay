@@ -2939,6 +2939,56 @@ fn expected_llm_option_stages(
     expected_stages
 }
 
+#[test]
+fn llm_guardrail_rejection_marks_guardrail_scope_end_as_error() {
+    use crate::api::registry::register_llm_conditional_execution_guardrail;
+    let _guard = lock_global_runtime();
+    reset_global();
+
+    let guardrail_ends = Arc::new(Mutex::new(Vec::<Option<Json>>::new()));
+    let captured = guardrail_ends.clone();
+    register_subscriber(
+        "llm-guardrail-status",
+        Arc::new(move |event| {
+            if event.name() == "model-policy" && event.scope_category() == Some(ScopeCategory::End)
+            {
+                captured.lock().unwrap().push(event.metadata().cloned());
+            }
+        }),
+    )
+    .unwrap();
+    register_llm_conditional_execution_guardrail(
+        "model-policy",
+        0,
+        Arc::new(|_| Box::pin(async { Ok(Some("model not allowed".to_string())) })),
+    )
+    .unwrap();
+
+    let error = tokio::runtime::Runtime::new()
+        .unwrap()
+        .block_on(llm_call_execute(
+            LlmCallExecuteParams::builder()
+                .name("blocked-llm")
+                .request(request())
+                .func(Arc::new(|_| panic!("rejected LLM call executed")))
+                .build(),
+        ))
+        .unwrap_err();
+    assert!(matches!(error, FlowError::GuardrailRejected(_)));
+    flush_subscribers().unwrap();
+    assert!(deregister_subscriber("llm-guardrail-status").unwrap());
+
+    let ends = guardrail_ends.lock().unwrap();
+    assert_eq!(
+        *ends,
+        vec![Some(json!({
+            "otel.status_code": "ERROR",
+            "otel.status_description": "model not allowed",
+            "error.type": "guardrail_rejected",
+        }))]
+    );
+}
+
 /// Check stage order, returned values, and lifecycle events for every LLM option combination.
 #[test]
 fn execution_options_select_llm_stages_and_preserve_results_and_lifecycle() {
