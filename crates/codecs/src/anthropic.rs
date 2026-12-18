@@ -150,7 +150,7 @@ struct RawAnthropicIterationModel<'a> {
 // ---------------------------------------------------------------------------
 
 /// Map Anthropic `stop_reason` string to normalized [`FinishReason`].
-fn map_anthropic_stop_reason(reason: &str) -> FinishReason {
+pub(crate) fn map_anthropic_stop_reason(reason: &str) -> FinishReason {
     match reason {
         "end_turn" => FinishReason::Complete,
         // Both mean the output was cut off: by `max_tokens`, or by the model's context window.

@@ -1325,6 +1325,74 @@ async fn trajectory_managed_llm_events_trust_the_active_builtin_codec_over_raw_s
     test_close_plugin_host().unwrap();
 }
 
+#[tokio::test]
+async fn trajectory_llm_end_event_keeps_anthropic_context_window_stop_reason() {
+    let _guard = crate::plugins::pii_redaction::test_mutex().lock().unwrap();
+    reset_runtime();
+    setup_isolated_thread();
+
+    test_initialize_plugin_host_exact(plugin_config(json!({
+        "codec": "anthropic_messages",
+        "mode": "builtin",
+        "builtin": {"preset": "trajectory_context"}
+    })))
+    .await
+    .unwrap();
+    let events = capture_events("pii-trajectory-anthropic-context-window");
+    let response = json!({
+        "id": "msg_context_window",
+        "type": "message",
+        "role": "assistant",
+        "model": "claude-sonnet-4-5",
+        "content": [{"type": "text", "text": "SECRET partial answer"}],
+        "stop_reason": "model_context_window_exceeded",
+        "stop_sequence": null,
+        "usage": {"input_tokens": 12, "output_tokens": 4}
+    });
+
+    let result = llm_call_execute(
+        LlmCallExecuteParams::builder()
+            .name("anthropic")
+            .request(LlmRequest {
+                headers: serde_json::Map::new(),
+                content: json!({
+                    "model": "claude-sonnet-4-5",
+                    "max_tokens": 64,
+                    "messages": [{"role": "user", "content": "hello"}]
+                }),
+            })
+            .func(noop_openai_chat_exec_fn(response.clone()))
+            .codec(Arc::new(
+                nemo_relay_codecs::anthropic::AnthropicMessagesCodec,
+            ))
+            .response_codec(Arc::new(
+                nemo_relay_codecs::anthropic::AnthropicMessagesCodec,
+            ))
+            .build(),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(result, response);
+    let captured = captured_events_snapshot(&events);
+    assert_eq!(captured.len(), 2);
+    assert_eq!(
+        captured[1].output().unwrap()["stop_reason"],
+        "model_context_window_exceeded"
+    );
+    let annotated =
+        serde_json::to_value(captured[1].annotated_response().unwrap().as_ref()).unwrap();
+    assert_eq!(annotated["finish_reason"], "length");
+    assert_eq!(
+        annotated["api_specific"]["stop_reason"],
+        "model_context_window_exceeded"
+    );
+    assert!(!serde_json::to_string(&captured).unwrap().contains("SECRET"));
+
+    deregister_subscriber("pii-trajectory-anthropic-context-window").unwrap();
+    test_close_plugin_host().unwrap();
+}
+
 fn chat_tool_argument_request(arguments: &[&str]) -> LlmRequest {
     let calls: Vec<_> = arguments
         .iter()
