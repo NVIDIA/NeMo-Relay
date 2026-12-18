@@ -501,6 +501,7 @@ struct WorkerHandlers {
 
 /// Registration context passed to [`WorkerPlugin::register`].
 pub struct PluginContext {
+    relay_version: Option<String>,
     handlers: WorkerHandlers,
     runtime: Option<PluginRuntime>,
     restored_middleware_gates: Vec<RestoredMiddlewareGate>,
@@ -510,6 +511,7 @@ impl PluginContext {
     /// Creates an empty worker registration context.
     pub fn new() -> Self {
         Self {
+            relay_version: None,
             handlers: WorkerHandlers::default(),
             runtime: None,
             restored_middleware_gates: Vec::new(),
@@ -519,10 +521,16 @@ impl PluginContext {
     /// Creates an empty worker registration context with a host runtime handle.
     pub fn with_runtime(runtime: PluginRuntime) -> Self {
         Self {
+            relay_version: None,
             handlers: WorkerHandlers::default(),
             runtime: Some(runtime),
             restored_middleware_gates: Vec::new(),
         }
+    }
+
+    /// Returns the host build version from the handshake, or None for standalone contexts.
+    pub fn relay_version(&self) -> Option<&str> {
+        self.relay_version.as_deref()
     }
 
     /// Returns gates that need a callback or removal during worker recovery.
@@ -1975,6 +1983,7 @@ async fn serve_plugin_arc_with_endpoint_file(
     };
     let (shutdown, shutdown_receiver) = watch::channel(None);
     let service = WorkerService {
+        relay_version: watch::channel(None).0,
         health_reporter: tonic_health::server::HealthReporter::new(),
         draining: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         registration: Arc::new(tokio::sync::Mutex::new(None)),
@@ -2186,6 +2195,7 @@ type InstalledRegistration = (Map<String, Json>, wire::RegistrationPlan);
 
 #[derive(Clone)]
 struct WorkerService {
+    relay_version: watch::Sender<Option<String>>,
     health_reporter: tonic_health::server::HealthReporter,
     draining: Arc<std::sync::atomic::AtomicBool>,
     registration: Arc<tokio::sync::Mutex<Option<InstalledRegistration>>>,
@@ -2379,6 +2389,7 @@ impl PluginWorker for WorkerService {
                 protocol.version
             )));
         }
+        self.relay_version.send_replace(Some(request.relay_version));
         Ok(Response::new(HandshakeResponse {
             identity: Some(self.identity()),
             allows_multiple_components: self.plugin.allows_multiple_components(),
@@ -2484,6 +2495,7 @@ impl PluginWorker for WorkerService {
             }));
         }
         let mut ctx = PluginContext::with_runtime(self.runtime.clone());
+        ctx.relay_version = self.relay_version.borrow().clone();
         ctx.restored_middleware_gates = request
             .restored_gates
             .into_iter()
