@@ -6728,3 +6728,40 @@ async fn gemini_normalization_is_strict_and_reaches_nested_config() {
     assert_eq!(args["user_id"], "u1");
     assert_eq!(args["bad__name"], 1);
 }
+
+#[tokio::test]
+async fn gemini_caller_defined_keys_are_forwarded_unchanged() {
+    let prepared = prepare_gemini_body(json!({
+        "contents": [{"role": "user", "parts": [
+            {"text": "hi", "part_metadata": {"source_file": "a.txt", "stream-id_2": 1}}
+        ]}],
+        "labels": {"team_name": "x", "cost-center_1": "y"},
+        "generation_config": {"response_format": {"text": {"schema": {
+            "type": "object",
+            "properties": {"user_id": {"type": "string"}}
+        }}}},
+        "tools": [{"mcp_servers": [{"streamable_http_transport": {
+            "url": "https://mcp.example/mcp",
+            "headers": {"x_custom_header": "v"}
+        }}]}]
+    }))
+    .await
+    .unwrap();
+    let sent: Value = serde_json::from_slice(&prepared.body_bytes).unwrap();
+    assert_eq!(
+        sent["labels"],
+        json!({"team_name": "x", "cost-center_1": "y"})
+    );
+    assert_eq!(
+        sent["contents"][0]["parts"][0]["partMetadata"],
+        json!({"source_file": "a.txt", "stream-id_2": 1})
+    );
+    assert_eq!(
+        sent["generationConfig"]["responseFormat"]["text"]["schema"]["properties"]["user_id"]["type"],
+        "string"
+    );
+    assert_eq!(
+        sent["tools"][0]["mcpServers"][0]["streamableHttpTransport"]["headers"],
+        json!({"x_custom_header": "v"})
+    );
+}

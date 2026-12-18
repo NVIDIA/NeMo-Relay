@@ -406,8 +406,9 @@ fn reject_mismatched_gemini_body_model(
     }
 }
 
-// Gemini fields whose values carry caller data rather than Gemini field names; their contents are
-// left as sent.
+// Gemini fields whose values carry caller-defined keys rather than Gemini field names: function and
+// tool arguments and responses, schemas, request labels, part metadata, and MCP server headers. Their
+// contents are left as sent.
 const GEMINI_CALLER_DATA_FIELDS: &[&str] = &[
     "args",
     "response",
@@ -415,6 +416,10 @@ const GEMINI_CALLER_DATA_FIELDS: &[&str] = &[
     "parametersJsonSchema",
     "responseSchema",
     "responseJsonSchema",
+    "schema",
+    "labels",
+    "partMetadata",
+    "headers",
 ];
 
 // Returns the camelCase form of a well-formed snake_case name: lowercase ASCII segments joined by
