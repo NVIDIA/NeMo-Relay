@@ -153,7 +153,8 @@ struct RawAnthropicIterationModel<'a> {
 fn map_anthropic_stop_reason(reason: &str) -> FinishReason {
     match reason {
         "end_turn" => FinishReason::Complete,
-        "max_tokens" => FinishReason::Length,
+        // Both mean the output was cut off: by `max_tokens`, or by the model's context window.
+        "max_tokens" | "model_context_window_exceeded" => FinishReason::Length,
         "tool_use" => FinishReason::ToolUse,
         "refusal" => FinishReason::ContentFilter,
         other => FinishReason::Unknown(other.to_string()),

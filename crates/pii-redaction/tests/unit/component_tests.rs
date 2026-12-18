@@ -899,6 +899,31 @@ fn trajectory_typed_api_specific_variants_fail_closed() {
     }
 }
 
+#[test]
+fn trajectory_preserves_anthropic_context_window_stop_reason() {
+    let response: nemo_relay_types::codec::response::AnnotatedLlmResponse =
+        serde_json::from_value(json!({
+            "finish_reason": "length",
+            "api_specific": {
+                "api": "anthropic_messages",
+                "object_type": "message",
+                "role": "assistant",
+                "stop_reason": "model_context_window_exceeded",
+                "content_blocks": []
+            }
+        }))
+        .unwrap();
+    let sanitized = trajectory_sanitizer()
+        .sanitize_annotated_response(response)
+        .unwrap();
+    let value = serde_json::to_value(&sanitized).unwrap();
+    assert_eq!(value["finish_reason"], "length");
+    assert_eq!(
+        value["api_specific"]["stop_reason"],
+        "model_context_window_exceeded"
+    );
+}
+
 #[tokio::test]
 async fn trajectory_event_profile_preserves_provider_and_marks_identifiers() {
     let request: AnnotatedLlmRequest = serde_json::from_value(json!({
