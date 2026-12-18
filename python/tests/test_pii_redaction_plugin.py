@@ -79,6 +79,21 @@ class TestPiiRedactionConfigHelpers:
             ("input", "legacy field 'input' cannot be combined with profiles")
         ]
 
+    def test_empty_profiles_list_reaches_relay(self) -> None:
+        builtin = BuiltinConfig(action="redact", detector="email")
+
+        empty = PiiRedactionConfig(builtin=builtin, profiles=[])
+        assert empty.to_dict()["profiles"] == []
+        diagnostics = validate_config(empty)["diagnostics"]
+        assert ("profiles", "profiles must contain at least one enabled redaction profile") in [
+            (item["field"], item["message"]) for item in diagnostics
+        ]
+
+        omitted = PiiRedactionConfig(builtin=builtin)
+        assert "profiles" not in omitted.to_dict()
+        assert omitted.to_dict()["mode"] == "builtin"
+        assert validate_config(omitted)["diagnostics"] == []
+
     @pytest.mark.parametrize("preserve_edits", [True, False])
     async def test_targeted_request_verifies_opted_in_python_codec(self, preserve_edits: bool) -> None:
         class CustomCodec:

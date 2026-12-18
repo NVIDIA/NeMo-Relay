@@ -77,17 +77,18 @@ type PiiRedactionConfig struct {
 	Local      *PiiRedactionLocalModelConfig `json:"local,omitempty"`
 	Policy     *ConfigPolicy                 `json:"policy,omitempty"`
 	// Profiles holds ordered redaction policies. Leave Targets, Builtin, and Local unset
-	// when using it; NewPiiRedactionConfig sets Builtin.
+	// when using it; NewPiiRedactionConfig sets Builtin. A nil Profiles is omitted, while
+	// a non-nil empty slice is sent as an empty list, which Relay reports.
 	Profiles []PiiRedactionProfile `json:"profiles,omitempty"`
 }
 
 // MarshalJSON leaves out the single-policy fields that Relay rejects next to profiles.
 //
-// With Profiles set, the surface flags are never sent, and Mode and Priority are sent
-// only when they differ from their defaults.
+// With non-nil Profiles, even an empty slice, the surface flags are never sent, and
+// Mode and Priority are sent only when they differ from their defaults.
 func (config PiiRedactionConfig) MarshalJSON() ([]byte, error) {
 	type piiRedactionConfig PiiRedactionConfig
-	if len(config.Profiles) == 0 {
+	if config.Profiles == nil {
 		return json.Marshal(piiRedactionConfig(config))
 	}
 	if config.Mode == "builtin" {
@@ -97,14 +98,16 @@ func (config PiiRedactionConfig) MarshalJSON() ([]byte, error) {
 		config.Priority = 0
 	}
 	// The outer fields hide the embedded surface flags, and nil pointers are omitted.
+	// Profiles is sent even when empty.
 	return json.Marshal(struct {
 		piiRedactionConfig
-		Input      *bool `json:"input,omitempty"`
-		Output     *bool `json:"output,omitempty"`
-		Mark       *bool `json:"mark,omitempty"`
-		ToolInput  *bool `json:"tool_input,omitempty"`
-		ToolOutput *bool `json:"tool_output,omitempty"`
-	}{piiRedactionConfig: piiRedactionConfig(config)})
+		Profiles   []PiiRedactionProfile `json:"profiles"`
+		Input      *bool                 `json:"input,omitempty"`
+		Output     *bool                 `json:"output,omitempty"`
+		Mark       *bool                 `json:"mark,omitempty"`
+		ToolInput  *bool                 `json:"tool_input,omitempty"`
+		ToolOutput *bool                 `json:"tool_output,omitempty"`
+	}{piiRedactionConfig: piiRedactionConfig(config), Profiles: config.Profiles})
 }
 
 // PiiRedactionComponentSpec wraps one PII redaction config as a top-level plugin component.

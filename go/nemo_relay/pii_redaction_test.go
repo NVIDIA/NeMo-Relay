@@ -115,6 +115,47 @@ func TestPiiRedactionProfilesOmitLegacyFields(t *testing.T) {
 	}
 }
 
+func TestPiiRedactionEmptyProfilesReachRelay(t *testing.T) {
+	config := NewPiiRedactionConfig()
+	config.Builtin = &PiiRedactionBuiltinConfig{Action: "redact", Detector: "email"}
+	config.Profiles = []PiiRedactionProfile{}
+
+	profiles, ok := PiiRedactionComponent(config).Config["profiles"].([]any)
+	if !ok || len(profiles) != 0 {
+		t.Fatalf("an empty Profiles slice must be sent as an empty list: %#v", PiiRedactionComponent(config).Config)
+	}
+	report, err := ValidatePiiRedactionConfig(config)
+	if err != nil {
+		t.Fatalf("ValidatePiiRedactionConfig failed: %v", err)
+	}
+	found := false
+	for _, diagnostic := range report.Diagnostics {
+		if diagnostic.Field != nil && *diagnostic.Field == "profiles" &&
+			diagnostic.Message == "profiles must contain at least one enabled redaction profile" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected the empty profiles diagnostic, got %#v", report.Diagnostics)
+	}
+
+	config.Profiles = nil
+	component := PiiRedactionComponent(config)
+	if _, ok := component.Config["profiles"]; ok {
+		t.Fatalf("a nil Profiles must be omitted: %#v", component.Config)
+	}
+	if component.Config["mode"] != "builtin" || component.Config["input"] != true {
+		t.Fatalf("a nil Profiles must keep the single-policy fields: %#v", component.Config)
+	}
+	report, err = ValidatePiiRedactionConfig(config)
+	if err != nil {
+		t.Fatalf("ValidatePiiRedactionConfig failed: %v", err)
+	}
+	if len(report.Diagnostics) != 0 {
+		t.Fatalf("expected the single-policy config to validate: %#v", report.Diagnostics)
+	}
+}
+
 func TestPiiRedactionValidationRejectsBadValues(t *testing.T) {
 	config := NewPiiRedactionConfig()
 	config.Input = false

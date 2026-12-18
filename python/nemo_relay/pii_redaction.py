@@ -207,17 +207,19 @@ class PiiRedactionConfig:
     local: LocalModelConfig | None = None
     policy: ConfigPolicy = field(default_factory=ConfigPolicy)
     targets: list[DocumentTarget] = field(default_factory=list)
-    profiles: list[PiiRedactionProfile | JsonObject] = field(default_factory=list)
+    profiles: list[PiiRedactionProfile | JsonObject] | None = None
 
     def to_dict(self) -> JsonObject:
         """Serialize this PII redaction config to the canonical JSON object shape.
 
-        With ``profiles``, single-policy fields left at their defaults are omitted.
+        With ``profiles``, single-policy fields left at their defaults are omitted. An empty
+        ``profiles`` list is sent as is, so Relay reports it; leave ``profiles`` as ``None``
+        for a single-policy config.
         """
         config: dict[str, object] = {
             "version": self.version,
             "mode": self.mode,
-            "profiles": self.profiles or None,
+            "profiles": self.profiles,
             "targets": self.targets or None,
             "input": self.input,
             "output": self.output,
@@ -230,7 +232,7 @@ class PiiRedactionConfig:
             "local": self.local,
             "policy": self.policy,
         }
-        if self.profiles:
+        if self.profiles is not None:
             for name, default in _LEGACY_FIELD_DEFAULTS:
                 if config[name] == default:
                     config[name] = None

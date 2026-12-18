@@ -91,7 +91,7 @@ class PiiRedactionConfig:
     local: LocalModelConfig | None = ...
     policy: ConfigPolicy = field(default_factory=ConfigPolicy)
     targets: list[DocumentTarget] = field(default_factory=list)
-    profiles: list[PiiRedactionProfile | JsonObject] = field(default_factory=list)
+    profiles: list[PiiRedactionProfile | JsonObject] | None = None
     def to_dict(self) -> JsonObject: ...
 
 PII_REDACTION_PLUGIN_KIND: Literal["pii_redaction"]
