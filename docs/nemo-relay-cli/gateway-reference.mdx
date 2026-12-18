@@ -86,8 +86,10 @@ private Relay authentication and routing headers before forwarding requests.
 For Gemini `generateContent`, the gateway rewrites Gemini's snake_case field
 names to camelCase before forwarding, leaving the keys of function and tool
 arguments and responses, schemas, request labels, part metadata, and MCP server
-headers as sent. It rejects a malformed field name, a field sent in more
-than one spelling, or a body `model` that differs from the model in the URL.
+headers as sent, and uses Google's custom JSON names where the API defines them.
+It rejects a malformed field name, a field sent in more than one spelling, a key
+repeated within an object, or a body `model` that differs from the model in the
+URL.
 
 ### Recorded Request Headers
 

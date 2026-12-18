@@ -9334,6 +9334,7 @@ async fn spawn_gemini_capture_upstream() -> (TestServer, Arc<Mutex<Vec<Value>>>)
         request: Request<Body>,
     ) -> impl IntoResponse {
         let path = request.uri().path().to_string();
+        let query = request.uri().query().map(str::to_owned);
         let goog_key = request
             .headers()
             .get("x-goog-api-key")
@@ -9344,7 +9345,7 @@ async fn spawn_gemini_capture_upstream() -> (TestServer, Arc<Mutex<Vec<Value>>>)
         captured
             .lock()
             .unwrap()
-            .push(json!({"path": path, "goog_key": goog_key, "body": payload}));
+            .push(json!({"path": path, "goog_key": goog_key, "query": query, "body": payload}));
         Json(json!({
             "candidates": [{
                 "content": {"role": "model", "parts": [{"text": "ok"}]},
@@ -9602,4 +9603,57 @@ async fn gateway_normalizes_gemini_snake_case_fields_for_intercepts_and_upstream
     assert_eq!(body["generationConfig"]["maxOutputTokens"], 64);
     assert!(body.get("system_instruction").is_none());
     assert!(body.get("generation_config").is_none());
+}
+
+#[tokio::test]
+async fn gateway_drops_the_inherited_query_key_when_an_intercept_replaces_credentials() {
+    let intercept_name = "server-gateway-gemini-inherited-query-key";
+    let _ = deregister_llm_request_intercept(intercept_name);
+    let _cleanup = RequestInterceptCleanup(intercept_name);
+    register_llm_request_intercept(
+        intercept_name,
+        1,
+        false,
+        Arc::new(|_name, mut request, annotated| {
+            Box::pin(async move {
+                if request.headers.get("x-gemini-replace-key").is_none() {
+                    return Ok(LlmRequestInterceptOutcome::new(request, annotated));
+                }
+                request.headers.insert(
+                    "x-nemo-relay-internal-dispatch-route".into(),
+                    json!("gemini.generate_content"),
+                );
+                request
+                    .headers
+                    .insert("x-goog-api-key".into(), json!("replacement-key"));
+                Ok(LlmRequestInterceptOutcome::new(request, annotated))
+            })
+        }),
+    )
+    .unwrap();
+
+    let (upstream, captured) = spawn_gemini_capture_upstream().await;
+    let mut config = test_config();
+    config.gemini_base_url = upstream.url();
+    let response = router(config)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v1beta/models/gemini-2.5-flash:generateContent?key=source-key&alt=json")
+                .header("content-type", "application/json")
+                .header("x-gemini-replace-key", "1")
+                .body(Body::from(
+                    json!({"contents": [{"role": "user", "parts": [{"text": "hello"}]}]})
+                        .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let requests = captured.lock().unwrap().clone();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0]["goog_key"], "replacement-key");
+    assert_eq!(requests[0]["query"], "alt=json");
 }

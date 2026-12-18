@@ -80,9 +80,10 @@ Relay also accepts Gemini's snake_case field names, such as
 `system_instruction` and `generation_config`, and rewrites them to camelCase
 before intercepts, recording, or the provider see the request. Function and
 tool arguments and responses, schemas, request labels, part metadata, and MCP
-server headers keep their keys as sent. A malformed
-field name, or a field sent in more than one spelling, is rejected with a 400
-response. A `model` field in the request
+server headers keep their keys as sent. Fields Google gives a custom JSON name,
+such as `generation_config.response_json_schema`, are rewritten to that name
+(`_responseJsonSchema`). A malformed field name, a field sent in more than one
+spelling, or a key repeated within an object is rejected with a 400 response. A `model` field in the request
 body must name the same model as the URL, or Relay rejects the request with a
 400 response.
 

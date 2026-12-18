@@ -75,7 +75,12 @@ pub(super) async fn prepare_gateway_request(
         &parts.headers,
         config.max_passthrough_body_bytes,
     )
-    .map(|body| serde_json::from_slice::<Value>(&body));
+    .map(|body| {
+        if provider.is_gemini() {
+            serde_json::from_slice::<UniqueKeys>(&body)?;
+        }
+        serde_json::from_slice::<Value>(&body)
+    });
     let request_json = match parsed {
         Some(Ok(request_json)) => request_json,
         Some(Err(error)) if provider.provider_surface().is_some() => {
@@ -373,7 +378,7 @@ fn normalize_gemini_request(
     let Some(object) = request_json.as_object_mut() else {
         return Ok((body_bytes, request_json));
     };
-    let changed = canonicalize_gemini_object(object)?;
+    let changed = canonicalize_gemini_object(object, &[])?;
     reject_mismatched_gemini_body_model(path, object)?;
     if !changed {
         return Ok((body_bytes, request_json));
@@ -420,10 +425,12 @@ const GEMINI_CALLER_DATA_FIELDS: &[&str] = &[
     "labels",
     "partMetadata",
     "headers",
+    "_responseJsonSchema",
 ];
 
 // Returns the camelCase form of a well-formed snake_case name: lowercase ASCII segments joined by
-// single underscores. Gemini field names never take any other form with an underscore.
+// single underscores. Message-specific JSON names, such as `_responseJsonSchema`, are listed
+// separately.
 fn snake_to_camel(key: &str) -> Option<String> {
     let mut segments = key.split('_');
     let first = segments.next()?;
@@ -452,21 +459,41 @@ fn snake_to_camel(key: &str) -> Option<String> {
     Some(camel)
 }
 
-// Renames one object's snake_case keys to camelCase. A malformed name with an underscore, a rename
-// onto an existing key, or two keys with the same camelCase form make the request ambiguous.
-fn camel_case_keys(object: &mut serde_json::Map<String, Value>) -> Result<bool, CliError> {
-    if let Some(key) = object
-        .keys()
-        .find(|key| key.contains('_') && snake_to_camel(key).is_none())
-    {
-        return Err(CliError::InvalidPayload(format!(
-            "Gemini request has a malformed field name `{key}`"
-        )));
+// Gemini fields whose JSON names are not the camelCase form of their proto names, for the message
+// they belong to. In `GenerationConfig`, `response_json_schema` is sent as `_responseJsonSchema`,
+// and `response_json_schema_ordered` as `responseJsonSchema`. No other Gemini request message
+// declares a custom JSON name.
+const GENERATION_CONFIG_JSON_NAMES: &[(&str, &str)] = &[
+    ("response_json_schema", "_responseJsonSchema"),
+    ("response_json_schema_ordered", "responseJsonSchema"),
+];
+
+// Returns the JSON name a key must be renamed to, or `None` when it already is one. A name with an
+// underscore that is neither a message-specific JSON name nor well-formed snake_case is malformed.
+fn gemini_json_name(key: &str, json_names: &[(&str, &str)]) -> Result<Option<String>, CliError> {
+    if let Some((_, json)) = json_names.iter().find(|(proto, _)| *proto == key) {
+        return Ok(Some((*json).to_owned()));
     }
-    let renames: Vec<(String, String)> = object
-        .keys()
-        .filter_map(|key| snake_to_camel(key).map(|camel| (key.clone(), camel)))
-        .collect();
+    if !key.contains('_') || json_names.iter().any(|(_, json)| *json == key) {
+        return Ok(None);
+    }
+    snake_to_camel(key).map(Some).ok_or_else(|| {
+        CliError::InvalidPayload(format!("Gemini request has a malformed field name `{key}`"))
+    })
+}
+
+// Renames one object's keys to Gemini's JSON names. A malformed name, a rename onto an existing key,
+// or two keys with the same JSON name make the request ambiguous.
+fn camel_case_keys(
+    object: &mut serde_json::Map<String, Value>,
+    json_names: &[(&str, &str)],
+) -> Result<bool, CliError> {
+    let mut renames: Vec<(String, String)> = Vec::new();
+    for key in object.keys() {
+        if let Some(json) = gemini_json_name(key, json_names)? {
+            renames.push((key.clone(), json));
+        }
+    }
     let mut targets = std::collections::HashSet::new();
     for (snake, camel) in &renames {
         if object.contains_key(camel) || !targets.insert(camel.as_str()) {
@@ -485,26 +512,97 @@ fn camel_case_keys(object: &mut serde_json::Map<String, Value>) -> Result<bool, 
 
 fn canonicalize_gemini_object(
     object: &mut serde_json::Map<String, Value>,
+    json_names: &[(&str, &str)],
 ) -> Result<bool, CliError> {
-    let mut changed = camel_case_keys(object)?;
+    let mut changed = camel_case_keys(object, json_names)?;
     for (key, value) in object.iter_mut() {
-        if !GEMINI_CALLER_DATA_FIELDS.contains(&key.as_str()) {
-            changed |= canonicalize_gemini_value(value)?;
+        if GEMINI_CALLER_DATA_FIELDS.contains(&key.as_str()) {
+            continue;
         }
+        let nested: &[(&str, &str)] = if key == "generationConfig" {
+            GENERATION_CONFIG_JSON_NAMES
+        } else {
+            &[]
+        };
+        changed |= canonicalize_gemini_value(value, nested)?;
     }
     Ok(changed)
 }
 
-fn canonicalize_gemini_value(value: &mut Value) -> Result<bool, CliError> {
+fn canonicalize_gemini_value(
+    value: &mut Value,
+    json_names: &[(&str, &str)],
+) -> Result<bool, CliError> {
     match value {
-        Value::Object(object) => canonicalize_gemini_object(object),
+        Value::Object(object) => canonicalize_gemini_object(object, json_names),
         Value::Array(items) => {
             let mut changed = false;
             for item in items {
-                changed |= canonicalize_gemini_value(item)?;
+                changed |= canonicalize_gemini_value(item, &[])?;
             }
             Ok(changed)
         }
         _ => Ok(false),
+    }
+}
+
+// Rejects a JSON document in which any object repeats a key, including keys that differ only by JSON
+// escapes. serde_json keeps the last value of a repeated key, while an upstream may use the first, so
+// request intercepts could otherwise see different content from what the upstream receives.
+struct UniqueKeys;
+
+impl<'de> serde::Deserialize<'de> for UniqueKeys {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(UniqueKeysVisitor)
+    }
+}
+
+struct UniqueKeysVisitor;
+
+impl<'de> serde::de::Visitor<'de> for UniqueKeysVisitor {
+    type Value = UniqueKeys;
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("a JSON value")
+    }
+
+    fn visit_bool<E>(self, _: bool) -> Result<UniqueKeys, E> {
+        Ok(UniqueKeys)
+    }
+
+    fn visit_i64<E>(self, _: i64) -> Result<UniqueKeys, E> {
+        Ok(UniqueKeys)
+    }
+
+    fn visit_u64<E>(self, _: u64) -> Result<UniqueKeys, E> {
+        Ok(UniqueKeys)
+    }
+
+    fn visit_f64<E>(self, _: f64) -> Result<UniqueKeys, E> {
+        Ok(UniqueKeys)
+    }
+
+    fn visit_str<E>(self, _: &str) -> Result<UniqueKeys, E> {
+        Ok(UniqueKeys)
+    }
+
+    fn visit_unit<E>(self) -> Result<UniqueKeys, E> {
+        Ok(UniqueKeys)
+    }
+
+    fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<UniqueKeys, A::Error> {
+        while seq.next_element::<UniqueKeys>()?.is_some() {}
+        Ok(UniqueKeys)
+    }
+
+    fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<UniqueKeys, A::Error> {
+        let mut keys = std::collections::HashSet::new();
+        while let Some(key) = map.next_key::<String>()? {
+            if !keys.insert(key.clone()) {
+                return Err(serde::de::Error::custom(format!("duplicate key `{key}`")));
+            }
+            map.next_value::<UniqueKeys>()?;
+        }
+        Ok(UniqueKeys)
     }
 }

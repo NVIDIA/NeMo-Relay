@@ -2044,7 +2044,7 @@ fn effective_dispatch_request(
     EffectiveUpstreamRequest {
         body_bytes,
         headers,
-        url: overrides.resolve_url(url),
+        url: explicit_target_url(&overrides, url),
         target_route: overrides.route.unwrap_or(route),
         credential_policy,
     }
@@ -2167,6 +2167,27 @@ impl DispatchOverrides {
     }
 }
 
+// A dispatch URL must be an absolute HTTP or HTTPS URL.
+fn is_dispatchable_url(url: &str) -> bool {
+    reqwest::Url::parse(url).is_ok_and(|url| matches!(url.scheme(), "http" | "https"))
+}
+
+// An explicit target replaces the source credentials. A URL inherited from the source can still carry
+// Gemini's `key` query parameter, so it is removed with them; a URL the intercept supplies is kept.
+fn explicit_target_url(overrides: &DispatchOverrides, source_url: &str) -> String {
+    let url = overrides.resolve_url(source_url);
+    if !overrides.is_explicit_target() || overrides.url.is_some() {
+        return url;
+    }
+    match reqwest::Url::parse(&url) {
+        Ok(mut parsed) if parsed.query_pairs().any(|(name, _)| name == "key") => {
+            crate::upstream_auth::remove_query_credential(&mut parsed, "key");
+            parsed.to_string()
+        }
+        _ => url,
+    }
+}
+
 fn dispatch_overrides(headers: &serde_json::Map<String, Value>) -> DispatchOverrides {
     let mut url = None;
     let mut route = None;
@@ -2178,9 +2199,7 @@ fn dispatch_overrides(headers: &serde_json::Map<String, Value>) -> DispatchOverr
         if name.eq_ignore_ascii_case(INTERNAL_DISPATCH_URL_HEADER) {
             url_headers += 1;
             url = json_header_string(value);
-            invalid |= url
-                .as_deref()
-                .is_none_or(|url| reqwest::Url::parse(url).is_err());
+            invalid |= url.as_deref().is_none_or(|url| !is_dispatchable_url(url));
         } else if name.eq_ignore_ascii_case(INTERNAL_DISPATCH_ROUTE_HEADER) {
             route_headers += 1;
             route_header_seen = true;

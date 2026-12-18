@@ -6265,7 +6265,10 @@ async fn gemini_query_key_is_removed_when_middleware_changes_only_the_route() {
         ProviderRoute::GeminiGenerateContent,
         None,
     );
-    assert_eq!(effective.url, source_url);
+    assert_eq!(
+        effective.url,
+        "http://model.test:9000/v1beta/models/gemini-2.5-flash:generateContent"
+    );
     assert_ne!(effective.target_route, ProviderRoute::GeminiGenerateContent);
 
     let built = inject_provider_auth(
@@ -6584,6 +6587,7 @@ fn dispatch_overrides_reject_explicit_values_that_do_not_resolve() {
         Value::Null,
         json!(["https://example.com/v1/chat/completions"]),
         json!("not a url"),
+        json!("ftp://example.com/v1/chat/completions"),
     ] {
         assert!(
             overrides(&[(INTERNAL_DISPATCH_URL_HEADER, value.clone())]).invalid,
@@ -6764,4 +6768,181 @@ async fn gemini_caller_defined_keys_are_forwarded_unchanged() {
         sent["tools"][0]["mcpServers"][0]["streamableHttpTransport"]["headers"],
         json!({"x_custom_header": "v"})
     );
+}
+
+async fn prepare_gemini_raw(body: &'static str) -> Result<PreparedGatewayRequest, CliError> {
+    let path = "/v1beta/models/gemini-2.5-flash:generateContent";
+    let request = Request::post(path)
+        .header("x-goog-api-key", "caller-key")
+        .header("content-type", "application/json")
+        .body(Body::from(body))
+        .unwrap();
+    prepare_gateway_request(
+        &GatewayConfig::default(),
+        request,
+        environment_authorization(),
+        path,
+    )
+    .await
+}
+
+#[tokio::test]
+async fn gemini_duplicate_keys_are_rejected_while_parsing() {
+    for body in [
+        r#"{"contents":[],"systemInstruction":{"parts":[{"text":"a"}]},"systemInstruction":{"parts":[{"text":"b"}]}}"#,
+        r#"{"contents":[{"role":"user","parts":[{"text":"a","text":"b"}]}]}"#,
+        r#"{"contents":[],"\u0073ystemInstruction":{"parts":[]},"systemInstruction":{"parts":[]}}"#,
+    ] {
+        assert!(prepare_gemini_raw(body).await.is_err(), "{body}");
+    }
+    assert!(
+        prepare_gemini_raw(r#"{"contents":[{"role":"user","parts":[{"text":"a"}]}]}"#)
+            .await
+            .is_ok()
+    );
+}
+
+#[tokio::test]
+async fn gemini_custom_json_names_follow_the_proto() {
+    let schema = json!({"type": "object", "properties": {"user_id": {"type": "string"}}});
+    let prepared = prepare_gemini_body(json!({
+        "contents": [],
+        "generation_config": {"response_json_schema": schema}
+    }))
+    .await
+    .unwrap();
+    let sent: Value = serde_json::from_slice(&prepared.body_bytes).unwrap();
+    assert_eq!(sent["generationConfig"]["_responseJsonSchema"], schema);
+    assert!(sent["generationConfig"].get("responseJsonSchema").is_none());
+
+    let prepared = prepare_gemini_body(json!({
+        "contents": [],
+        "generationConfig": {"response_json_schema_ordered": schema}
+    }))
+    .await
+    .unwrap();
+    let sent: Value = serde_json::from_slice(&prepared.body_bytes).unwrap();
+    assert_eq!(sent["generationConfig"]["responseJsonSchema"], schema);
+
+    let prepared = prepare_gemini_body(json!({
+        "contents": [],
+        "generationConfig": {"_responseJsonSchema": schema}
+    }))
+    .await
+    .unwrap();
+    let sent: Value = serde_json::from_slice(&prepared.body_bytes).unwrap();
+    assert_eq!(sent["generationConfig"]["_responseJsonSchema"], schema);
+
+    assert!(
+        prepare_gemini_body(json!({
+            "contents": [],
+            "generationConfig": {"response_json_schema_ordered": {}, "responseJsonSchema": {}}
+        }))
+        .await
+        .is_err()
+    );
+
+    let prepared = prepare_gemini_body(json!({
+        "contents": [],
+        "tools": [{"function_declarations": [{"name": "f", "response_json_schema": {"type": "string"}}]}]
+    }))
+    .await
+    .unwrap();
+    let sent: Value = serde_json::from_slice(&prepared.body_bytes).unwrap();
+    assert_eq!(
+        sent["tools"][0]["functionDeclarations"][0]["responseJsonSchema"]["type"],
+        "string"
+    );
+}
+
+#[test]
+fn explicit_target_inherited_url_drops_the_source_query_key() {
+    let source = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=source-key&alt=json";
+    let route_only = LlmRequest {
+        headers: Map::from_iter([(
+            INTERNAL_DISPATCH_ROUTE_HEADER.to_string(),
+            json!("gemini.generate_content"),
+        )]),
+        content: Value::Null,
+    };
+    let effective = effective_dispatch_request(
+        &Bytes::from_static(b"{}"),
+        &HeaderMap::new(),
+        Some(&route_only),
+        source,
+        ProviderRoute::GeminiGenerateContent,
+        None,
+    );
+    let url = reqwest::Url::parse(&effective.url).unwrap();
+    assert!(url.query_pairs().all(|(name, _)| name != "key"));
+    assert!(
+        url.query_pairs()
+            .any(|(name, value)| name == "alt" && value == "json")
+    );
+
+    let named = LlmRequest {
+        headers: Map::from_iter([(
+            INTERNAL_DISPATCH_URL_HEADER.to_string(),
+            json!(
+                "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=intercept-key"
+            ),
+        )]),
+        content: Value::Null,
+    };
+    let effective = effective_dispatch_request(
+        &Bytes::from_static(b"{}"),
+        &HeaderMap::new(),
+        Some(&named),
+        source,
+        ProviderRoute::GeminiGenerateContent,
+        None,
+    );
+    assert!(effective.url.contains("key=intercept-key"));
+}
+
+#[tokio::test]
+async fn gemini_query_key_is_removed_from_an_intercept_url_whatever_the_route() {
+    let config = GatewayConfig {
+        gemini_base_url: "http://model.test:9000".into(),
+        insecure_http_model_hosts: crate::configuration::HttpModelHosts::parse(vec![
+            "model.test".into(),
+        ])
+        .unwrap(),
+        ..GatewayConfig::default()
+    };
+    let intercept_url =
+        "http://model.test:9000/v1beta/models/gemini-2.5-flash:generateContent?key=query-secret";
+    let request = LlmRequest {
+        headers: Map::from_iter([
+            (
+                INTERNAL_DISPATCH_URL_HEADER.to_string(),
+                json!(intercept_url),
+            ),
+            (
+                INTERNAL_DISPATCH_ROUTE_HEADER.to_string(),
+                json!("openai_chat"),
+            ),
+        ]),
+        content: Value::Null,
+    };
+    let effective = effective_dispatch_request(
+        &Bytes::from_static(br#"{"contents":[]}"#),
+        &HeaderMap::new(),
+        Some(&request),
+        "http://model.test:9000/v1beta/models/gemini-2.5-flash:generateContent",
+        ProviderRoute::GeminiGenerateContent,
+        None,
+    );
+    assert_eq!(effective.url, intercept_url);
+    assert_ne!(effective.target_route, ProviderRoute::GeminiGenerateContent);
+
+    let built = inject_provider_auth(
+        test_http_client().post(&effective.url),
+        effective.target_route,
+        true,
+        &config,
+    )
+    .await
+    .unwrap();
+    assert_eq!(built.url().query(), None);
 }
