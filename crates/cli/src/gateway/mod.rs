@@ -2114,6 +2114,13 @@ fn validate_dispatch_target(
             "a request intercept supplied a dispatch route or URL that does not resolve".into(),
         ));
     }
+    // A Gemini URL a request intercept supplies follows the same JSON-only query rule as the client's.
+    if effective.target_route.is_gemini() {
+        let query = reqwest::Url::parse(&effective.url)
+            .ok()
+            .and_then(|url| url.query().map(str::to_owned));
+        request::reject_unsupported_gemini_query(query.as_deref())?;
+    }
     check_gemini_model_edit(
         source_route,
         effective.target_route,

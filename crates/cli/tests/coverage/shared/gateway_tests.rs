@@ -7025,3 +7025,45 @@ async fn gemini_query_parameters_that_change_the_encoding_are_rejected() {
         assert!(prepare_gemini_query(query).await.is_ok(), "{query}");
     }
 }
+
+#[test]
+fn intercept_gemini_target_urls_follow_the_json_only_query_rule() {
+    let source =
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
+    let target = |url: &str| LlmRequest {
+        headers: Map::from_iter([
+            (INTERNAL_DISPATCH_URL_HEADER.to_string(), json!(url)),
+            (
+                INTERNAL_DISPATCH_ROUTE_HEADER.to_string(),
+                json!("gemini.generate_content"),
+            ),
+        ]),
+        content: Value::Null,
+    };
+    for (url, rejected) in [
+        (format!("{source}?alt=sse"), true),
+        (format!("{source}?%24ct=text%2Fplain"), true),
+        (format!("{source}?alt=json"), false),
+    ] {
+        let request = target(&url);
+        let effective = effective_dispatch_request(
+            &Bytes::from_static(b"{}"),
+            &HeaderMap::new(),
+            Some(&request),
+            source,
+            ProviderRoute::GeminiGenerateContent,
+            None,
+        );
+        assert_eq!(
+            validate_dispatch_target(
+                ProviderRoute::GeminiGenerateContent,
+                &effective,
+                Some(&request),
+                source
+            )
+            .is_err(),
+            rejected,
+            "{url}"
+        );
+    }
+}

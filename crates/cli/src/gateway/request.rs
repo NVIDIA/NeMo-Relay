@@ -613,7 +613,7 @@ impl<'de> serde::de::Visitor<'de> for UniqueKeysVisitor {
 // Google system parameters can change how a request or response is encoded. This route sends and
 // expects JSON, so `alt` must be `json`, and a content-type override (`$ct`) or a JSONP callback is
 // rejected. Names are compared after decoding, so `%24alt` is `$alt`.
-fn reject_unsupported_gemini_query(query: Option<&str>) -> Result<(), CliError> {
+pub(super) fn reject_unsupported_gemini_query(query: Option<&str>) -> Result<(), CliError> {
     let Some(query) = query else {
         return Ok(());
     };
