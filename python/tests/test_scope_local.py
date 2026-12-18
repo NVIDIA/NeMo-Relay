@@ -369,6 +369,32 @@ class TestScopeLocalConditionalExecution:
 
         assert result.result["result"] == "success"
 
+    async def test_conditional_registration_metadata_is_added_to_guardrail_scopes(self) -> None:
+        """Scope-local registration metadata appears on the guardrail scope start and end events."""
+        events: list[Event] = []
+        subscribers.register("sl_guardrail_metadata_sub", events.append)
+
+        def my_tool(_args: Json) -> ToolExecutionResult[Json]:
+            return ToolExecutionResult({"ok": True})
+
+        try:
+            with scope.scope("cond_metadata_scope", ScopeType.Agent) as handle:
+                scope_local.register_tool_conditional_execution(
+                    handle,
+                    "sl_policy",
+                    1,
+                    lambda _name, _args: None,
+                    metadata={"policy.id": "refund-policy", "policy.version": "2026-12-01"},
+                )
+                await tools.execute("refund", {}, my_tool)
+            await subscribers.flush_async()
+        finally:
+            subscribers.deregister("sl_guardrail_metadata_sub")
+
+        expected = {"policy.id": "refund-policy", "policy.version": "2026-12-01"}
+        for scope_category in ("start", "end"):
+            assert _scope_event(events, "sl_policy", "guardrail", scope_category).metadata == expected
+
     async def test_conditional_inactive_after_scope_exit(self) -> None:
         """Conditional guardrail does not reject after its scope has been popped."""
         blocked_tools = {"blocked_tool"}

@@ -2121,6 +2121,35 @@ describe('Tool intercepts', () => {
     }
   });
 
+  it('conditional guardrail registration metadata is added to guardrail scopes', async () => {
+    const events = [];
+    registerSubscriber('node_tool_cond_metadata_sub', (e) => events.push(e));
+    registerToolConditionalExecutionGuardrail('node_tool_cond_metadata', 10, () => 'blocked by policy', {
+      'policy.id': 'refund-policy',
+      'policy.version': '2026-12-01',
+    });
+    try {
+      await assert.rejects(() => toolConditionalExecution('helper_tool', {}), /guardrail rejected/i);
+      await flushSubscribers();
+    } finally {
+      deregisterToolConditionalExecutionGuardrail('node_tool_cond_metadata');
+      deregisterSubscriber('node_tool_cond_metadata_sub');
+    }
+    const metadata = events.filter((e) => e.name === 'node_tool_cond_metadata').map((e) => e.metadata);
+    const expected = { 'policy.id': 'refund-policy', 'policy.version': '2026-12-01' };
+    assert.deepEqual(metadata, [expected, expected]);
+  });
+
+  it('conditional guardrail registration metadata is validated', () => {
+    for (const metadata of ['refund-policy', ['refund-policy'], { 'otel.status_code': 'ERROR' }]) {
+      assert.throws(
+        () => registerToolConditionalExecutionGuardrail('node_tool_cond_invalid', 10, () => null, metadata),
+        /conditional guardrail metadata/,
+      );
+    }
+    assert.equal(deregisterToolConditionalExecutionGuardrail('node_tool_cond_invalid'), false);
+  });
+
   it('standalone conditional execution helper resolves when allowed', async () => {
     registerToolConditionalExecutionGuardrail('node_tool_cond_allow', 10, () => null);
     try {

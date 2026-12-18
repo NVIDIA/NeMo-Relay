@@ -19,6 +19,7 @@ import {
   registerLlmSanitizeRequestGuardrail,
   registerLlmSanitizeResponseGuardrail,
   registerMarkSanitizeGuardrail,
+  registerToolConditionalExecutionGuardrail,
   registerToolExecutionIntercept,
   registerToolRequestIntercept,
   ScopeType,
@@ -275,6 +276,8 @@ registerMarkSanitizeGuardrail('passthrough', 1, (e, current) => current);
 registerMarkSanitizeGuardrail('typed', 1, () => fields);
 registerMarkSanitizeGuardrail('extra-json', 1, () => ({ data: markData, payload: 1 }));
 registerEventMetadataInjector('interface', 1, () => meta);
+registerToolConditionalExecutionGuardrail('interface', 1, () => null, meta);
+registerToolConditionalExecutionGuardrail('null', 1, () => null, null);
 event('data', null, markData, markData);
 metric('typed', measurements);
 metric('extra', [{ name: 'm', kind: MetricKind.Counter, valueType: MetricValueType.U64, value: 1, extra: () => 1 }]);
@@ -355,6 +358,8 @@ const openKind: AssertEqual<typeof open.kind, string> = true;
 
 // @ts-expect-error methods are not JSON
 toolCall('method', withMethod);
+// @ts-expect-error guardrail metadata must be JSON
+registerToolConditionalExecutionGuardrail('method', 1, () => null, withMethod);
 // @ts-expect-error explicit undefined is not JSON
 toolCall('undefined', withUndefined);
 // @ts-expect-error unknown is not JSON

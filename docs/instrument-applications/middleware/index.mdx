@@ -425,6 +425,37 @@ Use scope-local middleware when a policy applies only to one request, tenant, ex
 
 Use global middleware for process-wide behavior, such as organization-wide redaction. Use scope-local middleware for request-specific policy, such as tenant routing or an A/B test.
 
+## Label Guardrail Decisions
+
+Conditional-execution guardrails accept optional registration metadata, such as
+a policy ID and version. Relay adds this JSON object to the metadata of every
+guardrail scope start and end event the guardrail emits, so trace and
+evaluation backends can group decisions by policy.
+
+| Binding | Global Registration | Scope-Local Registration |
+|---|---|---|
+| Python | `metadata=` keyword on `guardrails.register_tool_conditional_execution` and `guardrails.register_llm_conditional_execution` | `metadata=` keyword on `scope_local.register_tool_conditional_execution` and `scope_local.register_llm_conditional_execution` |
+| Node.js | Optional trailing `metadata` argument on `registerToolConditionalExecutionGuardrail` and `registerLlmConditionalExecutionGuardrail` | Optional trailing `metadata` argument on `scopeRegisterToolConditionalExecutionGuardrail` and `scopeRegisterLlmConditionalExecutionGuardrail` |
+| Rust | `register_tool_conditional_execution_guardrail_with_metadata` and `register_llm_conditional_execution_guardrail_with_metadata` | `scope_register_tool_conditional_execution_guardrail_with_metadata` and `scope_register_llm_conditional_execution_guardrail_with_metadata` |
+
+Registration metadata follows these rules:
+
+- It must be a JSON object. An empty object is the same as no metadata.
+- A registration key overrides a call metadata key with the same name on the
+  guardrail scope.
+- It cannot set `otel.status_code`, `otel.status_description`, `error.type`, or
+  `exception.type`.
+- Event sanitizers and PII redaction apply to it like any other event metadata.
+  The `trajectory_context` PII redaction preset keeps only allowlisted metadata
+  keys, so it removes registration metadata. Refer to
+  [Trajectory Context Preset](/configure-plugins/pii-redaction/redaction-behavior#trajectory-context-preset).
+
+The `full` and `openinference` trace projections export event metadata on the
+guardrail span. To copy keys such as `policy.id` and `policy.version` to
+top-level span attributes in any projection, add their prefix to
+[`promote_metadata_prefixes`](/configure-plugins/observability/opentelemetry#event-metadata-promotion).
+Keys in the `nemo_relay.` namespace are not promoted.
+
 ## Configure Execution Stages per Call
 
 Each managed tool or LLM call can choose which middleware stages run. You can

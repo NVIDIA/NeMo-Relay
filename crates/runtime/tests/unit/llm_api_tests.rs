@@ -2939,6 +2939,62 @@ fn expected_llm_option_stages(
     expected_stages
 }
 
+#[test]
+fn scope_local_llm_guardrail_registration_metadata_is_added_to_guardrail_scopes() {
+    use crate::api::registry::scope_register_llm_conditional_execution_guardrail_with_metadata;
+    let _guard = lock_global_runtime();
+    reset_global();
+    set_thread_scope_stack(create_scope_stack());
+
+    let guardrail_metadata = Arc::new(Mutex::new(Vec::<Option<Json>>::new()));
+    let captured = guardrail_metadata.clone();
+    register_subscriber(
+        "llm-guardrail-metadata",
+        Arc::new(move |event| {
+            if event.name() == "model-policy" {
+                captured.lock().unwrap().push(event.metadata().cloned());
+            }
+        }),
+    )
+    .unwrap();
+    let scope = push_scope(
+        PushScopeParams::builder()
+            .name("request")
+            .scope_type(ScopeType::Agent)
+            .build(),
+    )
+    .unwrap();
+    scope_register_llm_conditional_execution_guardrail_with_metadata(
+        &scope.uuid,
+        "model-policy",
+        0,
+        Arc::new(|_| Box::pin(async { Ok(Some("model not allowed".to_string())) })),
+        Some(json!({"policy.id": "model-policy", "policy.version": 3})),
+    )
+    .unwrap();
+
+    let error = tokio::runtime::Runtime::new()
+        .unwrap()
+        .block_on(llm_call_execute(
+            LlmCallExecuteParams::builder()
+                .name("blocked-llm")
+                .request(request())
+                .func(Arc::new(|_| panic!("rejected LLM call executed")))
+                .build(),
+        ))
+        .unwrap_err();
+    assert!(matches!(error, FlowError::GuardrailRejected(_)));
+    pop_scope(PopScopeParams::builder().handle_uuid(&scope.uuid).build()).unwrap();
+    flush_subscribers().unwrap();
+    assert!(deregister_subscriber("llm-guardrail-metadata").unwrap());
+
+    let expected = Some(json!({"policy.id": "model-policy", "policy.version": 3}));
+    assert_eq!(
+        *guardrail_metadata.lock().unwrap(),
+        vec![expected.clone(), expected]
+    );
+}
+
 /// Check stage order, returned values, and lifecycle events for every LLM option combination.
 #[test]
 fn execution_options_select_llm_stages_and_preserve_results_and_lifecycle() {

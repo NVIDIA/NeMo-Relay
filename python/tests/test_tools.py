@@ -760,6 +760,33 @@ class TestToolGuardrails:
         assert error.value.tool_name is None
         assert error.value.tool_call_id is None
 
+    def test_conditional_execution_registration_metadata(self) -> None:
+        events = []
+        subscribers.register("py_cond_metadata_sub", events.append)
+        guardrails.register_tool_conditional_execution(
+            "py_cond_metadata",
+            1,
+            lambda name, args: "blocked by policy",
+            metadata={"policy.id": "refund-policy", "policy.version": 2},
+        )
+        try:
+            with pytest.raises(guardrails.GuardrailRejectedError):
+                tools.conditional_execution("refund", {})
+        finally:
+            guardrails.deregister_tool_conditional_execution("py_cond_metadata")
+            subscribers.flush()
+            subscribers.deregister("py_cond_metadata_sub")
+        guardrail_metadata = [event.metadata for event in events if event.name == "py_cond_metadata"]
+        assert guardrail_metadata == [{"policy.id": "refund-policy", "policy.version": 2}] * 2
+
+    @pytest.mark.parametrize("metadata", ["refund-policy", ["refund-policy"], {"otel.status_code": "ERROR"}])
+    def test_conditional_execution_registration_metadata_is_validated(self, metadata: Json) -> None:
+        with pytest.raises(ValueError, match="conditional guardrail metadata"):
+            guardrails.register_tool_conditional_execution(
+                "py_cond_invalid_metadata", 1, lambda name, args: None, metadata=metadata
+            )
+        assert not guardrails.deregister_tool_conditional_execution("py_cond_invalid_metadata")
+
     def test_duplicate_guardrail_raises(self) -> None:
         guardrails.register_tool_sanitize_request("py_dup_guard", 1, lambda n, a: a)
         with pytest.raises(RuntimeError):

@@ -22,6 +22,7 @@ Example::
 
 from nemo_relay import (
     EventSanitizeGuardrail,
+    JsonObject,
     LlmConditionalExecutionGuardrail,
     LlmSanitizeRequestGuardrail,
     LlmSanitizeResponseGuardrail,
@@ -278,7 +279,13 @@ def deregister_tool_sanitize_response(name: str) -> bool:
     return _native_deregister_tool_sanitize_response(name)
 
 
-def register_tool_conditional_execution(name: str, priority: int, guardrail: ToolConditionalExecutionGuardrail) -> None:
+def register_tool_conditional_execution(
+    name: str,
+    priority: int,
+    guardrail: ToolConditionalExecutionGuardrail,
+    *,
+    metadata: JsonObject | None = None,
+) -> None:
     """Register a guardrail that can reject a tool call before execution.
 
     Args:
@@ -286,6 +293,11 @@ def register_tool_conditional_execution(name: str, priority: int, guardrail: Too
         priority: Execution order for the guardrail. Lower values run first.
         guardrail: Callable invoked as ``guardrail(tool_name, args)``. Return
             ``None`` to allow execution or a rejection message to block it.
+        metadata: Optional JSON object added to the metadata of every
+            guardrail scope this guardrail emits, such as a policy ID and
+            version. It overrides call metadata with the same key and cannot
+            set ``otel.status_code``, ``otel.status_description``,
+            ``error.type``, or ``exception.type``.
 
     Returns:
         None: This function returns after the guardrail is registered.
@@ -294,7 +306,7 @@ def register_tool_conditional_execution(name: str, priority: int, guardrail: Too
         Conditional-execution guardrails run before request intercepts and
         before the tool callback is invoked.
     """
-    return _native_register_tool_conditional_execution(name, priority, guardrail)
+    return _native_register_tool_conditional_execution(name, priority, guardrail, metadata=metadata)
 
 
 def deregister_tool_conditional_execution(name: str) -> bool:
@@ -414,7 +426,13 @@ def deregister_llm_sanitize_response(name: str) -> bool:
     return _native_deregister_llm_sanitize_response(name)
 
 
-def register_llm_conditional_execution(name: str, priority: int, guardrail: LlmConditionalExecutionGuardrail) -> None:
+def register_llm_conditional_execution(
+    name: str,
+    priority: int,
+    guardrail: LlmConditionalExecutionGuardrail,
+    *,
+    metadata: JsonObject | None = None,
+) -> None:
     """Register a guardrail that can reject an LLM call before execution.
 
     Args:
@@ -422,6 +440,11 @@ def register_llm_conditional_execution(name: str, priority: int, guardrail: LlmC
         priority: Execution order for the guardrail. Lower values run first.
         guardrail: Callable invoked as ``guardrail(request)``. Return ``None``
             to allow execution or a rejection message to block the call.
+        metadata: Optional JSON object added to the metadata of every
+            guardrail scope this guardrail emits, such as a policy ID and
+            version. It overrides call metadata with the same key and cannot
+            set ``otel.status_code``, ``otel.status_description``,
+            ``error.type``, or ``exception.type``.
 
     Returns:
         None: This function returns after the guardrail is registered.
@@ -430,7 +453,7 @@ def register_llm_conditional_execution(name: str, priority: int, guardrail: LlmC
         Conditional-execution guardrails run before request intercepts, codecs,
         and provider execution.
     """
-    return _native_register_llm_conditional_execution(name, priority, guardrail)
+    return _native_register_llm_conditional_execution(name, priority, guardrail, metadata=metadata)
 
 
 def deregister_llm_conditional_execution(name: str) -> bool:

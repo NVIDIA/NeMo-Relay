@@ -1769,18 +1769,24 @@ py_guardrail_tool_api!(
 ///
 /// Callback: ``(tool_name: str, args: Any) -> Optional[str]``.
 /// Return ``None`` to allow execution, or a rejection reason string to block it.
+///
+/// ``metadata`` is an optional JSON object added to the metadata of every
+/// guardrail scope this guardrail emits.
 #[pyfunction]
+#[pyo3(signature = (name, priority, guardrail, *, metadata = None))]
 fn register_tool_conditional_execution_guardrail(
     name: &str,
     priority: i32,
     guardrail: Py<PyAny>,
+    metadata: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<()> {
-    core_registry_api::register_tool_conditional_execution_guardrail(
+    core_registry_api::register_tool_conditional_execution_guardrail_with_metadata(
         name,
         priority,
         py_callable::wrap_py_tool_conditional_fn(guardrail),
+        opt_py_to_json(metadata)?,
     )
-    .map_err(flow_error_to_py_err)
+    .map_err(invalid_argument_to_py_err)
 }
 
 /// Remove a previously registered tool conditional-execution guardrail.
@@ -1911,18 +1917,24 @@ fn deregister_llm_sanitize_response_guardrail(name: &str) -> PyResult<bool> {
 ///
 /// Callback: ``(request: LlmRequest) -> Optional[str]``.
 /// Return ``None`` to allow execution, or a rejection reason string to block it.
+///
+/// ``metadata`` is an optional JSON object added to the metadata of every
+/// guardrail scope this guardrail emits.
 #[pyfunction]
+#[pyo3(signature = (name, priority, guardrail, *, metadata = None))]
 fn register_llm_conditional_execution_guardrail(
     name: &str,
     priority: i32,
     guardrail: Py<PyAny>,
+    metadata: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<()> {
-    core_registry_api::register_llm_conditional_execution_guardrail(
+    core_registry_api::register_llm_conditional_execution_guardrail_with_metadata(
         name,
         priority,
         py_callable::wrap_py_llm_conditional_fn(guardrail),
+        opt_py_to_json(metadata)?,
     )
-    .map_err(flow_error_to_py_err)
+    .map_err(invalid_argument_to_py_err)
 }
 
 /// Remove a previously registered LLM conditional-execution guardrail.
@@ -2289,21 +2301,27 @@ py_scope_local_guardrail_tool_api!(
 );
 
 /// Register a scope-local tool conditional-execution guardrail.
+///
+/// ``metadata`` is an optional JSON object added to the metadata of every
+/// guardrail scope this guardrail emits.
 #[pyfunction]
+#[pyo3(signature = (scope_uuid, name, priority, guardrail, *, metadata = None))]
 fn scope_register_tool_conditional_execution_guardrail(
     scope_uuid: &str,
     name: &str,
     priority: i32,
     guardrail: Py<PyAny>,
+    metadata: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<()> {
     let uuid = parse_uuid(scope_uuid)?;
-    core_registry_api::scope_register_tool_conditional_execution_guardrail(
+    core_registry_api::scope_register_tool_conditional_execution_guardrail_with_metadata(
         &uuid,
         name,
         priority,
         py_callable::wrap_py_tool_conditional_fn(guardrail),
+        opt_py_to_json(metadata)?,
     )
-    .map_err(flow_error_to_py_err)
+    .map_err(invalid_argument_to_py_err)
 }
 
 /// Remove a previously registered scope-local tool conditional-execution guardrail.
@@ -2442,21 +2460,27 @@ fn scope_deregister_llm_sanitize_response_guardrail(
 }
 
 /// Register a scope-local LLM conditional-execution guardrail.
+///
+/// ``metadata`` is an optional JSON object added to the metadata of every
+/// guardrail scope this guardrail emits.
 #[pyfunction]
+#[pyo3(signature = (scope_uuid, name, priority, guardrail, *, metadata = None))]
 fn scope_register_llm_conditional_execution_guardrail(
     scope_uuid: &str,
     name: &str,
     priority: i32,
     guardrail: Py<PyAny>,
+    metadata: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<()> {
     let uuid = parse_uuid(scope_uuid)?;
-    core_registry_api::scope_register_llm_conditional_execution_guardrail(
+    core_registry_api::scope_register_llm_conditional_execution_guardrail_with_metadata(
         &uuid,
         name,
         priority,
         py_callable::wrap_py_llm_conditional_fn(guardrail),
+        opt_py_to_json(metadata)?,
     )
-    .map_err(flow_error_to_py_err)
+    .map_err(invalid_argument_to_py_err)
 }
 
 /// Remove a previously registered scope-local LLM conditional-execution guardrail.
