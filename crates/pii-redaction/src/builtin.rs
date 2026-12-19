@@ -358,55 +358,73 @@ static WHOLE_MATCH: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?s)\A.*\z").expect("whole-match pattern must compile"));
 
 impl BuiltinMatcher {
-    /// Resolves the span of `matched` that an action applies to, or `None` to leave it unchanged.
+    /// Resolves the span of `matched` that an action applies to.
     ///
-    /// A `url` match leaves out a trailing `)` without a matching `(`. A `credit_card` match
-    /// must pass the Luhn checksum, and is narrowed to the digit groups that do.
-    fn match_range(&self, matched: &regex::Match<'_>) -> Option<Range<usize>> {
+    /// A `url` match leaves out a trailing `)` without a matching `(`.
+    fn match_range(&self, matched: &regex::Match<'_>) -> Range<usize> {
         match self.detector {
             Some(BuiltinDetector::Url) if matched.as_str().ends_with(')') => {
-                Some(matched.start()..matched.start() + url_match_len(matched.as_str()))
+                matched.start()..matched.start() + url_match_len(matched.as_str())
             }
-            // The checksum reads ASCII digits only. A match with other decimal digits keeps
-            // the pattern-only behavior, so those card numbers are still replaced.
-            Some(BuiltinDetector::CreditCard)
-                if matched
-                    .as_str()
-                    .chars()
-                    .any(|ch| ch.is_numeric() && !ch.is_ascii_digit()) =>
-            {
-                Some(matched.range())
-            }
-            Some(BuiltinDetector::CreditCard) => luhn_card_span(matched.as_str())
-                .map(|span| matched.start() + span.start..matched.start() + span.end),
-            _ => Some(matched.range()),
+            _ => matched.range(),
         }
     }
 
-    /// Returns where to search next after `matched` is left unchanged.
+    /// Finds the card numbers in `segment` for the `credit_card` detector.
     ///
-    /// A rejected `credit_card` candidate can hold the start of a card that runs past its end,
-    /// as in `1234 4111 1111 1111 1111`, so the search resumes at its next digit group.
-    fn retry_position(matched: &regex::Match<'_>) -> usize {
-        matched
-            .as_str()
-            .find([' ', '-'])
-            .map_or(matched.end(), |index| matched.start() + index + 1)
+    /// A candidate must pass the Luhn checksum, and is narrowed to the digit groups that do.
+    /// Searching resumes where the accepted span ends, so an adjacent card is still found.
+    /// After a rejected candidate it resumes at the candidate's next digit group, because a
+    /// card can start inside it and run past its end, as in `1234 4111 1111 1111 1111`.
+    /// The pattern needs at least 13 digits, so every match makes progress.
+    fn credit_card_spans(&self, segment: &str) -> Vec<Range<usize>> {
+        let mut spans = Vec::new();
+        let mut search = 0;
+        while let Some(matched) = self.regex.find_at(segment, search) {
+            debug_assert!(!matched.is_empty(), "credit_card matches are never empty");
+            let text = matched.as_str();
+            // The checksum reads ASCII digits only. A match with other decimal digits keeps
+            // the pattern-only behavior, so those card numbers are still replaced.
+            let span = if text
+                .chars()
+                .any(|ch| ch.is_numeric() && !ch.is_ascii_digit())
+            {
+                Some(matched.range())
+            } else {
+                luhn_card_span(text)
+                    .map(|span| matched.start() + span.start..matched.start() + span.end)
+            };
+            match span {
+                Some(span) => {
+                    search = span.end;
+                    spans.push(span);
+                }
+                None => {
+                    search = text
+                        .find([' ', '-'])
+                        .map_or(matched.end(), |index| matched.start() + index + 1);
+                }
+            }
+        }
+        spans
     }
 
     fn replace_all(&self, text: &str, mut replacement: impl FnMut(&str) -> String) -> String {
         self.replace_unprotected(text, |segment, output| {
             let mut cursor = 0;
-            let mut search = 0;
-            while let Some(matched) = self.regex.find_at(segment, search) {
-                let Some(range) = self.match_range(&matched) else {
-                    search = Self::retry_position(&matched);
-                    continue;
-                };
-                output.push_str(&segment[cursor..range.start]);
-                output.push_str(&replacement(&segment[range.clone()]));
-                cursor = range.end;
-                search = matched.end();
+            if self.detector == Some(BuiltinDetector::CreditCard) {
+                for range in self.credit_card_spans(segment) {
+                    output.push_str(&segment[cursor..range.start]);
+                    output.push_str(&replacement(&segment[range.clone()]));
+                    cursor = range.end;
+                }
+            } else {
+                for matched in self.regex.find_iter(segment) {
+                    let range = self.match_range(&matched);
+                    output.push_str(&segment[cursor..range.start]);
+                    output.push_str(&replacement(&segment[range.clone()]));
+                    cursor = range.end;
+                }
             }
             output.push_str(&segment[cursor..]);
         })
@@ -415,28 +433,36 @@ impl BuiltinMatcher {
     fn replace_all_expanded(&self, text: &str, replacement: &str) -> String {
         self.replace_unprotected(text, |segment, output| {
             let mut cursor = 0;
-            let mut search = 0;
-            while let Some(captures) = self.regex.captures_at(segment, search) {
-                let matched = captures
-                    .get(0)
-                    .expect("regular-expression captures always include the full match");
-                let Some(range) = self.match_range(&matched) else {
-                    search = Self::retry_position(&matched);
-                    continue;
-                };
-                search = matched.end();
-                output.push_str(&segment[cursor..range.start]);
-                if range == matched.range() {
-                    captures.expand(replacement, output);
-                } else {
-                    // Only `url` and `credit_card` matches are narrowed, and their patterns
-                    // have no capture groups, so `$0` is the one group to expand.
+            if self.detector == Some(BuiltinDetector::CreditCard) {
+                // The `credit_card` pattern has no capture groups, so `$0` is the one group
+                // to expand, from the accepted span.
+                for range in self.credit_card_spans(segment) {
+                    output.push_str(&segment[cursor..range.start]);
                     WHOLE_MATCH
                         .captures(&segment[range.clone()])
                         .expect("the whole-match pattern matches any string")
                         .expand(replacement, output);
+                    cursor = range.end;
                 }
-                cursor = range.end;
+            } else {
+                for captures in self.regex.captures_iter(segment) {
+                    let matched = captures
+                        .get(0)
+                        .expect("regular-expression captures always include the full match");
+                    let range = self.match_range(&matched);
+                    output.push_str(&segment[cursor..range.start]);
+                    if range == matched.range() {
+                        captures.expand(replacement, output);
+                    } else {
+                        // Only a `url` match is shortened, and its pattern has no capture groups,
+                        // so `$0` is the one group to expand.
+                        WHOLE_MATCH
+                            .captures(&segment[range.clone()])
+                            .expect("the whole-match pattern matches any string")
+                            .expand(replacement, output);
+                    }
+                    cursor = range.end;
+                }
             }
             output.push_str(&segment[cursor..]);
         })

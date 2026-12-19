@@ -1240,6 +1240,64 @@ fn builtin_redact_with_credit_card_detector_finds_a_card_after_a_rejected_candid
 }
 
 #[test]
+fn builtin_credit_card_detector_finds_a_card_right_after_a_narrowed_one() {
+    // `4222222222222` is a valid 13-digit number. The first candidate takes it plus the next
+    // group, so the search must resume where the narrowed card ends.
+    let input = "4222222222222 4111 1111 1111 1111";
+    for (action, replacement, expected) in [
+        ("redact", None, "[REDACTED] [REDACTED]".to_string()),
+        (
+            "regex_replace",
+            Some("<card:${0}>"),
+            "<card:4222222222222> <card:4111 1111 1111 1111>".to_string(),
+        ),
+    ] {
+        let backend = CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: action.into(),
+                detector: Some("credit_card".into()),
+                replacement: replacement.map(Into::into),
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            backend.sanitize_json_with_change(Json::String(input.into())),
+            (Json::String(expected), true),
+            "{action}"
+        );
+    }
+}
+
+#[test]
+fn builtin_regex_replace_with_zero_width_custom_patterns_matches_the_regex_crate() {
+    for (pattern, input) in [("^", "abc"), ("$", "abc"), ("a*", "baab"), ("\\b", "ab cd")] {
+        let backend = CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: "regex_replace".into(),
+                pattern: Some(pattern.into()),
+                replacement: Some("X".into()),
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+        let expected = Regex::new(pattern)
+            .unwrap()
+            .replace_all(input, "X")
+            .into_owned();
+        assert_eq!(
+            backend
+                .sanitize_json_with_change(Json::String(input.into()))
+                .0,
+            Json::String(expected),
+            "{pattern}"
+        );
+    }
+}
+
+#[test]
 fn builtin_redact_with_credit_card_detector_replaces_non_ascii_digits() {
     let backend = CompiledBuiltinBackend::new(
         BuiltinBackendConfig {
