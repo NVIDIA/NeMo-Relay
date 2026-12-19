@@ -105,6 +105,28 @@ def DocumentTarget(document: Literal['llm.request.normalized', 'llm.request.prov
 
 Create an instance.
 
+### `PiiRedactionProfile`
+
+One ordered redaction policy in `PiiRedactionConfig.profiles`.
+
+#### Methods
+
+##### `PiiRedactionProfile`
+
+```python
+def PiiRedactionProfile(enabled: bool = ..., mode: Literal['builtin', 'targeted', 'local_model'] = ..., priority: int = ..., targets: list[DocumentTarget] = ..., builtin: BuiltinConfig | None = ..., local: LocalModelConfig | None = ...) -> None
+```
+
+Create an instance.
+
+##### `to_dict`
+
+```python
+def to_dict() -> JsonObject
+```
+
+Serialize this profile to the canonical JSON object shape.
+
 ### `PiiRedactionConfig`
 
 Canonical config document for the top-level PII redaction component.
@@ -114,7 +136,7 @@ Canonical config document for the top-level PII redaction component.
 ##### `PiiRedactionConfig`
 
 ```python
-def PiiRedactionConfig(version: int = ..., mode: Literal['builtin', 'targeted', 'local_model'] = ..., input: bool = ..., output: bool = ..., tool_input: bool = ..., tool_output: bool = ..., mark: bool = ..., priority: int = ..., codec: Literal['openai_chat', 'openai_responses', 'anthropic_messages', 'oci_genai', 'gemini_generate_content'] | str | None = ..., builtin: BuiltinConfig | None = ..., local: LocalModelConfig | None = ..., policy: ConfigPolicy = ..., targets: list[DocumentTarget] = ...) -> None
+def PiiRedactionConfig(version: int = ..., mode: Literal['builtin', 'targeted', 'local_model'] = ..., input: bool = ..., output: bool = ..., tool_input: bool = ..., tool_output: bool = ..., mark: bool = ..., priority: int = ..., codec: Literal['openai_chat', 'openai_responses', 'anthropic_messages', 'oci_genai', 'gemini_generate_content'] | str | None = ..., builtin: BuiltinConfig | None = ..., local: LocalModelConfig | None = ..., policy: ConfigPolicy = ..., targets: list[DocumentTarget] = ..., profiles: list[PiiRedactionProfile | JsonObject] | None = None) -> None
 ```
 
 Create an instance.
@@ -126,6 +148,12 @@ def to_dict() -> JsonObject
 ```
 
 Serialize this PII redaction config to the canonical JSON object shape.
+
+```text
+With ``profiles``, single-policy fields left at their defaults are omitted. An empty
+``profiles`` list is sent as is, so Relay reports it; leave ``profiles`` as ``None``
+for a single-policy config.
+```
 
 ### `ComponentSpec`
 
