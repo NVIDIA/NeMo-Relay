@@ -47,6 +47,7 @@ class Plugin(WorkerPlugin):
 
     def register(self, ctx: PluginContext, config):
         self.registrations += 1
+        self.relay_version = ctx.relay_version
         ctx.register_tool_request_intercept("echo", lambda name, args: args)
         ctx.register_llm_sanitize_request_guardrail("unchanged", lambda request, context: None)
         ctx.register_llm_sanitize_response_guardrail("response", lambda response, context: response)
@@ -88,7 +89,7 @@ async def test_typed_lifecycle_and_invocation():
                 worker_pb.HandshakeRequest(
                     credentials=credentials,
                     plugin_id=plugin.plugin_id,
-                    relay_version="0.11.0",
+                    relay_version="1.0.1-rc.2",
                     host_endpoint="http://127.0.0.1:1",
                     protocol=common_pb.ProtocolIdentity(name=PACKAGE, version=VERSION),
                 )
@@ -102,6 +103,7 @@ async def test_typed_lifecycle_and_invocation():
             validate(first)
             assert first == second
             assert plugin.registrations == 1
+            assert plugin.relay_version == "1.0.1-rc.2"
             response = await stub.Invoke(
                 worker_pb.InvokeRequest(
                     credentials=credentials,
