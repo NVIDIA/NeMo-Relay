@@ -286,16 +286,14 @@ their supported token alphabets in the match, including `-` and bearer-token
 URL out of the match. Punctuation that ends a sentence or closes a Markdown
 link stays in the text.
 
-`credit_card` matches 13 to 19 digits, optionally separated by single spaces
-or dashes, and only when the digits pass the Luhn checksum used by payment
-cards. Most other long numbers, such as millisecond timestamps and numeric
-IDs, fail the checksum and are left unchanged. When a card number sits next to
-other digit groups, as in `4111 1111 1111 1111 12/28`, only the groups that
-pass the checksum are replaced. A match ends at its last digit, so a separator
-after the number is kept. If a candidate fails the checksum, matching resumes
-at its next digit group, so a card that follows another number, as in `1234
-4111 1111 1111 1111`, is still found. Numbers written with non-ASCII decimal
-digits are replaced without the checksum.
+`credit_card` checks every sequence of whole digit groups totaling 13 to 19
+digits. Groups can be separated by a single space or dash. ASCII numbers must
+pass the Luhn checksum. Sequences containing non-ASCII decimal digits match
+without a checksum. The detector checks every group as a possible start, even
+inside an earlier match. Overlapping matches are treated as one span, so the
+default mask for ASCII cards keeps only the last four digits of the combined span.
+Separate matches are replaced independently. Separators outside a match stay
+in the text, as does the expiration date in `4111 1111 1111 1111 12/28`.
 
 `bearer_token` is heuristic rather than vendor-specific. It can still match
 benign bearer-style values, so prefer a narrower detector when you know the

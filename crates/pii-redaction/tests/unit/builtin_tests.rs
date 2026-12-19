@@ -1171,20 +1171,22 @@ fn anthropic_wrapped_content_uses_logical_and_stored_selectors_once() {
 }
 
 #[test]
-fn luhn_card_span_finds_card_numbers_and_rejects_other_digits() {
-    for card in [
-        "4111111111111111",
-        "4111 1111 1111 1111",
-        "3782-822463-10005",
-        "6011000990139424",
+fn luhn_card_spans_finds_card_numbers_and_rejects_other_digits() {
+    for (input, expected) in [
+        ("4111111111111111", 0..16),
+        ("4111 1111 1111 1111", 0..19),
+        ("3782-822463-10005", 0..17),
+        ("6011000990139424", 0..16),
+        ("4111 1111 1111 1111 12", 0..19),
+        ("12 4111 1111 1111 1111", 3..22),
     ] {
-        assert_eq!(luhn_card_span(card), Some(0..card.len()), "card: {card}");
+        let spans = luhn_card_spans(input);
+        assert_eq!(spans.len(), 1, "input: {input}");
+        assert_eq!(spans[0], expected, "input: {input}");
     }
     for other in ["4111111111111112", "1765843200000", "1450129387612340225"] {
-        assert_eq!(luhn_card_span(other), None, "value: {other}");
+        assert!(luhn_card_spans(other).is_empty(), "value: {other}");
     }
-    assert_eq!(luhn_card_span("4111 1111 1111 1111 12"), Some(0..19));
-    assert_eq!(luhn_card_span("12 4111 1111 1111 1111"), Some(3..22));
 }
 
 #[test]
@@ -1266,6 +1268,63 @@ fn builtin_credit_card_detector_finds_a_card_right_after_a_narrowed_one() {
             backend.sanitize_json_with_change(Json::String(input.into())),
             (Json::String(expected), true),
             "{action}"
+        );
+    }
+}
+
+#[test]
+fn builtin_credit_card_merges_overlapping_valid_numbers() {
+    // The first two groups and the last four both pass Luhn. Masking the first
+    // match alone would leave its last four digits and the entire second card visible.
+    let input = "ref 0000000000008 4111 1111 1111 1111.";
+    for (action, replacement, expected) in [
+        ("redact", None, "ref [REDACTED]."),
+        ("mask", None, "ref ************* **** **** **** 1111."),
+        (
+            "regex_replace",
+            Some("<$0>"),
+            "ref <0000000000008 4111 1111 1111 1111>.",
+        ),
+    ] {
+        let backend = CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: action.into(),
+                detector: Some("credit_card".into()),
+                replacement: replacement.map(Into::into),
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            backend.sanitize_json_with_change(Json::String(input.into())),
+            (Json::String(expected.into()), true),
+            "{action}"
+        );
+    }
+}
+
+#[test]
+fn builtin_credit_card_never_skips_a_card_after_a_four_digit_group() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "redact".into(),
+            detector: Some("credit_card".into()),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+
+    for prefix in 0..10_000 {
+        let input = format!("€ {prefix:04}-4111 1111-1111 1111!");
+        let (output, changed) = backend.sanitize_json_with_change(Json::String(input.clone()));
+        // The prefix may be part of another valid number, but the card must always disappear.
+        assert!(changed);
+        assert!(
+            output == Json::String("€ [REDACTED]!".into())
+                || output == Json::String(format!("€ {prefix:04}-[REDACTED]!")),
+            "{input} became {output}"
         );
     }
 }

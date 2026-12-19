@@ -34,7 +34,7 @@ use super::component::{
     BuiltinBackendConfig, DEFAULT_CUSTOM_MARK_PAYLOAD_POLICY,
     validate_metric_string_attribute_allowlist,
 };
-use super::detectors::{BuiltinDetector, luhn_card_span, phone_timestamp_spans, url_match_len};
+use super::detectors::{BuiltinDetector, luhn_card_spans, phone_timestamp_spans, url_match_len};
 use super::trajectory::{CustomMarkPayloadPolicy, TrajectorySanitizer, is_relay_metric_mark};
 
 #[derive(Clone)]
@@ -370,43 +370,12 @@ impl BuiltinMatcher {
         }
     }
 
-    /// Finds the card numbers in `segment` for the `credit_card` detector.
-    ///
-    /// A candidate must pass the Luhn checksum, and is narrowed to the digit groups that do.
-    /// Searching resumes where the accepted span ends, so an adjacent card is still found.
-    /// After a rejected candidate it resumes at the candidate's next digit group, because a
-    /// card can start inside it and run past its end, as in `1234 4111 1111 1111 1111`.
-    /// The pattern needs at least 13 digits, so every match makes progress.
-    fn credit_card_spans(&self, segment: &str) -> Vec<Range<usize>> {
-        let mut spans = Vec::new();
-        let mut search = 0;
-        while let Some(matched) = self.regex.find_at(segment, search) {
-            debug_assert!(!matched.is_empty(), "credit_card matches are never empty");
-            let text = matched.as_str();
-            // The checksum reads ASCII digits only. A match with other decimal digits keeps
-            // the pattern-only behavior, so those card numbers are still replaced.
-            let span = if text
-                .chars()
-                .any(|ch| ch.is_numeric() && !ch.is_ascii_digit())
-            {
-                Some(matched.range())
-            } else {
-                luhn_card_span(text)
-                    .map(|span| matched.start() + span.start..matched.start() + span.end)
-            };
-            match span {
-                Some(span) => {
-                    search = span.end;
-                    spans.push(span);
-                }
-                None => {
-                    search = text
-                        .find([' ', '-'])
-                        .map_or(matched.end(), |index| matched.start() + index + 1);
-                }
-            }
-        }
-        spans
+    fn credit_card_spans(&self, segment: &str) -> impl Iterator<Item = Range<usize>> {
+        self.regex.find_iter(segment).flat_map(|matched| {
+            luhn_card_spans(matched.as_str())
+                .into_iter()
+                .map(move |span| matched.start() + span.start..matched.start() + span.end)
+        })
     }
 
     fn replace_all(&self, text: &str, mut replacement: impl FnMut(&str) -> String) -> String {
