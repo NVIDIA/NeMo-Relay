@@ -1036,6 +1036,19 @@ impl CompiledBuiltinBackend {
                                 .pointer("/value/content")
                                 .is_some_and(Json::is_string)
                     }
+                    // Responses wraps message items that carry `id`, `status`
+                    // or other extensions, such as output items echoed back
+                    // into `input`.
+                    LlmCodecIdentity::BuiltIn(BuiltinLlmCodec::OpenAiResponses) => {
+                        message["provider"] == "openai_responses"
+                            && kind == Some("message")
+                            && message
+                                .pointer("/value/role")
+                                .and_then(Json::as_str)
+                                .is_some_and(|role| {
+                                    matches!(role, "system" | "developer" | "user" | "assistant")
+                                })
+                    }
                     _ => false,
                 };
                 if supported {

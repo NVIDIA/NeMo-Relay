@@ -349,7 +349,9 @@ matches a `text` key in an object one level below `content`.
 With the built-in OpenAI Chat codec, `/messages/*/content` and exact pointers
 such as `/messages/0/content` also select plain-string message content when
 the message includes extra fields. With Anthropic Messages, adding `name` or
-`meta` to a message also preserves its logical `content` paths. For example,
+`meta` to a message also preserves its logical `content` paths. With OpenAI
+Responses, the same holds for message items that carry `id`, `status` or other
+extra fields, such as output items echoed back into `input`. For example,
 use this builtin policy to cover both a plain-string email and an email inside
 a text block:
 
