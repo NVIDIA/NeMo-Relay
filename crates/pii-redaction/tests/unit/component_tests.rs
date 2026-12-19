@@ -9304,3 +9304,33 @@ fn builtin_mask_with_url_detector_keeps_text_after_a_delimited_url() {
     deregister_subscriber("pii-redaction-url-delimited-mask-events").unwrap();
     test_close_plugin_host().unwrap();
 }
+
+#[tokio::test]
+async fn chat_tool_argument_redaction_covers_sdk_echoed_assistant_messages() {
+    let arguments = json!({"customer": {"ids": {"ssn": "SECRET"}}}).to_string();
+    let mut request = chat_tool_argument_request(&[&arguments]);
+    // OpenAI SDKs echo the response message's empty fields when a client
+    // appends `completion.choices[0].message` to the history.
+    let message = request.content["messages"][0].as_object_mut().unwrap();
+    message.insert("refusal".into(), Json::Null);
+    message.insert("annotations".into(), json!([]));
+    let sanitize = chat_tool_argument_sanitizer(&[
+        "/messages/*/tool_calls/*/function/arguments/customer/ids/ssn",
+    ]);
+
+    let sanitized = sanitize(
+        request,
+        LlmSanitizeRequestContext::for_request_codec(Some(Arc::new(OpenAIChatCodec))),
+    )
+    .await
+    .unwrap()
+    .expect("valid structured arguments must retain the request payload");
+
+    let arguments = sanitized.content["messages"][0]["tool_calls"][0]["function"]["arguments"]
+        .as_str()
+        .unwrap();
+    assert_eq!(
+        serde_json::from_str::<Json>(arguments).unwrap(),
+        json!({"customer": {"ids": {"ssn": "[REDACTED]"}}})
+    );
+}
