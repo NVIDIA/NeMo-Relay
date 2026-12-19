@@ -5781,7 +5781,7 @@ fn test_projected_duplicate_tool_call_step_is_removed() {
         cleanup_test_agent_step(empty_message(), &["call_dup"], &["call_dup"]),
     ];
 
-    remove_projected_tool_call_duplicates(&mut steps);
+    remove_projected_tool_call_duplicates(&mut steps, &HashSet::new());
 
     assert_eq!(steps.len(), 1);
     assert_eq!(step_tool_call_ids(&steps[0]), vec!["call_dup"]);
@@ -5811,7 +5811,7 @@ fn test_projected_duplicate_tool_call_step_with_metrics_is_removed() {
         ..Default::default()
     });
 
-    remove_projected_tool_call_duplicates(&mut steps);
+    remove_projected_tool_call_duplicates(&mut steps, &HashSet::new());
 
     assert_eq!(steps.len(), 1);
     assert_eq!(step_tool_call_ids(&steps[0]), vec!["call_dup"]);
@@ -5826,7 +5826,7 @@ fn test_projected_duplicate_cleanup_keeps_same_id_across_turn_boundary() {
         cleanup_test_agent_step(empty_message(), &["terminal:1"], &["terminal:1"]),
     ];
 
-    remove_projected_tool_call_duplicates(&mut steps);
+    remove_projected_tool_call_duplicates(&mut steps, &HashSet::new());
 
     assert_eq!(steps.len(), 3);
     assert_eq!(step_tool_call_ids(&steps[0]), vec!["terminal:1"]);
@@ -5839,7 +5839,7 @@ fn test_projected_duplicate_cleanup_preserves_meaningful_agent_content() {
         cleanup_test_agent_step(empty_message(), &["call_dup"], &["call_dup"]),
     ];
 
-    remove_projected_tool_call_duplicates(&mut steps);
+    remove_projected_tool_call_duplicates(&mut steps, &HashSet::new());
 
     assert_eq!(steps.len(), 2);
     assert_eq!(steps[0].message, json!("I will run terminal."));
@@ -5852,7 +5852,7 @@ fn test_projected_duplicate_cleanup_preserves_partial_multi_call_step() {
         cleanup_test_agent_step(empty_message(), &["call_a"], &["call_a"]),
     ];
 
-    remove_projected_tool_call_duplicates(&mut steps);
+    remove_projected_tool_call_duplicates(&mut steps, &HashSet::new());
 
     assert_eq!(steps.len(), 2);
     assert_eq!(step_tool_call_ids(&steps[0]), vec!["call_a", "call_b"]);
@@ -9309,6 +9309,215 @@ fn test_self_cyclic_parent_uuid_does_not_hang_export() {
         .map(|step| &step.message)
         .collect();
     assert_eq!(user_messages, vec![&json!("Cyclic prompt")]);
+}
+
+#[test]
+fn native_routing_answer_usage_is_attributed_once() {
+    for (gateway_id, completions, expected_usage, expected_calls) in [
+        ("chatcmpl-answer", 1, (312, 38), 2),
+        ("chatcmpl-independent", 1, (523, 45), 3),
+        ("chatcmpl-answer", 2, (523, 45), 3),
+    ] {
+        let trajectory = export_native_routing_answer(
+            gateway_id,
+            completions,
+            json!({"role": "assistant", "content": "Service is ready"}),
+            None,
+        );
+        let totals = trajectory.final_metrics.unwrap();
+        assert_eq!(
+            (totals.total_prompt_tokens, totals.total_completion_tokens),
+            (Some(expected_usage.0), Some(expected_usage.1)),
+            "gateway response {gateway_id}, {completions} completion scopes",
+        );
+        assert_eq!(
+            trajectory
+                .steps
+                .iter()
+                .filter_map(|step| step.llm_call_count)
+                .sum::<u64>(),
+            expected_calls,
+        );
+        assert_eq!(trajectory.steps.len(), 4 + 2 * completions);
+        let gateway_step = trajectory.steps.last().unwrap();
+        assert_eq!(gateway_step.message, json!("Service is ready"));
+        assert_eq!(
+            gateway_step.metrics.is_some(),
+            gateway_id != "chatcmpl-answer",
+        );
+    }
+}
+
+#[test]
+fn native_routing_preserves_metrics_from_a_suppressed_gateway_sibling() {
+    let trajectory = export_native_routing_answer(
+        "chatcmpl-answer",
+        1,
+        json!({"role": "assistant", "content": "Service is ready"}),
+        Some(json!({"prompt_tokens": 999, "completion_tokens": 99, "cached_tokens": 9})),
+    );
+    let totals = trajectory.final_metrics.unwrap();
+    assert_eq!(totals.total_cached_tokens, Some(9));
+    assert_eq!(totals.total_prompt_tokens, Some(312));
+    assert_eq!(totals.total_completion_tokens, Some(38));
+    assert_eq!(trajectory.steps.len(), 6);
+    let completion = &trajectory.steps[4];
+    assert_eq!(completion.metrics.as_ref().unwrap().cached_tokens, Some(9));
+    assert!(trajectory.steps.last().unwrap().metrics.is_none());
+}
+
+#[test]
+fn native_routing_keeps_tool_only_completion_usage_when_result_arrives_after_gateway() {
+    let trajectory = export_native_routing_answer(
+        "chatcmpl-answer",
+        1,
+        json!({
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+                {"id": "call_lookup", "type": "function", "function": {"name": "lookup", "arguments": "{}"}}
+            ]
+        }),
+        None,
+    );
+    let totals = trajectory.final_metrics.unwrap();
+    assert_eq!(totals.total_prompt_tokens, Some(312));
+    assert_eq!(totals.total_completion_tokens, Some(38));
+    let tool_steps: Vec<_> = trajectory
+        .steps
+        .iter()
+        .filter(|step| step_tool_call_ids(step) == ["call_lookup"])
+        .collect();
+    let [completion, gateway] = tool_steps.as_slice() else {
+        panic!(
+            "expected a completion and a gateway step, found {}",
+            tool_steps.len()
+        );
+    };
+    assert_eq!(completion.llm_call_count, Some(1));
+    assert_eq!(
+        completion.metrics.as_ref().unwrap().prompt_tokens,
+        Some(211)
+    );
+    assert_eq!(gateway.llm_call_count, Some(0));
+    assert!(gateway.metrics.is_none());
+    let result = &gateway.observation.as_ref().unwrap().results[0];
+    assert_eq!(result.source_call_id.as_deref(), Some("call_lookup"));
+    assert_eq!(result.content.as_ref(), Some(&json!("service is ready")));
+}
+
+fn export_native_routing_answer(
+    gateway_id: &str,
+    completions: usize,
+    answer: Json,
+    projected_usage: Option<Json>,
+) -> AtifTrajectory {
+    let exporter = AtifExporter::new("native-routing-usage".to_string(), make_agent_info())
+        .with_host(crate::test_support::detached_host());
+    let parent_uuid = Uuid::now_v7();
+    let gateway_uuid = Uuid::now_v7();
+    let gateway_metadata = json!({"gateway_path": "/v1/chat/completions"});
+    let gateway_request = json!({"messages": [{"role": "user", "content": "Check the service"}]});
+    let gateway_response = json!({
+        "id": gateway_id,
+        "model": "example-model",
+        "choices": [{"message": &answer}],
+        "usage": {"prompt_tokens": 211, "completion_tokens": 7}
+    });
+    let mut events = vec![
+        event_builder(gateway_uuid, EventType::Start)
+            .name("openai.chat_completions")
+            .scope_type(ScopeType::Llm)
+            .parent_uuid(parent_uuid)
+            .metadata(gateway_metadata.clone())
+            .input(gateway_request.clone())
+            .build(),
+    ];
+    let projected_uuid = Uuid::now_v7();
+    let projection = json!({"projection": true});
+    if projected_usage.is_some() {
+        events.push(
+            event_builder(projected_uuid, EventType::Start)
+                .name("openai.chat_completions")
+                .scope_type(ScopeType::Llm)
+                .parent_uuid(parent_uuid)
+                .metadata(projection.clone())
+                .input(gateway_request)
+                .build(),
+        );
+    }
+    let calls = std::iter::once(("routing", 101, 31))
+        .chain(std::iter::repeat_n(("completion", 211, 7), completions));
+    for (phase, input, output) in calls {
+        let uuid = Uuid::now_v7();
+        let metadata = json!({"switchyard.call_phase": phase});
+        let mut response = json!({
+            "id": "chatcmpl-answer",
+            "model": "example-model",
+            "content": [],
+            "usage": {"input_tokens": input, "output_tokens": output}
+        });
+        if phase == "completion"
+            && let Some(tool_calls) = answer.get("tool_calls")
+        {
+            response["tool_calls"] = tool_calls.clone();
+        }
+        events.extend([
+            event_builder(uuid, EventType::Start)
+                .name("libsy.client_call")
+                .scope_type(ScopeType::Llm)
+                .parent_uuid(gateway_uuid)
+                .metadata(metadata.clone())
+                .input(json!({"model": "example-model"}))
+                .build(),
+            event_builder(uuid, EventType::End)
+                .name("libsy.client_call")
+                .scope_type(ScopeType::Llm)
+                .parent_uuid(gateway_uuid)
+                .metadata(metadata)
+                .output(response)
+                .build(),
+        ]);
+    }
+    events.push(
+        event_builder(gateway_uuid, EventType::End)
+            .name("openai.chat_completions")
+            .scope_type(ScopeType::Llm)
+            .parent_uuid(parent_uuid)
+            .metadata(gateway_metadata)
+            .output(gateway_response.clone())
+            .build(),
+    );
+    if let Some(usage) = projected_usage {
+        let mut response = gateway_response;
+        response["usage"] = usage;
+        events.push(
+            event_builder(projected_uuid, EventType::End)
+                .name("openai.chat_completions")
+                .scope_type(ScopeType::Llm)
+                .parent_uuid(parent_uuid)
+                .metadata(projection)
+                .output(response)
+                .build(),
+        );
+    }
+    if answer.get("tool_calls").is_some() {
+        events.push(
+            event_builder(Uuid::now_v7(), EventType::End)
+                .name("lookup")
+                .scope_type(ScopeType::Tool)
+                .tool_call_id("call_lookup")
+                .output(json!("service is ready"))
+                .build(),
+        );
+    }
+    set_sequential_event_timestamps(
+        &mut events.iter_mut().collect::<Vec<_>>(),
+        base_timestamp(),
+        chrono::Duration::milliseconds(1),
+    );
+    exporter.state.lock().unwrap().events.extend(events);
+    exporter.export().unwrap()
 }
 
 #[test]
