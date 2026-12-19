@@ -6383,7 +6383,7 @@ fn builtin_mask_with_credit_card_detector_preserves_last_four_digits() {
     .unwrap();
 
     let events = capture_events("pii-redaction-credit-card-default-mask-events");
-    let credit_card = ["4111", "1111", "1111", "1234"].join(" ");
+    let credit_card = ["4111", "1111", "1111", "1111"].join(" ");
     let _handle = tool_call(
         ToolCallParams::builder()
             .name("notify")
@@ -6400,12 +6400,68 @@ fn builtin_mask_with_credit_card_detector_preserves_last_four_digits() {
     assert_eq!(
         captured_events[0].input(),
         Some(&json!({
-            "card": "**** **** **** 1234",
+            "card": "**** **** **** 1111",
             "keep": "unchanged"
         }))
     );
 
     deregister_subscriber("pii-redaction-credit-card-default-mask-events").unwrap();
+    test_close_plugin_host().unwrap();
+}
+
+#[test]
+fn builtin_redact_with_credit_card_detector_skips_numbers_that_fail_luhn() {
+    let _guard = crate::plugins::pii_redaction::test_mutex().lock().unwrap();
+    reset_runtime();
+    setup_isolated_thread();
+
+    futures::executor::block_on(test_initialize_plugin_host_exact(plugin_config(json!({
+        "mode": "builtin",
+        "codec": "openai_chat",
+        "input": false,
+        "output": false,
+        "tool_input": true,
+        "tool_output": false,
+        "builtin": {
+            "action": "redact",
+            "detector": "credit_card"
+        }
+    }))))
+    .unwrap();
+
+    let events = capture_events("pii-redaction-credit-card-luhn-events");
+    let card = ["4111", "1111", "1111", "1111"].join(" ");
+    let amex = ["3782", "822463", "10005"].join("-");
+    let _handle = tool_call(
+        ToolCallParams::builder()
+            .name("notify")
+            .args(json!({
+                "note": format!("card {card} expires 12/28"),
+                "amex": format!("amex {amex}, thanks"),
+                "created_at_ms": "1765843200000",
+                "time_unix_nano": "1765843200123456789",
+                "message_id": "1450129387612340225",
+                "order": "order 2026121700045812 has shipped"
+            }))
+            .build(),
+    )
+    .unwrap();
+
+    let captured_events = captured_events_snapshot(&events);
+    assert_eq!(captured_events.len(), 1);
+    assert_eq!(
+        captured_events[0].input(),
+        Some(&json!({
+            "note": "card [REDACTED] expires 12/28",
+            "amex": "amex [REDACTED], thanks",
+            "created_at_ms": "1765843200000",
+            "time_unix_nano": "1765843200123456789",
+            "message_id": "1450129387612340225",
+            "order": "order 2026121700045812 has shipped"
+        }))
+    );
+
+    deregister_subscriber("pii-redaction-credit-card-luhn-events").unwrap();
     test_close_plugin_host().unwrap();
 }
 

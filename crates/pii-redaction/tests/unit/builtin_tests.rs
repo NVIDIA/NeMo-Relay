@@ -1169,3 +1169,74 @@ fn anthropic_wrapped_content_uses_logical_and_stored_selectors_once() {
     }
     assert_eq!(edited.content, expected);
 }
+
+#[test]
+fn luhn_card_span_finds_card_numbers_and_rejects_other_digits() {
+    for card in [
+        "4111111111111111",
+        "4111 1111 1111 1111",
+        "3782-822463-10005",
+        "6011000990139424",
+    ] {
+        assert_eq!(luhn_card_span(card), Some(0..card.len()), "card: {card}");
+    }
+    for other in ["4111111111111112", "1765843200000", "1450129387612340225"] {
+        assert_eq!(luhn_card_span(other), None, "value: {other}");
+    }
+    assert_eq!(luhn_card_span("4111 1111 1111 1111 12"), Some(0..19));
+    assert_eq!(luhn_card_span("12 4111 1111 1111 1111"), Some(3..22));
+}
+
+#[test]
+fn builtin_mask_with_credit_card_detector_keeps_the_text_around_the_match() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "mask".into(),
+            detector: Some("credit_card".into()),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+
+    let card = ["4111", "1111", "1111", "1111"].join("-");
+    let input = Json::String(format!("paid with {card}- refund at 1765843200000"));
+    assert_eq!(
+        backend.sanitize_json_with_change(input),
+        (
+            Json::String("paid with ****-****-****-1111- refund at 1765843200000".into()),
+            true
+        )
+    );
+
+    let card = ["4111", "1111", "1111", "1111"].join(" ");
+    let input = Json::String(format!("card {card} 12/28"));
+    assert_eq!(
+        backend.sanitize_json_with_change(input),
+        (Json::String("card **** **** **** 1111 12/28".into()), true)
+    );
+}
+
+#[test]
+fn builtin_regex_replace_with_credit_card_detector_expands_only_the_card_number() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "regex_replace".into(),
+            detector: Some("credit_card".into()),
+            replacement: Some("<card:${0}>".into()),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+
+    let card = ["4111", "1111", "1111", "1111"].join(" ");
+    let input = Json::String(format!("12 {card} at 1765843200000"));
+    assert_eq!(
+        backend.sanitize_json_with_change(input),
+        (
+            Json::String(format!("12 <card:{card}> at 1765843200000")),
+            true
+        )
+    );
+}

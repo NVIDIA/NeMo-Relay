@@ -123,7 +123,9 @@ const BUILTIN_DETECTOR_SPECS: &[BuiltinDetectorSpec] = &[
         detector: BuiltinDetector::CreditCard,
         name: "credit_card",
         category: BuiltinDetectorCategory::StructuredSecret,
-        regex_pattern: r"\b(?:\d[ -]?){13,19}\b",
+        // End on a digit so a match never takes the separator that follows the number.
+        // Matches must also pass the Luhn checksum; see `passes_luhn`.
+        regex_pattern: r"\b\d(?:[ -]?\d){12,18}\b",
     },
     BuiltinDetectorSpec {
         detector: BuiltinDetector::AwsAccessKeyId,
@@ -186,6 +188,50 @@ pub(super) fn url_match_len(url: &str) -> usize {
         }
     }
     end
+}
+
+/// Returns whether the digits in `text` pass the Luhn checksum used by payment card numbers.
+///
+/// Non-digit characters, such as the spaces and dashes allowed by the `credit_card`
+/// pattern, are ignored.
+fn passes_luhn(text: &str) -> bool {
+    let mut sum = 0;
+    let mut digits = 0;
+    for digit in text.chars().rev().filter_map(|ch| ch.to_digit(10)) {
+        sum += if digits % 2 == 1 {
+            let doubled = digit * 2;
+            if doubled > 9 { doubled - 9 } else { doubled }
+        } else {
+            digit
+        };
+        digits += 1;
+    }
+    digits > 0 && sum % 10 == 0
+}
+
+/// Finds the part of a `credit_card` match that is a card number.
+///
+/// The whole match is used when it passes the Luhn checksum. Otherwise this tries
+/// runs of whole digit groups, leftmost and then longest first, so a card number
+/// next to other digits, as in `4111 1111 1111 1111 12/28`, is still found.
+pub(super) fn luhn_card_span(matched: &str) -> Option<Range<usize>> {
+    if passes_luhn(matched) {
+        return Some(0..matched.len());
+    }
+    let separators = matched
+        .char_indices()
+        .filter(|(_, ch)| matches!(ch, ' ' | '-'))
+        .map(|(index, _)| index);
+    let starts = std::iter::once(0).chain(separators.clone().map(|index| index + 1));
+    let ends: Vec<usize> = separators.chain(std::iter::once(matched.len())).collect();
+    starts
+        .flat_map(|start| ends.iter().rev().map(move |&end| start..end))
+        .filter(|span| span.start < span.end)
+        .find(|span| {
+            let candidate = &matched[span.clone()];
+            let digits = candidate.chars().filter(char::is_ascii_digit).count();
+            (13..=19).contains(&digits) && passes_luhn(candidate)
+        })
 }
 
 // Locate ISO-style candidates before checking their calendar and time values.

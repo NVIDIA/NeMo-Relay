@@ -34,7 +34,7 @@ use super::component::{
     BuiltinBackendConfig, DEFAULT_CUSTOM_MARK_PAYLOAD_POLICY,
     validate_metric_string_attribute_allowlist,
 };
-use super::detectors::{BuiltinDetector, phone_timestamp_spans, url_match_len};
+use super::detectors::{BuiltinDetector, luhn_card_span, phone_timestamp_spans, url_match_len};
 use super::trajectory::{CustomMarkPayloadPolicy, TrajectorySanitizer, is_relay_metric_mark};
 
 #[derive(Clone)]
@@ -348,7 +348,8 @@ enum BuiltinAction {
 #[derive(Clone)]
 struct BuiltinMatcher {
     regex: Arc<Regex>,
-    /// The detector the pattern came from. It selects the phone and URL boundary handling.
+    /// The detector the pattern came from. It selects the phone, URL and credit card
+    /// boundary handling.
     detector: Option<BuiltinDetector>,
 }
 
@@ -357,15 +358,18 @@ static WHOLE_MATCH: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?s)\A.*\z").expect("whole-match pattern must compile"));
 
 impl BuiltinMatcher {
-    /// Resolves the span of `matched` that an action applies to.
+    /// Resolves the span of `matched` that an action applies to, or `None` to leave it unchanged.
     ///
-    /// A `url` match leaves out a trailing `)` without a matching `(`.
-    fn match_range(&self, matched: &regex::Match<'_>) -> Range<usize> {
+    /// A `url` match leaves out a trailing `)` without a matching `(`. A `credit_card` match
+    /// must pass the Luhn checksum, and is narrowed to the digit groups that do.
+    fn match_range(&self, matched: &regex::Match<'_>) -> Option<Range<usize>> {
         match self.detector {
             Some(BuiltinDetector::Url) if matched.as_str().ends_with(')') => {
-                matched.start()..matched.start() + url_match_len(matched.as_str())
+                Some(matched.start()..matched.start() + url_match_len(matched.as_str()))
             }
-            _ => matched.range(),
+            Some(BuiltinDetector::CreditCard) => luhn_card_span(matched.as_str())
+                .map(|span| matched.start() + span.start..matched.start() + span.end),
+            _ => Some(matched.range()),
         }
     }
 
@@ -373,7 +377,9 @@ impl BuiltinMatcher {
         self.replace_unprotected(text, |segment, output| {
             let mut cursor = 0;
             for matched in self.regex.find_iter(segment) {
-                let range = self.match_range(&matched);
+                let Some(range) = self.match_range(&matched) else {
+                    continue;
+                };
                 output.push_str(&segment[cursor..range.start]);
                 output.push_str(&replacement(&segment[range.clone()]));
                 cursor = range.end;
@@ -389,13 +395,15 @@ impl BuiltinMatcher {
                 let matched = captures
                     .get(0)
                     .expect("regular-expression captures always include the full match");
-                let range = self.match_range(&matched);
+                let Some(range) = self.match_range(&matched) else {
+                    continue;
+                };
                 output.push_str(&segment[cursor..range.start]);
                 if range == matched.range() {
                     captures.expand(replacement, output);
                 } else {
-                    // Only a `url` match is shortened, and its pattern has no capture groups,
-                    // so `$0` is the one group to expand.
+                    // Only `url` and `credit_card` matches are narrowed, and their patterns
+                    // have no capture groups, so `$0` is the one group to expand.
                     WHOLE_MATCH
                         .captures(&segment[range.clone()])
                         .expect("the whole-match pattern matches any string")

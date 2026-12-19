@@ -286,6 +286,14 @@ their supported token alphabets in the match, including `-` and bearer-token
 URL out of the match. Punctuation that ends a sentence or closes a Markdown
 link stays in the text.
 
+`credit_card` matches 13 to 19 digits, optionally separated by single spaces
+or dashes, and only when the digits pass the Luhn checksum used by payment
+cards. Most other long numbers, such as millisecond timestamps and numeric
+IDs, fail the checksum and are left unchanged. When a card number sits next
+to other digit groups, as in `4111 1111 1111 1111 12/28`, only the groups that
+pass the checksum are replaced. A match ends at its last digit, so a separator
+after the number is kept.
+
 `bearer_token` is heuristic rather than vendor-specific. It can still match
 benign bearer-style values, so prefer a narrower detector when you know the
 credential family.
