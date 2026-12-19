@@ -410,6 +410,105 @@ fn tool_call_execute_adds_otel_status_metadata_to_end_events() {
     );
 }
 
+#[test]
+fn tool_guardrail_registration_metadata_is_added_to_guardrail_scopes() {
+    use crate::api::registry::{
+        register_tool_conditional_execution_guardrail,
+        register_tool_conditional_execution_guardrail_with_metadata,
+    };
+    let _guard = lock_global_runtime();
+    reset_global();
+
+    let guardrail_events = Arc::new(Mutex::new(Vec::<(String, Option<Json>)>::new()));
+    let captured = guardrail_events.clone();
+    register_subscriber(
+        "guardrail-metadata",
+        Arc::new(move |event| {
+            if event.name().starts_with("policy-") {
+                captured
+                    .lock()
+                    .unwrap()
+                    .push((event.name().to_string(), event.metadata().cloned()));
+            }
+        }),
+    )
+    .unwrap();
+    register_tool_conditional_execution_guardrail_with_metadata(
+        "policy-versioned",
+        0,
+        Arc::new(|_, _| Box::pin(async { Ok(None) })),
+        Some(json!({"policy.id": "refund-policy", "policy.version": "2026-12-01"})),
+    )
+    .unwrap();
+    register_tool_conditional_execution_guardrail(
+        "policy-plain",
+        1,
+        Arc::new(|_, _| Box::pin(async { Ok(None) })),
+    )
+    .unwrap();
+
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        tool_call_execute(
+            ToolCallExecuteParams::builder()
+                .name("issue_refund")
+                .args(json!({}))
+                .func(Arc::new(|args| Box::pin(async move { Ok(args.into()) })))
+                .metadata(json!({"caller": "support", "policy.version": "from-call"}))
+                .build(),
+        )
+        .await
+        .unwrap();
+    });
+    flush_subscribers().unwrap();
+    assert!(deregister_subscriber("guardrail-metadata").unwrap());
+
+    let versioned = Some(json!({
+        "caller": "support",
+        "policy.id": "refund-policy",
+        "policy.version": "2026-12-01",
+    }));
+    let plain = Some(json!({"caller": "support", "policy.version": "from-call"}));
+    assert_eq!(
+        *guardrail_events.lock().unwrap(),
+        vec![
+            ("policy-versioned".to_string(), versioned.clone()),
+            ("policy-versioned".to_string(), versioned),
+            ("policy-plain".to_string(), plain.clone()),
+            ("policy-plain".to_string(), plain),
+        ]
+    );
+}
+
+#[test]
+fn tool_guardrail_registration_metadata_must_be_an_object_without_status_keys() {
+    use crate::api::registry::register_tool_conditional_execution_guardrail_with_metadata;
+    let _guard = lock_global_runtime();
+    reset_global();
+
+    for metadata in [
+        json!("refund-policy"),
+        json!(["refund-policy"]),
+        json!({"otel.status_code": "ERROR"}),
+        json!({"error.type": "policy"}),
+    ] {
+        let error = register_tool_conditional_execution_guardrail_with_metadata(
+            "policy-invalid",
+            0,
+            Arc::new(|_, _| Box::pin(async { Ok(None) })),
+            Some(metadata),
+        )
+        .unwrap_err();
+        assert!(matches!(error, FlowError::InvalidArgument(_)), "{error}");
+    }
+    register_tool_conditional_execution_guardrail_with_metadata(
+        "policy-invalid",
+        0,
+        Arc::new(|_, _| Box::pin(async { Ok(None) })),
+        Some(json!({})),
+    )
+    .unwrap();
+}
+
 /// Check stage order, result annotations, and lifecycle events for all tool option combinations.
 #[test]
 fn execution_options_select_stages_and_preserve_results_and_lifecycle() {

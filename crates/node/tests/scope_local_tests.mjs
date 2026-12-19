@@ -110,6 +110,26 @@ describe('Scope-local guardrail registration and execution', () => {
     popScope(scope);
   });
 
+  it('scope-local conditional guardrail registration metadata is added to guardrail scopes', async () => {
+    const events = [];
+    const scope = pushScope('sl_guard_cond_metadata', ScopeType.Agent, null, null);
+    registerSubscriber('sl_cond_metadata_sub', (e) => events.push(e));
+    try {
+      scopeRegisterToolConditionalExecutionGuardrail(scope.uuid, 'sl_cond_metadata', 10, () => null, {
+        'policy.id': 'refund-policy',
+        'policy.version': 3,
+      });
+      await toolCallExecute('sl_cond_metadata_tool', {}, (args) => ({ result: args }), null, null, null, null);
+      await waitForEvents(events, (ev) => ev.filter((e) => e.name === 'sl_cond_metadata').length === 2);
+    } finally {
+      deregisterSubscriber('sl_cond_metadata_sub');
+      popScope(scope);
+    }
+    const metadata = events.filter((e) => e.name === 'sl_cond_metadata').map((e) => e.metadata);
+    const expected = { 'policy.id': 'refund-policy', 'policy.version': 3 };
+    assert.deepEqual(metadata, [expected, expected]);
+  });
+
   it('scope-local sanitize request guardrail modifies tool args', async () => {
     const events = [];
     const scope = pushScope('sl_guard_exec', ScopeType.Agent, null, null);

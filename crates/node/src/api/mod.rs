@@ -2683,6 +2683,18 @@ macro_rules! registration_function {
     };
 }
 
+/// Call a core registration function, or its metadata variant when the
+/// binding function takes an optional `metadata` argument. Entries with a
+/// `metadata` argument must declare the `TMetadata` generic it is typed with.
+macro_rules! registration_core_call {
+    ($core_register:path, ($($arg:expr),*)) => {
+        $core_register($($arg),*)
+    };
+    ($core_register:path, ($($arg:expr),*), $metadata:ident => $core_register_metadata:path) => {
+        $core_register_metadata($($arg,)* opt_json($metadata))
+    };
+}
+
 macro_rules! registration_api {
     ($(
         $(#[$register_meta:meta])*
@@ -2692,6 +2704,7 @@ macro_rules! registration_api {
             $(, scope: $scope_uuid:ident)?
             $(, chain: $break_chain:ident)?
             $(, plugin: $plugin_method:ident($property:literal, $label:literal))?
+            $(, metadata: $metadata:ident => $core_register_metadata:path)?
         ) = $wrap:path => $core_register:path;
         $(#[$deregister_meta:meta])*
         fn $deregister:ident => $core_deregister:path;
@@ -2707,14 +2720,19 @@ macro_rules! registration_api {
                     priority: i32,
                     $($break_chain: bool,)?
                     #[napi(ts_arg_type = $ts_arg_type)] $callback: Callback,
+                    $(#[napi(ts_arg_type = "TMetadata | null")] $metadata: Option<Json>,)?
                 ) -> Result<()> {
                     with_effective_scope_stack(&env, || {
-                        $core_register(
-                            $(&parse_uuid(&$scope_uuid, "UUID")?,)?
-                            &name,
-                            priority,
-                            $($break_chain,)?
-                            $wrap(&env, &$callback)?,
+                        registration_core_call!(
+                            $core_register,
+                            (
+                                $(&parse_uuid(&$scope_uuid, "UUID")?,)?
+                                &name,
+                                priority,
+                                $($break_chain,)?
+                                $wrap(&env, &$callback)?
+                            )
+                            $(, $metadata => $core_register_metadata)?
                         )
                         .map_err(Error::from)
                     })?
@@ -2818,7 +2836,12 @@ registration_api! {
     #[doc = " The `guardrail` callback receives `(toolName, args)` and must return `null` to allow"]
     #[doc = " execution or a rejection reason string to block it. Higher `priority` values run first."]
     #[doc = " If the callback throws, the managed call rejects and the protected callback does not run."]
-    fn register_tool_conditional_execution_guardrail(guardrail: "(toolName: string, args: Json) => string | null | Promise<string | null>", plugin: method("registerToolConditionalExecutionGuardrail", "tool conditional execution guardrail"))
+    #[doc = ""]
+    #[doc = " The optional `metadata` JSON object is added to the metadata of every guardrail"]
+    #[doc = " scope this guardrail emits. It overrides call metadata with the same key and"]
+    #[doc = " cannot set `otel.status_code`, `otel.status_description`, `error.type`, or"]
+    #[doc = " `exception.type`."]
+    fn register_tool_conditional_execution_guardrail(guardrail: "(toolName: string, args: Json) => string | null | Promise<string | null>", generics: "TMetadata extends JsonObjectCompatible<TMetadata> = JsonObject", plugin: method("registerToolConditionalExecutionGuardrail", "tool conditional execution guardrail"), metadata: metadata => core_registry_api::register_tool_conditional_execution_guardrail_with_metadata)
         = callable::wrap_js_tool_conditional_promise_fn => core_registry_api::register_tool_conditional_execution_guardrail;
     #[doc = " Deregister a tool conditional execution guardrail by name."]
     #[doc = ""]
@@ -2885,7 +2908,12 @@ registration_api! {
     #[doc = " The `guardrail` callback receives the LLM request as JSON and must return `null` to allow"]
     #[doc = " execution or a rejection reason string to block it. Higher `priority` values run first."]
     #[doc = " If the callback throws, the managed call rejects and the protected callback does not run."]
-    fn register_llm_conditional_execution_guardrail(guardrail: "(request: LlmRequestShape) => string | null | Promise<string | null>", plugin: method("registerLlmConditionalExecutionGuardrail", "llm conditional execution guardrail"))
+    #[doc = ""]
+    #[doc = " The optional `metadata` JSON object is added to the metadata of every guardrail"]
+    #[doc = " scope this guardrail emits. It overrides call metadata with the same key and"]
+    #[doc = " cannot set `otel.status_code`, `otel.status_description`, `error.type`, or"]
+    #[doc = " `exception.type`."]
+    fn register_llm_conditional_execution_guardrail(guardrail: "(request: LlmRequestShape) => string | null | Promise<string | null>", generics: "TMetadata extends JsonObjectCompatible<TMetadata> = JsonObject", plugin: method("registerLlmConditionalExecutionGuardrail", "llm conditional execution guardrail"), metadata: metadata => core_registry_api::register_llm_conditional_execution_guardrail_with_metadata)
         = callable::wrap_js_llm_conditional_promise_fn => core_registry_api::register_llm_conditional_execution_guardrail;
     #[doc = " Deregister an LLM conditional execution guardrail by name."]
     #[doc = ""]
@@ -3012,7 +3040,12 @@ registration_api! {
     #[doc = " The `guardrail` callback receives `(toolName, args)` and must return `null` to allow"]
     #[doc = " execution or a rejection reason string to block it. Higher `priority` values run first."]
     #[doc = " If the callback throws, the managed call rejects and the protected callback does not run."]
-    fn scope_register_tool_conditional_execution_guardrail(guardrail: "(toolName: string, args: Json) => string | null | Promise<string | null>", scope: scope_uuid)
+    #[doc = ""]
+    #[doc = " The optional `metadata` JSON object is added to the metadata of every guardrail"]
+    #[doc = " scope this guardrail emits. It overrides call metadata with the same key and"]
+    #[doc = " cannot set `otel.status_code`, `otel.status_description`, `error.type`, or"]
+    #[doc = " `exception.type`."]
+    fn scope_register_tool_conditional_execution_guardrail(guardrail: "(toolName: string, args: Json) => string | null | Promise<string | null>", generics: "TMetadata extends JsonObjectCompatible<TMetadata> = JsonObject", scope: scope_uuid, metadata: metadata => core_registry_api::scope_register_tool_conditional_execution_guardrail_with_metadata)
         = callable::wrap_js_tool_conditional_promise_fn => core_registry_api::scope_register_tool_conditional_execution_guardrail;
     #[doc = " Deregister a scope-local tool conditional execution guardrail by name."]
     #[doc = ""]
@@ -3082,7 +3115,12 @@ registration_api! {
     #[doc = " The `guardrail` callback receives the LLM request as JSON and must return `null` to allow"]
     #[doc = " execution or a rejection reason string to block it. Higher `priority` values run first."]
     #[doc = " If the callback throws, the managed call rejects and the protected callback does not run."]
-    fn scope_register_llm_conditional_execution_guardrail(guardrail: "(request: LlmRequestShape) => string | null | Promise<string | null>", scope: scope_uuid)
+    #[doc = ""]
+    #[doc = " The optional `metadata` JSON object is added to the metadata of every guardrail"]
+    #[doc = " scope this guardrail emits. It overrides call metadata with the same key and"]
+    #[doc = " cannot set `otel.status_code`, `otel.status_description`, `error.type`, or"]
+    #[doc = " `exception.type`."]
+    fn scope_register_llm_conditional_execution_guardrail(guardrail: "(request: LlmRequestShape) => string | null | Promise<string | null>", generics: "TMetadata extends JsonObjectCompatible<TMetadata> = JsonObject", scope: scope_uuid, metadata: metadata => core_registry_api::scope_register_llm_conditional_execution_guardrail_with_metadata)
         = callable::wrap_js_llm_conditional_promise_fn => core_registry_api::scope_register_llm_conditional_execution_guardrail;
     #[doc = " Deregister a scope-local LLM conditional execution guardrail by name."]
     #[doc = ""]
