@@ -281,6 +281,11 @@ for the supported detector names.
 their supported token alphabets in the match, including `-` and bearer-token
 `=` padding. With `action = "redact"`, the entire match is replaced.
 
+`url` matches up to whitespace, `"`, `<`, or `>`, then leaves trailing
+`.`, `,`, `;`, `:`, `!`, `?`, `'`, and any `)` without a matching `(` in the
+URL out of the match. Punctuation that ends a sentence or closes a Markdown
+link stays in the text.
+
 `bearer_token` is heuristic rather than vendor-specific. It can still match
 benign bearer-style values, so prefer a narrower detector when you know the
 credential family.
