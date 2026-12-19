@@ -840,7 +840,7 @@ async fn run_unmanaged_gateway(
             if let Some(operational) = operational.as_ref() {
                 operational::upstream_failed(operational, "response_read");
             }
-            return Err(CliError::Upstream(error));
+            return Err(CliError::from(error));
         }
     };
     if let Some(operational) = operational.as_ref() {
@@ -1876,6 +1876,7 @@ async fn forward_upstream_request(
         forwarding.source_route,
         source_body,
     );
+    validate_dispatch_target(forwarding.source_route, &effective, effective_request, url)?;
     let allow_configured_auth = matches!(
         effective.credential_policy,
         TargetCredentialPolicy::SourceOrEnvironment
@@ -2003,6 +2004,24 @@ fn effective_dispatch_request(
         return source_request(body_bytes, headers, url, route);
     };
     let body_unchanged = source_body.is_some_and(|source| source.matches(&request.content));
+    // The gateway adds Gemini's path model to the content intercepts see. When the resolved target
+    // is still Gemini, which does not accept it in the body, it is removed before re-encoding; a
+    // request translated to another provider keeps the model that provider requires.
+    let target_route = dispatch_overrides(&request.headers).route.unwrap_or(route);
+    let without_model;
+    let request = if route.is_gemini()
+        && target_route.is_gemini()
+        && request.content.get("model").is_some()
+    {
+        let mut copy = request.clone();
+        if let Some(object) = copy.content.as_object_mut() {
+            object.remove("model");
+        }
+        without_model = copy;
+        &without_model
+    } else {
+        request
+    };
     let Some((body_bytes, body_reencoded)) =
         reencode_request_body(request, body_bytes, body_unchanged)
     else {
@@ -2025,7 +2044,7 @@ fn effective_dispatch_request(
     EffectiveUpstreamRequest {
         body_bytes,
         headers,
-        url: overrides.resolve_url(url),
+        url: explicit_target_url(&overrides, url),
         target_route: overrides.route.unwrap_or(route),
         credential_policy,
     }
@@ -2044,6 +2063,71 @@ fn source_request(
         target_route: route,
         credential_policy: TargetCredentialPolicy::SourceOrEnvironment,
     }
+}
+
+// Gemini selects the model in the URL. When both the source and the resolved target are Gemini, a
+// request intercept must leave the model the URL names; a changed or cleared model cannot be
+// honored by editing the body, so the gateway rejects it before dispatch. The model is read from
+// the resolved URL wherever its Gemini route appears, so a configured base path does not hide it.
+fn check_gemini_model_edit(
+    source_route: ProviderRoute,
+    target_route: ProviderRoute,
+    effective_request: Option<&LlmRequest>,
+    target_url: &str,
+    source_url: &str,
+) -> Result<(), CliError> {
+    if !source_route.is_gemini() || !target_route.is_gemini() {
+        return Ok(());
+    }
+    let Some(request) = effective_request.filter(|request| !request.content.is_null()) else {
+        return Ok(());
+    };
+    let path_model = |url: &str| {
+        reqwest::Url::parse(url).ok().and_then(|url| {
+            routes::gemini_generate_content_model_in_path(url.path()).map(str::to_owned)
+        })
+    };
+    let selected = path_model(target_url).or_else(|| path_model(source_url));
+    let requested = request.content.get("model").and_then(Value::as_str);
+    if selected.is_some() && requested == selected.as_deref() {
+        Ok(())
+    } else {
+        Err(CliError::InvalidPayload(
+            "a request intercept cannot change or clear a Gemini model, which is selected in the URL"
+                .into(),
+        ))
+    }
+}
+
+// Validates the resolved dispatch before anything is sent. An unrecognized route label is
+// rejected, so a request never falls back to the source upstream with credentials meant for
+// another destination, and a Gemini model edit is checked against the resolved target, so the
+// caller cannot pass the source route or URL in its place.
+fn validate_dispatch_target(
+    source_route: ProviderRoute,
+    effective: &EffectiveUpstreamRequest,
+    effective_request: Option<&LlmRequest>,
+    source_url: &str,
+) -> Result<(), CliError> {
+    if effective_request.is_some_and(|request| dispatch_overrides(&request.headers).invalid) {
+        return Err(CliError::InvalidPayload(
+            "a request intercept supplied a dispatch route or URL that does not resolve".into(),
+        ));
+    }
+    // A Gemini URL a request intercept supplies follows the same JSON-only query rule as the client's.
+    if effective.target_route.is_gemini() {
+        let query = reqwest::Url::parse(&effective.url)
+            .ok()
+            .and_then(|url| url.query().map(str::to_owned));
+        request::reject_unsupported_gemini_query(query.as_deref())?;
+    }
+    check_gemini_model_edit(
+        source_route,
+        effective.target_route,
+        effective_request,
+        &effective.url,
+        source_url,
+    )
 }
 
 fn reencode_request_body(
@@ -2072,6 +2156,8 @@ struct DispatchOverrides {
     url: Option<String>,
     route: Option<ProviderRoute>,
     route_header_seen: bool,
+    /// An explicitly supplied URL or route did not resolve, or was supplied more than once.
+    invalid: bool,
 }
 
 impl DispatchOverrides {
@@ -2088,23 +2174,54 @@ impl DispatchOverrides {
     }
 }
 
+// A dispatch URL must be an absolute HTTP or HTTPS URL.
+fn is_dispatchable_url(url: &str) -> bool {
+    reqwest::Url::parse(url).is_ok_and(|url| matches!(url.scheme(), "http" | "https"))
+}
+
+// An explicit target replaces the source credentials. A URL inherited from the source can still carry
+// Gemini's `key` query parameter, so it is removed with them; a URL the intercept supplies is kept.
+fn explicit_target_url(overrides: &DispatchOverrides, source_url: &str) -> String {
+    let url = overrides.resolve_url(source_url);
+    if !overrides.is_explicit_target() || overrides.url.is_some() {
+        return url;
+    }
+    match reqwest::Url::parse(&url) {
+        Ok(mut parsed) if crate::upstream_auth::has_query_credential(&parsed) => {
+            crate::upstream_auth::remove_query_credentials(&mut parsed);
+            parsed.to_string()
+        }
+        _ => url,
+    }
+}
+
 fn dispatch_overrides(headers: &serde_json::Map<String, Value>) -> DispatchOverrides {
     let mut url = None;
     let mut route = None;
     let mut route_header_seen = false;
+    let mut invalid = false;
+    let mut url_headers = 0;
+    let mut route_headers = 0;
     for (name, value) in headers {
         if name.eq_ignore_ascii_case(INTERNAL_DISPATCH_URL_HEADER) {
+            url_headers += 1;
             url = json_header_string(value);
+            invalid |= url.as_deref().is_none_or(|url| !is_dispatchable_url(url));
         } else if name.eq_ignore_ascii_case(INTERNAL_DISPATCH_ROUTE_HEADER) {
+            route_headers += 1;
             route_header_seen = true;
             route = json_header_string(value)
-                .and_then(|value| ProviderRoute::from_dispatch_override(&value));
+                .as_deref()
+                .and_then(ProviderRoute::from_dispatch_override);
+            invalid |= route.is_none();
         }
     }
+    invalid |= url_headers > 1 || route_headers > 1;
     DispatchOverrides {
         url,
         route,
         route_header_seen,
+        invalid,
     }
 }
 
@@ -2200,6 +2317,13 @@ async fn inject_provider_auth(
         config,
     )
     .await?;
+    // A remote HTTP model request carries no credentials. Gemini also accepts its key in the
+    // `key` query parameter, so that is removed for every remote HTTP destination, whatever the
+    // route label, because middleware can change the route without changing the URL. HTTPS
+    // requests keep it.
+    if crate::configuration::remote_http(&destination) {
+        crate::upstream_auth::remove_query_credentials(request.url_mut());
+    }
     Ok(request)
 }
 
@@ -2329,7 +2453,7 @@ fn selected_upstream_failure(failure: CapturedUpstreamFailure) -> Result<Respons
             headers,
             bytes,
         } => build_response(status, headers, Body::from(bytes)),
-        CapturedUpstreamFailure::Transport(error) => Err(CliError::Upstream(error)),
+        CapturedUpstreamFailure::Transport(error) => Err(CliError::from(error)),
         CapturedUpstreamFailure::Authentication(error) => Err(error),
         CapturedUpstreamFailure::StreamFailed => Err(CliError::ProviderFailure(UpstreamFailure {
             status: None,
@@ -2512,6 +2636,7 @@ fn is_sensitive_response_header(name: &HeaderName) -> bool {
             | "x-api-key"
             | "api-key"
             | "anthropic-api-key"
+            | "x-goog-api-key"
     )
 }
 

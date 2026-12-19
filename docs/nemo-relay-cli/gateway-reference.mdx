@@ -71,6 +71,7 @@ private Relay authentication and routing headers before forwarding requests.
 - `POST /v1/chat/completions`
 - `POST /v1/messages`
 - `POST /v1/messages/count_tokens`
+- `POST /v1beta/models/{model}:generateContent`
 - `GET /v1/models`
 - `POST /v1/live` (also available as `/live`)
 - `POST /v1/live/sessions` (also available as `/live/sessions`)
@@ -81,6 +82,19 @@ private Relay authentication and routing headers before forwarding requests.
 - `POST /v1/responses/compact` (also available as `/responses/compact`)
 - `GET /v1/live` and `GET /v1/realtime` with a WebSocket upgrade (also available
   as `/live` and `/realtime`)
+
+For Gemini `generateContent`, the gateway rewrites Gemini's snake_case field
+names to camelCase before forwarding, leaving the keys of function and tool
+arguments and responses, schemas, request labels, part metadata, and MCP server
+headers as sent, and uses Google's custom JSON names where the API defines them.
+It rejects a malformed field name, a field sent in more than one spelling, a key
+repeated within an object, or a body `model` that differs from the model in the
+URL. The route sends and expects JSON, so it also rejects an `alt` query
+parameter other than `json`, and the `$ct` and `callback` query parameters,
+including in a Gemini URL that a request intercept targets. The request body
+must be JSON that Relay can decode, with no content encoding or with `identity`
+or `zstd`; any other body is rejected with a 400 rather than forwarded
+uninspected.
 
 ### Recorded Request Headers
 

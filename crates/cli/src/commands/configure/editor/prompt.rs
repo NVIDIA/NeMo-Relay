@@ -156,6 +156,10 @@ fn edit_upstream(theme: &ColorfulTheme, document: &mut ConfigDocument) -> Result
                 "Anthropic API key helper: {}",
                 document.secret_summary("anthropic_api_key_helper")
             ),
+            format!(
+                "Gemini base URL: {}",
+                document.string_summary("upstream", "gemini_base_url")
+            ),
             "Credential-free HTTP model hosts (explicit opt-in)".into(),
             "Back".into(),
         ];
@@ -176,7 +180,8 @@ fn edit_upstream(theme: &ColorfulTheme, document: &mut ConfigDocument) -> Result
             7 => edit_secret(theme, document, "anthropic_api_key")?,
             8 => edit_api_key_helper(theme, document, "openai")?,
             9 => edit_api_key_helper(theme, document, "anthropic")?,
-            10 => {
+            10 => edit_string(theme, document, "upstream", "gemini_base_url")?,
+            11 => {
                 println!(
                     "HTTP exposes model content without encryption. Credentials and custom headers will not be forwarded."
                 );
@@ -192,7 +197,7 @@ fn edit_upstream(theme: &ColorfulTheme, document: &mut ConfigDocument) -> Result
                     document.set_http_model_hosts(hosts)?;
                 }
             }
-            11 => return Ok(()),
+            12 => return Ok(()),
             _ => unreachable!(),
         }
     }
