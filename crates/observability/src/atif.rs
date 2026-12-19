@@ -48,7 +48,7 @@ pub(crate) use nemo_relay_types::codec::normalization::{
     raw_response_message_field, tool_call_array,
 };
 use nemo_relay_types::codec::request::{AnnotatedLlmRequest, ContentPart, Message, MessageContent};
-use nemo_relay_types::codec::response::AnnotatedLlmResponse;
+use nemo_relay_types::codec::response::{AnnotatedLlmResponse, ReasoningPart};
 use nemo_relay_types::error::Result;
 
 use super::{
@@ -1012,6 +1012,27 @@ pub(crate) fn extract_reasoning_content(output: &Json) -> Option<String> {
         return r.as_str().map(String::from);
     }
     None
+}
+
+/// Join the reasoning the response codec found in the provider body (Chat
+/// `reasoning_content`, Anthropic `thinking` blocks, Responses reasoning items,
+/// Gemini thought parts), in provider order. Full reasoning text is preferred;
+/// summaries are used only when the provider returned no full text.
+fn annotated_reasoning_content(response: &AnnotatedLlmResponse) -> Option<String> {
+    let join = |summary: bool| {
+        let texts: Vec<&str> = response
+            .reasoning_parts
+            .iter()
+            .filter_map(|part| match part {
+                ReasoningPart::Text(text) if !summary => Some(text.as_str()),
+                ReasoningPart::Summary(text) if summary => Some(text.as_str()),
+                _ => None,
+            })
+            .filter(|text| !text.is_empty())
+            .collect();
+        (!texts.is_empty()).then(|| texts.join("\n\n"))
+    };
+    join(false).or_else(|| join(true))
 }
 
 /// Extract the latest user-facing message from an LLM request payload.
@@ -3238,7 +3259,10 @@ impl StepConversionState {
         let tool_calls = event_tool_calls(event);
         let tool_call_order = refresh_tool_call_lookup(&mut self.last_tool_call_map, &tool_calls);
         let tool_calls = tool_calls.map(atif_tool_calls_with_object_arguments);
-        let reasoning_content = extract_reasoning_content(output);
+        let reasoning_content = event
+            .annotated_response()
+            .and_then(|response| annotated_reasoning_content(response))
+            .or_else(|| extract_reasoning_content(output));
         let start_ts = lookups.start_ts_map.get(&event.uuid()).cloned();
         let paired_start_model = lookups
             .llm_start_model_names
