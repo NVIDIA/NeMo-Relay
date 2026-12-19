@@ -1171,6 +1171,8 @@ fn assert_chat_message_decode_branches() {
         json!({"role": "assistant", "content": null, "future": 1}),
         json!({"role": "assistant", "content": null, "tool_calls": [{"type": "custom"}]}),
         json!({"role": "future", "content": "x"}),
+        json!({"role": "assistant", "content": null, "refusal": "no"}),
+        json!({"role": "assistant", "content": "x", "annotations": [{"type": "url_citation"}]}),
     ] {
         assert!(matches!(
             decode_chat_message(&native).unwrap(),
@@ -1184,6 +1186,12 @@ fn assert_chat_message_decode_branches() {
         json!({"role": "assistant", "content": null, "tool_calls": null, "name": "bot"}),
         json!({"role": "tool", "content": "ok", "tool_call_id": "call"}),
         json!({"role": "function", "content": null, "name": "legacy"}),
+        json!({
+            "role": "assistant", "content": null, "refusal": null, "annotations": [],
+            "audio": null, "function_call": null,
+            "tool_calls": [{"id": "call", "type": "function",
+                "function": {"name": "lookup", "arguments": "{}"}}]
+        }),
     ] {
         assert!(!matches!(
             decode_chat_message(&portable).unwrap(),
@@ -2233,4 +2241,32 @@ fn openai_chat_streaming_codec_keeps_tool_call_id_and_name_across_empty_continua
     assert_eq!(calls[0]["type"], "function");
     assert_eq!(calls[0]["function"]["name"], "get_weather");
     assert_eq!(calls[0]["function"]["arguments"], r#"{"city":"Paris"}"#);
+}
+
+#[test]
+fn test_decode_sdk_echoed_assistant_message_keeps_tool_calls() {
+    // OpenAI SDKs serialize an appended `completion.choices[0].message` with its
+    // empty response fields, so history assistant turns carry these keys.
+    let message = decode_chat_message(&json!({
+        "role": "assistant",
+        "content": null,
+        "refusal": null,
+        "annotations": [],
+        "tool_calls": [{
+            "id": "call_1",
+            "type": "function",
+            "function": {"name": "lookup", "arguments": "{\"q\":\"x\"}"}
+        }]
+    }))
+    .unwrap();
+    let Message::Assistant {
+        tool_calls: Some(calls),
+        ..
+    } = message
+    else {
+        panic!("expected a portable assistant message, got {message:?}");
+    };
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].id, "call_1");
+    assert_eq!(calls[0].function.name, "lookup");
 }
