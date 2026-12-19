@@ -1390,6 +1390,7 @@ def test_langchain_model_response_codec_decodes_text_and_tool_calls() -> None:
     ("metadata_key", "finish_reason", "expected_finish_reason"),
     [
         ("stop_reason", "refusal", "content_filter"),
+        ("stop_reason", "model_context_window_exceeded", "length"),
         ("finish_reason", "function_call", "tool_use"),
         ("finish_reason", "STOP", "complete"),
         ("finish_reason", "MAX_TOKENS", "length"),

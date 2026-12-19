@@ -914,6 +914,7 @@ fn sanitize_api_specific_response(
                         "tool_use",
                         "pause_turn",
                         "refusal",
+                        "model_context_window_exceeded",
                     ],
                     replacement,
                 )
