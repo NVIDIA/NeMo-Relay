@@ -367,22 +367,46 @@ impl BuiltinMatcher {
             Some(BuiltinDetector::Url) if matched.as_str().ends_with(')') => {
                 Some(matched.start()..matched.start() + url_match_len(matched.as_str()))
             }
+            // The checksum reads ASCII digits only. A match with other decimal digits keeps
+            // the pattern-only behavior, so those card numbers are still replaced.
+            Some(BuiltinDetector::CreditCard)
+                if matched
+                    .as_str()
+                    .chars()
+                    .any(|ch| ch.is_numeric() && !ch.is_ascii_digit()) =>
+            {
+                Some(matched.range())
+            }
             Some(BuiltinDetector::CreditCard) => luhn_card_span(matched.as_str())
                 .map(|span| matched.start() + span.start..matched.start() + span.end),
             _ => Some(matched.range()),
         }
     }
 
+    /// Returns where to search next after `matched` is left unchanged.
+    ///
+    /// A rejected `credit_card` candidate can hold the start of a card that runs past its end,
+    /// as in `1234 4111 1111 1111 1111`, so the search resumes at its next digit group.
+    fn retry_position(matched: &regex::Match<'_>) -> usize {
+        matched
+            .as_str()
+            .find([' ', '-'])
+            .map_or(matched.end(), |index| matched.start() + index + 1)
+    }
+
     fn replace_all(&self, text: &str, mut replacement: impl FnMut(&str) -> String) -> String {
         self.replace_unprotected(text, |segment, output| {
             let mut cursor = 0;
-            for matched in self.regex.find_iter(segment) {
+            let mut search = 0;
+            while let Some(matched) = self.regex.find_at(segment, search) {
                 let Some(range) = self.match_range(&matched) else {
+                    search = Self::retry_position(&matched);
                     continue;
                 };
                 output.push_str(&segment[cursor..range.start]);
                 output.push_str(&replacement(&segment[range.clone()]));
                 cursor = range.end;
+                search = matched.end();
             }
             output.push_str(&segment[cursor..]);
         })
@@ -391,13 +415,16 @@ impl BuiltinMatcher {
     fn replace_all_expanded(&self, text: &str, replacement: &str) -> String {
         self.replace_unprotected(text, |segment, output| {
             let mut cursor = 0;
-            for captures in self.regex.captures_iter(segment) {
+            let mut search = 0;
+            while let Some(captures) = self.regex.captures_at(segment, search) {
                 let matched = captures
                     .get(0)
                     .expect("regular-expression captures always include the full match");
                 let Some(range) = self.match_range(&matched) else {
+                    search = Self::retry_position(&matched);
                     continue;
                 };
+                search = matched.end();
                 output.push_str(&segment[cursor..range.start]);
                 if range == matched.range() {
                     captures.expand(replacement, output);

@@ -1218,6 +1218,53 @@ fn builtin_mask_with_credit_card_detector_keeps_the_text_around_the_match() {
 }
 
 #[test]
+fn builtin_redact_with_credit_card_detector_finds_a_card_after_a_rejected_candidate() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "redact".into(),
+            detector: Some("credit_card".into()),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+
+    // The first candidate, `1234 4111 1111 1111`, fails the checksum. The card starts at
+    // its second digit group and ends past it.
+    let card = ["4111", "1111", "1111", "1111"].join(" ");
+    let input = Json::String(format!("ref 1234 {card} done"));
+    assert_eq!(
+        backend.sanitize_json_with_change(input),
+        (Json::String("ref 1234 [REDACTED] done".into()), true)
+    );
+}
+
+#[test]
+fn builtin_redact_with_credit_card_detector_replaces_non_ascii_digits() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "redact".into(),
+            detector: Some("credit_card".into()),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+
+    // `4111111111111111` in Arabic-Indic digits. The checksum reads ASCII digits only, so
+    // these matches keep the pattern-only behavior.
+    let card: String = "4111111111111111"
+        .chars()
+        .map(|ch| char::from_u32(0x0660 + ch.to_digit(10).unwrap()).unwrap())
+        .collect();
+    let input = Json::String(format!("card {card} done"));
+    assert_eq!(
+        backend.sanitize_json_with_change(input),
+        (Json::String("card [REDACTED] done".into()), true)
+    );
+}
+
+#[test]
 fn builtin_regex_replace_with_credit_card_detector_expands_only_the_card_number() {
     let backend = CompiledBuiltinBackend::new(
         BuiltinBackendConfig {
@@ -1238,5 +1285,11 @@ fn builtin_regex_replace_with_credit_card_detector_expands_only_the_card_number(
             Json::String(format!("12 <card:{card}> at 1765843200000")),
             true
         )
+    );
+
+    let input = Json::String(format!("ref 1234 {card} done"));
+    assert_eq!(
+        backend.sanitize_json_with_change(input),
+        (Json::String(format!("ref 1234 <card:{card}> done")), true)
     );
 }
