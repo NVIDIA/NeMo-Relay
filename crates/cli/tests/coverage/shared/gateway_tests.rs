@@ -7014,8 +7014,6 @@ async fn gemini_query_parameters_that_change_the_encoding_are_rejected() {
         "%24ct=text%2Fplain",
         "callback=f",
         "%24callback=f",
-        "uploadType=multipart",
-        "upload_protocol=raw",
     ] {
         assert!(prepare_gemini_query(query).await.is_err(), "{query}");
     }

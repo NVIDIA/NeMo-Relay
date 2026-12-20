@@ -90,9 +90,8 @@ headers as sent, and uses Google's custom JSON names where the API defines them.
 It rejects a malformed field name, a field sent in more than one spelling, a key
 repeated within an object, or a body `model` that differs from the model in the
 URL. The route sends and expects JSON, so it also rejects an `alt` query
-parameter other than `json`, and the `$ct`, `callback`, `uploadType`, and
-`upload_protocol` query parameters, including in a Gemini URL that a request
-intercept targets. Such a URL must be a `/v1beta/models/{model}:generateContent`
+parameter other than `json`, and the `$ct` and `callback` query parameters,
+including in a Gemini URL that a request intercept targets. Such a URL must be a `/v1beta/models/{model}:generateContent`
 path, so that the model it names is the one checked. The request body
 must be JSON that Relay can decode, with no content encoding or with `identity`
 or `zstd`; any other body is rejected with a 400 rather than forwarded
