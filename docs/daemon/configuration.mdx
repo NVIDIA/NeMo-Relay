@@ -83,8 +83,8 @@ Configured provider credentials and API-key helpers conflict with remote HTTP;
 provider environment-key fallbacks are ignored. Only the documented content and
 protocol headers are forwarded, including in request trailers. Credentials,
 cookies, custom headers, and middleware-added authorization are removed before
-forwarding, and the `key` and `$key` query parameters, which Gemini accepts as
-credentials, are removed from the final URL. The client does not use environment proxies, follow redirects, or
+forwarding, and the query-string credentials Gemini accepts (`key`, `$key`,
+`access_token`, and `oauth_token`) are removed from the final URL. The client does not use environment proxies, follow redirects, or
 retry automatically. Each final destination must match a trusted host and the
 origin of a configured OpenAI, Anthropic, or Gemini upstream; these origins are
 shared across provider routes. Remote HTTP WebSockets and caller-selected

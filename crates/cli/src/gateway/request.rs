@@ -442,29 +442,27 @@ const GEMINI_CALLER_DATA_FIELDS: &[&str] = &[
 // Returns the camelCase form of a well-formed snake_case name: lowercase ASCII segments joined by
 // single underscores. Message-specific JSON names, such as `_responseJsonSchema`, are listed
 // separately.
-fn snake_to_camel(key: &str) -> Option<String> {
-    let mut segments = key.split('_');
-    let first = segments.next()?;
-    let rest: Vec<&str> = segments.collect();
-    let well_formed = |segment: &str| {
-        !segment.is_empty()
-            && segment
-                .bytes()
-                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
-    };
-    if rest.is_empty()
-        || !first.starts_with(|ch: char| ch.is_ascii_lowercase())
-        || !well_formed(first)
-        || !rest.iter().all(|segment| well_formed(segment))
-    {
+pub(super) fn snake_to_camel(key: &str) -> Option<String> {
+    if !key.contains('_') || !key.starts_with(|ch: char| ch.is_ascii_lowercase()) {
         return None;
     }
-    let mut camel = first.to_owned();
-    for segment in rest {
-        let mut chars = segment.chars();
-        if let Some(head) = chars.next() {
-            camel.extend(head.to_uppercase());
-            camel.push_str(chars.as_str());
+    let mut camel = String::new();
+    for (index, segment) in key.split('_').enumerate() {
+        if segment.is_empty()
+            || !segment
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+        {
+            return None;
+        }
+        if index == 0 {
+            camel.push_str(segment);
+        } else {
+            let mut chars = segment.chars();
+            if let Some(head) = chars.next() {
+                camel.extend(head.to_uppercase());
+                camel.push_str(chars.as_str());
+            }
         }
     }
     Some(camel)
@@ -619,7 +617,8 @@ impl<'de> serde::de::Visitor<'de> for UniqueKeysVisitor {
 }
 
 // Google system parameters can change how a request or response is encoded. This route sends and
-// expects JSON, so `alt` must be `json`, and a content-type override (`$ct`) or a JSONP callback is
+// expects JSON, so `alt` must be `json`, and a content-type override (`$ct`), a JSONP callback, or a
+// media upload protocol (`uploadType`, `upload_protocol`) is
 // rejected. Names are compared after decoding, so `%24alt` is `$alt`.
 pub(super) fn reject_unsupported_gemini_query(query: Option<&str>) -> Result<(), CliError> {
     let Some(query) = query else {
@@ -630,7 +629,7 @@ pub(super) fn reject_unsupported_gemini_query(query: Option<&str>) -> Result<(),
     for (name, value) in url.query_pairs() {
         let unsupported = match name.as_ref() {
             "alt" | "$alt" => value != "json",
-            "$ct" | "callback" | "$callback" => true,
+            "$ct" | "callback" | "$callback" | "uploadType" | "upload_protocol" => true,
             _ => false,
         };
         if unsupported {

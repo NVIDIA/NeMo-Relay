@@ -251,8 +251,9 @@ pub(crate) fn prepare_http_model_request(
 
 /// Remove a credential sent as a query parameter, such as Gemini's `key`, from a credential-free
 /// HTTP model request. Other query parameters are kept.
-// Google APIs accept an API key as the `key` or `$key` query parameter (Google system parameters).
-pub(crate) const QUERY_CREDENTIALS: [&str; 2] = ["key", "$key"];
+// Query-string credentials the Gemini API accepts: an API key as `key` or `$key`, and an OAuth token
+// as `access_token` or `oauth_token` (the API's discovery document and Google system parameters).
+pub(crate) const QUERY_CREDENTIALS: [&str; 4] = ["key", "$key", "access_token", "oauth_token"];
 
 pub(crate) fn has_query_credential(url: &reqwest::Url) -> bool {
     url.query_pairs()

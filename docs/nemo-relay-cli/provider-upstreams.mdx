@@ -55,9 +55,9 @@ HTTP exposes prompts, tool results, and model responses without encryption or
 transport integrity. Prefer HTTPS. This exception supports unauthenticated model
 upstreams only: Relay removes credential headers and does not inject environment
 API keys or invoke credential helpers for these requests. Relay also
-removes the `key` and `$key` query parameters, which Gemini accepts as
-credentials. Model content and other query parameters are forwarded; do not
-place credentials in either.
+removes the query-string credentials Gemini accepts (`key`, `$key`,
+`access_token`, and `oauth_token`). Model content and other query parameters
+are forwarded; do not place credentials in either.
 </Warning>
 
 Entries are bare DNS hostnames or IP addresses. Matching is exact, ignores DNS

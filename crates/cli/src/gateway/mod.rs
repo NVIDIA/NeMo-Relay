@@ -1876,7 +1876,7 @@ async fn forward_upstream_request(
         forwarding.source_route,
         source_body,
     );
-    validate_dispatch_target(forwarding.source_route, &effective, effective_request, url)?;
+    validate_dispatch_target(forwarding.source_route, &effective, effective_request)?;
     let allow_configured_auth = matches!(
         effective.credential_policy,
         TargetCredentialPolicy::SourceOrEnvironment
@@ -2044,7 +2044,7 @@ fn effective_dispatch_request(
     EffectiveUpstreamRequest {
         body_bytes,
         headers,
-        url: explicit_target_url(&overrides, url),
+        url: dispatch_url(&overrides, request, url),
         target_route: overrides.route.unwrap_or(route),
         credential_policy,
     }
@@ -2074,7 +2074,6 @@ fn check_gemini_model_edit(
     target_route: ProviderRoute,
     effective_request: Option<&LlmRequest>,
     target_url: &str,
-    source_url: &str,
 ) -> Result<(), CliError> {
     if !source_route.is_gemini() || !target_route.is_gemini() {
         return Ok(());
@@ -2087,7 +2086,7 @@ fn check_gemini_model_edit(
             routes::gemini_generate_content_model_in_path(url.path()).map(str::to_owned)
         })
     };
-    let selected = path_model(target_url).or_else(|| path_model(source_url));
+    let selected = path_model(target_url);
     let requested = request.content.get("model").and_then(Value::as_str);
     if selected.is_some() && requested == selected.as_deref() {
         Ok(())
@@ -2107,11 +2106,22 @@ fn validate_dispatch_target(
     source_route: ProviderRoute,
     effective: &EffectiveUpstreamRequest,
     effective_request: Option<&LlmRequest>,
-    source_url: &str,
 ) -> Result<(), CliError> {
     if effective_request.is_some_and(|request| dispatch_overrides(&request.headers).invalid) {
         return Err(CliError::InvalidPayload(
             "a request intercept supplied a dispatch route or URL that does not resolve".into(),
+        ));
+    }
+    // A Gemini target must name a buffered generateContent call whose model the check can read, so a
+    // streaming action, another API version, or another path cannot run a model the check never saw.
+    if effective.target_route.is_gemini()
+        && reqwest::Url::parse(&effective.url)
+            .ok()
+            .and_then(|url| routes::gemini_generate_content_model_in_path(url.path()).map(|_| ()))
+            .is_none()
+    {
+        return Err(CliError::InvalidPayload(
+            "a request intercept targeted a Gemini URL that is not a supported generateContent path".into(),
         ));
     }
     // A Gemini URL a request intercept supplies follows the same JSON-only query rule as the client's.
@@ -2126,7 +2136,6 @@ fn validate_dispatch_target(
         effective.target_route,
         effective_request,
         &effective.url,
-        source_url,
     )
 }
 
@@ -2179,11 +2188,14 @@ fn is_dispatchable_url(url: &str) -> bool {
     reqwest::Url::parse(url).is_ok_and(|url| matches!(url.scheme(), "http" | "https"))
 }
 
-// An explicit target replaces the source credentials. A URL inherited from the source can still carry
-// Gemini's `key` query parameter, so it is removed with them; a URL the intercept supplies is kept.
-fn explicit_target_url(overrides: &DispatchOverrides, source_url: &str) -> String {
+// A URL inherited from the source can carry the source's query-string credentials. They are removed
+// whenever the request no longer travels with the source credentials: an explicit target, or a request
+// intercept that supplies its own credential header. A URL the intercept supplies is kept as is.
+fn dispatch_url(overrides: &DispatchOverrides, request: &LlmRequest, source_url: &str) -> String {
     let url = overrides.resolve_url(source_url);
-    if !overrides.is_explicit_target() || overrides.url.is_some() {
+    let replaces_credentials =
+        overrides.is_explicit_target() || supplies_credential_header(&request.headers);
+    if overrides.url.is_some() || !replaces_credentials {
         return url;
     }
     match reqwest::Url::parse(&url) {
@@ -2193,6 +2205,23 @@ fn explicit_target_url(overrides: &DispatchOverrides, source_url: &str) -> Strin
         }
         _ => url,
     }
+}
+
+// Whether a request intercept supplied a provider credential header. Credential headers from the
+// client are not part of the request intercepts receive, so any present was set by an intercept.
+fn supplies_credential_header(headers: &serde_json::Map<String, Value>) -> bool {
+    const CREDENTIAL_HEADERS: [&str; 5] = [
+        "authorization",
+        "x-goog-api-key",
+        "x-api-key",
+        "api-key",
+        "anthropic-api-key",
+    ];
+    headers.keys().any(|name| {
+        CREDENTIAL_HEADERS
+            .iter()
+            .any(|header| name.eq_ignore_ascii_case(header))
+    })
 }
 
 fn dispatch_overrides(headers: &serde_json::Map<String, Value>) -> DispatchOverrides {

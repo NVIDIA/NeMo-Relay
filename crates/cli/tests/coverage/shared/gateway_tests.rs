@@ -6377,7 +6377,6 @@ fn gemini_model_edits_by_request_intercepts_are_rejected() {
             ProviderRoute::GeminiGenerateContent,
             ProviderRoute::GeminiGenerateContent,
             Some(&edited),
-            url,
             url
         )
         .is_err()
@@ -6392,7 +6391,6 @@ fn gemini_model_edits_by_request_intercepts_are_rejected() {
             ProviderRoute::GeminiGenerateContent,
             ProviderRoute::GeminiGenerateContent,
             Some(&unchanged),
-            url,
             url
         )
         .is_ok()
@@ -6478,22 +6476,22 @@ fn gemini_model_check_follows_the_resolved_target_and_path_prefix() {
 
     // A cleared model is rejected while the target is still Gemini.
     let cleared = request(json!({"contents": []}));
-    assert!(check_gemini_model_edit(gemini, gemini, Some(&cleared), source, source).is_err());
+    assert!(check_gemini_model_edit(gemini, gemini, Some(&cleared), source).is_err());
 
     // A configured base path does not hide the model the URL selects.
     let prefixed = "https://proxy.example/relay/v1beta/models/gemini-2.5-flash:generateContent";
     let changed = request(json!({"model": "gemini-2.5-pro", "contents": []}));
-    assert!(check_gemini_model_edit(gemini, gemini, Some(&changed), prefixed, prefixed).is_err());
+    assert!(check_gemini_model_edit(gemini, gemini, Some(&changed), prefixed).is_err());
     let unchanged = request(json!({"model": "gemini-2.5-flash", "contents": []}));
-    assert!(check_gemini_model_edit(gemini, gemini, Some(&unchanged), prefixed, prefixed).is_ok());
+    assert!(check_gemini_model_edit(gemini, gemini, Some(&unchanged), prefixed).is_ok());
 
     // An explicit Gemini target URL selects the model Gemini runs, not the source URL.
     let target =
         "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent";
     let pro = request(json!({"model": "gemini-2.5-pro", "contents": []}));
-    assert!(check_gemini_model_edit(gemini, gemini, Some(&pro), target, source).is_ok());
+    assert!(check_gemini_model_edit(gemini, gemini, Some(&pro), target).is_ok());
     let flash = request(json!({"model": "gemini-2.5-flash", "contents": []}));
-    assert!(check_gemini_model_edit(gemini, gemini, Some(&flash), target, source).is_err());
+    assert!(check_gemini_model_edit(gemini, gemini, Some(&flash), target).is_err());
 
     // A request translated to another provider keeps that provider's model.
     let translated = request(json!({"model": "gpt-test", "messages": []}));
@@ -6502,8 +6500,7 @@ fn gemini_model_check_follows_the_resolved_target_and_path_prefix() {
             gemini,
             ProviderRoute::OpenAiChatCompletions,
             Some(&translated),
-            "https://openai.example/v1/chat/completions",
-            source
+            "https://openai.example/v1/chat/completions"
         )
         .is_ok()
     );
@@ -6544,8 +6541,7 @@ fn gemini_translation_to_another_provider_keeps_its_model() {
         validate_dispatch_target(
             ProviderRoute::GeminiGenerateContent,
             &effective,
-            Some(&translated),
-            source
+            Some(&translated)
         )
         .is_ok()
     );
@@ -7018,6 +7014,8 @@ async fn gemini_query_parameters_that_change_the_encoding_are_rejected() {
         "%24ct=text%2Fplain",
         "callback=f",
         "%24callback=f",
+        "uploadType=multipart",
+        "upload_protocol=raw",
     ] {
         assert!(prepare_gemini_query(query).await.is_err(), "{query}");
     }
@@ -7058,8 +7056,7 @@ fn intercept_gemini_target_urls_follow_the_json_only_query_rule() {
             validate_dispatch_target(
                 ProviderRoute::GeminiGenerateContent,
                 &effective,
-                Some(&request),
-                source
+                Some(&request)
             )
             .is_err(),
             rejected,
@@ -7112,4 +7109,205 @@ async fn gemini_bodies_relay_cannot_inspect_are_rejected() {
             .await
             .is_ok()
     );
+}
+
+#[tokio::test]
+async fn gemini_oauth_query_parameters_are_treated_as_credentials() {
+    let config = GatewayConfig {
+        gemini_base_url: "http://model.test:9000".into(),
+        insecure_http_model_hosts: crate::configuration::HttpModelHosts::parse(vec![
+            "model.test".into(),
+        ])
+        .unwrap(),
+        ..GatewayConfig::default()
+    };
+    let built = inject_provider_auth(
+        test_http_client().post(
+            "http://model.test:9000/v1beta/models/gemini-2.5-flash:generateContent?access_token=a&oauth_token=b&alt=json",
+        ),
+        ProviderRoute::GeminiGenerateContent,
+        true,
+        &config,
+    )
+    .await
+    .unwrap();
+    assert_eq!(built.url().query(), Some("alt=json"));
+
+    let source = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?access_token=a&oauth_token=b&alt=json";
+    let route_only = LlmRequest {
+        headers: Map::from_iter([(
+            INTERNAL_DISPATCH_ROUTE_HEADER.to_string(),
+            json!("gemini.generate_content"),
+        )]),
+        content: Value::Null,
+    };
+    let effective = effective_dispatch_request(
+        &Bytes::from_static(b"{}"),
+        &HeaderMap::new(),
+        Some(&route_only),
+        source,
+        ProviderRoute::GeminiGenerateContent,
+        None,
+    );
+    assert_eq!(
+        reqwest::Url::parse(&effective.url).unwrap().query(),
+        Some("alt=json")
+    );
+}
+
+#[test]
+fn intercept_credential_header_drops_the_inherited_query_credentials() {
+    let source = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=source-key&alt=json";
+    let replaced = LlmRequest {
+        headers: Map::from_iter([("x-goog-api-key".to_string(), json!("replacement-key"))]),
+        content: Value::Null,
+    };
+    let effective = effective_dispatch_request(
+        &Bytes::from_static(b"{}"),
+        &HeaderMap::new(),
+        Some(&replaced),
+        source,
+        ProviderRoute::GeminiGenerateContent,
+        None,
+    );
+    assert_eq!(
+        reqwest::Url::parse(&effective.url).unwrap().query(),
+        Some("alt=json")
+    );
+
+    let untouched = LlmRequest {
+        headers: Map::from_iter([("x-test".to_string(), json!("1"))]),
+        content: Value::Null,
+    };
+    let effective = effective_dispatch_request(
+        &Bytes::from_static(b"{}"),
+        &HeaderMap::new(),
+        Some(&untouched),
+        source,
+        ProviderRoute::GeminiGenerateContent,
+        None,
+    );
+    assert_eq!(effective.url, source);
+}
+
+#[test]
+fn gemini_targets_must_be_readable_generate_content_paths() {
+    let source =
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
+    let base = "https://generativelanguage.googleapis.com";
+    for (url, model, rejected) in [
+        (
+            format!("{base}/v1beta/models/gemini-2.5-pro:streamGenerateContent"),
+            "gemini-2.5-flash",
+            true,
+        ),
+        (
+            format!("{base}/v1/models/gemini-2.5-pro:generateContent"),
+            "gemini-2.5-flash",
+            true,
+        ),
+        (
+            format!("{base}/v1beta/models/gemini-2.5-pro:generateContent"),
+            "gemini-2.5-flash",
+            true,
+        ),
+        (
+            format!("{base}/v1beta/models/gemini-2.5-pro:generateContent"),
+            "gemini-2.5-pro",
+            false,
+        ),
+    ] {
+        let request = LlmRequest {
+            headers: Map::from_iter([
+                (INTERNAL_DISPATCH_URL_HEADER.to_string(), json!(url)),
+                (
+                    INTERNAL_DISPATCH_ROUTE_HEADER.to_string(),
+                    json!("gemini.generate_content"),
+                ),
+            ]),
+            content: json!({"model": model, "contents": []}),
+        };
+        let effective = effective_dispatch_request(
+            &Bytes::from_static(b"{}"),
+            &HeaderMap::new(),
+            Some(&request),
+            source,
+            ProviderRoute::GeminiGenerateContent,
+            None,
+        );
+        assert_eq!(
+            validate_dispatch_target(
+                ProviderRoute::GeminiGenerateContent,
+                &effective,
+                Some(&request)
+            )
+            .is_err(),
+            rejected,
+            "{url} with {model}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn gemini_long_malformed_field_names_are_rejected() {
+    let underscores = "_".repeat(1 << 20);
+    assert!(request::snake_to_camel(&format!("a{underscores}")).is_none());
+    assert!(request::snake_to_camel(&underscores).is_none());
+    let mut body = serde_json::Map::new();
+    body.insert("contents".into(), json!([]));
+    body.insert(format!("a{underscores}"), json!(1));
+    assert!(prepare_gemini_body(Value::Object(body)).await.is_err());
+    assert_eq!(
+        request::snake_to_camel("max_output_tokens").as_deref(),
+        Some("maxOutputTokens")
+    );
+}
+
+#[test]
+fn non_gemini_sources_cannot_target_unreadable_gemini_paths() {
+    let source = "https://api.openai.com/v1/chat/completions";
+    let base = "https://generativelanguage.googleapis.com";
+    for (url, rejected) in [
+        (
+            format!("{base}/v1beta/models/gemini-2.5-pro:streamGenerateContent"),
+            true,
+        ),
+        (
+            format!("{base}/v1/models/gemini-2.5-pro:generateContent"),
+            true,
+        ),
+        (
+            format!("{base}/v1beta/models/gemini-2.5-pro:generateContent"),
+            false,
+        ),
+    ] {
+        let request = LlmRequest {
+            headers: Map::from_iter([
+                (INTERNAL_DISPATCH_URL_HEADER.to_string(), json!(url)),
+                (
+                    INTERNAL_DISPATCH_ROUTE_HEADER.to_string(),
+                    json!("gemini.generate_content"),
+                ),
+            ]),
+            content: json!({"contents": []}),
+        };
+        let effective = effective_dispatch_request(
+            &Bytes::from_static(b"{}"),
+            &HeaderMap::new(),
+            Some(&request),
+            source,
+            ProviderRoute::OpenAiChatCompletions,
+            None,
+        );
+        assert_eq!(
+            validate_dispatch_target(
+                ProviderRoute::OpenAiChatCompletions,
+                &effective,
+                Some(&request)
+            )
+            .is_err(),
+            rejected,
+            "{url}"
+        );
+    }
 }

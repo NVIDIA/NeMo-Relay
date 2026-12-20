@@ -9657,3 +9657,52 @@ async fn gateway_drops_the_inherited_query_key_when_an_intercept_replaces_creden
     assert_eq!(requests[0]["goog_key"], "replacement-key");
     assert_eq!(requests[0]["query"], "alt=json");
 }
+
+#[tokio::test]
+async fn gateway_drops_the_inherited_query_key_when_an_intercept_replaces_only_the_key_header() {
+    let intercept_name = "server-gateway-gemini-replaced-key-header";
+    let _ = deregister_llm_request_intercept(intercept_name);
+    let _cleanup = RequestInterceptCleanup(intercept_name);
+    register_llm_request_intercept(
+        intercept_name,
+        1,
+        false,
+        Arc::new(|_name, mut request, annotated| {
+            Box::pin(async move {
+                if request.headers.get("x-gemini-replace-header").is_none() {
+                    return Ok(LlmRequestInterceptOutcome::new(request, annotated));
+                }
+                request
+                    .headers
+                    .insert("x-goog-api-key".into(), json!("replacement-key"));
+                Ok(LlmRequestInterceptOutcome::new(request, annotated))
+            })
+        }),
+    )
+    .unwrap();
+
+    let (upstream, captured) = spawn_gemini_capture_upstream().await;
+    let mut config = test_config();
+    config.gemini_base_url = upstream.url();
+    let response = router(config)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v1beta/models/gemini-2.5-flash:generateContent?key=source-key&alt=json")
+                .header("content-type", "application/json")
+                .header("x-gemini-replace-header", "1")
+                .body(Body::from(
+                    json!({"contents": [{"role": "user", "parts": [{"text": "hello"}]}]})
+                        .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let requests = captured.lock().unwrap().clone();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0]["goog_key"], "replacement-key");
+    assert_eq!(requests[0]["query"], "alt=json");
+}
