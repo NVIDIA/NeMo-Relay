@@ -6,7 +6,7 @@
 use std::env;
 use std::path::{Path, PathBuf};
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 #[cfg(test)]
 use serde_json::json;
@@ -224,9 +224,7 @@ fn claude_plugin_registered(
         runner,
     )?;
     let plugins = parse_json_command_output("claude plugin list --json", output)?;
-    Ok(plugins
-        .as_array()
-        .is_some_and(|plugins| plugins.iter().any(plugin_entry_matches)))
+    Ok(plugins.iter().any(plugin_entry_matches))
 }
 
 fn claude_marketplace_registered(
@@ -245,9 +243,7 @@ fn claude_marketplace_registered(
         runner,
     )?;
     let marketplaces = parse_json_command_output("claude plugin marketplace list --json", output)?;
-    Ok(marketplaces
-        .as_array()
-        .is_some_and(|marketplaces| marketplaces.iter().any(marketplace_entry_matches)))
+    Ok(marketplaces.iter().any(marketplace_entry_matches))
 }
 
 fn codex_plugin_registered(
@@ -305,7 +301,7 @@ fn dangling_codex_marketplace_source(error: &str) -> Option<PathBuf> {
     })
 }
 
-fn plugin_entry_matches(entry: &Value) -> bool {
+fn plugin_entry_matches(entry: &Map<String, Value>) -> bool {
     let plugin_id = format!("{PLUGIN_NAME}@{MARKETPLACE_NAME}");
     string_field(entry, "id") == Some(plugin_id.as_str())
         || string_field(entry, "pluginId") == Some(plugin_id.as_str())
@@ -313,18 +309,22 @@ fn plugin_entry_matches(entry: &Value) -> bool {
             && string_field(entry, "marketplaceName") == Some(MARKETPLACE_NAME))
 }
 
-fn marketplace_entry_matches(entry: &Value) -> bool {
+fn marketplace_entry_matches(entry: &Map<String, Value>) -> bool {
     string_field(entry, "name") == Some(MARKETPLACE_NAME)
         || string_field(entry, "id") == Some(MARKETPLACE_NAME)
 }
 
-fn string_field<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
-    value.get(key).and_then(Value::as_str)
+fn string_field<'a>(entry: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
+    entry.get(key).and_then(Value::as_str)
 }
 
-fn parse_json_command_output(command: &str, output: CommandOutput) -> Result<Value, String> {
-    serde_json::from_str::<Value>(&output.stdout)
-        .map_err(|error| format!("failed to parse `{command}` output as JSON: {error}"))
+fn parse_json_command_output(
+    command: &str,
+    output: CommandOutput,
+) -> Result<Vec<Map<String, Value>>, String> {
+    serde_json::from_str(&output.stdout).map_err(|error| {
+        format!("failed to parse `{command}` output as a JSON array of objects: {error}")
+    })
 }
 
 pub(crate) fn require_relay(

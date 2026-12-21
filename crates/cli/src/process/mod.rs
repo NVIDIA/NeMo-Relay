@@ -4,6 +4,7 @@
 //! Shared coding-agent command parsing, discovery, and process construction.
 
 pub(crate) mod detached;
+pub(crate) mod exit_watch;
 pub(crate) mod launcher;
 mod prepared;
 mod types;

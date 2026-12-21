@@ -53,6 +53,42 @@ pub(crate) fn set_windows_dacl(path: &Path, sddl: &str) {
     assert_ne!(result, 0, "{}", std::io::Error::last_os_error());
 }
 
+#[cfg(windows)]
+pub(crate) fn windows_sddl(path: &std::path::Path) -> String {
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Authorization::{
+        ConvertSecurityDescriptorToStringSecurityDescriptorW, SDDL_REVISION_1,
+    };
+    use windows_sys::Win32::Security::{DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR};
+
+    let mut descriptor = crate::filesystem::read_windows_dacl(path).unwrap();
+    let mut rendered = std::ptr::null_mut();
+    let mut rendered_len = 0;
+    // SAFETY: The self-relative descriptor buffer is valid, and both output pointers reference
+    // writable storage. The returned UTF-16 allocation is released below.
+    assert_ne!(
+        unsafe {
+            ConvertSecurityDescriptorToStringSecurityDescriptorW(
+                descriptor.as_mut_ptr().cast::<std::ffi::c_void>() as PSECURITY_DESCRIPTOR,
+                SDDL_REVISION_1,
+                DACL_SECURITY_INFORMATION,
+                &mut rendered,
+                &mut rendered_len,
+            )
+        },
+        0,
+        "{}",
+        std::io::Error::last_os_error()
+    );
+    // SAFETY: The API returned `rendered_len` initialized UTF-16 code units.
+    let value = String::from_utf16_lossy(unsafe {
+        std::slice::from_raw_parts(rendered, rendered_len as usize)
+    });
+    // SAFETY: `rendered` was allocated by ConvertSecurityDescriptor... above.
+    unsafe { LocalFree(rendered.cast()) };
+    value
+}
+
 /// Exercise the explicit HTTP host policy over a local connection.
 ///
 /// The absolute DNS name `localhost.` resolves to loopback (RFC 6761), but requires the explicit

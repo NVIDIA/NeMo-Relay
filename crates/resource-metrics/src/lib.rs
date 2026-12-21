@@ -33,6 +33,7 @@ pub(crate) mod memory;
 pub use manager::collect_on_demand as collect;
 
 mod config_editor;
+mod polling_diagnostics;
 
 /// Built-in component implementation.
 pub mod plugin;

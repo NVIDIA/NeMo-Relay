@@ -2398,6 +2398,31 @@ fn host_registration_report_surfaces_capture_status_and_stderr_variants() {
 }
 
 #[test]
+fn claude_registration_report_rejects_listings_that_are_not_arrays_of_objects() {
+    let dir = tempdir().unwrap();
+    let normal = options(dir.path());
+
+    for command in [
+        "/bin/claude plugin list --json",
+        "/bin/claude plugin marketplace list --json",
+    ] {
+        for listing in ["{}", "null", r#"["nemo-relay-local"]"#] {
+            let runner = MockRunner::default()
+                .with_executable("claude", "/bin/claude")
+                .with_capture_output(command, listing);
+
+            let error =
+                host_registration_report(CodingAgent::ClaudeCode, &normal, &runner).unwrap_err();
+
+            assert!(
+                error.contains("output as a JSON array of objects"),
+                "{command} {listing}: {error}"
+            );
+        }
+    }
+}
+
+#[test]
 fn codex_registration_report_identifies_a_dangling_relay_marketplace() {
     let dir = tempdir().unwrap();
     let runner = MockRunner::default()
@@ -5545,7 +5570,9 @@ fn retry_after_partial_registration_rollback_does_not_restore_uninstalled_setup(
     let dir = tempdir().unwrap();
     let mut runner = MockRunner::default()
         .with_executable("nemo-relay", "/bin/nemo-relay")
-        .with_executable("codex", "/bin/codex");
+        .with_executable("codex", "/bin/codex")
+        .with_codex_registration(false, true)
+        .with_codex_registration_sequence(&[(false, false)]);
     runner.failing_suffixes = vec![
         "plugin add nemo-relay-plugin@nemo-relay-local".into(),
         "plugin marketplace remove nemo-relay-local".into(),
@@ -5589,7 +5616,9 @@ fn retry_after_failed_codex_setup_does_not_uninstall_restored_setup() {
     let dir = tempdir().unwrap();
     let mut runner = MockRunner::default()
         .with_executable("nemo-relay", "/bin/nemo-relay")
-        .with_executable("codex", "/bin/codex");
+        .with_executable("codex", "/bin/codex")
+        .with_codex_registration(false, true)
+        .with_codex_registration_sequence(&[(false, false)]);
     runner.failing_suffix = Some("plugin marketplace remove nemo-relay-local".into());
     let setup_runner = MockSetupRunner {
         failing_call: Some(format!("setup codex {DEFAULT_GATEWAY_URL}")),
@@ -6990,8 +7019,9 @@ fn lazy_sidecar_readiness_fails_only_while_an_unverified_listener_occupies_the_p
         plugin_setup: Some(setup),
     };
 
+    let remediation = CodingAgent::Codex.gateway_startup_remediation();
     let mut occupied = readiness.clone();
-    append_sidecar_health(&mut occupied, DoctorProbeMode::Live);
+    append_sidecar_health(&mut occupied, remediation, DoctorProbeMode::Live);
     assert!(!occupied.ok());
     let report = host_readiness_json(&occupied);
     assert_eq!(report["ok"], false);
@@ -7003,11 +7033,120 @@ fn lazy_sidecar_readiness_fails_only_while_an_unverified_listener_occupies_the_p
     assert_eq!(report["checks"]["sidecar_health"], "port_conflict");
 
     drop(listener);
-    append_sidecar_health(&mut readiness, DoctorProbeMode::Live);
+    append_sidecar_health(&mut readiness, remediation, DoctorProbeMode::Live);
     assert!(readiness.ok());
     let report = host_readiness_json(&readiness);
     assert_eq!(report["checks"]["sidecar_health"], "not_running_mcp_start");
     assert_eq!(report["checks"]["checks"]["sidecar_running"], false);
+}
+
+#[test]
+fn sidecar_readiness_fails_while_the_last_gateway_start_is_recorded_as_failed() {
+    let dir = tempdir().unwrap();
+    let config = dir.path().join("config");
+    let _environment = crate::test_support::EnvScope::set(&[
+        ("XDG_CONFIG_HOME", Some(config.as_os_str())),
+        ("HOME", Some(dir.path().as_os_str())),
+        ("USERPROFILE", None),
+    ]);
+    let bind = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    std::fs::write(
+        plugin_mcp_config_path(dir.path()),
+        json!({
+            "mcpServers": {
+                "nemo-relay": { "env": { "NEMO_RELAY_GATEWAY_BIND": bind.to_string() } }
+            }
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let readiness = HostPluginReadiness {
+        host: "claude-code".into(),
+        remediation: "nemo-relay install claude-code --force".into(),
+        state_path: PathBuf::from("/tmp/claude-code.json"),
+        marketplace: None,
+        plugin: Some(dir.path().into()),
+        checks: vec![],
+        relay: None,
+        host_plugin_registered: None,
+        host_marketplace_registered: None,
+        host_marketplace_unloadable: false,
+        plugin_setup: Some(json!({
+            "ok": true,
+            "checks": { "plugin_binary": true, "claude_provider_routing": true }
+        })),
+    };
+    let state = crate::bootstrap::state::state_dir().unwrap();
+    std::fs::create_dir_all(&state).unwrap();
+    let record = state.join(format!(
+        "gateway-{}.starting",
+        crate::bootstrap::bootstrap_lock_name(&format!("http://{bind}"))
+    ));
+    let failure = json!({
+        "kind": "required_plugins",
+        "plugins": [{
+            "id": "acme.unsigned",
+            "message": "dynamic plugin 'acme.unsigned' requires integrity.signature",
+        }],
+    });
+    std::fs::write(&record, failure.to_string()).unwrap();
+    let remediation = CodingAgent::ClaudeCode.gateway_startup_remediation();
+
+    let mut failed = readiness.clone();
+    append_sidecar_health(&mut failed, remediation, DoctorProbeMode::Live);
+
+    assert!(!failed.ok());
+    assert_eq!(
+        failed.checks[0].details,
+        "gateway startup failed: required dynamic plugin startup preflight failed: acme.unsigned: dynamic plugin 'acme.unsigned' requires integrity.signature"
+    );
+    let report = host_readiness_json(&failed);
+    assert_eq!(
+        report["remediation"],
+        "fix the reported cause, then reconnect the nemo-relay MCP server from /mcp in Claude Code"
+    );
+    assert_eq!(report["checks"]["ok"], false);
+    assert_eq!(report["checks"]["sidecar_health"], "startup_failed");
+    assert_eq!(report["checks"]["sidecar_startup_failure"], failure);
+    assert_eq!(report["checks"]["checks"]["sidecar_running"], false);
+
+    let mut offline = readiness.clone();
+    append_sidecar_health(&mut offline, remediation, DoctorProbeMode::Offline);
+
+    assert!(offline.ok());
+    let report = host_readiness_json(&offline);
+    assert_eq!(report["checks"]["sidecar_health"], "not_checked_offline");
+    assert!(report["checks"].get("sidecar_startup_failure").is_none());
+
+    std::fs::write(&record, "{").unwrap();
+    let mut unreadable = readiness.clone();
+    append_sidecar_health(&mut unreadable, remediation, DoctorProbeMode::Live);
+
+    assert!(!unreadable.ok());
+    assert!(
+        unreadable.checks[0]
+            .details
+            .starts_with("failed to parse gateway startup failure"),
+        "{}",
+        unreadable.checks[0].details
+    );
+    let report = host_readiness_json(&unreadable);
+    assert_eq!(
+        report["checks"]["sidecar_health"],
+        "startup_failure_unreadable"
+    );
+    assert!(report["checks"].get("sidecar_startup_failure").is_none());
+
+    std::fs::remove_file(&record).unwrap();
+    let mut idle = readiness;
+    append_sidecar_health(&mut idle, remediation, DoctorProbeMode::Live);
+
+    assert!(idle.ok());
+    let report = host_readiness_json(&idle);
+    assert_eq!(report["checks"]["sidecar_health"], "not_running_mcp_start");
 }
 
 #[test]
@@ -7112,9 +7251,11 @@ fn uninstall_cleans_up_plugin_setup_before_host_removal_failure() {
     let dir = tempdir().unwrap();
     let mut runner = MockRunner::default()
         .with_executable("nemo-relay", "/bin/nemo-relay")
-        .with_executable("codex", "/bin/codex");
+        .with_executable("codex", "/bin/codex")
+        .with_codex_registration(true, true);
     runner.failing_suffix = Some("plugin remove nemo-relay-plugin@nemo-relay-local".into());
     let setup_runner = MockSetupRunner::default();
+    write_installed_state(CodingAgent::Codex, dir.path());
 
     let error = uninstall_host(
         CodingAgent::Codex,
@@ -7257,7 +7398,8 @@ fn uninstall_retry_skips_plugin_removal_after_marketplace_failure() {
     let dir = tempdir().unwrap();
     let mut runner = MockRunner::default()
         .with_executable("nemo-relay", "/bin/nemo-relay")
-        .with_executable("codex", "/bin/codex");
+        .with_executable("codex", "/bin/codex")
+        .with_codex_registration(false, true);
     runner.failing_suffix = Some("plugin marketplace remove nemo-relay-local".into());
     let setup_runner = MockSetupRunner::default();
     let layout = PluginLayout::new(CodingAgent::Codex, dir.path());
@@ -7295,4 +7437,201 @@ fn uninstall_retry_skips_plugin_removal_after_marketplace_failure() {
             .all(|command| !command.contains("plugin remove nemo-relay-plugin"))
     );
     assert!(!layout.state_path.exists());
+}
+
+#[test]
+fn uninstall_succeeds_when_the_host_has_no_relay_registration() {
+    let dir = tempdir().unwrap();
+    let mut runner = MockRunner::default()
+        .with_executable("nemo-relay", "/bin/nemo-relay")
+        .with_executable("claude", "/bin/claude");
+    runner.failing_suffixes = vec![
+        "plugin uninstall nemo-relay-plugin".into(),
+        "plugin marketplace remove nemo-relay-local".into(),
+    ];
+    let setup_runner = MockSetupRunner::default();
+    let layout = PluginLayout::new(CodingAgent::ClaudeCode, dir.path());
+
+    uninstall_host(
+        CodingAgent::ClaudeCode,
+        &options(dir.path()),
+        &runner,
+        &setup_runner,
+    )
+    .unwrap();
+
+    assert_eq!(
+        runner.commands(),
+        vec![
+            "/bin/claude plugin uninstall nemo-relay-plugin".to_string(),
+            "/bin/claude plugin marketplace remove nemo-relay-local".to_string(),
+        ]
+    );
+    assert!(!layout.state_path.exists());
+}
+
+#[test]
+fn force_uninstall_succeeds_when_the_host_has_no_relay_registration() {
+    let dir = tempdir().unwrap();
+    let mut runner = MockRunner::default()
+        .with_executable("nemo-relay", "/bin/nemo-relay")
+        .with_executable("claude", "/bin/claude");
+    runner.failing_suffixes = vec![
+        "plugin uninstall nemo-relay-plugin".into(),
+        "plugin marketplace remove nemo-relay-local".into(),
+    ];
+    let setup_runner = MockSetupRunner::default();
+    let layout = PluginLayout::new(CodingAgent::ClaudeCode, dir.path());
+    let mut force = options(dir.path());
+    force.force = true;
+
+    uninstall_host(CodingAgent::ClaudeCode, &force, &runner, &setup_runner).unwrap();
+
+    assert_eq!(
+        runner.commands(),
+        vec![
+            "/bin/claude plugin uninstall nemo-relay-plugin".to_string(),
+            "/bin/claude plugin marketplace remove nemo-relay-local".to_string(),
+        ]
+    );
+    assert!(!layout.state_path.exists());
+    assert!(!layout.generation_lock.exists());
+}
+
+#[test]
+fn uninstall_completes_after_the_plugin_was_removed_through_the_host() {
+    let dir = tempdir().unwrap();
+    let mut runner = MockRunner::default()
+        .with_executable("nemo-relay", "/bin/nemo-relay")
+        .with_executable("claude", "/bin/claude")
+        .with_claude_registration(false, true);
+    runner.failing_suffix = Some("plugin uninstall nemo-relay-plugin".into());
+    let setup_runner = MockSetupRunner::default();
+    write_installed_state(CodingAgent::ClaudeCode, dir.path());
+    let layout = PluginLayout::new(CodingAgent::ClaudeCode, dir.path());
+
+    uninstall_host(
+        CodingAgent::ClaudeCode,
+        &options(dir.path()),
+        &runner,
+        &setup_runner,
+    )
+    .unwrap();
+
+    assert_eq!(
+        runner.commands(),
+        vec![
+            "/bin/claude plugin uninstall nemo-relay-plugin".to_string(),
+            "/bin/claude plugin marketplace remove nemo-relay-local".to_string(),
+        ]
+    );
+    assert!(!layout.marketplace_root.exists());
+    assert!(!layout.state_path.exists());
+    assert!(!layout.generation_lock.exists());
+}
+
+#[test]
+fn uninstall_reports_a_failed_removal_when_host_registration_cannot_be_verified() {
+    for listing in ["not json", "{}"] {
+        let dir = tempdir().unwrap();
+        let mut runner = MockRunner::default()
+            .with_executable("nemo-relay", "/bin/nemo-relay")
+            .with_executable("claude", "/bin/claude")
+            .with_capture_output("/bin/claude plugin list --json", listing);
+        runner.failing_suffix = Some("plugin uninstall nemo-relay-plugin".into());
+        let setup_runner = MockSetupRunner::default();
+        write_installed_state(CodingAgent::ClaudeCode, dir.path());
+        let layout = PluginLayout::new(CodingAgent::ClaudeCode, dir.path());
+
+        let error = uninstall_host(
+            CodingAgent::ClaudeCode,
+            &options(dir.path()),
+            &runner,
+            &setup_runner,
+        )
+        .unwrap_err();
+
+        assert!(error.contains("plugin uninstall"), "{listing}: {error}");
+        assert!(
+            error.contains("could not verify host registration cleanup after removal failed"),
+            "{listing}: {error}"
+        );
+        assert_eq!(
+            runner.commands(),
+            vec!["/bin/claude plugin uninstall nemo-relay-plugin".to_string()]
+        );
+        let state = read_state(CodingAgent::ClaudeCode, dir.path()).unwrap();
+        assert!(!state.host_plugin_removed);
+        assert!(!state.host_marketplace_removed);
+        assert!(layout.marketplace_root.exists());
+    }
+}
+
+#[test]
+fn force_uninstall_reports_failed_removals_when_host_registration_cannot_be_verified() {
+    let dir = tempdir().unwrap();
+    let mut runner = MockRunner::default()
+        .with_executable("nemo-relay", "/bin/nemo-relay")
+        .with_executable("claude", "/bin/claude")
+        .with_capture_output("/bin/claude plugin list --json", "{}")
+        .with_capture_output("/bin/claude plugin marketplace list --json", "{}");
+    runner.failing_suffixes = vec![
+        "plugin uninstall nemo-relay-plugin".into(),
+        "plugin marketplace remove nemo-relay-local".into(),
+    ];
+    let setup_runner = MockSetupRunner::default();
+    write_installed_state(CodingAgent::ClaudeCode, dir.path());
+    let mut force = options(dir.path());
+    force.force = true;
+
+    let error =
+        uninstall_host(CodingAgent::ClaudeCode, &force, &runner, &setup_runner).unwrap_err();
+
+    assert!(
+        error.contains("could not verify host registration cleanup after removal failed"),
+        "{error}"
+    );
+    assert!(
+        error.contains("failed to unregister the host plugin"),
+        "{error}"
+    );
+    assert!(
+        error.contains("failed to unregister the host marketplace"),
+        "{error}"
+    );
+}
+
+#[test]
+fn uninstall_retry_succeeds_after_gateway_refresh_fails() {
+    let dir = tempdir().unwrap();
+    let runner = MockRunner::default()
+        .with_executable("nemo-relay", "/bin/nemo-relay")
+        .with_executable("claude", "/bin/claude");
+    let failing_setup = MockSetupRunner {
+        failing_call: Some("refresh gateway".into()),
+        ..MockSetupRunner::default()
+    };
+    write_installed_state(CodingAgent::ClaudeCode, dir.path());
+    let layout = PluginLayout::new(CodingAgent::ClaudeCode, dir.path());
+
+    let error = uninstall_host(
+        CodingAgent::ClaudeCode,
+        &options(dir.path()),
+        &runner,
+        &failing_setup,
+    )
+    .unwrap_err();
+    assert!(error.contains("refresh gateway failed"), "{error}");
+
+    uninstall_host(
+        CodingAgent::ClaudeCode,
+        &options(dir.path()),
+        &runner,
+        &MockSetupRunner::default(),
+    )
+    .unwrap();
+
+    assert!(!layout.marketplace_root.exists());
+    assert!(!layout.state_path.exists());
+    assert!(!layout.generation_lock.exists());
 }

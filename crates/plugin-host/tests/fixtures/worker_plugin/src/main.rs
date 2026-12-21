@@ -218,6 +218,82 @@ impl WorkerPlugin for FixtureWorkerPlugin {
                 let runtime = ctx
                     .runtime()
                     .ok_or_else(|| WorkerSdkError::Callback("runtime handle missing".into()))?;
+                if fixture_flag(config, "test_registration_discovery") {
+                    let kinds = BTreeSet::from([RuntimeRegistrationKind::Subscriber]);
+                    let registrations = runtime.list_runtime_registrations(Some(kinds)).await?;
+                    if registrations
+                        .iter()
+                        .any(|entry| entry.local_name == "fixture_late_subscriber")
+                    {
+                        return Err(WorkerSdkError::Callback(
+                            "Register unexpectedly discovered a later subscriber".into(),
+                        ));
+                    }
+                }
+                for gate in ctx.restored_middleware_gates() {
+                    match gate.name.as_str() {
+                        "fixture_runtime_gate" => {
+                            let evaluation = config
+                                .get("register_gate_directory")
+                                .and_then(Json::as_str)
+                                .map(|directory| {
+                                    std::path::Path::new(directory).join("rebound-evaluated")
+                                });
+                            runtime
+                                .register_conditional_middleware_guardrail(
+                                    &gate.name,
+                                    gate.kinds.clone(),
+                                    &gate.registration_name,
+                                    move |_, _| {
+                                        let evaluation = evaluation.clone();
+                                        async move {
+                                            if let Some(path) = evaluation {
+                                                std::fs::write(path, "").map_err(|error| {
+                                                    WorkerSdkError::Callback(error.to_string())
+                                                })?;
+                                            }
+                                            Ok(Some("replacement runtime gate".into()))
+                                        }
+                                    },
+                                )
+                                .await?;
+                        }
+                        "fixture_retire_gate" => {
+                            let removed = runtime
+                                .deregister_conditional_middleware_guardrail(&gate.handle)
+                                .await?;
+                            if !removed {
+                                return Err(WorkerSdkError::Callback(
+                                    "inherited gate was missing".into(),
+                                ));
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                if fixture_flag(config, "emit_gated_mark_during_register") {
+                    let evaluated = std::sync::Arc::new(tokio::sync::Notify::new());
+                    let signal = evaluated.clone();
+                    runtime
+                        .register_conditional_middleware_guardrail(
+                            "fixture_register_gate",
+                            BTreeSet::from([RuntimeRegistrationKind::Subscriber]),
+                            "fixture_register_gate_target",
+                            move |_, _| {
+                                signal.notify_one();
+                                async { Ok(Some("fixture Register policy".into())) }
+                            },
+                        )
+                        .await?;
+                    runtime
+                        .emit_mark("fixture-register-gated-mark", None, None)
+                        .await?;
+                    tokio::time::timeout(std::time::Duration::from_secs(5), evaluated.notified())
+                        .await
+                        .map_err(|_| {
+                            WorkerSdkError::Callback("Register gate did not run".into())
+                        })?;
+                }
                 ctx.register_mark_sanitize_guardrail(
                     "fixture_mark_sanitize",
                     0,
@@ -435,11 +511,32 @@ fn register_fixture_tool_hooks(
             }
         },
     );
-    ctx.register_tool_request_intercept("fixture_rewrite_args", 0, false, move |_name, args| {
+    ctx.register_tool_request_intercept("fixture_rewrite_args", 0, false, move |name, args| {
         let runtime = runtime.clone();
         async move {
-            if exit_in_tool_request {
+            if exit_in_tool_request && name == "terminate-worker" {
                 std::process::exit(44);
+            }
+            if name == "discover-later-subscriber" {
+                let kinds = BTreeSet::from([RuntimeRegistrationKind::Subscriber]);
+                let registrations = runtime.list_runtime_registrations(Some(kinds)).await?;
+                return Ok(json!({
+                    "found": registrations.iter().any(|entry| entry.local_name == "fixture_late_subscriber")
+                }));
+            }
+            if name == "install-runtime-gate" {
+                for (gate, target) in [
+                    ("fixture_runtime_gate", "fixture_runtime_gate_target"),
+                    ("fixture_retire_gate", "fixture_retire_gate_target"),
+                ] {
+                    runtime.register_conditional_middleware_guardrail(
+                        gate,
+                        BTreeSet::from([RuntimeRegistrationKind::Subscriber]),
+                        target,
+                        |_, _| async { Ok(Some("fixture runtime policy".into())) },
+                    ).await?;
+                }
+                return Ok(args);
             }
             if tool_request_error {
                 return Err(WorkerSdkError::Callback(

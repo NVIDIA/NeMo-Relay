@@ -53,8 +53,9 @@ different app configuration does not remove the system settings.
    tool-policy, or `record_replay` tables. Keep all `[plugins.dynamic.config]`
    tables after the cache entry's `manifest` line and before another
    `[[plugins.dynamic]]` entry.
-3. Merge the trust and Observability settings into the same file. If Observability
-   is already configured, update that component instead of adding it again.
+3. Keep the trust settings saved by the installer. Add the Observability
+   settings to the same file. If you already have an Observability component,
+   update it.
 
    <Code src="_code/verification.toml" language="toml" title="Cache and event-log settings" />
 

@@ -259,8 +259,9 @@ def execute(
         execution intercept.
 
     Raises:
+        GuardrailRejectedError: If a conditional-execution guardrail rejects the call.
         RuntimeError: If ``func`` returns a value that cannot be converted to JSON,
-            a guardrail rejects the call, or the runtime fails.
+            or the runtime fails.
         Exception: An exception raised by ``func``, a conditional-execution guardrail,
             request intercept, or execution intercept.
 
@@ -362,7 +363,8 @@ def stream_execute(
         LlmStream: Async iterator that yields the streamed JSON chunks.
 
     Raises:
-        RuntimeError: If a guardrail rejects the call or the runtime fails.
+        GuardrailRejectedError: If a conditional-execution guardrail rejects the call.
+        RuntimeError: If the runtime fails.
         TypeError: If ``func`` or stream-execution intercept returns an object that is not
             an async iterator.
         Exception: An exception raised by ``func``, a conditional-execution guardrail,
@@ -486,8 +488,9 @@ def conditional_execution(request: LLMRequest) -> Awaitable[None] | None:
         the caller waits for the result.
 
     Raises:
-        RuntimeError: If a guardrail rejects the call or an asynchronous
-            guardrail is registered when called outside an event loop.
+        GuardrailRejectedError: If a guardrail rejects the call.
+        RuntimeError: If an asynchronous guardrail is registered when called
+            outside an event loop.
         Exception: An exception raised by a guardrail.
     """
     ensure_scope_stack()

@@ -7,7 +7,7 @@ use tempfile::tempdir;
 
 use super::*;
 #[cfg(windows)]
-use crate::test_support::set_windows_dacl;
+use crate::test_support::{set_windows_dacl, windows_sddl};
 
 #[test]
 fn lock_attempts_distinguish_contention_from_errors() {
@@ -345,42 +345,6 @@ fn windows_administrator_control_checks_the_opened_target_acl() {
     assert!(!windows_file_is_administrator_controlled(&opened).unwrap());
     set_windows_dacl(&target, "D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FR;;;WD)");
     assert!(windows_file_is_administrator_controlled(&opened).unwrap());
-}
-
-#[cfg(windows)]
-fn windows_sddl(path: &std::path::Path) -> String {
-    use windows_sys::Win32::Foundation::LocalFree;
-    use windows_sys::Win32::Security::Authorization::{
-        ConvertSecurityDescriptorToStringSecurityDescriptorW, SDDL_REVISION_1,
-    };
-    use windows_sys::Win32::Security::{DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR};
-
-    let mut descriptor = read_windows_dacl(path).unwrap();
-    let mut rendered = std::ptr::null_mut();
-    let mut rendered_len = 0;
-    // SAFETY: The self-relative descriptor buffer is valid, and both output pointers reference
-    // writable storage. The returned UTF-16 allocation is released below.
-    assert_ne!(
-        unsafe {
-            ConvertSecurityDescriptorToStringSecurityDescriptorW(
-                descriptor.as_mut_ptr().cast::<std::ffi::c_void>() as PSECURITY_DESCRIPTOR,
-                SDDL_REVISION_1,
-                DACL_SECURITY_INFORMATION,
-                &mut rendered,
-                &mut rendered_len,
-            )
-        },
-        0,
-        "{}",
-        std::io::Error::last_os_error()
-    );
-    // SAFETY: The API returned `rendered_len` initialized UTF-16 code units.
-    let value = String::from_utf16_lossy(unsafe {
-        std::slice::from_raw_parts(rendered, rendered_len as usize)
-    });
-    // SAFETY: `rendered` was allocated by ConvertSecurityDescriptor... above.
-    unsafe { LocalFree(rendered.cast()) };
-    value
 }
 
 #[cfg(windows)]

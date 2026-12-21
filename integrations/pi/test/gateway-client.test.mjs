@@ -121,6 +121,10 @@ describe('gateway client wire contract', () => {
       if (name === 'array-body') return { status: 200, payload: [] };
       if (name === 'string-body') return { status: 200, payload: 'ok' };
       if (name === 'boom') return { status: 500, payload: { error: { message: 'kaboom' } } };
+      if (name === 'recovering') return { status: 503, payload: {
+        error: { type: 'nemo_relay_required_worker_unavailable', message: 'worker is recovering' },
+      } };
+      if (name === 'other-503') return { status: 503, payload: { error: { message: 'unavailable' } } };
       if (name === 'naked-403') return { status: 403, payload: { error: { message: 'nope' } } };
       if (request.body.tool_call_id === 'rewrite') {
         return {
@@ -258,6 +262,16 @@ describe('gateway client wire contract', () => {
     const outcome = await postHook(baseConfig(url), { hook_event_name: 'naked-403' });
     assert.equal(outcome.kind, 'fault');
     assert.equal(outcome.origin, 'response', 'a refusal is an answer');
+  });
+
+  it('blocks during required worker recovery even with fail-open enabled', async () => {
+    const config = baseConfig(url, { onFault: 'open' });
+    assert.deepEqual(await postHook(config, { hook_event_name: 'recovering' }), {
+      kind: 'block', reason: 'worker is recovering', recovering: true,
+    });
+    const outage = await postHook(config, { hook_event_name: 'other-503' });
+    assert.equal(outage.kind, 'fault');
+    assert.equal(resolveFault(config, outage, 'read').kind, 'allow');
   });
 
   it('reports a non-403 error status as a fault, not a block', async () => {

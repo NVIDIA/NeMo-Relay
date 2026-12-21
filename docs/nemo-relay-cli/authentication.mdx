@@ -34,6 +34,12 @@ provider requests and model lists, Relay resolves credentials in this order:
 5. If no credential is configured, Relay uses `OPENAI_API_KEY` or
    `ANTHROPIC_API_KEY` with the provider's standard authentication scheme.
 
+Gemini `generateContent` requests use only the credential the client sends, in
+the `x-goog-api-key` header or the `key` query parameter; none of the steps above
+apply to them. On OpenAI- and Anthropic-compatible routes, an `x-goog-api-key`
+header is not treated as a client credential, and Relay removes it when it
+replaces or supplies the credential.
+
 With an OpenAI helper, Relay warns about and ignores `OPENAI_API_KEY` and
 `NEMO_RELAY_OPENAI_AUTH_HEADER`. With an Anthropic helper, it warns about and
 ignores `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_API_KEY`, and

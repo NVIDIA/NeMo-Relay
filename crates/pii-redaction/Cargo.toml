@@ -24,6 +24,7 @@ nemo-relay-runtime.workspace = true
 nemo-relay-types.workspace = true
 
 # Third-party dependencies.
+chrono.workspace = true
 log = { workspace = true, features = ["kv"] }
 regex.workspace = true
 schemars = { workspace = true }

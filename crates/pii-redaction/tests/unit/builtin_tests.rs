@@ -33,6 +33,182 @@ fn builtin_redact_matches_entire_compressed_ipv6_addresses() {
 }
 
 #[test]
+fn builtin_ipv6_detector_covers_embedded_ipv4_addresses() {
+    let backend = |action: &str| {
+        CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: action.into(),
+                detector: Some("ipv6".into()),
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap()
+    };
+    let redact = backend("redact");
+    let mask = backend("mask");
+
+    for (address, masked) in [
+        ("::ffff:192.0.2.10", "::****:***.***.***.10"),
+        ("::192.0.2.10", "::***.***.***.10"),
+        ("64:ff9b::192.0.2.10", "****:****::***.***.***.10"),
+        (
+            "64:ff9b:1::ab:192.0.2.10",
+            "****:****:****::****:***.***.***.10",
+        ),
+        (
+            "0:0:0:0:0:ffff:192.0.2.10",
+            "****:****:****:****:****:****:***.***.***.10",
+        ),
+    ] {
+        let input = Json::String(format!("peer [{address}]:8443"));
+        assert_eq!(
+            redact.sanitize_json_with_change(input.clone()),
+            (Json::String("peer [[REDACTED]]:8443".into()), true),
+            "address: {address}"
+        );
+        assert_eq!(
+            mask.sanitize_json_with_change(input),
+            (Json::String(format!("peer [{masked}]:8443")), true),
+            "address: {address}"
+        );
+    }
+
+    // A plain IPv4 address belongs to the `ip_address` detector.
+    let ipv4 = Json::String("peer:192.0.2.10:8443".into());
+    assert_eq!(
+        redact.sanitize_json_with_change(ipv4.clone()),
+        (ipv4, false)
+    );
+}
+
+#[test]
+fn builtin_url_detector_leaves_trailing_punctuation_in_the_text() {
+    let backend = |action: &str, replacement: Option<&str>| {
+        CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: action.into(),
+                detector: Some("url".into()),
+                replacement: replacement.map(Into::into),
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap()
+    };
+    let redact = backend("redact", None);
+    let mask = backend("mask", None);
+    let wrap = backend("regex_replace", Some("<$0>"));
+
+    for (input, redacted, masked, wrapped) in [
+        (
+            "Read [the guide](https://example.com/guide) first.",
+            "Read [the guide]([REDACTED]) first.",
+            "Read [the guide](https://example.com/*) first.",
+            "Read [the guide](<https://example.com/guide>) first.",
+        ),
+        (
+            "Get https://example.com/file.zip. Then unzip it.",
+            "Get [REDACTED]. Then unzip it.",
+            "Get https://example.com/*. Then unzip it.",
+            "Get <https://example.com/file.zip>. Then unzip it.",
+        ),
+        (
+            "Mirrors: https://a.example.com/x, https://b.example.com/y; done",
+            "Mirrors: [REDACTED], [REDACTED]; done",
+            "Mirrors: https://a.example.com/*, https://b.example.com/*; done",
+            "Mirrors: <https://a.example.com/x>, <https://b.example.com/y>; done",
+        ),
+        (
+            "Did you open 'https://example.com/a?' yet",
+            "Did you open '[REDACTED]?' yet",
+            "Did you open 'https://example.com/*?' yet",
+            "Did you open '<https://example.com/a>?' yet",
+        ),
+        // A `)` that closes a `(` inside the URL belongs to the URL.
+        (
+            "See (https://en.wikipedia.org/wiki/Rust_(programming_language)).",
+            "See ([REDACTED]).",
+            "See (https://en.wikipedia.org/*).",
+            "See (<https://en.wikipedia.org/wiki/Rust_(programming_language)>).",
+        ),
+        // Punctuation inside the URL stays in the match.
+        (
+            "https://example.com/a.b,c;d!e?f=g'h end",
+            "[REDACTED] end",
+            "https://example.com/* end",
+            "<https://example.com/a.b,c;d!e?f=g'h> end",
+        ),
+        // A `)` that closes a later `(` stays, whatever came before it.
+        (
+            "https://x/a)b(c) end",
+            "[REDACTED] end",
+            "https://x/* end",
+            "<https://x/a)b(c)> end",
+        ),
+        (
+            "https://example.com/)(a) end",
+            "[REDACTED] end",
+            "https://example.com/* end",
+            "<https://example.com/)(a)> end",
+        ),
+        // Punctuation before a trimmed `)` is trimmed too.
+        (
+            "(see https://example.com/a.) next",
+            "(see [REDACTED].) next",
+            "(see https://example.com/*.) next",
+            "(see <https://example.com/a>.) next",
+        ),
+        // At least one character after `://` stays in the match.
+        (
+            "https://x. end",
+            "[REDACTED]. end",
+            "https://x. end",
+            "<https://x>. end",
+        ),
+    ] {
+        let input = Json::String(input.into());
+        assert_eq!(
+            redact.sanitize_json_with_change(input.clone()).0,
+            Json::String(redacted.into()),
+            "redact: {input}"
+        );
+        assert_eq!(
+            mask.sanitize_json_with_change(input.clone()).0,
+            Json::String(masked.into()),
+            "mask: {input}"
+        );
+        assert_eq!(
+            wrap.sanitize_json_with_change(input.clone()).0,
+            Json::String(wrapped.into()),
+            "regex_replace: {input}"
+        );
+    }
+}
+
+#[test]
+fn builtin_url_detector_trims_a_long_run_of_closing_parentheses() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "redact".into(),
+            detector: Some("url".into()),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+    let closing = ")".repeat(40_000);
+
+    // Every `)` is unmatched, so all of them stay in the text.
+    assert_eq!(
+        backend
+            .sanitize_json_with_change(Json::String(format!("https://x/{closing}")))
+            .0,
+        Json::String(format!("[REDACTED]{closing}"))
+    );
+}
+
+#[test]
 fn change_tracking_distinguishes_a_removed_key_from_an_already_null_slot() {
     for (path, input, expected, changed) in [
         (
@@ -417,11 +593,11 @@ fn detectors_ignore_embedded_api_key_prefixes_and_redact_hex_aws_secrets() {
     )
     .unwrap();
     let api_key_result = api_key_backend.sanitize_json_preorder_dfs(serde_json::json!({
-        "value": "task-management risk-assessment network-topology sk-abcdef123456"
+        "value": "task-management risk-assessment network-topology sk-abcdef123456 key=nvapi-test_AB-42"
     }));
     assert_eq!(
         api_key_result["value"],
-        "task-management risk-assessment network-topology [REDACTED]"
+        "task-management risk-assessment network-topology [REDACTED] key=[REDACTED]"
     );
 
     let aws_backend = CompiledBuiltinBackend::new(
@@ -438,6 +614,279 @@ fn detectors_ignore_embedded_api_key_prefixes_and_redact_hex_aws_secrets() {
             "value": "sha 0123456789abcdef0123456789abcdef01234567 key wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
         }));
     assert_eq!(aws_result["value"], "sha [REDACTED] key [REDACTED]");
+}
+
+#[test]
+fn base64_credential_detectors_redact_keys_with_symbol_edges() {
+    let redact = |detector: &str, value: String| {
+        CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: "redact".to_string(),
+                detector: Some(detector.to_string()),
+                target_paths: vec!["/value".to_string()],
+                ..BuiltinBackendConfig::default()
+            },
+            None,
+        )
+        .unwrap()
+        .sanitize_json_preorder_dfs(serde_json::json!({ "value": value }))["value"]
+            .clone()
+    };
+
+    let aws = "JalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKE";
+    for (input, expected) in [
+        (format!("key +{aws}Y end"), "key [REDACTED] end"),
+        (format!("key w{aws}/ end"), "key [REDACTED] end"),
+        (format!("secret=/{aws}+"), "secret=[REDACTED]"),
+    ] {
+        assert_eq!(redact("aws_secret_access_key", input), expected);
+    }
+
+    let azure = "B".repeat(85);
+    for edge in ["a", "+", "/"] {
+        assert_eq!(
+            redact(
+                "azure_storage_account_key",
+                format!("AccountKey={edge}{azure}==;")
+            ),
+            "AccountKey=[REDACTED];"
+        );
+    }
+}
+
+#[test]
+fn credential_detectors_redact_complete_tokens_with_symbol_suffixes() {
+    for (detector, credentials) in [
+        (
+            "gcp_api_key",
+            ['-', '_', 'A']
+                .map(|suffix| format!("AIza{}{suffix}", "A".repeat(34)))
+                .to_vec(),
+        ),
+        (
+            "bearer_token",
+            ["/", "+", "-", ".", "~", "_", "=", "=="]
+                .map(|suffix| format!("Bearer abcdefghijkl{suffix}"))
+                .into_iter()
+                .chain(["Bearer abcdefghijk/".to_string()])
+                .collect(),
+        ),
+        (
+            "jwt",
+            ['-', '_', 'A']
+                .map(|suffix| format!("eyJhbGciOiJIUzM4NCJ9.eyJzdWIiOiIxIn0.abcdefghijk{suffix}"))
+                .to_vec(),
+        ),
+    ] {
+        let backend = CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: "redact".into(),
+                detector: Some(detector.into()),
+                target_paths: vec!["/value".into()],
+                ..BuiltinBackendConfig::default()
+            },
+            None,
+        )
+        .unwrap();
+
+        for credential in credentials {
+            for (prefix, suffix) in [("", ""), ("key=", ";"), ("\"", "\""), (" ", " ")] {
+                let result = backend.sanitize_json_preorder_dfs(serde_json::json!({
+                    "value": format!("{prefix}{credential}{suffix}")
+                }));
+                assert_eq!(
+                    result["value"],
+                    format!("{prefix}[REDACTED]{suffix}"),
+                    "detector: {detector}, credential: {credential}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn phone_detector_preserves_timestamps_and_redacts_adjacent_numbers() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "redact".into(),
+            detector: Some("phone".into()),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+
+    for (input, expected) in [
+        ("2026-12-10", "[REDACTED]"),
+        (" 2024-02-29 ", " [REDACTED] "),
+        ("Phone: 2024-02-29", "Phone: [REDACTED]"),
+        ("2026-12-10T11:17z", "2026-12-10T11:17z"),
+        ("2026-12-10T11:17:60,250Z", "2026-12-10T11:17:60,250Z"),
+        ("2026-12-10T11:17:00Z", "2026-12-10T11:17:00Z"),
+        ("2026-12-10 11:17:00", "2026-12-10 11:17:00"),
+        (
+            "2026-12-10T11:17:00.250-04:00",
+            "2026-12-10T11:17:00.250-04:00",
+        ),
+        ("2026-12-10T11:17:00.25-0400", "2026-12-10T11:17:00.25-0400"),
+        (
+            "2026-12-10T11:17:00.250-0400",
+            "2026-12-10T11:17:00.[REDACTED]",
+        ),
+        (
+            "2026-12-10T11:17:00.250;4155550134",
+            "2026-12-10T11:17:00.250;[REDACTED]",
+        ),
+        (
+            "2026-12-10T11:17:00,250Z;4155550134",
+            "2026-12-10T11:17:00,250Z;[REDACTED]",
+        ),
+        (
+            "2026-12-10T11:17:00.123456789Z",
+            "2026-12-10T11:17:00.[REDACTED]Z",
+        ),
+        ("2026-12-10, 415-555-0134", "[REDACTED], [REDACTED]"),
+        ("2026-12-10T11:17:00 5550134", "[REDACTED]T11:17:[REDACTED]"),
+        ("2026-12-10 12 2026-12-11", "[REDACTED]"),
+        (
+            "é +1 (415) 555-0134 2026-12-10T11:17:00+05:30 +44 20 7946 0958",
+            "é [REDACTED] 2026-12-10T11:17:00+05:30 [REDACTED]",
+        ),
+        (
+            "2026-12-10T11:17:00 2026-12-11T11:17:00 4155550134",
+            "2026-12-10T11:17:00 2026-12-11T11:17:00 [REDACTED]",
+        ),
+        ("+2026-12-10", "[REDACTED]"),
+        ("2026-12-10-1234", "[REDACTED]"),
+        ("2026-13-10", "[REDACTED]"),
+        ("2026-02-29", "[REDACTED]"),
+        ("2026-12-10T25:17:00Z", "[REDACTED]T25:17:00Z"),
+        ("2026-12-10T11:17:00+25:00", "[REDACTED]T11:17:00+25:00"),
+    ] {
+        assert_eq!(
+            backend.sanitize_json_preorder_dfs(Json::from(input)),
+            Json::from(expected),
+            "{input}",
+        );
+    }
+}
+
+#[test]
+fn phone_detector_applies_timestamp_exclusions_to_each_match_action() {
+    let date = "2026-12-10T11:17:00Z";
+    let phone = "415-555-0134";
+    let input = format!("{date} {phone}");
+    for (action, expected) in [
+        ("mask", "***-***-0134".into()),
+        ("hash", hex_sha256(phone)),
+        ("regex_replace", format!("[PHONE:{phone}]")),
+    ] {
+        let backend = CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: action.into(),
+                detector: Some("phone".into()),
+                replacement: (action == "regex_replace").then(|| "[PHONE:$0]".into()),
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            backend.sanitize_json_preorder_dfs(Json::from(input.clone())),
+            Json::from(format!("{date} {expected}")),
+            "{action}",
+        );
+    }
+}
+
+#[test]
+fn phone_detector_sanitizes_ambiguous_phone_runs_with_each_match_action() {
+    let mut cases = Vec::new();
+    for date in ["2024-02-29", "2026-12-10"] {
+        for run in [
+            format!("+44 {date} 12"),
+            format!("+44 ({date}) 12"),
+            format!("+44\t{date}\t12"),
+            format!("+44\u{00a0}{date}\u{00a0}12"),
+            format!("+44({date})12"),
+        ] {
+            cases.push(("", run));
+        }
+    }
+    cases.extend([
+        ("2026-12-10T11:17:00", "+1212 5550134".into()),
+        ("2026-12-10T11:17:00", "+1212 555-0134".into()),
+        ("2026-12-10T11:17:00-", "0415 5550134".into()),
+        ("2026-12-10T11:17:00.", "4155550134".into()),
+        ("2026-12-10T11:17:00,", "4155550134".into()),
+        ("2026-12-10T11:17:00.", "415-555-0134".into()),
+        ("2026-12-10T11:17:00,", "415 555 0134".into()),
+        ("", "2026-12-10 12".into()),
+        ("", "12 2026-12-10".into()),
+    ]);
+
+    for (action, unmasked, replacement) in [
+        ("redact", None, None),
+        ("mask", None, None),
+        ("mask", Some(0), None),
+        ("hash", None, None),
+        ("regex_replace", None, Some("[PHONE]")),
+    ] {
+        let backend = CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: action.into(),
+                detector: Some("phone".into()),
+                replacement: replacement.map(str::to_owned),
+                unmasked_prefix: unmasked,
+                unmasked_suffix: unmasked,
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+
+        for (prefix, phone) in &cases {
+            let replacement = match (action, unmasked) {
+                ("redact", _) => "[REDACTED]".to_owned(),
+                ("mask", Some(0)) => "*".repeat(phone.chars().count()),
+                ("mask", _) => BuiltinDetector::Phone.default_mask(phone, "*"),
+                ("hash", _) => hex_sha256(phone),
+                ("regex_replace", _) => "[PHONE]".to_owned(),
+                _ => unreachable!(),
+            };
+            let input = format!("{prefix}{phone}");
+            assert_eq!(
+                backend.sanitize_json_preorder_dfs(Json::from(input.clone())),
+                Json::from(format!("{prefix}{replacement}")),
+                "{action}: {input}",
+            );
+        }
+    }
+}
+
+#[test]
+fn api_key_detector_supports_full_masking_and_replacement() {
+    for (action, unmasked, expected) in [
+        ("mask", None, "sk-***********5678"),
+        ("mask", Some(0), "******************"),
+        ("redact", None, "[REDACTED]"),
+    ] {
+        let backend = CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: action.into(),
+                detector: Some("api_key".into()),
+                unmasked_prefix: unmasked,
+                unmasked_suffix: unmasked,
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            backend.sanitize_json_preorder_dfs(Json::from("Key: sk-example12345678")),
+            Json::from(format!("Key: {expected}")),
+        );
+    }
 }
 
 #[test]

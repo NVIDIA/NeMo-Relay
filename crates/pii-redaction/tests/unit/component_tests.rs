@@ -65,6 +65,9 @@ mod local_edit_tests;
 #[path = "document_target_tests.rs"]
 mod document_target_tests;
 
+#[path = "publication_diagnostics_tests.rs"]
+mod publication_diagnostics_tests;
+
 #[path = "recursive_export_tests.rs"]
 mod recursive_export_tests;
 
@@ -899,6 +902,31 @@ fn trajectory_typed_api_specific_variants_fail_closed() {
     }
 }
 
+#[test]
+fn trajectory_preserves_anthropic_context_window_stop_reason() {
+    let response: nemo_relay_types::codec::response::AnnotatedLlmResponse =
+        serde_json::from_value(json!({
+            "finish_reason": "length",
+            "api_specific": {
+                "api": "anthropic_messages",
+                "object_type": "message",
+                "role": "assistant",
+                "stop_reason": "model_context_window_exceeded",
+                "content_blocks": []
+            }
+        }))
+        .unwrap();
+    let sanitized = trajectory_sanitizer()
+        .sanitize_annotated_response(response)
+        .unwrap();
+    let value = serde_json::to_value(&sanitized).unwrap();
+    assert_eq!(value["finish_reason"], "length");
+    assert_eq!(
+        value["api_specific"]["stop_reason"],
+        "model_context_window_exceeded"
+    );
+}
+
 #[tokio::test]
 async fn trajectory_event_profile_preserves_provider_and_marks_identifiers() {
     let request: AnnotatedLlmRequest = serde_json::from_value(json!({
@@ -1297,6 +1325,74 @@ async fn trajectory_managed_llm_events_trust_the_active_builtin_codec_over_raw_s
     assert!(!serde_json::to_string(&captured).unwrap().contains("SECRET"));
 
     deregister_subscriber("pii-trajectory-active-codec-surface").unwrap();
+    test_close_plugin_host().unwrap();
+}
+
+#[tokio::test]
+async fn trajectory_llm_end_event_keeps_anthropic_context_window_stop_reason() {
+    let _guard = crate::plugins::pii_redaction::test_mutex().lock().unwrap();
+    reset_runtime();
+    setup_isolated_thread();
+
+    test_initialize_plugin_host_exact(plugin_config(json!({
+        "codec": "anthropic_messages",
+        "mode": "builtin",
+        "builtin": {"preset": "trajectory_context"}
+    })))
+    .await
+    .unwrap();
+    let events = capture_events("pii-trajectory-anthropic-context-window");
+    let response = json!({
+        "id": "msg_context_window",
+        "type": "message",
+        "role": "assistant",
+        "model": "claude-sonnet-4-5",
+        "content": [{"type": "text", "text": "SECRET partial answer"}],
+        "stop_reason": "model_context_window_exceeded",
+        "stop_sequence": null,
+        "usage": {"input_tokens": 12, "output_tokens": 4}
+    });
+
+    let result = llm_call_execute(
+        LlmCallExecuteParams::builder()
+            .name("anthropic")
+            .request(LlmRequest {
+                headers: serde_json::Map::new(),
+                content: json!({
+                    "model": "claude-sonnet-4-5",
+                    "max_tokens": 64,
+                    "messages": [{"role": "user", "content": "hello"}]
+                }),
+            })
+            .func(noop_openai_chat_exec_fn(response.clone()))
+            .codec(Arc::new(
+                nemo_relay_codecs::anthropic::AnthropicMessagesCodec,
+            ))
+            .response_codec(Arc::new(
+                nemo_relay_codecs::anthropic::AnthropicMessagesCodec,
+            ))
+            .build(),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(result, response);
+    let captured = captured_events_snapshot(&events);
+    assert_eq!(captured.len(), 2);
+    assert_eq!(
+        captured[1].output().unwrap()["stop_reason"],
+        "model_context_window_exceeded"
+    );
+    let annotated =
+        serde_json::to_value(captured[1].annotated_response().unwrap().as_ref()).unwrap();
+    assert_eq!(annotated["finish_reason"], "length");
+    assert_eq!(
+        annotated["api_specific"]["stop_reason"],
+        "model_context_window_exceeded"
+    );
+    assert!(!serde_json::to_string(&captured).unwrap().contains("SECRET"));
+
+    deregister_subscriber("pii-trajectory-anthropic-context-window").unwrap();
     test_close_plugin_host().unwrap();
 }
 
@@ -5273,6 +5369,66 @@ async fn normalized_paths_use_the_active_codec_for_stream_finalization() {
 }
 
 #[test]
+fn builtin_phone_detector_redacts_overlapping_dates_in_tool_events() {
+    let _guard = crate::plugins::pii_redaction::test_mutex().lock().unwrap();
+    reset_runtime();
+    setup_isolated_thread();
+
+    futures::executor::block_on(test_initialize_plugin_host_exact(plugin_config(json!({
+        "mode": "builtin",
+        "input": false,
+        "output": false,
+        "tool_input": true,
+        "tool_output": true,
+        "builtin": {"action": "redact", "detector": "phone", "target_paths": ["/value", "/fraction"]}
+    }))))
+    .unwrap();
+
+    let events = capture_events("pii-redaction-phone-date-overlap");
+    let handle = tool_call(
+        ToolCallParams::builder()
+            .name("synthetic-phone-lookup")
+            .args(json!({
+                "value": "+44 (2026-12-10) 12",
+                "fraction": "2026-12-10T11:17:00.4155550134"
+            }))
+            .build(),
+    )
+    .unwrap();
+    tool_call_end(
+        ToolCallEndParams::builder()
+            .handle(&handle)
+            .execution_result(
+                json!({
+                    "value": "2026-12-10T11:17:00+1212 5550134",
+                    "fraction": "2026-12-10T11:17:00,4155550134"
+                })
+                .into(),
+            )
+            .build(),
+    )
+    .unwrap();
+
+    let events = captured_events_snapshot(&events);
+    deregister_subscriber("pii-redaction-phone-date-overlap").unwrap();
+    test_close_plugin_host().unwrap();
+    assert_eq!(
+        events[0].input(),
+        Some(&json!({
+            "value": "[REDACTED]",
+            "fraction": "2026-12-10T11:17:00.[REDACTED]"
+        })),
+    );
+    assert_eq!(
+        events[1].output(),
+        Some(&json!({
+            "value": "2026-12-10T11:17:00[REDACTED]",
+            "fraction": "2026-12-10T11:17:00,[REDACTED]"
+        })),
+    );
+}
+
+#[test]
 fn builtin_backend_sanitizes_tool_start_and_end_payloads_with_preorder_targets() {
     let _guard = crate::plugins::pii_redaction::test_mutex().lock().unwrap();
     reset_runtime();
@@ -9073,7 +9229,11 @@ async fn shared_response_fields_are_hashed_once_and_removed_extensions_preserve_
     }
 }
 
-struct ProjectingWidgetCodec;
+#[derive(Clone, Copy)]
+enum ProjectingWidgetCodec {
+    Success,
+    Fail,
+}
 
 impl LlmCodec for ProjectingWidgetCodec {
     fn decode(&self, request: &LlmRequest) -> nemo_relay_types::error::Result<AnnotatedLlmRequest> {
@@ -9094,10 +9254,29 @@ impl LlmCodec for ProjectingWidgetCodec {
     }
 }
 impl nemo_relay_types::codec::redaction::LlmRequestRedaction for ProjectingWidgetCodec {
+    fn covers_normalized_input(&self, _: &LlmRequest) -> bool {
+        true
+    }
+
+    fn edit_request(
+        &self,
+        _: &LlmRequest,
+        _: nemo_relay_types::codec::redaction::NormalizedEdits<'_>,
+    ) -> nemo_relay_types::error::Result<Option<LlmRequest>> {
+        Err(nemo_relay_types::error::FlowError::Internal(
+            "private-codec-error".into(),
+        ))
+    }
+
     fn project_request(
         &self,
         _: &AnnotatedLlmRequest,
     ) -> nemo_relay_types::error::Result<Option<LlmRequest>> {
+        if matches!(self, Self::Fail) {
+            return Err(nemo_relay_types::error::FlowError::Internal(
+                "private-codec-error".into(),
+            ));
+        }
         Ok(Some(LlmRequest {
             headers: Default::default(),
             content: json!({"widget":"approved request"}),
@@ -9118,10 +9297,29 @@ impl LlmResponseCodec for ProjectingWidgetCodec {
     }
 }
 impl nemo_relay_types::codec::redaction::LlmResponseRedaction for ProjectingWidgetCodec {
+    fn covers_normalized_output(&self, _: &Json) -> bool {
+        true
+    }
+
+    fn edit_response(
+        &self,
+        _: &Json,
+        _: nemo_relay_types::codec::redaction::NormalizedEdits<'_>,
+    ) -> nemo_relay_types::error::Result<Option<Json>> {
+        Err(nemo_relay_types::error::FlowError::Internal(
+            "private-codec-error".into(),
+        ))
+    }
+
     fn project_response(
         &self,
         _: &nemo_relay_types::codec::response::AnnotatedLlmResponse,
     ) -> nemo_relay_types::error::Result<Option<Json>> {
+        if matches!(self, Self::Fail) {
+            return Err(nemo_relay_types::error::FlowError::Internal(
+                "private-codec-error".into(),
+            ));
+        }
         Ok(Some(json!({"widget":"approved"})))
     }
 }
@@ -9159,8 +9357,8 @@ async fn managed_trajectory_publishes_the_opaque_codecs_clean_request_and_respon
                     content: json!({"widget":"SECRET request"}),
                 })
                 .func(noop_openai_chat_exec_fn(resp))
-                .codec(Arc::new(ProjectingWidgetCodec))
-                .response_codec(Arc::new(ProjectingWidgetCodec))
+                .codec(Arc::new(ProjectingWidgetCodec::Success))
+                .response_codec(Arc::new(ProjectingWidgetCodec::Success))
                 .build(),
         )
         .await
@@ -9243,4 +9441,78 @@ fn builtin_mask_with_url_detector_keeps_text_after_a_delimited_url() {
 
     deregister_subscriber("pii-redaction-url-delimited-mask-events").unwrap();
     test_close_plugin_host().unwrap();
+}
+
+async fn responses_echo_redaction(echoed: bool) -> Json {
+    let mut assistant = json!({
+        "type": "message",
+        "role": "assistant",
+        "content": [{"type": "output_text", "text": "SECRET reply", "annotations": []}]
+    });
+    if echoed {
+        // OpenAI SDKs and the docs' manual-history pattern append
+        // `response.output` items, which carry the item id and status.
+        let item = assistant.as_object_mut().unwrap();
+        item.insert("id".into(), json!("msg_123"));
+        item.insert("status".into(), json!("completed"));
+    }
+    let request = LlmRequest {
+        headers: serde_json::Map::new(),
+        content: json!({
+            "model": "test-model",
+            "input": [
+                {"role": "user", "content": "SECRET question"},
+                assistant,
+                {"role": "user", "content": "next"}
+            ]
+        }),
+    };
+    let sanitize = chat_tool_argument_sanitizer(&["/messages/*/content/**"]);
+    sanitize(
+        request,
+        LlmSanitizeRequestContext::for_request_codec(Some(Arc::new(OpenAIResponsesCodec))),
+    )
+    .await
+    .unwrap()
+    .expect("request payload must be retained")
+    .content
+}
+
+#[tokio::test]
+async fn responses_content_redaction_covers_echoed_output_messages() {
+    for echoed in [false, true] {
+        let content = responses_echo_redaction(echoed).await;
+        let text = content.to_string();
+        assert!(!text.contains("SECRET"), "echoed={echoed}: {text}");
+    }
+}
+
+#[tokio::test]
+async fn chat_tool_argument_redaction_covers_sdk_echoed_assistant_messages() {
+    let arguments = json!({"customer": {"ids": {"ssn": "SECRET"}}}).to_string();
+    let mut request = chat_tool_argument_request(&[&arguments]);
+    // OpenAI SDKs echo the response message's empty fields when a client
+    // appends `completion.choices[0].message` to the history.
+    let message = request.content["messages"][0].as_object_mut().unwrap();
+    message.insert("refusal".into(), Json::Null);
+    message.insert("annotations".into(), json!([]));
+    let sanitize = chat_tool_argument_sanitizer(&[
+        "/messages/*/tool_calls/*/function/arguments/customer/ids/ssn",
+    ]);
+
+    let sanitized = sanitize(
+        request,
+        LlmSanitizeRequestContext::for_request_codec(Some(Arc::new(OpenAIChatCodec))),
+    )
+    .await
+    .unwrap()
+    .expect("valid structured arguments must retain the request payload");
+
+    let arguments = sanitized.content["messages"][0]["tool_calls"][0]["function"]["arguments"]
+        .as_str()
+        .unwrap();
+    assert_eq!(
+        serde_json::from_str::<Json>(arguments).unwrap(),
+        json!({"customer": {"ids": {"ssn": "[REDACTED]"}}})
+    );
 }

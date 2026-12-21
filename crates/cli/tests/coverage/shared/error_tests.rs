@@ -55,7 +55,19 @@ fn log_kinds_cover_every_operational_error_class() {
         (CliError::Io(std::io::Error::other("io")), "io"),
         (CliError::Install("install".into()), "install"),
         (CliError::Config("config".into()), "configuration"),
+        (CliError::RequiredPluginStartup(Vec::new()), "configuration"),
         (CliError::Launch("launch".into()), "launch"),
+        (
+            CliError::GatewayStartup {
+                failure: serde_json::from_value(json!({
+                    "kind": "gateway",
+                    "message": "plugin rejected",
+                }))
+                .unwrap(),
+                remediation: "restart the coding agent",
+            },
+            "launch",
+        ),
         (
             CliError::Launch("launch".into())
                 .with_mcp_failure_reason(McpFailureReason::GatewayRecoveryFailed),
@@ -86,6 +98,29 @@ fn log_kinds_cover_every_operational_error_class() {
     for (error, expected) in errors {
         assert_eq!(error.log_kind(), expected);
     }
+}
+
+#[test]
+fn required_plugin_startup_failures_list_one_plugin_per_line() {
+    let error = CliError::RequiredPluginStartup(vec![
+        RequiredPluginStartupFailure {
+            plugin_id: "acme.unsigned".into(),
+            message: "dynamic plugin 'acme.unsigned' requires integrity.signature".into(),
+        },
+        RequiredPluginStartupFailure {
+            plugin_id: "acme.blocked".into(),
+            message: "blocked by host policy".into(),
+        },
+    ]);
+
+    assert_eq!(
+        error.to_string(),
+        "configuration error: required dynamic plugin startup preflight failed:\n- acme.unsigned: dynamic plugin 'acme.unsigned' requires integrity.signature\n- acme.blocked: blocked by host policy"
+    );
+    assert_eq!(
+        error.into_response().status(),
+        StatusCode::INTERNAL_SERVER_ERROR
+    );
 }
 
 #[test]
@@ -320,4 +355,19 @@ fn a_missing_sign_in_is_an_unauthorized_response_that_names_the_fix() {
     assert_eq!(response_status(&error), StatusCode::UNAUTHORIZED);
     assert_eq!(error.log_kind(), "sign_in_required");
     assert!(error.to_string().contains("nemo-relay auth login"));
+}
+
+#[tokio::test]
+async fn upstream_errors_do_not_render_their_url() {
+    let error = reqwest::Client::new()
+        .get("http://127.0.0.1:9/v1beta/models/gemini-2.5-flash:generateContent?key=review-fake")
+        .send()
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("review-fake"));
+
+    let rendered = CliError::from(error).to_string();
+
+    assert!(!rendered.contains("review-fake"), "{rendered}");
+    assert!(!rendered.contains("127.0.0.1:9"), "{rendered}");
 }

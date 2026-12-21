@@ -347,7 +347,7 @@ fn elf_loader_tokens_capture_inherited_paths_without_reexpanding_origin() {
         )
         .unwrap();
         assert_eq!(
-            capture_with_tokens(&root.join("main.so"), &root, main, Some(&tokens))
+            capture_with_tokens(&root.join("main.so"), &root, main, Some(&tokens), false)
                 .unwrap()
                 .identity(),
             expected.identity()

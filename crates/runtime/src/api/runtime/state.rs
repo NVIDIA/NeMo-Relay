@@ -213,13 +213,17 @@ impl GuardrailScopeCompletion<'_> {
 
     fn finish(mut self, output: Json) {
         let handle = self.handle.take().expect("guardrail scope handle");
-        NemoRelayContextState::emit_guardrail_scope_end(
-            &handle,
-            output,
-            self.subscribers,
-            self.scope_stack.clone(),
+        subscriber_dispatcher::PendingPublication::sync_scope(
+            self.pending_publication.as_ref(),
+            || {
+                NemoRelayContextState::emit_guardrail_scope_end(
+                    &handle,
+                    output,
+                    self.subscribers,
+                    self.scope_stack.clone(),
+                );
+            },
         );
-        drop(self.pending_publication.take());
     }
 }
 
@@ -228,17 +232,21 @@ impl Drop for GuardrailScopeCompletion<'_> {
         let Some(handle) = self.handle.take() else {
             return;
         };
-        NemoRelayContextState::emit_guardrail_scope_end(
-            &handle,
-            json!({
-                "allowed": false,
-                "cancelled": true,
-                "error": "guardrail evaluation cancelled",
-            }),
-            self.subscribers,
-            self.scope_stack.clone(),
+        subscriber_dispatcher::PendingPublication::sync_scope(
+            self.pending_publication.as_ref(),
+            || {
+                NemoRelayContextState::emit_guardrail_scope_end(
+                    &handle,
+                    json!({
+                        "allowed": false,
+                        "cancelled": true,
+                        "error": "guardrail evaluation cancelled",
+                    }),
+                    self.subscribers,
+                    self.scope_stack.clone(),
+                );
+            },
         );
-        drop(self.pending_publication.take());
     }
 }
 

@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+use nemo_relay_plugin_host::managed_environment::snapshot::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
 use std::fs;
-use std::io::Write;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -13,6 +13,7 @@ use std::sync::Arc;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use {
+    nemo_relay_plugin_host::dynamic::DynamicPluginAttestationMode,
     nemo_relay_plugin_host::dynamic::DynamicPluginCheckState,
     nemo_relay_plugin_host::dynamic::DynamicPluginCompatibility,
     nemo_relay_plugin_host::dynamic::DynamicPluginFailure,
@@ -24,6 +25,9 @@ use {
     nemo_relay_plugin_host::dynamic::DynamicPluginRecord,
     nemo_relay_plugin_host::dynamic::DynamicPluginValidationStatus,
     nemo_relay_plugin_host::dynamic::WorkerRuntime,
+    nemo_relay_plugin_host::dynamic::validate_dynamic_plugin_config_schema,
+    nemo_relay_plugin_host::dynamic::validate_dynamic_plugin_config_schema_definition,
+    nemo_relay_plugin_host::dynamic::verify_dynamic_plugin_integrity,
 };
 
 #[cfg(test)]
@@ -31,10 +35,10 @@ use crate::configuration::resolve_plugins_config;
 use crate::configuration::{
     ResolvedConfig, ResolvedDynamicPluginConfig, diagnostic_plugin_config_paths,
     explicit_plugin_config_path, load_bounded_dynamic_plugin_manifest_bytes,
-    resolve_dynamic_plugin_policy_from_paths, resolve_plugin_config_from_paths,
-    resolve_plugins_config_with_path,
+    resolve_dynamic_plugin_policy_from_paths, resolve_dynamic_plugin_policy_with_replacement,
+    resolve_plugin_config_from_paths, resolve_plugins_config_with_path,
 };
-use crate::error::{CliError, PluginLifecycleFailureKind};
+use crate::error::{CliError, PluginLifecycleFailureKind, RequiredPluginStartupFailure};
 use crate::filesystem::bounded::{
     MAX_BOUNDED_FILE_BYTES as MAX_BOOTSTRAP_IDENTITY_FILE_BYTES, open_bounded_regular_file,
 };
@@ -44,10 +48,10 @@ use crate::plugins::policy::{
 use crate::server::GatewayOverrides;
 
 use super::config_io::{
-    append_dynamic_plugin_reference, dynamic_manifest_refs, remove_dynamic_plugin_reference,
-    target_scope,
+    append_dynamic_plugin_reference, dynamic_manifest_refs, lock_plugin_toml, plugin_toml_contents,
+    plugin_toml_with_approval, remove_dynamic_plugin_reference_with_revision,
+    restore_plugin_toml_if_current, target_scope,
 };
-use super::schema::PluginConfigSchema;
 use super::{
     PluginsAddRequest, PluginsDisableRequest, PluginsEnableRequest, PluginsInspectRequest,
     PluginsListRequest, PluginsRemoveRequest, PluginsValidateRequest,
@@ -64,10 +68,10 @@ mod trust;
 
 use self::environment::{
     ENVIRONMENT_ATTESTATION_FILE, MANAGED_ENVIRONMENTS_DIR, ProcessPythonEnvironmentCommandRunner,
-    PythonEnvironmentCommandRunner, environment_state, environment_tree_digest,
-    make_global_environment_readable, provision_python_environment, read_environment_attestation,
-    remove_managed_environment, remove_managed_environment_for_plugin,
-    validate_python_entrypoint_artifact, verify_environment_attestation,
+    PythonEnvironmentCommandRunner, environment_state, make_global_environment_readable,
+    provision_python_environment, read_environment_attestation, remove_managed_environment,
+    remove_managed_environment_for_plugin, validate_python_entrypoint_artifact,
+    verify_environment_attestation,
 };
 pub(crate) use self::preflight::activation_path_failures;
 use self::render::*;
@@ -84,18 +88,14 @@ use self::state::{
 use self::target::PluginTarget;
 use self::trust::{EvaluatedDynamicPluginTrust, evaluate_dynamic_plugin_trust};
 
+impl From<SnapshotError> for CliError {
+    fn from(error: SnapshotError) -> Self {
+        Self::Config(error.0)
+    }
+}
+
 const VALIDATION_MESSAGE: &str = "validated by CLI";
 const STORED_RUNTIME_STATE_NOTE: &str = "Runtime state is stored CLI lifecycle state, not live gateway health. A running worker can appear stopped. These commands do not query the gateway for readiness.";
-const ACTIVATION_SNAPSHOT_DIR_ENV: &str = "NEMO_RELAY_PLUGIN_SNAPSHOT_DIR";
-const ACTIVATION_SNAPSHOT_DIRECTORY_PREFIX: &str = "nrs";
-// Keep the Windows snapshot layout aligned with the worker host's path validation.
-// Persisted managed environments retain their existing directory names.
-const SNAPSHOT_ENVIRONMENTS_DIR: &str = if cfg!(windows) {
-    "e"
-} else {
-    MANAGED_ENVIRONMENTS_DIR
-};
-
 #[cfg(test)]
 pub(crate) fn attest_test_python_environment(
     environment: &Path,
@@ -122,15 +122,21 @@ pub(crate) fn add(command: PluginsAddRequest, server: &GatewayOverrides) -> Resu
     add_with_environment_runner(command, server, &ProcessPythonEnvironmentCommandRunner)
 }
 
+pub(super) enum InstallApproval<'a> {
+    Manual(&'a str),
+    Signed(&'a str),
+}
+
 pub(super) fn add_verified_install(
     command: PluginsAddRequest,
     server: &GatewayOverrides,
+    approval: InstallApproval<'_>,
 ) -> Result<(), CliError> {
     add_with_environment_runner_mode(
         command,
         server,
         &ProcessPythonEnvironmentCommandRunner,
-        true,
+        Some(approval),
     )
 }
 
@@ -139,40 +145,18 @@ fn add_with_environment_runner(
     server: &GatewayOverrides,
     environment_runner: &impl PythonEnvironmentCommandRunner,
 ) -> Result<(), CliError> {
-    add_with_environment_runner_mode(command, server, environment_runner, false)
+    add_with_environment_runner_mode(command, server, environment_runner, None)
 }
 
 fn add_with_environment_runner_mode(
     command: PluginsAddRequest,
     server: &GatewayOverrides,
     environment_runner: &impl PythonEnvironmentCommandRunner,
-    allow_blocked_activation: bool,
+    approval: Option<InstallApproval<'_>>,
 ) -> Result<(), CliError> {
     const COMMAND: &str = "plugins add";
 
     let explicit_plugin_config = lifecycle_plugin_config_path(server);
-    let mut resolved = resolve_plugins_config_with_path(
-        server.config.as_ref(),
-        server.plugin_config_path.as_ref(),
-    )?;
-    if allow_blocked_activation {
-        crate::plugins::policy::apply_secure_runtime_defaults(&mut resolved.dynamic_plugin_policy);
-    }
-    let mut scopes = load_and_hydrate_scopes(explicit_plugin_config.as_ref(), &resolved)?;
-    let (manifest, manifest_ref) = load_manifest_for_action("add", &command.path)?;
-    let plugin_id = manifest.plugin.id.trim().to_owned();
-    load_config_schema_for_manifest(&manifest, &manifest_ref)?;
-    let revived = match find_record_by_id(&scopes, &plugin_id)? {
-        Some(existing) if !existing.record.is_tombstoned() => {
-            return Err(CliError::Config(format!(
-                "dynamic plugin '{}' is already registered in the {} lifecycle scope",
-                plugin_id, existing.scope
-            )));
-        }
-        Some(_) => true,
-        None => false,
-    };
-
     if explicit_plugin_config.is_some() && scope_flags_selected(&command.scope) {
         return Err(CliError::Config(
             "--config cannot be combined with --user or --global for `plugins add`; the same applies to --plugin-config-path"
@@ -184,10 +168,90 @@ fn add_with_environment_runner_mode(
         target_scope(&command.scope)?,
         explicit_plugin_config.as_ref(),
     )?;
+    let _lock = lock_plugin_toml(&plugins_toml_path)?;
+    let original_plugins_toml = plugin_toml_contents(&plugins_toml_path)?;
+    let resolved = resolve_plugins_config_with_path(
+        server.config.as_ref(),
+        server.plugin_config_path.as_ref(),
+    )?;
+    let (manifest, manifest_ref) = load_manifest_for_action("add", &command.path)?;
+    let plugin_id = manifest.plugin.id.trim().to_owned();
+    let mut scopes = load_and_hydrate_scopes(explicit_plugin_config.as_ref(), &resolved)?;
+    validate_manifest_schema(&manifest, &manifest_ref)?;
+    let revived = match find_record_by_id(&scopes, &plugin_id)? {
+        Some(existing) if !existing.record.is_tombstoned() => {
+            return Err(CliError::Config(format!(
+                "dynamic plugin '{}' is already registered in the {} lifecycle scope",
+                plugin_id, existing.scope
+            )));
+        }
+        Some(_) => true,
+        None => false,
+    };
+
     let scope_index = ensure_scope(&mut scopes, scope, plugins_toml_path.clone(), state_path);
-    let policy = evaluate_dynamic_plugin_host_policy(&resolved.dynamic_plugin_policy, &manifest);
+    let approval = if let Some(approval) = approval {
+        let (digest, mode) = match approval {
+            InstallApproval::Signed(digest) => {
+                let policy =
+                    evaluate_dynamic_plugin_host_policy(&resolved.dynamic_plugin_policy, &manifest);
+                if let Some(expected) = &policy.artifact_sha256
+                    && !expected.eq_ignore_ascii_case(digest)
+                {
+                    return Err(CliError::Config(format!(
+                        "dynamic plugin '{plugin_id}' does not match artifact_sha256 in host policy: expected {expected}, got {digest}"
+                    )));
+                }
+                (digest, DynamicPluginAttestationMode::SignatureRequired)
+            }
+            InstallApproval::Manual(digest) => {
+                let mut configured = resolved.dynamic_plugin_policy.clone();
+                configured
+                    .defaults
+                    .attestation
+                    .get_or_insert(DynamicPluginAttestationMode::SignatureIfPresent);
+                let configured = evaluate_dynamic_plugin_host_policy(&configured, &manifest);
+                let mode = if configured.attestation_mode
+                    == DynamicPluginAttestationMode::SignatureRequired
+                    && !configured.unpinned_id_exception
+                {
+                    DynamicPluginAttestationMode::SignatureRequired
+                } else {
+                    DynamicPluginAttestationMode::SignatureIfPresent
+                };
+                (digest, mode)
+            }
+        };
+        Some((plugin_id.as_str(), digest, mode))
+    } else {
+        None
+    };
+    let policy = if let Some((_, digest, mode)) = approval {
+        let proposed = plugin_toml_with_approval(
+            &plugins_toml_path,
+            original_plugins_toml.as_deref(),
+            approval,
+        )?;
+        let mut configured = resolve_dynamic_plugin_policy_with_replacement(
+            diagnostic_plugin_config_paths(
+                server.config.as_ref(),
+                server.plugin_config_path.as_ref(),
+            ),
+            Some((&plugins_toml_path, &proposed)),
+        )?;
+        crate::plugins::policy::apply_secure_runtime_defaults(&mut configured);
+        let policy = evaluate_dynamic_plugin_host_policy(&configured, &manifest);
+        if policy.artifact_sha256.as_deref() != Some(digest) || policy.attestation_mode != mode {
+            return Err(CliError::Config(format!(
+                "effective host policy would override the artifact approval for '{plugin_id}'"
+            )));
+        }
+        policy
+    } else {
+        evaluate_dynamic_plugin_host_policy(&resolved.dynamic_plugin_policy, &manifest)
+    };
     let trust = evaluate_dynamic_plugin_trust(&manifest, &manifest_ref, &policy);
-    if !policy.policy_satisfied && !allow_blocked_activation {
+    if !policy.policy_satisfied {
         return Err(plugin_refused_with_code(
             COMMAND,
             Some(plugin_id.clone()),
@@ -200,29 +264,7 @@ fn add_with_environment_runner_mode(
                 }),
         ));
     }
-    let integrity = if allow_blocked_activation {
-        let neutral_policy = evaluate_dynamic_plugin_host_policy(
-            &crate::plugins::policy::DynamicPluginHostPolicy::default(),
-            &manifest,
-        );
-        evaluate_dynamic_plugin_trust(&manifest, &manifest_ref, &neutral_policy)
-    } else {
-        trust.clone()
-    };
-    if integrity.integrity != DynamicPluginCheckState::Valid {
-        return Err(plugin_refused_with_code(
-            COMMAND,
-            Some(plugin_id.clone()),
-            "integrity_failed",
-            integrity
-                .failure()
-                .map(|failure| failure.display(&plugin_id).to_string())
-                .unwrap_or_else(|| {
-                    format!("dynamic plugin '{plugin_id}' failed integrity verification")
-                }),
-        ));
-    }
-    if let Some(failure) = trust.failure().filter(|_| !allow_blocked_activation) {
+    if let Some(failure) = trust.failure() {
         return Err(plugin_refused_with_code(
             COMMAND,
             Some(plugin_id.clone()),
@@ -230,38 +272,26 @@ fn add_with_environment_runner_mode(
             failure.display(&plugin_id).to_string(),
         ));
     }
-    // Creating a Python environment runs package build hooks. A managed install
-    // may register other blocked bundles disabled, but must not run Python code
-    // until the configured host policy trusts this bundle.
-    if allow_blocked_activation
+    // A valid signature covers the entry point, even under signature_if_present.
+    // Only a verified archive can also approve the package setup code.
+    if approval.is_none()
         && environment::is_python_worker(&manifest)
-        && (!policy.policy_satisfied || !trust.is_satisfied())
+        && (policy.artifact_sha256.is_some()
+            || trust.authenticity == DynamicPluginCheckState::Valid)
     {
-        let reason = policy
-            .failure()
-            .map(|failure| failure.display(&plugin_id).to_string())
-            .or_else(|| {
-                trust
-                    .failure()
-                    .map(|failure| failure.display(&plugin_id).to_string())
-            })
-            .unwrap_or_else(|| format!("dynamic plugin '{plugin_id}' is blocked by host policy"));
-        let code = if policy.policy_satisfied {
-            trust_refusal_code(&trust)
-        } else {
-            "policy_blocked"
-        };
         return Err(plugin_refused_with_code(
             COMMAND,
             Some(plugin_id),
-            code,
-            format!("{reason}; Python environment installation was not started"),
+            "attestation_failed",
+            "a source module pin or signature cannot approve Python package setup; install a verified release or approve a reviewed archive with --approve-sha256",
         ));
     }
     let environment_ref = provision_python_environment(
         &manifest,
         &manifest_ref,
         &scopes[scope_index].state_path,
+        #[cfg(windows)]
+        approval.is_some(),
         environment_runner,
     )
     .map_err(|message| {
@@ -272,7 +302,7 @@ fn add_with_environment_runner_mode(
             message,
         )
     })?;
-    if allow_blocked_activation
+    if approval.is_some()
         && scope == RegistryScope::Global
         && let Some(environment) = environment_ref.as_deref()
         && let Err(message) = make_global_environment_readable(environment)
@@ -292,17 +322,13 @@ fn add_with_environment_runner_mode(
     let environment_ref_string = environment_ref
         .as_ref()
         .map(|environment| environment.display().to_string());
-    let mut recorded_trust = trust.clone();
-    if allow_blocked_activation && !policy.policy_satisfied {
-        recorded_trust.integrity = integrity.integrity;
-    }
     let record = match validated_record_from_manifest(
         manifest,
         manifest_ref.clone(),
         environment_ref_string,
         &scopes[scope_index].state_path,
         &policy,
-        &recorded_trust,
+        &trust,
     ) {
         Ok(record) => record,
         Err(error) => {
@@ -314,7 +340,6 @@ fn add_with_environment_runner_mode(
             return Err(error);
         }
     };
-    let original_plugins_toml = std::fs::read(&plugins_toml_path).ok();
 
     if let Err(error) = scopes[scope_index]
         .registry
@@ -328,16 +353,28 @@ fn add_with_environment_runner_mode(
         );
         return Err(error);
     }
-    if let Err(error) = append_dynamic_plugin_reference(&plugins_toml_path, &manifest_ref) {
-        cleanup_provisioned_environment(
-            &scopes[scope_index].state_path,
-            &plugin_id,
-            environment_ref.as_deref(),
-        );
-        return Err(error);
-    }
+    let published = match append_dynamic_plugin_reference(
+        &plugins_toml_path,
+        &manifest_ref,
+        approval,
+        original_plugins_toml.as_deref(),
+    ) {
+        Ok(published) => published,
+        Err(error) => {
+            cleanup_provisioned_environment(
+                &scopes[scope_index].state_path,
+                &plugin_id,
+                environment_ref.as_deref(),
+            );
+            return Err(error);
+        }
+    };
     if let Err(error) = scopes[scope_index].save() {
-        let _ = restore_plugins_toml(&plugins_toml_path, original_plugins_toml.as_deref());
+        let _ = restore_plugin_toml_if_current(
+            &plugins_toml_path,
+            original_plugins_toml.as_deref(),
+            &published,
+        );
         cleanup_provisioned_environment(
             &scopes[scope_index].state_path,
             &plugin_id,
@@ -374,17 +411,21 @@ pub(crate) fn enforce_required_dynamic_plugin_startup(
     let required_failures = collect_records(&scopes, false)
         .into_iter()
         .filter(|entry| entry.record.spec.enabled)
-        .filter_map(|entry| required_startup_failure(&entry, resolved.dynamic_plugins.as_slice()))
+        .filter_map(|entry| {
+            required_startup_failure(&entry, resolved.dynamic_plugins.as_slice()).map(|message| {
+                RequiredPluginStartupFailure {
+                    plugin_id: entry.record.metadata.id,
+                    message,
+                }
+            })
+        })
         .collect::<Vec<_>>();
 
     if required_failures.is_empty() {
         return Ok(());
     }
 
-    Err(CliError::Config(format!(
-        "required dynamic plugin startup preflight failed:\n{}",
-        required_failures.join("\n")
-    )))
+    Err(CliError::RequiredPluginStartup(required_failures))
 }
 
 fn validation_compatibility_error(
@@ -440,7 +481,7 @@ pub(crate) fn validate(
             let (manifest, manifest_ref) = load_manifest_for_action("validate", &path)?;
             validate_python_entrypoint_artifact(&manifest, &manifest_ref)
                 .map_err(CliError::Config)?;
-            load_config_schema_for_manifest(&manifest, &manifest_ref)?;
+            validate_manifest_schema(&manifest, &manifest_ref)?;
             let policy =
                 evaluate_dynamic_plugin_host_policy(&resolved.dynamic_plugin_policy, &manifest);
             let trust = evaluate_dynamic_plugin_trust(&manifest, &manifest_ref, &policy);
@@ -469,31 +510,25 @@ pub(crate) fn validate(
             crate::plugins::policy::apply_secure_runtime_defaults(
                 &mut resolved.dynamic_plugin_policy,
             );
-            let host_config_by_id = host_config_by_id(&resolved);
             let mut scopes = load_and_hydrate_scopes(explicit_plugin_config.as_ref(), &resolved)?;
             let entry =
                 find_registered_entry(&scopes, Some(&resolved), "plugins validate", &plugin_id)?;
+            let host_config = require_host_config(&resolved, &entry, "plugins validate")?;
             let manifest_ref = manifest_ref_from_record(&entry.record)?;
             let (manifest, manifest_ref) = load_manifest_for_action("validate", &manifest_ref)?;
             validate_python_entrypoint_artifact(&manifest, &manifest_ref)
                 .map_err(CliError::Config)?;
-            load_config_schema_for_manifest(&manifest, &manifest_ref)
-                .and_then(|schema| {
-                    let Some(schema) = schema else {
-                        return Ok(());
-                    };
-                    let config = host_config_by_id
-                        .get(&plugin_id)
-                        .map(|host_config| Value::Object(host_config.config.clone()))
-                        .unwrap_or_else(|| Value::Object(Map::new()));
-                    schema.validate(&config)
-                })
-                .map_err(
-                    |error| match validation_compatibility_error(&manifest, Some(&entry)) {
-                        Some(reason) => CliError::Config(format!("{reason}; {error}")),
-                        None => error,
-                    },
-                )?;
+            validate_dynamic_plugin_config_schema(
+                &manifest,
+                &manifest_ref,
+                &Value::Object(host_config.config.clone()),
+            )
+            .map_err(|error| {
+                match validation_compatibility_error(&manifest, Some(&entry)) {
+                    Some(reason) => CliError::Config(format!("{reason}; {error}")),
+                    None => CliError::Config(error.to_string()),
+                }
+            })?;
             preflight::validate_python_snapshot_paths(
                 &manifest,
                 entry.record.source.environment_ref.as_deref(),
@@ -520,7 +555,7 @@ pub(crate) fn validate(
                     manifest: &manifest,
                     manifest_ref: &manifest_ref,
                     entry: Some(&refreshed),
-                    host_config: host_config_by_id.get(&plugin_id),
+                    host_config: Some(host_config),
                     policy: &policy,
                     trust: &trust,
                 },
@@ -727,20 +762,28 @@ pub(crate) fn remove_scoped(
         }
     };
     let entry = find_registered_entry(&scopes, resolved.as_ref(), "plugins remove", &command.id)?;
-    let original_plugins_toml = std::fs::read(&entry.plugins_toml_path).ok();
+    let _lock = lock_plugin_toml(&entry.plugins_toml_path)?;
+    let original_plugins_toml = plugin_toml_contents(&entry.plugins_toml_path)?;
     let environment_ref = entry.record.source.environment_ref.clone();
 
     scopes[entry.scope_index]
         .registry
         .remove(&command.id)
         .map_err(|error| CliError::Config(error.to_string()))?;
-    remove_dynamic_plugin_reference(
+    let published = remove_dynamic_plugin_reference_with_revision(
         &entry.plugins_toml_path,
         &command.id,
         entry.record.source.manifest_ref.as_deref(),
+        original_plugins_toml.as_deref(),
     )?;
     if let Err(error) = scopes[entry.scope_index].save() {
-        let _ = restore_plugins_toml(&entry.plugins_toml_path, original_plugins_toml.as_deref());
+        if let Some(published) = published {
+            let _ = restore_plugin_toml_if_current(
+                &entry.plugins_toml_path,
+                original_plugins_toml.as_deref(),
+                &published,
+            );
+        }
         return Err(error);
     }
 
@@ -803,6 +846,7 @@ fn scope_matches(actual: RegistryScope, requested: crate::plugins::Configuration
 pub(crate) struct ActiveDynamicPluginComponent {
     pub(crate) plugin_id: String,
     pub(crate) kind: DynamicPluginKind,
+    pub(crate) startup_class: nemo_relay_plugin_host::dynamic::DynamicPluginStartupClass,
     pub(crate) lifecycle_generation: u64,
     pub(crate) manifest_ref: Option<String>,
     pub(crate) environment_ref: Option<String>,
@@ -812,7 +856,7 @@ pub(crate) struct ActiveDynamicPluginComponent {
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct DynamicPluginActivationSnapshot {
-    root: PathBuf,
+    root: SnapshotRootGuard,
     original_manifest_ref: String,
     identity_manifest: PathBuf,
     activation_manifest: PathBuf,
@@ -862,31 +906,8 @@ impl DynamicPluginActivationSnapshot {
         validate_python_entrypoint_artifact(&manifest, &original_manifest_ref)
             .map_err(CliError::Config)?;
 
-        let root = activation_snapshot_root()?;
-        fs::create_dir(&root).map_err(|error| {
-            CliError::Config(format!(
-                "failed to create dynamic plugin activation snapshot {}: {error}",
-                root.display()
-            ))
-        })?;
-        let root = fs::canonicalize(&root).map_err(|error| {
-            CliError::Config(format!(
-                "failed to normalize dynamic plugin activation snapshot {}: {error}",
-                root.display()
-            ))
-        })?;
-        let mut root_guard = SnapshotRootGuard(Some(root.clone()));
-        #[cfg(unix)]
-        fs::set_permissions(&root, {
-            use std::os::unix::fs::PermissionsExt;
-            fs::Permissions::from_mode(0o700)
-        })
-        .map_err(|error| {
-            CliError::Config(format!(
-                "failed to protect dynamic plugin activation snapshot {}: {error}",
-                root.display()
-            ))
-        })?;
+        let root_guard = create_snapshot_root()?;
+        let root = root_guard.path();
 
         let identity_manifest = root.join("identity-manifest.toml");
         fs::write(&identity_manifest, &manifest_bytes).map_err(|error| {
@@ -949,7 +970,7 @@ impl DynamicPluginActivationSnapshot {
             DynamicPluginManifestLoad::RustDynamic(load) => {
                 if let Some(library) = load.library.as_deref() {
                     let (logical, _, copied) = copy_snapshot_file(
-                        &root,
+                        root,
                         &original_manifest_path,
                         library,
                         "library",
@@ -970,7 +991,7 @@ impl DynamicPluginActivationSnapshot {
             {
                 if let Some(entrypoint) = load.entrypoint.as_deref() {
                     let (logical, canonical, copied) = copy_snapshot_file(
-                        &root,
+                        root,
                         &original_manifest_path,
                         entrypoint,
                         "entrypoint",
@@ -995,7 +1016,7 @@ impl DynamicPluginActivationSnapshot {
             && let Some(artifact) = source.artifact.as_deref()
         {
             let (logical, _, copied) = copy_snapshot_file(
-                &root,
+                root,
                 &original_manifest_path,
                 artifact,
                 "artifact",
@@ -1013,7 +1034,7 @@ impl DynamicPluginActivationSnapshot {
                     .filter_map(|dependency| dependency.signature.as_mut()),
             ) {
                 let (logical, _, copied) = copy_snapshot_file(
-                    &root,
+                    root,
                     &original_manifest_path,
                     signature,
                     "signature",
@@ -1029,7 +1050,7 @@ impl DynamicPluginActivationSnapshot {
             &manifest,
             environment_ref,
             expected_plugin_id,
-            &root,
+            root,
             &mut copied_files,
             &mut budget,
         )?;
@@ -1067,16 +1088,24 @@ impl DynamicPluginActivationSnapshot {
                 failure.display(expected_plugin_id).to_string(),
             ));
         }
+        if policy.artifact_sha256.is_some() || trust.authenticity == DynamicPluginCheckState::Valid
+        {
+            nemo_relay_plugin_host::dynamic::verify_snapshot_dependencies(
+                &manifest,
+                activation_manifest.to_string_lossy().as_ref(),
+                &policy,
+            )
+            .map_err(|error| CliError::Config(error.to_string()))?;
+        }
 
-        let closure_digest = snapshot_tree_digest(&root, true)?;
-        let verification_digest = snapshot_tree_digest(&root, false)?;
+        let closure_digest = snapshot_tree_digest(root, Some(expected_plugin_id))?;
+        let verification_digest = snapshot_tree_digest(root, None)?;
         #[cfg(unix)]
-        protect_snapshot_tree(&root)?;
+        protect_snapshot_tree(root)?;
         #[cfg(windows)]
-        protect_snapshot_tree(&root)?;
-        root_guard.0 = None;
+        protect_snapshot_tree(root)?;
         Ok(Arc::new(Self {
-            root,
+            root: root_guard,
             original_manifest_ref,
             identity_manifest,
             activation_manifest,
@@ -1100,15 +1129,7 @@ impl DynamicPluginActivationSnapshot {
     }
 
     pub(crate) fn verify_current(&self) -> Result<(), CliError> {
-        let actual = snapshot_tree_digest(&self.root, false)?;
-        if actual == self.verification_digest {
-            Ok(())
-        } else {
-            Err(CliError::Config(format!(
-                "dynamic plugin activation snapshot {} changed before code load",
-                self.root.display()
-            )))
-        }
+        verify_snapshot(self.root.path(), &self.verification_digest).map_err(Into::into)
     }
 
     pub(crate) fn original_manifest_ref(&self) -> &str {
@@ -1122,38 +1143,6 @@ impl DynamicPluginActivationSnapshot {
     pub(crate) fn identity_file(&self, logical_path: &Path) -> Option<&Path> {
         self.identity_files.get(logical_path).map(PathBuf::as_path)
     }
-}
-
-fn activation_snapshot_parent() -> PathBuf {
-    std::env::var_os(ACTIVATION_SNAPSHOT_DIR_ENV)
-        .filter(|path| !path.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir)
-}
-
-fn activation_snapshot_root() -> Result<PathBuf, CliError> {
-    let parent = activation_snapshot_parent();
-    fs::create_dir_all(&parent).map_err(|error| {
-        CliError::Config(format!(
-            "failed to create dynamic plugin activation snapshot parent {}: {error}",
-            parent.display()
-        ))
-    })?;
-    Ok(activation_snapshot_path(&parent, uuid::Uuid::now_v7()))
-}
-
-fn activation_snapshot_path(parent: &Path, snapshot_id: uuid::Uuid) -> PathBuf {
-    // Encode the complete UUID more compactly on Windows without truncating its identity.
-    #[cfg(windows)]
-    let snapshot_id = {
-        use base64::Engine;
-        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(snapshot_id.as_bytes())
-    };
-    #[cfg(not(windows))]
-    let snapshot_id = snapshot_id.simple();
-    parent.join(format!(
-        "{ACTIVATION_SNAPSHOT_DIRECTORY_PREFIX}-{snapshot_id}"
-    ))
 }
 
 fn snapshot_python_environment(
@@ -1179,74 +1168,15 @@ fn snapshot_python_environment(
     let environment = PathBuf::from(environment);
     let expected_digest = verify_environment_attestation(&environment, source_artifact_sha256)
         .map_err(CliError::Config)?;
-    let copied_environment =
-        snapshot_python_environment_path(root, &environment, expected_plugin_id)?;
-    copy_snapshot_directory(
+    let copied_environment = copy_verified_environment(
+        root,
         &environment,
-        &copied_environment,
+        expected_plugin_id,
+        &expected_digest,
         copied_files,
         budget,
-        true,
-        &mut Vec::new(),
     )?;
-    let copied_digest = environment_tree_digest(&copied_environment).map_err(CliError::Config)?;
-    if copied_digest != expected_digest {
-        return Err(CliError::Config(format!(
-            "managed Python environment snapshot {} changed during copying",
-            copied_environment.display()
-        )));
-    }
     Ok(Some(copied_environment.to_string_lossy().into_owned()))
-}
-
-/// Keep read-only preflight and activation on the same environment layout.
-fn snapshot_python_environment_path(
-    root: &Path,
-    environment: &Path,
-    expected_plugin_id: &str,
-) -> Result<PathBuf, CliError> {
-    let environment_name = environment.file_name().ok_or_else(|| {
-        CliError::Config(format!(
-            "managed Python environment {} has no lifecycle environment name",
-            environment.display()
-        ))
-    })?;
-    #[cfg(windows)]
-    let environment_name = {
-        use base64::Engine;
-        let hash = Sha256::digest(expected_plugin_id.as_bytes());
-        let expected_name = hash
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<String>();
-        // Do not turn a mismatched source name into a valid managed path.
-        if environment_name == std::ffi::OsStr::new(&expected_name) {
-            std::ffi::OsString::from(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(hash))
-        } else {
-            environment_name.to_os_string()
-        }
-    };
-    #[cfg(not(windows))]
-    let _ = expected_plugin_id;
-    Ok(root.join(SNAPSHOT_ENVIRONMENTS_DIR).join(environment_name))
-}
-
-struct SnapshotRootGuard(Option<PathBuf>);
-
-impl Drop for SnapshotRootGuard {
-    fn drop(&mut self) {
-        if let Some(root) = self.0.take() {
-            make_snapshot_removable(&root);
-            let _ = fs::remove_dir_all(root);
-        }
-    }
-}
-
-impl Drop for DynamicPluginActivationSnapshot {
-    fn drop(&mut self) {
-        make_snapshot_removable(&self.root);
-        let _ = fs::remove_dir_all(&self.root);
-    }
 }
 
 /// Assign a distinct external file destination to each canonical source path.
@@ -1326,390 +1256,6 @@ fn copy_snapshot_file(
     Ok((logical, canonical, copied))
 }
 
-const MAX_SNAPSHOT_FILES: usize = 100_000;
-const MAX_SNAPSHOT_DEPTH: usize = 128;
-
-#[derive(Default)]
-struct SnapshotBudget {
-    entries: usize,
-    bytes: u64,
-}
-
-impl SnapshotBudget {
-    fn record(&mut self, path: &Path, bytes: usize) -> Result<(), CliError> {
-        self.record_entries(path, 1)?;
-        self.record_bytes(path, bytes)
-    }
-
-    fn record_entries(&mut self, path: &Path, count: usize) -> Result<(), CliError> {
-        self.entries = self.entries.saturating_add(count);
-        if self.entries > MAX_SNAPSHOT_FILES {
-            return Err(CliError::Config(format!(
-                "dynamic plugin runtime closure exceeds the {MAX_SNAPSHOT_FILES}-entry activation snapshot budget at {}",
-                path.display()
-            )));
-        }
-        Ok(())
-    }
-
-    fn record_bytes(&mut self, path: &Path, bytes: usize) -> Result<(), CliError> {
-        self.bytes = self.bytes.saturating_add(bytes as u64);
-        if self.bytes > MAX_BOOTSTRAP_IDENTITY_FILE_BYTES {
-            return Err(CliError::Config(format!(
-                "dynamic plugin runtime closure exceeds the {MAX_BOOTSTRAP_IDENTITY_FILE_BYTES}-byte activation snapshot budget at {}",
-                path.display()
-            )));
-        }
-        Ok(())
-    }
-
-    fn record_directory(&mut self, path: &Path) -> Result<(), CliError> {
-        self.record_entries(path, 1)
-    }
-}
-
-fn copy_snapshot_directory(
-    source: &Path,
-    destination: &Path,
-    copied_files: &mut HashMap<PathBuf, PathBuf>,
-    budget: &mut SnapshotBudget,
-    skip_python_cache: bool,
-    ancestors: &mut Vec<PathBuf>,
-) -> Result<(), CliError> {
-    budget.record_directory(source)?;
-    copy_snapshot_directory_contents(
-        source,
-        destination,
-        copied_files,
-        budget,
-        skip_python_cache,
-        ancestors,
-    )
-}
-
-fn copy_snapshot_directory_contents(
-    source: &Path,
-    destination: &Path,
-    copied_files: &mut HashMap<PathBuf, PathBuf>,
-    budget: &mut SnapshotBudget,
-    skip_python_cache: bool,
-    ancestors: &mut Vec<PathBuf>,
-) -> Result<(), CliError> {
-    if ancestors.len() >= MAX_SNAPSHOT_DEPTH {
-        return Err(CliError::Config(format!(
-            "dynamic plugin runtime closure exceeds the {MAX_SNAPSHOT_DEPTH}-directory traversal depth at {}",
-            source.display()
-        )));
-    }
-    let canonical = fs::canonicalize(source).map_err(|error| {
-        CliError::Config(format!(
-            "failed to normalize dynamic plugin runtime directory {}: {error}",
-            source.display()
-        ))
-    })?;
-    if destination.starts_with(&canonical) {
-        return Err(CliError::Config(format!(
-            "dynamic plugin activation snapshot directory {} must not be inside a directory copied into the activation snapshot {}",
-            destination.display(),
-            canonical.display()
-        )));
-    }
-    if ancestors.contains(&canonical) {
-        return Err(CliError::Config(format!(
-            "dynamic plugin runtime closure contains a directory symlink cycle at {}",
-            source.display()
-        )));
-    }
-    ancestors.push(canonical.clone());
-    fs::create_dir_all(destination).map_err(|error| {
-        CliError::Config(format!(
-            "failed to create dynamic plugin snapshot directory {}: {error}",
-            destination.display()
-        ))
-    })?;
-    let mut entries = bounded_runtime_directory_entries(
-        &canonical,
-        MAX_SNAPSHOT_FILES.saturating_sub(budget.entries),
-    )?;
-    budget.record_entries(source, entries.len())?;
-    entries.sort_by_key(fs::DirEntry::file_name);
-    for entry in entries {
-        copy_snapshot_entry(
-            entry,
-            destination,
-            copied_files,
-            budget,
-            skip_python_cache,
-            ancestors,
-        )?;
-    }
-    ancestors.pop();
-    Ok(())
-}
-
-fn copy_snapshot_entry(
-    entry: fs::DirEntry,
-    destination: &Path,
-    copied_files: &mut HashMap<PathBuf, PathBuf>,
-    budget: &mut SnapshotBudget,
-    skip_python_cache: bool,
-    ancestors: &mut Vec<PathBuf>,
-) -> Result<(), CliError> {
-    let source_path = entry.path();
-    if skip_python_cache
-        && (entry.file_name() == "__pycache__"
-            || source_path.extension().and_then(|value| value.to_str()) == Some("pyc"))
-    {
-        return Ok(());
-    }
-    let destination_path = destination.join(entry.file_name());
-    // Rust can copy extended-length paths that Python cannot import with the default
-    // Windows long-path policy. Fail before launch rather than timing out in the worker.
-    #[cfg(windows)]
-    if skip_python_cache && !windows_long_paths_enabled() {
-        validate_windows_python_snapshot_path(&destination_path)?;
-    }
-    let metadata =
-        fs::symlink_metadata(&source_path).map_err(|error| CliError::Config(error.to_string()))?;
-    let resolved = resolve_snapshot_entry(&source_path, &metadata)?;
-    let resolved_metadata =
-        fs::metadata(&resolved).map_err(|error| CliError::Config(error.to_string()))?;
-    if resolved_metadata.is_dir() {
-        // Expanding the standard Linux venv alias would duplicate all installed packages in the
-        // activation snapshot and can exhaust the snapshot byte budget.
-        if skip_python_cache
-            && preserve_python_lib64_alias(&source_path, &destination_path, &metadata)?
-        {
-            return Ok(());
-        }
-        return copy_snapshot_directory_contents(
-            &resolved,
-            &destination_path,
-            copied_files,
-            budget,
-            skip_python_cache,
-            ancestors,
-        );
-    }
-    if !resolved_metadata.is_file() {
-        return Err(CliError::Config(format!(
-            "dynamic plugin runtime entry {} must resolve to a regular file or directory",
-            source_path.display()
-        )));
-    }
-    if preserve_python_launcher(
-        &source_path,
-        &destination_path,
-        &resolved,
-        &metadata,
-        copied_files,
-    )? {
-        return Ok(());
-    }
-    copy_snapshot_regular_file(
-        &resolved,
-        &destination_path,
-        copied_files,
-        budget,
-        "runtime file",
-    )
-}
-
-#[cfg(windows)]
-fn windows_long_paths_enabled() -> bool {
-    use std::sync::OnceLock;
-    use windows_sys::Win32::Foundation::ERROR_SUCCESS;
-    use windows_sys::Win32::System::Registry::{
-        HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RegGetValueW,
-    };
-    use windows_sys::core::w;
-
-    static ENABLED: OnceLock<bool> = OnceLock::new();
-    *ENABLED.get_or_init(|| {
-        let mut enabled = 0_u32;
-        let mut size = std::mem::size_of_val(&enabled) as u32;
-        // SAFETY: The key/value strings are NUL-terminated and the writable buffer
-        // and its size describe a DWORD. The predefined key does not need closing.
-        let status = unsafe {
-            RegGetValueW(
-                HKEY_LOCAL_MACHINE,
-                w!("SYSTEM\\CurrentControlSet\\Control\\FileSystem"),
-                w!("LongPathsEnabled"),
-                RRF_RT_REG_DWORD,
-                std::ptr::null_mut(),
-                (&mut enabled as *mut u32).cast(),
-                &mut size,
-            )
-        };
-        status == ERROR_SUCCESS && enabled == 1
-    })
-}
-
-#[cfg(windows)]
-fn validate_windows_python_snapshot_path(path: &Path) -> Result<(), CliError> {
-    use std::os::windows::ffi::OsStrExt;
-
-    let mut length = path.as_os_str().encode_wide().count();
-    // canonicalize adds a verbatim prefix. Python's import machinery also uses
-    // ordinary DOS/UNC paths, so measure the path without that prefix.
-    if let Some(std::path::Component::Prefix(prefix)) = path.components().next() {
-        match prefix.kind() {
-            std::path::Prefix::VerbatimDisk(_) => length -= 4,
-            std::path::Prefix::VerbatimUNC(_, _) => length -= 6,
-            _ => {}
-        }
-    }
-    if length >= 260 {
-        return Err(CliError::Config(format!(
-            "Python worker activation snapshot path too long ({length} UTF-16 code units; Windows MAX_PATH is 260 including the terminator): {}. Set {ACTIVATION_SNAPSHOT_DIR_ENV} to a shorter directory (for example C:\\rt), or enable Windows long paths (LongPathsEnabled) and restart Relay",
-            path.display()
-        )));
-    }
-    Ok(())
-}
-
-#[cfg(unix)]
-fn preserve_python_lib64_alias(
-    source: &Path,
-    destination: &Path,
-    metadata: &fs::Metadata,
-) -> Result<bool, CliError> {
-    if !metadata.file_type().is_symlink()
-        || source.file_name() != Some(std::ffi::OsStr::new("lib64"))
-        || source
-            .parent()
-            .is_none_or(|root| !root.join("pyvenv.cfg").is_file())
-    {
-        return Ok(false);
-    }
-    let target = fs::read_link(source).map_err(|error| {
-        CliError::Config(format!(
-            "failed to read Python venv lib64 symlink {}: {error}",
-            source.display()
-        ))
-    })?;
-    if target != Path::new("lib") {
-        return Ok(false);
-    }
-    std::os::unix::fs::symlink(&target, destination).map_err(|error| {
-        CliError::Config(format!(
-            "failed to preserve Python venv lib64 symlink {}: {error}",
-            destination.display()
-        ))
-    })?;
-    Ok(true)
-}
-
-#[cfg(not(unix))]
-fn preserve_python_lib64_alias(
-    _source: &Path,
-    _destination: &Path,
-    _metadata: &fs::Metadata,
-) -> Result<bool, CliError> {
-    Ok(false)
-}
-
-fn resolve_snapshot_entry(path: &Path, metadata: &fs::Metadata) -> Result<PathBuf, CliError> {
-    if metadata.file_type().is_symlink() {
-        fs::canonicalize(path).map_err(|error| {
-            CliError::Config(format!(
-                "failed to resolve dynamic plugin runtime symlink {}: {error}",
-                path.display()
-            ))
-        })
-    } else {
-        Ok(path.to_path_buf())
-    }
-}
-
-#[cfg(unix)]
-fn preserve_python_launcher(
-    source: &Path,
-    destination: &Path,
-    resolved: &Path,
-    metadata: &fs::Metadata,
-    copied_files: &mut HashMap<PathBuf, PathBuf>,
-) -> Result<bool, CliError> {
-    if !metadata.file_type().is_symlink() || !is_python_venv_launcher(source) {
-        return Ok(false);
-    }
-    let target = fs::read_link(source).map_err(|error| {
-        CliError::Config(format!(
-            "failed to read Python venv launcher symlink {}: {error}",
-            source.display()
-        ))
-    })?;
-    if let Some(parent) = destination.parent() {
-        fs::create_dir_all(parent).map_err(|error| CliError::Config(error.to_string()))?;
-    }
-    std::os::unix::fs::symlink(&target, destination).map_err(|error| {
-        CliError::Config(format!(
-            "failed to preserve Python venv launcher symlink {}: {error}",
-            destination.display()
-        ))
-    })?;
-    copied_files.insert(resolved.to_path_buf(), destination.to_path_buf());
-    Ok(true)
-}
-
-#[cfg(not(unix))]
-fn preserve_python_launcher(
-    _source: &Path,
-    _destination: &Path,
-    _resolved: &Path,
-    _metadata: &fs::Metadata,
-    _copied_files: &mut HashMap<PathBuf, PathBuf>,
-) -> Result<bool, CliError> {
-    Ok(false)
-}
-
-#[cfg(unix)]
-fn is_python_venv_launcher(path: &Path) -> bool {
-    let Some(parent) = path.parent() else {
-        return false;
-    };
-    parent.file_name() == Some(std::ffi::OsStr::new("bin"))
-        && path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .is_some_and(|name| name == "python" || name.starts_with("python3"))
-}
-
-fn copy_snapshot_regular_file(
-    source: &Path,
-    destination: &Path,
-    copied_files: &mut HashMap<PathBuf, PathBuf>,
-    budget: &mut SnapshotBudget,
-    description: &str,
-) -> Result<(), CliError> {
-    let description = format!("dynamic plugin {description}");
-    let source_file = open_bounded_regular_file(source, &description).map_err(CliError::Config)?;
-    budget.record_bytes(source, source_file.len())?;
-    let write_error = |error| {
-        format!(
-            "failed to write dynamic plugin snapshot file {}: {error}",
-            destination.display()
-        )
-    };
-    let mut output =
-        fs::File::create(destination).map_err(|error| CliError::Config(write_error(error)))?;
-    source_file
-        .stream(|chunk| output.write_all(chunk).map_err(write_error))
-        .map_err(CliError::Config)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mode = fs::metadata(source)
-            .map_err(|error| CliError::Config(error.to_string()))?
-            .permissions()
-            .mode();
-        fs::set_permissions(destination, fs::Permissions::from_mode(mode))
-            .map_err(|error| CliError::Config(error.to_string()))?;
-    }
-    copied_files.insert(source.to_path_buf(), destination.to_path_buf());
-    Ok(())
-}
-
 fn resolve_manifest_relative_path(manifest_path: &Path, reference: &str) -> PathBuf {
     let path = PathBuf::from(reference);
     if path.is_absolute() {
@@ -1720,141 +1266,6 @@ fn resolve_manifest_relative_path(manifest_path: &Path, reference: &str) -> Path
             .map(|parent| parent.join(&path))
             .unwrap_or(path)
     }
-}
-
-#[cfg(unix)]
-fn protect_snapshot_tree(root: &Path) -> Result<(), CliError> {
-    use std::os::unix::fs::PermissionsExt;
-    for entry in fs::read_dir(root).map_err(|error| CliError::Config(error.to_string()))? {
-        let path = entry
-            .map_err(|error| CliError::Config(error.to_string()))?
-            .path();
-        let metadata =
-            fs::symlink_metadata(&path).map_err(|error| CliError::Config(error.to_string()))?;
-        if metadata.is_dir() {
-            protect_snapshot_tree(&path)?;
-            continue;
-        }
-        if metadata.file_type().is_symlink() {
-            continue;
-        }
-        let mode = metadata.permissions().mode() & !0o222;
-        fs::set_permissions(&path, fs::Permissions::from_mode(mode))
-            .map_err(|error| CliError::Config(error.to_string()))?;
-    }
-    fs::set_permissions(root, fs::Permissions::from_mode(0o500))
-        .map_err(|error| CliError::Config(error.to_string()))
-}
-
-#[cfg(windows)]
-fn protect_snapshot_tree(root: &Path) -> Result<(), CliError> {
-    for entry in fs::read_dir(root).map_err(|error| CliError::Config(error.to_string()))? {
-        let path = entry
-            .map_err(|error| CliError::Config(error.to_string()))?
-            .path();
-        let metadata =
-            fs::symlink_metadata(&path).map_err(|error| CliError::Config(error.to_string()))?;
-        if metadata.is_dir() {
-            protect_snapshot_tree(&path)?;
-        } else if !metadata.file_type().is_symlink() {
-            let mut permissions = metadata.permissions();
-            permissions.set_readonly(true);
-            fs::set_permissions(&path, permissions)
-                .map_err(|error| CliError::Config(error.to_string()))?;
-        }
-    }
-    Ok(())
-}
-
-/// Preserve the installed environment's logical identity when hashing compact Windows snapshots.
-fn snapshot_logical_path(relative: &Path) -> PathBuf {
-    #[cfg(windows)]
-    if let Ok(suffix) = relative.strip_prefix(SNAPSHOT_ENVIRONMENTS_DIR) {
-        use base64::Engine;
-        let mut components = suffix.components();
-        if let Some(name) = components.next().and_then(|part| part.as_os_str().to_str())
-            && let Ok(hash) = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(name)
-            && hash.len() == 32
-        {
-            let name = hash
-                .iter()
-                .map(|byte| format!("{byte:02x}"))
-                .collect::<String>();
-            return Path::new(MANAGED_ENVIRONMENTS_DIR)
-                .join(name)
-                .join(components.as_path());
-        }
-        return Path::new(MANAGED_ENVIRONMENTS_DIR).join(suffix);
-    }
-    relative.to_path_buf()
-}
-
-fn snapshot_tree_digest(root: &Path, stable_identity: bool) -> Result<String, CliError> {
-    let mut files = Vec::new();
-    let mut entries = 0_usize;
-    collect_snapshot_files(root, root, &mut files, None, &mut entries)?;
-    // Stable closure identity uses the persisted environment's logical path,
-    // including its sort order, independently of the physical snapshot layout.
-    let mut files = files
-        .into_iter()
-        .map(|physical| {
-            let logical = if stable_identity {
-                snapshot_logical_path(&physical)
-            } else {
-                physical.clone()
-            };
-            (logical, physical)
-        })
-        .collect::<Vec<_>>();
-    files.sort();
-    let mut digest = Sha256::new();
-    let mut budget = SnapshotBudget::default();
-    for (relative, physical) in files {
-        if stable_identity {
-            let activation_manifest = Path::new("runtime").join("relay-plugin.toml");
-            let is_python_environment_content = relative.starts_with(MANAGED_ENVIRONMENTS_DIR)
-                && relative.file_name() != Some(std::ffi::OsStr::new(ENVIRONMENT_ATTESTATION_FILE));
-            if relative == activation_manifest || is_python_environment_content {
-                continue;
-            }
-        }
-        let path = root.join(&physical);
-        let metadata = fs::symlink_metadata(&path).map_err(|error| {
-            CliError::Config(format!(
-                "failed to inspect dynamic plugin activation snapshot entry {}: {error}",
-                path.display()
-            ))
-        })?;
-        if metadata.file_type().is_symlink() {
-            let target = fs::read_link(&path).map_err(|error| {
-                CliError::Config(format!(
-                    "failed to read dynamic plugin activation snapshot symlink {}: {error}",
-                    path.display()
-                ))
-            })?;
-            let target = target.as_os_str().as_encoded_bytes();
-            budget.record(&path, target.len())?;
-            update_snapshot_entry_digest(
-                &mut digest,
-                &relative,
-                SnapshotEntryKind::Symlink,
-                target,
-            );
-        } else {
-            digest_snapshot_file(
-                &mut digest,
-                &relative,
-                &path,
-                "dynamic plugin activation snapshot file",
-                &mut budget,
-            )?;
-        }
-    }
-    Ok(digest
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect())
 }
 
 /// Hash a manifest and its runtime closure using the same logical paths as activation snapshots.
@@ -2089,52 +1500,6 @@ impl RuntimeClosureSources {
     }
 }
 
-#[derive(Clone, Copy)]
-enum SnapshotEntryKind {
-    File = 0,
-    Symlink = 1,
-}
-
-fn update_snapshot_entry_digest(
-    digest: &mut Sha256,
-    relative: &Path,
-    kind: SnapshotEntryKind,
-    payload: &[u8],
-) {
-    begin_snapshot_entry_digest(digest, relative, kind, payload.len());
-    digest.update(payload);
-}
-
-fn begin_snapshot_entry_digest(
-    digest: &mut Sha256,
-    relative: &Path,
-    kind: SnapshotEntryKind,
-    length: usize,
-) {
-    let relative = relative.as_os_str().as_encoded_bytes();
-    digest.update([kind as u8]);
-    digest.update((relative.len() as u64).to_le_bytes());
-    digest.update(relative);
-    digest.update((length as u64).to_le_bytes());
-}
-
-fn digest_snapshot_file(
-    digest: &mut Sha256,
-    relative: &Path,
-    path: &Path,
-    description: &str,
-    budget: &mut SnapshotBudget,
-) -> Result<(), CliError> {
-    let file = open_bounded_regular_file(path, description).map_err(CliError::Config)?;
-    budget.record(path, file.len())?;
-    begin_snapshot_entry_digest(digest, relative, SnapshotEntryKind::File, file.len());
-    file.stream(|chunk| {
-        digest.update(chunk);
-        Ok(())
-    })
-    .map_err(CliError::Config)
-}
-
 /// Record a declared file under the logical destination used by snapshot copying.
 fn collect_declared_runtime_closure_file(
     manifest_path: &Path,
@@ -2273,97 +1638,6 @@ fn collect_runtime_closure_directory_contents(
     Ok(())
 }
 
-fn bounded_runtime_directory_entries(
-    directory: &Path,
-    remaining_entries: usize,
-) -> Result<Vec<fs::DirEntry>, CliError> {
-    let mut entries = Vec::new();
-    for entry in fs::read_dir(directory).map_err(|error| CliError::Config(error.to_string()))? {
-        if entries.len() >= remaining_entries {
-            return Err(CliError::Config(format!(
-                "dynamic plugin runtime closure exceeds the {MAX_SNAPSHOT_FILES}-entry activation snapshot budget at {}",
-                directory.display()
-            )));
-        }
-        entries.push(entry.map_err(|error| CliError::Config(error.to_string()))?);
-    }
-    Ok(entries)
-}
-
-fn collect_snapshot_files(
-    root: &Path,
-    directory: &Path,
-    files: &mut Vec<PathBuf>,
-    logical_depth: Option<usize>,
-    entries: &mut usize,
-) -> Result<(), CliError> {
-    if let Some(depth) = logical_depth
-        && depth >= MAX_SNAPSHOT_DEPTH
-    {
-        return Err(CliError::Config(format!(
-            "dynamic plugin activation snapshot exceeds the {MAX_SNAPSHOT_DEPTH}-directory traversal depth at {}",
-            directory.display()
-        )));
-    }
-    let resets_child_depth = directory == root || directory == root.join(SNAPSHOT_ENVIRONMENTS_DIR);
-    for entry in fs::read_dir(directory).map_err(|error| CliError::Config(error.to_string()))? {
-        *entries = entries.saturating_add(1);
-        if *entries > MAX_SNAPSHOT_FILES {
-            return Err(CliError::Config(format!(
-                "dynamic plugin activation snapshot exceeds the {MAX_SNAPSHOT_FILES}-entry verification budget at {}",
-                directory.display()
-            )));
-        }
-        let path = entry
-            .map_err(|error| CliError::Config(error.to_string()))?
-            .path();
-        let metadata =
-            fs::symlink_metadata(&path).map_err(|error| CliError::Config(error.to_string()))?;
-        if metadata.is_dir() {
-            let child_depth = if resets_child_depth {
-                0
-            } else {
-                logical_depth.unwrap_or(0).saturating_add(1)
-            };
-            collect_snapshot_files(root, &path, files, Some(child_depth), entries)?;
-        } else {
-            files.push(
-                path.strip_prefix(root)
-                    .map_err(|error| CliError::Config(error.to_string()))?
-                    .to_path_buf(),
-            );
-        }
-    }
-    Ok(())
-}
-
-fn make_snapshot_removable(root: &Path) {
-    let Ok(entries) = fs::read_dir(root) else {
-        return;
-    };
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(root, fs::Permissions::from_mode(0o700));
-    }
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let Ok(metadata) = fs::symlink_metadata(&path) else {
-            continue;
-        };
-        if metadata.is_dir() {
-            make_snapshot_removable(&path);
-        } else {
-            #[cfg(windows)]
-            if !metadata.file_type().is_symlink() {
-                let mut permissions = metadata.permissions();
-                permissions.set_readonly(false);
-                let _ = fs::set_permissions(&path, permissions);
-            }
-        }
-    }
-}
-
 pub(crate) fn active_dynamic_plugin_components(
     explicit_plugin_config: Option<&PathBuf>,
     resolved: &ResolvedConfig,
@@ -2500,6 +1774,10 @@ fn active_dynamic_plugin_components_from_scopes(
         components.push(ActiveDynamicPluginComponent {
             plugin_id: record.metadata.id.clone(),
             kind: record.metadata.kind,
+            startup_class: record
+                .status
+                .startup_class
+                .unwrap_or(nemo_relay_plugin_host::dynamic::DynamicPluginStartupClass::Required),
             lifecycle_generation: record.metadata.generation,
             manifest_ref,
             environment_ref: record.source.environment_ref.clone(),
@@ -2527,24 +1805,10 @@ fn mutate_enabled_state(
             server.config.as_ref(),
             server.plugin_config_path.as_ref(),
         )?;
+        crate::plugins::policy::apply_secure_runtime_defaults(&mut resolved.dynamic_plugin_policy);
         let mut scopes = load_and_hydrate_scopes(explicit_plugin_config.as_ref(), &resolved)?;
         let entry = find_registered_entry(&scopes, Some(&resolved), command, &plugin_id)?;
-        if installation::receipt_for(&entry).is_some() {
-            crate::plugins::policy::apply_secure_runtime_defaults(
-                &mut resolved.dynamic_plugin_policy,
-            );
-        }
-        if entry.record.is_tombstoned() {
-            return Err(plugin_refused(
-                command,
-                Some(plugin_id.clone()),
-                format!(
-                    "dynamic plugin '{}' is tombstoned and cannot be {}d",
-                    plugin_id,
-                    if enabled { "enable" } else { "disable" }
-                ),
-            ));
-        }
+        let host_config = require_host_config(&resolved, &entry, command)?;
         let manifest_ref = manifest_ref_from_record(&entry.record)?;
         let (manifest, manifest_ref) = load_manifest_for_action(command, &manifest_ref)?;
         let policy =
@@ -2595,6 +1859,22 @@ fn mutate_enabled_state(
                 message,
             ));
         }
+        validate_dynamic_plugin_config_schema(
+            &manifest,
+            &manifest_ref,
+            &Value::Object(host_config.config.clone()),
+        )
+        .map_err(|error| {
+            plugin_refused_with_code(
+                command,
+                Some(plugin_id.clone()),
+                "config_schema_failed",
+                format!(
+                    "dynamic plugin '{plugin_id}' failed the configuration check: {error}. Check its configuration in {} and retry",
+                    host_config.source.display()
+                ),
+            )
+        })?;
         (scopes, Some(resolved))
     } else {
         let mut scopes = load_scoped_registries(explicit_plugin_config.as_ref())?;
@@ -2966,21 +2246,44 @@ fn load_manifest_for_action(
     result.map_err(|error| CliError::Config(format!("dynamic plugin {action} failed: {error}")))
 }
 
-fn load_config_schema_for_manifest(
+fn validate_manifest_schema(
     manifest: &DynamicPluginManifest,
     manifest_ref: &str,
-) -> Result<Option<PluginConfigSchema>, CliError> {
-    let schema_path = manifest
-        .resolve_config_schema_path(manifest_ref)
-        .map_err(|error| {
-            CliError::Config(format!(
-                "dynamic plugin '{}' config schema path could not be resolved from '{}': {error}",
-                manifest.plugin.id, manifest_ref
-            ))
-        })?;
-    schema_path
-        .map(|path| PluginConfigSchema::load(manifest.plugin.id.trim(), path))
-        .transpose()
+) -> Result<(), CliError> {
+    validate_dynamic_plugin_config_schema_definition(manifest, manifest_ref)
+        .map_err(|error| CliError::Config(error.to_string()))
+}
+
+fn require_host_config<'a>(
+    resolved: &'a ResolvedConfig,
+    entry: &ScopedDynamicPluginRecord,
+    command: &'static str,
+) -> Result<&'a ResolvedDynamicPluginConfig, CliError> {
+    let plugin_id = &entry.record.metadata.id;
+    if entry.record.is_tombstoned() {
+        return Err(plugin_refused(
+            command,
+            Some(plugin_id.clone()),
+            format!(
+                "dynamic plugin '{plugin_id}' is tombstoned. Register it again with `nemo-relay plugins add <path>`"
+            ),
+        ));
+    }
+    resolved
+        .dynamic_plugins
+        .iter()
+        .find(|plugin| &plugin.plugin_id == plugin_id)
+        .ok_or_else(|| {
+            plugin_refused_with_code(
+                command,
+                Some(plugin_id.clone()),
+                "host_config_missing",
+                format!(
+                    "dynamic plugin '{plugin_id}' has no resolved host config. Restore its `[[plugins.dynamic]]` entry in {} and retry",
+                    entry.plugins_toml_path.display()
+                ),
+            )
+        })
 }
 
 fn manifest_ref_from_record(record: &DynamicPluginRecord) -> Result<String, CliError> {
@@ -3018,15 +2321,6 @@ fn scope_flags_selected(scope: &crate::plugins::ConfigurationScope) -> bool {
     !matches!(scope, crate::plugins::ConfigurationScope::Default)
 }
 
-fn restore_plugins_toml(path: &std::path::Path, original: Option<&[u8]>) -> Result<(), CliError> {
-    match original {
-        Some(bytes) => std::fs::write(path, bytes)?,
-        None if path.exists() => std::fs::remove_file(path)?,
-        None => {}
-    }
-    Ok(())
-}
-
 fn optional_trust_failure(record: &nemo_relay_plugin_host::dynamic::DynamicPluginRecord) -> bool {
     record.status.startup_class
         == Some(nemo_relay_plugin_host::dynamic::DynamicPluginStartupClass::Optional)
@@ -3045,19 +2339,16 @@ fn required_startup_failure(
     }
 
     if entry.record.status.validation.compatibility == DynamicPluginCheckState::Invalid {
-        return Some(format!(
-            "- {}: {}",
-            entry.record.metadata.id,
+        return Some(
             entry.record.status.validation.message.as_deref().unwrap_or(
                 "required dynamic plugin is incompatible; remove its old registration, then rebuild and reinstall the plugin"
             )
-        ));
+            .to_owned(),
+        );
     }
 
     if entry.record.status.validation.policy_satisfied == DynamicPluginCheckState::Invalid {
-        return Some(format!(
-            "- {}: {}",
-            entry.record.metadata.id,
+        return Some(
             entry
                 .record
                 .status
@@ -3065,14 +2356,13 @@ fn required_startup_failure(
                 .as_ref()
                 .map(|error| error.message.as_str())
                 .unwrap_or("blocked by host policy")
-        ));
+                .to_owned(),
+        );
     }
     if entry.record.status.validation.integrity == DynamicPluginCheckState::Invalid
         || entry.record.status.validation.authenticity == DynamicPluginCheckState::Invalid
     {
-        return Some(format!(
-            "- {}: {}",
-            entry.record.metadata.id,
+        return Some(
             entry
                 .record
                 .status
@@ -3080,12 +2370,11 @@ fn required_startup_failure(
                 .as_ref()
                 .map(|error| error.message.as_str())
                 .unwrap_or("required dynamic plugin trust verification failed")
-        ));
+                .to_owned(),
+        );
     }
     if entry.record.status.validation.environment == DynamicPluginCheckState::Invalid {
-        return Some(format!(
-            "- {}: {}",
-            entry.record.metadata.id,
+        return Some(
             entry
                 .record
                 .status
@@ -3093,7 +2382,8 @@ fn required_startup_failure(
                 .as_ref()
                 .map(|error| error.message.as_str())
                 .unwrap_or("required dynamic plugin environment is unavailable")
-        ));
+                .to_owned(),
+        );
     }
 
     let manifest_ref = entry
@@ -3104,10 +2394,7 @@ fn required_startup_failure(
         .map(Path::new)
         .map(Path::to_path_buf);
     if manifest_ref.is_none() {
-        return Some(format!(
-            "- {}: required dynamic plugin has no manifest_ref in lifecycle state",
-            entry.record.metadata.id
-        ));
+        return Some("required dynamic plugin has no manifest_ref in lifecycle state".to_owned());
     }
 
     let manifest_ref = manifest_ref.expect("manifest_ref checked above");
@@ -3117,8 +2404,7 @@ fn required_startup_failure(
     {
         if !manifest_ref.exists() {
             return Some(format!(
-                "- {}: required dynamic plugin manifest is no longer available at {}",
-                entry.record.metadata.id,
+                "required dynamic plugin manifest is no longer available at {}",
                 manifest_ref.display()
             ));
         }
@@ -3127,8 +2413,7 @@ fn required_startup_failure(
             crate::configuration::load_bounded_dynamic_plugin_manifest(&manifest_ref)
         {
             return Some(format!(
-                "- {}: required dynamic plugin manifest at {} is unreadable: {}",
-                entry.record.metadata.id,
+                "required dynamic plugin manifest at {} is unreadable: {}",
                 manifest_ref.display(),
                 error
             ));

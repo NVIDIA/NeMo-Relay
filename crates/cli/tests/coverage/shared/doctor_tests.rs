@@ -1121,7 +1121,7 @@ id = "fixture.doctor-trust"
 kind = "worker"
 
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 worker_protocol = "nvidia.nemo.relay.worker.v1"
 
 [defaults]
@@ -3302,6 +3302,15 @@ async fn collect_observability_reports_pricing_disabled_empty_inline_and_invalid
     collect_pricing_component_checks(&mut checks, &inline_config);
     assert_eq!(checks[0].status, Status::Pass);
     assert!(checks[0].details.contains("inline:0 valid (1 entries)"));
+
+    let invalid_inline: PricingSourceConfig = serde_json::from_value(serde_json::json!({
+        "type": "inline",
+        "catalog": {"version": 2, "entries": []}
+    }))
+    .unwrap();
+    let invalid_check = pricing_source_check(0, &invalid_inline);
+    assert_eq!(invalid_check.status, Status::Fail);
+    assert!(invalid_check.details.contains("inline:0 invalid catalog"));
 
     let temp = tempfile::tempdir().unwrap();
     let invalid = temp.path().join("pricing.json");

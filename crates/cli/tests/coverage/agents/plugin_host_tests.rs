@@ -3411,6 +3411,8 @@ fn claude_restore_without_backup_preserves_matching_user_relay_url() {
     fs::write(
         &settings,
         serde_json::to_vec_pretty(&json!({
+            "enabledPlugins": {},
+            "extraKnownMarketplaces": {"nemo-relay-local": {}},
             "env": {
                 "ANTHROPIC_BASE_URL": DEFAULT_URL,
                 "OTHER": "kept"
@@ -3428,6 +3430,8 @@ fn claude_restore_without_backup_preserves_matching_user_relay_url() {
         Some(DEFAULT_URL)
     );
     assert_eq!(json_env_string(&updated, "OTHER"), Some("kept"));
+    assert_eq!(updated["enabledPlugins"], json!({}));
+    assert!(updated.get("extraKnownMarketplaces").is_none());
     assert!(!backup_path(&settings).exists());
 }
 
@@ -4957,6 +4961,43 @@ fn claude_restore_removes_settings_created_from_an_absent_original() {
     restore_claude_provider(DEFAULT_URL).unwrap();
 
     assert!(!settings_path.exists());
+}
+
+#[test]
+fn claude_restore_registration_write_failure_allows_native_removal() {
+    let dir = tempdir().unwrap();
+    let _home = HomeScope::enter(dir.path());
+    let path = claude_settings_path().unwrap();
+    let settings = json!({"enabledPlugins": {"nemo-relay-plugin@nemo-relay-local": true}});
+    write_json(&path, &settings).unwrap();
+    crate::filesystem::fail_next_atomic_write(&path.canonicalize().unwrap());
+    clear_registration_settings().unwrap();
+    assert_eq!(read_json_object(&path).unwrap(), settings);
+}
+
+#[cfg(unix)]
+#[test]
+fn claude_restore_rejects_a_switched_profile_before_writing() {
+    use std::os::unix::fs::symlink;
+
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    let first = dir.path().join("first.json");
+    let second = dir.path().join("second.json");
+    fs::write(&first, r#"{"model":"first"}"#).unwrap();
+    fs::write(&second, r#"{"model":"second"}"#).unwrap();
+    symlink(&first, &path).unwrap();
+    let target = path.canonicalize().unwrap();
+    let settings = read_json_object(&target).unwrap();
+    fs::remove_file(&path).unwrap();
+    symlink(&second, &path).unwrap();
+
+    let error =
+        write_restored_claude_settings(&path, &target, &settings, &Value::Null).unwrap_err();
+    assert!(error.contains("target changed"), "{error}");
+    assert_eq!(fs::read_link(&path).unwrap(), second);
+    assert_eq!(read_json_object(&path).unwrap(), json!({"model":"second"}));
+    assert_eq!(read_json_object(&first).unwrap(), settings);
 }
 
 #[cfg(unix)]
