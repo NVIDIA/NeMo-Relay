@@ -18,13 +18,13 @@ export function planSummary(turn: ReplayTurn, event: ReplayOutput, timings: Mode
   if (!last) return { kind: 'direct' };
   const text = event.hasText ?? event.assistantTexts.some(Boolean);
   const tools = event.hasTools ?? Boolean(event.assistantToolCalls?.length);
-  const available = timings.filter(t => !t.consumed && t.outcome !== 'error');
+  const available = timings.filter(t => !t.retired && !t.consumed && t.outcome !== 'error');
   const final = last === turn.pending.at(-1);
   if (!text && !tools && final) {
     if (turn.pending.length === 1 && !timings.length) {
       return { kind: 'adopt', write: last, replayEarlier: false };
     }
-    if (turn.pending.length > 1 && !last.hasTools && last.assistantTexts.some(Boolean) &&
+    if (turn.pending.length > 1 && !last.hasTools && last.hasText &&
         available.length !== writes.length) {
       return { kind: 'adopt', write: last, replayEarlier: true };
     }

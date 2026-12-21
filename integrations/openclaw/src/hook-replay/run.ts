@@ -52,7 +52,7 @@ class SessionOutput {
   }
 
   end(key: RunKey, result: JsonRecord | undefined): void {
-    const pending = this.provisional.get(key);
+    const pending = this.rejected ? undefined : this.provisional.get(key);
     this.provisional.delete(key);
     this.current = result?.content ? result : pending ?? result;
     // A failed next request supersedes an earlier successful turn.

@@ -12,6 +12,8 @@
  * call id, request, response, usage, and timing in one contract.
  */
 import {
+  assistantMessage,
+  captureHistory,
   buildReplayLlmRequest,
   buildReplayLlmResponse,
   extractTextBlocks,
@@ -30,14 +32,20 @@ import type {
   PluginHookModelCallEndedEvent,
   PluginHookModelCallStartedEvent,
 } from '../openclaw-hook-types.js';
+import { createHmac, randomBytes } from 'node:crypto';
 import { planSummary } from './attempt.js';
 import type { JsonObject as JsonRecord } from 'nemo-relay-node/typed';
-import { emitMark, isRecord, toJsonRecord, toJsonValue } from './marks.js';
+import { mapUsage } from './usage.js';
+import { emitMark, isRecord, toJsonRecord } from './marks.js';
 import {
   evictExpiredCorrelationRecords,
+  queueCapturedEmit,
+  invalidateTiming,
+  dropWriteSequence,
+  dropTurn,
   ensureSession,
   insertBoundedRecord,
-  resolveSessionOwnerKey,
+  existingHookOwner,
   type LlmInputRecord,
   type ModelCallRecord,
   type PendingLlmOutputRecord,
@@ -65,6 +73,7 @@ export function recordLlmInput(
     agentId: ctx.agentId,
     source: 'lazy_session',
     timestamp: observedAtMicros,
+    observedAtMs: observedAtMicros / 1000,
   });
   if (!session) {
     return;
@@ -75,15 +84,16 @@ export function recordLlmInput(
   }
 
   const key = llmKey(event);
-  const input = createInputRecord(session, event, observedAtMicros);
-  const turn = replayTurn(session, event.runId);
+  const input = createInputRecord(manager, session, event, observedAtMicros);
+  const turn = replayTurn(manager, session, event.runId);
   if (!turn.input) {
     turn.input = input;
     if (!turn.pending.length) {
-      turn.history = appendPromptIfMissing([...input.historyMessages], input.prompt);
+      turn.history = bounded(manager, appendPromptIfMissing([...input.historyMessages], input.prompt)
+        .slice(-manager.config.correlation.maxRecordsPerKey), []);
     }
   }
-  insertBoundedRecord(manager.state.llmInputs, key, input, manager.config.correlation.maxRecordsPerKey);
+  insertBoundedRecord(manager.state, manager.state.llmInputs, key, input, manager.config.correlation.maxRecordsPerKey);
 
   const pending = shiftOldest(
     manager.state.llmOutputsPendingInput,
@@ -123,18 +133,33 @@ export function recordLlmOutput(
     agentId: ctx.agentId,
     source: 'lazy_session',
     timestamp: observedAtMicros,
+    observedAtMs: observedAtMicros / 1000,
   });
   if (!session) {
     return;
   }
 
-  event = { ...event, assistantToolCalls: outputToolCalls(event) };
   // Some providers populate only the final assistant message.
-  if (manager.config.capture.includeResponses && !event.assistantTexts.some(Boolean) &&
+  if (!event.assistantTexts.some(Boolean) &&
       isRecord(event.lastAssistant) && event.lastAssistant.role === 'assistant') {
     event = { ...event, assistantTexts: extractTextBlocks(event.lastAssistant) };
   }
-  const key = llmKey(event);
+  const capture = manager.config.capture;
+  const calls = outputToolCalls(event);
+  const usage = mapUsage(event.usage);
+  // Keep only the fields consumed by replay, including during the grace timer.
+  const projected: PendingLlmOutputRecord['event'] = {
+    runId: event.runId, sessionId: event.sessionId, model: event.model, provider: event.provider,
+    // Correlate on presence even when text is disabled or exceeds the payload limit.
+    hasText: event.assistantTexts.some(Boolean),
+    hasTools: calls.length > 0,
+    assistantTexts: capture.includeResponses ? bounded(manager, [...event.assistantTexts], []) : event.assistantTexts.slice(0, 1024).map(() => ''),
+    assistantToolCalls: bounded(manager, assistantMessage([], calls, capture).tool_calls ?? [], []),
+    ...(event.harnessId ? { harnessId: event.harnessId } : {}),
+    ...(event.resolvedRef ? { resolvedRef: event.resolvedRef } : {}),
+    ...(usage === undefined ? {} : { usage }),
+  };
+  const key = llmKey(projected);
   if (hasTrajectoryReplay(session, event.runId)) {
     shiftOldest(manager.state.llmInputs, key, (record) => record.sessionOwnerKey === session.ownerKey);
     return;
@@ -144,7 +169,7 @@ export function recordLlmOutput(
   if (input) {
     replayLlmOutput({
       manager,
-      event,
+      event: projected,
       input,
     });
     return;
@@ -156,13 +181,15 @@ export function recordLlmOutput(
     runId: event.runId,
     provider: event.provider,
     model: event.model,
-    event,
+    event: projected,
     observedAtMs: observedAtMicros / 1000,
   };
-  pending.timer = setTimeout(
-    () => replayExpiredPendingOutput(manager, key, pending),
-    manager.config.correlation.llmOutputGraceMs,
-  );
+  // A long grace period must not retain a private response beyond its TTL
+  // when the host sends no more events. Expiry never triggers placeholder replay.
+  const { llmOutputGraceMs, recordTtlMs } = manager.config.correlation;
+  pending.timer = recordTtlMs < llmOutputGraceMs
+    ? setTimeout(() => removeRecord(manager.state.llmOutputsPendingInput, key, pending), recordTtlMs)
+    : setTimeout(() => replayExpiredPendingOutput(manager, key, pending), llmOutputGraceMs);
   pending.timer.unref?.();
   insertPendingOutput(manager, key, pending);
 }
@@ -203,9 +230,21 @@ export function recordBeforeMessageWrite(
       const first = records[0];
       if (first?.sessionOwnerKey !== session.ownerKey || first.provider !== provider || first.model !== model ||
           session.replay.phase(first.runId) === 'completed' || candidates.has(first.runId)) continue;
-      if (records.some(record => !record.consumed && record.outcome === 'completed')) {
+      if (records.some(record => !record.retired && !record.consumed && record.outcome === 'completed')) {
         candidates.add(first.runId);
         runs.push(first.runId);
+      }
+    }
+  }
+  // Evicting an unconsumed completion cannot make a competing run unique.
+  let timingGap = false;
+  if (message.role === 'assistant' && session.timingGaps) {
+    const now = nowMicros() / 1000;
+    timingGap = (session.incompleteTimingsUntil ?? 0) > now;
+    for (const gap of session.timingGaps.values()) {
+      if (gap.provider === message.provider && gap.model === message.model &&
+          session.replay.phase(gap.runId) !== 'completed') {
+        timingGap = true;
       }
     }
   }
@@ -221,11 +260,15 @@ export function recordBeforeMessageWrite(
       sessionId: session.ownerKey, runId,
       provider: stringField(message, 'provider') ?? '',
       model: stringField(message, 'model') ?? '',
-    })) ?? []).some((record) => !record.consumed && record.outcome === 'completed');
+    })) ?? []).some((record) => !record.retired && !record.consumed && record.outcome === 'completed');
   });
   // A skipped assistant write leaves an unknown hole in every possible
   // owner's FIFO. Later writes cannot safely consume those calls in order.
-  const ambiguous = runs.length > 1 && eligible.length !== 1;
+  // Keep identity evidence for one additional TTL without the expired payload.
+  const expiredCompetitor = message.role === 'assistant' && runs.length <= 1 &&
+    Array.from(session.expiredTurns ?? []).some(([id, until]) => id !== runs[0] &&
+      session.replay.competesForWrite(id) && until >= nowMicros() / 1000);
+  const ambiguous = timingGap || expiredCompetitor || (runs.length > 1 && eligible.length !== 1);
   if (ambiguous && message.role === 'assistant') {
     for (const id of runs) {
       const candidate = session.replay.turns.get(id);
@@ -239,34 +282,42 @@ export function recordBeforeMessageWrite(
     manager.state.counters.skippedEvents += 1;
     return;
   }
-  const turn = replayTurn(session, key);
-
+  const turn = replayTurn(manager, session, key);
+  if (session.pendingRootOpen) session.deferredAtMs = turn.observedAtMs;
 
   if (message.role === 'assistant') {
     const provider = stringField(message, 'provider');
     const model = stringField(message, 'model');
-    const assistantTexts = extractTextBlocks(message);
-    const assistantToolCalls = snapshotMessages(extractToolCalls(message));
-    const usage = 'usage' in message ? toJsonValue(message.usage) : undefined;
-    if (provider && model && (assistantTexts.length > 0 || assistantToolCalls.length > 0 || usage !== undefined)) {
+    const texts = extractTextBlocks(message);
+    const assistantTexts = manager.config.capture.includeResponses ? bounded(manager, texts, []) : [];
+    const calls = extractToolCalls(message);
+    const assistantToolCalls = bounded(manager,
+      assistantMessage([], calls, manager.config.capture).tool_calls ?? [], []);
+    const usage = mapUsage(message.usage);
+    if (provider && model && (texts.length > 0 || calls.length > 0 || usage !== undefined)) {
       turn.pending.push({
         provider,
         model,
         assistantTexts,
         assistantToolCalls,
-        hasTools: assistantToolCalls.length > 0,
+        hasTools: calls.length > 0,
+        hasText: texts.some(Boolean),
         historyMessages: [...turn.history],
         observedAtMs: nowMicros() / 1000,
         ...(usage === undefined ? {} : { usage }),
       });
       while (turn.pending.length > manager.config.correlation.maxRecordsPerKey) {
-        turn.pending.shift();
+        manager.state.counters.capacityDrops += 1;
+        dropWriteSequence(manager.state, session, key, turn);
       }
     }
   }
 
-  turn.history.push(toJsonValue(message));
-  while (turn.history.length > manager.config.correlation.maxRecordsPerKey) {
+  turn.history.push(...bounded(manager, captureHistory([message], manager.config.capture), []));
+  while (turn.history.length > manager.config.correlation.maxRecordsPerKey) turn.history.shift();
+  while (JSON.stringify(turn.history).length > 65536) {
+    manager.state.counters.skippedEvents += 1;
+    manager.state.counters.capacityDrops += 1;
     turn.history.shift();
   }
 }
@@ -286,6 +337,7 @@ export function recordModelCallStarted(
     agentId: ctx.agentId,
     source: 'lazy_session',
     timestamp: nowMs * 1000,
+    observedAtMs: nowMs,
   });
   if (!session) {
     return;
@@ -293,6 +345,7 @@ export function recordModelCallStarted(
 
   if (findModelCall(manager, session, event)) return;
   insertBoundedRecord(
+    manager.state,
     manager.state.modelCallsByCallId,
     modelTimingKey(event),
     {
@@ -356,10 +409,11 @@ export function recordModelCallEnded(
   // A timing alone must never evict a buffered request, write or receipt.
   // At capacity the timing index still participates in write routing.
   if (event.outcome === 'completed' && session.replay.acceptsTiming(event.runId)) {
-    replayTurn(session, event.runId);
+    replayTurn(manager, session, event.runId);
   }
   if (!existing) {
     insertBoundedRecord(
+      manager.state,
       manager.state.modelCallsByCallId,
       byCallKey,
       record,
@@ -367,6 +421,7 @@ export function recordModelCallEnded(
     );
   }
   insertBoundedRecord(
+    manager.state,
     manager.state.modelTimingsByLlmKey,
     modelTimingLlmKey({
       sessionId: session.ownerKey,
@@ -376,6 +431,7 @@ export function recordModelCallEnded(
     }),
     record,
     manager.config.correlation.maxRecordsPerKey,
+    dropped => invalidateTiming(manager.state, dropped, nowMicros() / 1000, manager.config.correlation.recordTtlMs),
   );
 }
 
@@ -388,6 +444,7 @@ export function replayPendingLlmOutputsForSession(
   if (!options.allowPlaceholderRequest) {
     return;
   }
+  evictExpiredReplayRecords(manager);
   for (const [key, records] of [...manager.state.llmOutputsPendingInput]) {
     const remaining: PendingLlmOutputRecord[] = [];
     for (const record of records) {
@@ -423,13 +480,15 @@ export function replayAgentEndMessages(
   ctx: PluginHookAgentContext,
   session: SessionState,
 ): JsonRecord | undefined {
+  if (session.replay.turns.size) evictExpiredReplayRecords(manager);
   const runId = event.runId ?? ctx.runId;
   const runKey = runId ?? null;
   if (hasTrajectoryReplay(session, runId)) return undefined;
 
   const turn = session.replay.turns.get(runKey);
-  const messages = currentRunAgentMessages(turn?.input, event.messages);
-  const finalOutput = finalOutputFromAgentEnd(messages, event, runId, manager.config.capture.includeResponses);
+  const messages = (session.turnHistoryIncomplete || session.expiredTurns?.has(runKey)) && !turn?.input
+    ? [] : currentRunAgentMessages(turn?.input, event.messages);
+  const finalOutput = finalOutputFromAgentEnd(messages, event, runId, manager, session);
   if (!turn?.finalization) return finalOutput;
 
   // Bind available timings before the shared correlation index can expire.
@@ -456,8 +515,8 @@ export function replayAgentEndMessages(
     }
     session.replay.finish(runKey, turn);
   };
-  if (session.pendingRootOpen) manager.emitCapturedUnderSession('agent_end', session, finish);
-  else finish();
+  const discard = () => session.replay.finish(runKey, turn);
+  if (!queueCapturedEmit(manager, session, 'agent_end', finish, discard)) finish();
   return finalOutput;
 }
 
@@ -500,6 +559,7 @@ export function emitUnpairedModelCallTimingMarks(manager: SessionManager, sessio
 /** Replay an output whose matching input never arrived before the grace timeout. */
 function replayExpiredPendingOutput(manager: SessionManager, key: string, record: PendingLlmOutputRecord): void {
   try {
+    evictExpiredReplayRecords(manager);
     if (!removeRecord(manager.state.llmOutputsPendingInput, key, record)) {
       return;
     }
@@ -542,7 +602,7 @@ function replayLlmOutput(params: {
     });
     return;
   }
-  const turn = replayTurn(owner, event.runId);
+  const turn = replayTurn(manager, owner, event.runId);
   let adoptedWrite: ReplayTurn['pending'][number] | undefined;
   if (turn.pending.length) {
     const plan = planSummary(turn, event, attemptTimings(manager, owner, event.runId, event));
@@ -728,6 +788,7 @@ function replayAssistantMessageWrites(
         ...record.provenance,
         assistantTexts: record.assistantTexts,
         assistantToolCalls: record.assistantToolCalls,
+        hasTools: record.hasTools,
         usage: record.usage,
       },
       input: {
@@ -769,7 +830,7 @@ function availableWriteTimings(
   input: { provider: string; model: string },
 ): ModelCallRecord[] {
   return attemptTimings(manager, session, runId, input).filter(
-    (record) => record.sessionOwnerKey === session.ownerKey && !record.consumed && record.outcome !== 'error',
+    (record) => record.sessionOwnerKey === session.ownerKey && !record.retired && !record.consumed && record.outcome !== 'error',
   );
 }
 
@@ -780,7 +841,7 @@ function selectTimingCandidate(
   event: ReplayOutput,
 ): ModelCallRecord | undefined {
   const candidates = attemptTimings(manager, session, event.runId, event).filter(
-    (record) => record.sessionOwnerKey === session.ownerKey && !record.consumed,
+    (record) => record.sessionOwnerKey === session.ownerKey && !record.retired && !record.consumed,
   );
   const completed = candidates.filter((record) => record.outcome === 'completed');
   if (completed.length === 1) {
@@ -879,23 +940,38 @@ function emitModelTimingSummaryMark(manager: SessionManager, session: SessionSta
   });
 }
 
+// Compare compacted transcripts without storing disabled prompt text or
+// a reusable digest that could be matched against a prompt dictionary.
+const promptKey = randomBytes(32);
+function promptTag(text: string): string {
+  return createHmac('sha256', promptKey).update(text).digest('hex');
+}
+
 /** Convert an OpenClaw llm_input event into the buffered request record. */
 function createInputRecord(
+  manager: SessionManager,
   session: SessionState,
   event: PluginHookLlmInputEvent,
   observedAtMicros: number,
 ): LlmInputRecord {
+  const prompt = manager.config.capture.includePrompts ? bounded(manager, event.prompt, '') : '';
   return {
     sessionOwnerKey: session.ownerKey,
     sessionId: event.sessionId,
     runId: event.runId,
     provider: event.provider,
     model: event.model,
-    prompt: event.prompt,
-    historyMessages: snapshotMessages(event.historyMessages),
+    prompt,
+    historyLength: event.historyMessages.length,
+    ...(!prompt && event.prompt && event.historyMessages.length
+      ? { promptTag: promptTag(event.prompt) } : {}),
+    historyMessages: bounded(manager, captureHistory(
+      event.historyMessages.slice(-manager.config.correlation.maxRecordsPerKey), manager.config.capture,
+    ), []),
     imagesCount: event.imagesCount,
     observedAtMs: observedAtMicros / 1000,
-    ...(event.systemPrompt === undefined ? {} : { systemPrompt: event.systemPrompt }),
+    ...(manager.config.capture.includePrompts && event.systemPrompt
+      ? { systemPrompt: bounded(manager, event.systemPrompt, '') } : {}),
   };
 }
 
@@ -905,13 +981,15 @@ function existingSessionForMessageWrite(
   event: PluginHookBeforeMessageWriteEvent,
   ctx: PluginHookBeforeMessageWriteContext,
 ): SessionState | undefined {
-  const key = resolveSessionOwnerKey(manager.state, {
+  const key = existingHookOwner(manager.state, {
     sessionKey: event.sessionKey ?? ctx.sessionKey,
   });
   if (key === undefined) {
+    if (event.sessionKey ?? ctx.sessionKey) manager.state.counters.skippedEvents += 1;
     return undefined;
   }
   const session = manager.state.sessions.get(key);
+  if (session?.rootClosed || session?.closePromise) return;
   const sessionKey = event.sessionKey ?? ctx.sessionKey;
   if (session && session.sessionKey === undefined && sessionKey !== undefined) {
     session.sessionKey = sessionKey;
@@ -968,10 +1046,16 @@ function finalOutputFromAgentEnd(
   messages: unknown[],
   event: PluginHookAgentEndEvent,
   runId: string | undefined,
-  includeResponses: boolean,
+  manager: SessionManager,
+  session: SessionState,
 ): JsonRecord | undefined {
-  const lastText = includeResponses ? lastAssistantText(messages) : undefined;
-  if (lastText) {
+  const lastText = manager.config.capture.includeResponses ? lastAssistantText(messages) : undefined;
+  if (lastText && lastText.length > 65536) {
+    session.replay.replies.reject(runId ?? null);
+    manager.state.counters.oversizedPayloads += 1;
+    manager.state.counters.skippedEvents += 1;
+  }
+  if (lastText && lastText.length <= 65536) {
     return toJsonRecord({
       content: lastText,
       source: 'openclaw.agent_end',
@@ -984,7 +1068,7 @@ function finalOutputFromAgentEnd(
       source: 'openclaw.agent_end',
       runId,
       success: event.success,
-      hasError: event.error ? true : undefined,
+      hasError: true,
     });
   }
   return undefined;
@@ -996,32 +1080,43 @@ function hasTrajectoryReplay(session: SessionState, runId?: string): boolean {
 }
 
 /** A single bounded owner for the input snapshot and both output paths. */
-function replayTurn(session: SessionState, key: string | null): ReplayTurn {
-  return session.replay.acquire(key, () => ({ unmatchedDirect: [], history: [], pending: [] }),
-    oldest => session.replay.turns.delete(oldest));
+function replayTurn(manager: SessionManager, session: SessionState, key: string | null): ReplayTurn {
+  const now = nowMicros() / 1000;
+  const turn = session.replay.acquire(key, () => ({
+    unmatchedDirect: [], history: [], pending: [], observedAtMs: now,
+  }), oldest => {
+    manager.state.counters.capacityDrops += 1;
+    session.turnHistoryIncomplete = true;
+    dropTurn(manager.state, session, oldest, now + manager.config.correlation.recordTtlMs);
+  });
+  turn.observedAtMs = now;
+  return turn;
 }
 
-/** Snapshot messages into JSON-compatible values before storing them for later replay. */
-function snapshotMessages(messages: unknown[]): unknown[] {
-  const snapshot = toJsonValue(messages);
-  return Array.isArray(snapshot) ? snapshot : [];
+// Discard oversize projections intact. Truncation can split a redaction match.
+function bounded<T>(manager: SessionManager, value: T, empty: T): T {
+  if (JSON.stringify(value).length <= 65536) return value;
+  manager.state.counters.skippedEvents += 1;
+  manager.state.counters.oversizedPayloads += 1;
+  return empty;
 }
 
 /** Trim agent_end messages to only the current run's trajectory when a snapshot exists. */
 function currentRunAgentMessages(inputSnapshot: LlmInputRecord | undefined, messages: unknown[]): unknown[] {
-  if (!inputSnapshot || inputSnapshot.historyMessages.length <= 0) {
+  const length = inputSnapshot?.historyLength ?? inputSnapshot?.historyMessages.length ?? 0;
+  if (!inputSnapshot || length <= 0) {
     return messages;
   }
-  if (inputSnapshot.historyMessages.length <= messages.length) {
-    return messages.slice(inputSnapshot.historyMessages.length);
+  if (length <= messages.length) {
+    return messages.slice(length);
   }
-  const promptIndex = findCurrentPromptIndex(messages, inputSnapshot.prompt);
+  const promptIndex = findCurrentPromptIndex(messages, inputSnapshot);
   return promptIndex === undefined ? [] : messages.slice(promptIndex);
 }
 
 /** Find the current prompt in a full message transcript. */
-function findCurrentPromptIndex(messages: unknown[], prompt: string): number | undefined {
-  if (!prompt) {
+function findCurrentPromptIndex(messages: unknown[], input: LlmInputRecord): number | undefined {
+  if (!input.prompt && !input.promptTag) {
     return undefined;
   }
   for (let index = messages.length - 1; index >= 0; index -= 1) {
@@ -1029,7 +1124,8 @@ function findCurrentPromptIndex(messages: unknown[], prompt: string): number | u
     if (!isRecord(message) || message.role !== 'user') {
       continue;
     }
-    if (extractTextBlocks(message).join('\n') === prompt) {
+    const text = extractTextBlocks(message).join('\n');
+    if (input.promptTag ? promptTag(text) === input.promptTag : text === input.prompt) {
       return index;
     }
   }
@@ -1060,20 +1156,17 @@ function findModelCall(
 ): ModelCallRecord | undefined {
   return manager.state.modelCallsByCallId.get(modelTimingKey(event))?.find((record) =>
     record.sessionOwnerKey === session.ownerKey && record.provider === event.provider && record.model === event.model,
-  );
+  ) ?? manager.state.modelTimingsByLlmKey.get(modelTimingLlmKey({
+    sessionId: session.ownerKey, runId: event.runId, provider: event.provider, model: event.model,
+  }))?.find((record) => record.callId === event.callId);
 }
 
 /** Insert a pending output and clear timers for any evicted records. */
 function insertPendingOutput(manager: SessionManager, key: string, record: PendingLlmOutputRecord): void {
-  const records = manager.state.llmOutputsPendingInput.get(key) ?? [];
-  records.push(record);
-  while (records.length > manager.config.correlation.maxRecordsPerKey) {
-    const evicted = records.shift();
-    if (evicted) {
-      clearPendingTimer(evicted);
-    }
-  }
-  manager.state.llmOutputsPendingInput.set(key, records);
+  insertBoundedRecord(
+    manager.state, manager.state.llmOutputsPendingInput, key, record,
+    manager.config.correlation.maxRecordsPerKey, clearPendingTimer,
+  );
 }
 
 /** Remove and return the first record matching a predicate from a keyed map. */

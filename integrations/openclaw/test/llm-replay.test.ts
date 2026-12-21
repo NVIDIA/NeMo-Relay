@@ -595,6 +595,15 @@ describe('LLM replay', () => {
     assert.equal(pending.timer, undefined);
   });
 
+  it('replays an admitted output during gateway drain', async () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf, { llmOutputGraceMs: 10_000 });
+    backend.onLlmOutput(llmOutput(), { sessionId: 'session-1' });
+    await backend.drainForGatewayStop('shutdown');
+    assert.equal(nf.calls.llmCallEnd.length, 1);
+    assert.equal(backend.state().sessions.size, 0);
+  });
+
   it('drains pending llm output with placeholder request on session end', async () => {
     const nf = createNemoRelayRuntime();
     const backend = createBackend(nf, { llmOutputGraceMs: 10_000 });
@@ -632,6 +641,19 @@ describe('LLM replay', () => {
     backend.onLlmOutput({ ...llmOutput(), assistantTexts: [''] }, {});
     assert.equal((nf.calls.llmCallEnd[0]?.response as ReplayResponse).choices[0].message.content, 'actual reply');
   });
+
+  for (const usage of [{}, { input: 1.5 }, { input: 9 }]) {
+    it(`uses valid summary counters or falls back to transcript usage for ${JSON.stringify(usage)}`, () => {
+      const nf = createNemoRelayRuntime();
+      const backend = createBackend(nf);
+      backend.onLlmInput(llmInput(), {});
+      backend.onBeforeMessageWrite({ message: {
+        role: 'assistant', provider: 'openai', model: 'gpt-4', content: 'reply', usage: { input: 3 },
+      } }, { sessionKey: 'session-1' });
+      backend.onLlmOutput({ ...llmOutput(), assistantTexts: [], usage }, {});
+      assert.equal((nf.calls.llmCallEnd[0]?.response as ReplayResponse).usage?.prompt_tokens, usage.input === 9 ? 9 : 3);
+    });
+  }
 
   it('recovers one transcript reply from an empty summary without timing hooks', () => {
     const nf = createNemoRelayRuntime();
@@ -1090,12 +1112,12 @@ describe('LLM replay', () => {
     const backend = createBackend(nf);
 
     try {
-      Date.now = () => 1_000;
+      Date.now = () => now() - 1_000;
       backend.onLlmInput(
         { ...llmInput(), runId: 'old-run', prompt: 'old question' },
         { runId: 'old-run', sessionId: 'session-1' },
       );
-      Date.now = () => 2_000;
+      Date.now = now;
       backend.onLlmInput(
         { ...llmInput(), runId: 'run-1', prompt: 'current question' },
         { runId: 'run-1', sessionId: 'session-1' },
@@ -1407,7 +1429,7 @@ describe('LLM replay', () => {
 
   it('owns the deferred answer while another queued output opens a turn', () => {
     const nf = createNemoRelayRuntime();
-    const backend = createBackend(nf, { maxRecordsPerKey: 1 });
+    const backend = createBackend(nf, { maxRecordsPerKey: 4 });
     const sessionKey = 'agent:child:subagent:answer';
     const ctx = { sessionKey, sessionId: 'session-1' };
     backend.onSessionStart({ sessionId: 'parent' }, { sessionId: 'parent' });
@@ -1420,6 +1442,9 @@ describe('LLM replay', () => {
     backend.onLlmOutput({ ...llmOutput(), assistantTexts: ['saved answer'] }, ctx);
     backend.onLlmOutput({ ...llmOutput(), runId: 'b' }, ctx);
     backend.onAgentEnd({ runId: 'run-1', messages: [], success: true }, ctx);
+    // The queue has room for the three callbacks and the end mark.
+    // Force pressure on the independent turn cache before delivery.
+    for (const runId of ['c', 'd', 'e']) backend.onLlmInput({ ...llmInput(), runId }, ctx);
     backend.onSubagentSpawned({
       childSessionKey: sessionKey, agentId: 'child', mode: 'run', threadRequested: false, runId: 'run-1',
     }, { requesterSessionKey: 'parent', childSessionKey: sessionKey, runId: 'run-1' });
@@ -1654,6 +1679,282 @@ describe('LLM replay', () => {
     }
   });
 
+  it('keeps oversized tool attempts without attaching their timing to the answer', () => {
+    for (const direct of [false, true]) {
+      const nf = createNemoRelayRuntime();
+      const backend = createBackend(nf, {}, { stripToolArgs: false });
+      const ctx = { sessionId: 'session-1' };
+      const toolCalls = [{ id: 'abc', name: 'read', arguments: { path: 'secret'.repeat(12000) } }];
+      backend.onLlmInput(llmInput(), ctx);
+      backend.onModelCallEnded(modelEnded('tool', 1), ctx);
+      if (direct) backend.onLlmOutput({ ...llmOutput(), assistantTexts: [], assistantToolCalls: toolCalls }, ctx);
+      for (const fields of [{ toolCalls }, { content: 'reply' }]) {
+        if (fields.content) backend.onModelCallEnded(modelEnded('answer', 1), ctx);
+        backend.onBeforeMessageWrite({
+          message: { role: 'assistant', provider: 'openai', model: 'gpt-4', ...fields },
+        }, { sessionKey: ctx.sessionId });
+      }
+      backend.onAgentEnd({ runId: 'run-1', messages: [], success: true }, ctx);
+      assert.deepEqual(nf.calls.llmCallEnd.map(c => (c.metadata as { callId: string }).callId), ['tool', 'answer']);
+      assert.match(JSON.stringify(nf.calls.llmCallEnd[1]?.response), /reply/);
+      assert.match(JSON.stringify(nf.calls.llmCallEnd[0]?.response), /"finish_reason":"tool_calls"/);
+      assert.doesNotMatch(JSON.stringify(nf.calls.llmCallEnd), /secret/);
+    }
+  });
+
+  it('keeps a capacity-evicted run in competition after its timed write is removed', () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf, { maxRecordsPerKey: 1 });
+    const ctx = { sessionId: 'session-1' };
+    const write = (content: string) => backend.onBeforeMessageWrite({
+      message: { role: 'assistant', provider: 'openai', model: 'gpt-4', content },
+    }, { sessionKey: ctx.sessionId });
+    backend.onLlmInput(llmInput(), ctx);
+    backend.onModelCallEnded(modelEnded('old', 1), ctx);
+    write('original');
+    backend.onLlmInput({ ...llmInput(), runId: 'next' }, ctx);
+    write('late');
+    backend.onModelCallEnded({ ...modelEnded('new', 1), runId: 'next' }, ctx);
+    backend.onAgentEnd({ runId: 'next', messages: [], success: true }, ctx);
+    assert.equal(nf.calls.llmCallEnd.length, 0);
+  });
+
+  it('never shifts retained completions across a missing first timing on overflow', async () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf, { maxRecordsPerKey: 2 });
+    const ctx = { sessionId: 'session-1' };
+    backend.onLlmInput(llmInput(), ctx);
+    for (const content of ['untimed', 'first', 'second']) {
+      if (content !== 'untimed') backend.onModelCallEnded(modelEnded(content, 1), ctx);
+      backend.onBeforeMessageWrite({
+        message: { role: 'assistant', provider: 'openai', model: 'gpt-4', content },
+      }, { sessionKey: ctx.sessionId });
+    }
+    backend.onAgentEnd({ runId: 'run-1', messages: [], success: true }, ctx);
+    await backend.stop('test');
+    assert.equal(nf.calls.llmCallEnd.length, 0);
+    const diagnostic = nf.calls.event.find(e => e.name === 'openclaw.model_call_timing_unmatched');
+    assert.deepEqual(diagnostic?.data, { count: 2, sampleCallIds: ['first', 'second'] });
+  });
+
+  it('preserves an independent model’s queued reply when another sequence overflows', () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf, { maxRecordsPerKey: 2 });
+    const ctx = { sessionId: 'session-1' };
+    backend.onLlmInput(llmInput(), ctx);
+    for (const model of ['gpt-4', 'other', 'gpt-4']) {
+      if (model === 'other') backend.onModelCallEnded({ ...modelEnded('independent', 1), model }, ctx);
+      backend.onBeforeMessageWrite({
+        message: { role: 'assistant', provider: 'openai', model, content: model },
+      }, { sessionKey: ctx.sessionId });
+    }
+    backend.onAgentEnd({ runId: 'run-1', messages: [], success: true }, ctx);
+    assert.deepEqual(nf.calls.llmCallEnd.map(call => (call.metadata as { callId: string }).callId), ['independent']);
+  });
+
+  it('keeps an uncertain overflow timing available for unpaired diagnostics', async () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf, { maxRecordsPerKey: 1 });
+    const ctx = { sessionId: 'session-1' };
+    backend.onLlmInput(llmInput(), ctx);
+    for (const content of ['old', 'new']) {
+      if (content === 'new') backend.onModelCallEnded(modelEnded('only', 1), ctx);
+      backend.onBeforeMessageWrite({
+        message: { role: 'assistant', provider: 'openai', model: 'gpt-4', content },
+      }, { sessionKey: ctx.sessionId });
+    }
+    backend.onAgentEnd({ runId: 'run-1', messages: [], success: true }, ctx);
+    await backend.stop('test');
+    assert.equal(nf.calls.llmCallEnd.length, 0);
+    assert.ok(nf.calls.event.some(event => event.name === 'openclaw.model_call_timing_unpaired'));
+  });
+
+  it('rotates anonymous user history without losing the next run’s write', () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf, { maxRecordsPerKey: 1 });
+    const ctx = { sessionId: 'session-1' };
+    backend.onSessionStart(ctx, ctx);
+    for (const content of ['one', 'two']) {
+      backend.onBeforeMessageWrite({ message: { role: 'user', content } }, { sessionKey: ctx.sessionId });
+    }
+    const state = backend.state();
+    assert.equal(state.counters.capacityDrops, 0);
+    assert.equal(state.counters.skippedEvents, 0);
+    state.sessions.get(ctx.sessionId)!.replay.turns.get(null)!.observedAtMs = 0;
+    backend.onLlmInput(llmInput(), ctx);
+    backend.onModelCallEnded(modelEnded('first', 1), ctx);
+    backend.onBeforeMessageWrite({
+      message: { role: 'assistant', provider: 'openai', model: 'gpt-4', content: 'reply' },
+    }, { sessionKey: ctx.sessionId });
+    backend.onAgentEnd({ runId: 'run-1', messages: [], success: true }, ctx);
+    assert.equal(nf.calls.llmCallEnd.length, 1);
+  });
+
+  it('does not give an expired run’s untimed reply to a surviving run', () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf);
+    const ctx = { sessionId: 'session-1' };
+    for (const runId of ['expired', 'run-1']) backend.onLlmInput({ ...llmInput(), runId }, ctx);
+    backend.state().sessions.get(ctx.sessionId)!.replay.turns.get('expired')!.observedAtMs = 0;
+    backend.onBeforeMessageWrite({
+      message: { role: 'assistant', provider: 'openai', model: 'gpt-4', content: 'old reply' },
+    }, { sessionKey: ctx.sessionId });
+    backend.onModelCallEnded(modelEnded('new', 1), ctx);
+    backend.onAgentEnd({ runId: 'run-1', messages: [], success: true }, ctx);
+    assert.equal(nf.calls.llmCallEnd.length, 0);
+  });
+
+  it('keeps a tool timing on its attempt with response capture disabled', () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf, {}, { includeResponses: false });
+    const ctx = { sessionId: 'session-1' };
+    backend.onLlmInput(llmInput(), ctx);
+    backend.onModelCallEnded(modelEnded('tool', 1), ctx);
+    for (const fields of [{ toolCalls: [{ id: 'abc', name: 'read' }] }, { content: 'private answer' }]) {
+      backend.onBeforeMessageWrite({
+        message: { role: 'assistant', provider: 'openai', model: 'gpt-4', ...fields },
+      }, { sessionKey: ctx.sessionId });
+    }
+    backend.onLlmOutput({ ...llmOutput(), assistantTexts: [] }, ctx);
+    backend.onAgentEnd({ runId: 'run-1', success: true, messages: [] }, ctx);
+    assert.equal(nf.calls.llmCallEnd.length, 2);
+    assert.match(JSON.stringify(nf.calls.llmCallEnd[0]?.response), /"finish_reason":"tool_calls"/);
+    assert.equal((nf.calls.llmCallEnd[0]?.metadata as { callId: string }).callId, 'tool');
+    assert.doesNotMatch(JSON.stringify(nf.calls.llmCallEnd), /private answer/);
+  });
+
+  it('never substitutes a different provisional answer for a size rejection', async () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf);
+    const ctx = { sessionId: 'session-1' };
+    for (const [runId, lastAssistantMessage] of [['other', 'wrong'], ['current', 'x'.repeat(65537)]] as const) {
+      backend.onBeforeAgentFinalize({ ...ctx, runId, lastAssistantMessage, stopHookActive: false }, ctx);
+    }
+    backend.onAgentEnd({ runId: 'empty', success: true, messages: [] }, ctx);
+    backend.onAgentEnd({ runId: 'other', success: true, messages: [] }, ctx);
+    await backend.onSessionEnd({ ...ctx, messageCount: 2 }, ctx);
+    assert.doesNotMatch(JSON.stringify(nf.calls.popScope), /wrong/);
+  });
+
+  for (const eviction of ['expiry', 'capacity', 'overflow']) {
+    it(`retires the old timing when a write is removed by ${eviction}`, () => {
+      const nf = createNemoRelayRuntime();
+      const backend = createBackend(nf, { maxRecordsPerKey: 1 });
+      const ctx = { sessionId: 'session-1' };
+      const write = (content: string) => backend.onBeforeMessageWrite({
+        message: { role: 'assistant', provider: 'openai', model: 'gpt-4', content },
+      }, { sessionKey: ctx.sessionId });
+      backend.onLlmInput(llmInput(), ctx);
+      write('old');
+      backend.onModelCallEnded(modelEnded('old', 1), ctx);
+      if (eviction === 'expiry') backend.state().sessions.get(ctx.sessionId)!.replay.turns.get('run-1')!.observedAtMs = 0;
+      if (eviction === 'capacity') {
+        backend.onLlmInput({ ...llmInput(), runId: 'other' }, ctx);
+        backend.onLlmInput(llmInput(), ctx);
+      }
+      if (eviction === 'expiry') backend.onLlmInput(llmInput(), ctx);
+      write('new');
+      backend.onAgentEnd({ runId: 'run-1', messages: [], success: true }, ctx);
+      assert.equal(nf.calls.llmCallEnd.length, 0);
+    });
+  }
+
+  for (const expired of [false, true]) {
+    it(`rejects late writes after losing an unmatched timing with expiry=${expired}`, () => {
+      const nf = createNemoRelayRuntime();
+      const backend = createBackend(nf, { maxRecordsPerKey: 1 });
+      const ctx = { sessionId: 'session-1' };
+      backend.onModelCallEnded(modelEnded('old', 1), ctx);
+      if (expired) {
+        backend.state().sessions.get(ctx.sessionId)!.replay.turns.get('run-1')!.observedAtMs = 0;
+        for (const records of backend.state().modelTimingsByLlmKey.values()) {
+          for (const timing of records) timing.observedAtMs = 0;
+        }
+      }
+      const runId = expired ? 'other-run' : 'run-1';
+      backend.onModelCallEnded({ ...modelEnded('new', 1), runId }, ctx);
+      for (const content of ['old reply', 'new reply']) {
+        if (content === 'new reply') backend.state().sessions.get(ctx.sessionId)!.timingGaps?.clear();
+        backend.onBeforeMessageWrite({
+          message: { role: 'assistant', provider: 'openai', model: 'gpt-4', content },
+        }, { sessionKey: ctx.sessionId });
+      }
+      backend.onAgentEnd({ runId, messages: [], success: true }, ctx);
+      assert.equal(nf.calls.llmCallEnd.length, 0);
+      assert.equal(backend.state().counters.skippedEvents, 2);
+    });
+  }
+
+  for (const overlap of [false, true]) {
+    it(`keeps FIFO timing attribution safe after key eviction with overlap=${overlap}`, () => {
+      const nf = createNemoRelayRuntime();
+      const backend = createBackend(nf);
+      const ctx = { sessionId: 'session-1' };
+      const write = (content: string) => backend.onBeforeMessageWrite({
+        message: { role: 'assistant', provider: 'openai', model: 'gpt-4', content },
+      }, { sessionKey: ctx.sessionId });
+      backend.onModelCallEnded(modelEnded('old', 1), ctx);
+      if (overlap) backend.state().sessions.get(ctx.sessionId)!.replay.turns.get('run-1')!.observedAtMs = 0;
+      else write('old reply');
+      for (let i = 0; i < 512; i++) {
+        backend.onModelCallEnded({ ...modelEnded(String(i), 1), sessionId: 'other', runId: String(i) }, {});
+      }
+      const runId = overlap ? 'other-run' : 'run-1';
+      backend.onModelCallEnded({ ...modelEnded('new', 1), runId }, ctx);
+      write('new reply');
+      backend.onAgentEnd({ runId, messages: [], success: true }, ctx);
+      assert.equal(nf.calls.llmCallEnd.length, overlap ? 0 : 1);
+      if (!overlap) {
+        assert.match(JSON.stringify(nf.calls.llmCallEnd[0]?.response), /new reply/);
+        assert.equal((nf.calls.llmCallEnd[0]?.metadata as { callId: string }).callId, 'new');
+      }
+    });
+  }
+
+  it('counts live timings from expired turns when attributing a runless write', () => {
+    const backend = createBackend(createNemoRelayRuntime());
+    const ctx = { sessionId: 'session-1' };
+    for (const runId of ['first', 'second']) {
+      backend.onLlmInput({ ...llmInput(), runId }, ctx);
+      backend.onModelCallEnded({ ...modelEnded(runId, 1), runId }, ctx);
+    }
+    const turns = backend.state().sessions.get(ctx.sessionId)!.replay.turns;
+    turns.get('first')!.observedAtMs = 0;
+    backend.onBeforeMessageWrite({
+      message: { role: 'assistant', provider: 'openai', model: 'gpt-4', content: 'ambiguous' },
+    }, { sessionKey: ctx.sessionId });
+    assert.equal(turns.has('first'), false);
+    assert.equal(turns.get('second')!.pending.length, 0);
+    assert.equal(backend.state().counters.skippedEvents, 1);
+  });
+
+  it('retains call attribution without buffering disabled summary text', () => {
+    for (const fallback of [false, true]) {
+      const nf = createNemoRelayRuntime();
+      const backend = createBackend(nf, {}, { includeResponses: false });
+      const ctx = { sessionId: 'session-1' };
+      backend.onModelCallEnded(modelEnded('tool', 1), ctx);
+      backend.onBeforeMessageWrite({
+        message: { role: 'assistant', provider: 'openai', model: 'gpt-4', toolCalls: [{ id: 'abc', name: 'read' }] },
+      }, { sessionKey: ctx.sessionId });
+      backend.onModelCallEnded(modelEnded('answer', 1), ctx);
+      backend.onLlmOutput({
+        ...llmOutput(), assistantTexts: fallback ? [] : ['private reply'],
+        ...(fallback ? { lastAssistant: { role: 'assistant', content: 'private reply' } } : {}),
+      }, ctx);
+      assert.doesNotMatch(JSON.stringify([...backend.state().llmOutputsPendingInput.values()].flat()
+        .map(record => record.event)), /private reply/);
+      backend.onLlmInput(llmInput(), ctx);
+      backend.onBeforeMessageWrite({
+        message: { role: 'assistant', provider: 'openai', model: 'gpt-4', content: 'private reply' },
+      }, { sessionKey: ctx.sessionId });
+      backend.onAgentEnd({ runId: 'run-1', messages: [], success: true }, ctx);
+      assert.deepEqual(nf.calls.llmCallEnd.map(c => (c.metadata as { callId: string }).callId), ['tool', 'answer']);
+      assert.match(JSON.stringify(nf.calls.llmCallEnd[0]?.response), /read/);
+      assert.doesNotMatch(JSON.stringify(nf.calls.llmCallEnd), /private reply/);
+    }
+  });
+
   it('pairs a summary between tool and final writes with the final timing', () => {
     const nf = createNemoRelayRuntime();
     const backend = createBackend(nf);
@@ -1785,6 +2086,7 @@ describe('LLM replay', () => {
 
     const session = backend.state().sessions.get('session-1');
     assert.deepEqual([...(session?.replay.turns.keys() ?? [])], ['run-2', 'run-3']);
+    assert.equal(backend.state().counters.capacityDrops, 1);
   });
 
   it('emits unpaired mark for model_call_started without matching end on session drain', async () => {
@@ -1835,6 +2137,204 @@ describe('LLM replay', () => {
     assert.equal('systemPrompt' in request.content, false);
     assert.deepEqual(request.content.messages, []);
     assert.equal(request.content.imagesCount, 1);
+  });
+
+  it('projects sensitive fields before buffering inputs, writes, and grace timers', async () => {
+    const backend = createBackend(createNemoRelayRuntime(), {}, { includePrompts: false, includeResponses: false });
+    const ctx = { runId: 'run-1', sessionId: 'session-1' };
+    const call = { type: 'toolCall', name: 'read', arguments: { path: 'secret' } };
+    const message = { role: 'assistant', provider: 'openai', model: 'gpt-4',
+      content: [call, { type: 'text', text: 'secret' }] };
+    backend.onLlmInput({ ...llmInput(), prompt: 'secret', historyMessages: [message] }, ctx);
+    backend.onBeforeMessageWrite({ message }, { sessionKey: ctx.sessionId });
+    backend.onLlmOutput({ ...llmOutput(), runId: 'late', lastAssistant: message, assistantTexts: ['secret'] }, ctx);
+    const state = backend.state();
+    const turns = [...state.sessions.values()][0]!.replay.turns;
+    const pending = [...state.llmOutputsPendingInput.values()][0]![0]!;
+    assert.doesNotMatch(JSON.stringify([[...turns.values()], pending.event]), /secret/);
+    await backend.stop('test');
+  });
+
+  it('isolates reused run IDs and refuses ambiguous run-only cleanup', async () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf);
+    for (const sessionId of ['first', 'second']) {
+      const ctx = { sessionId, runId: 'first' };
+      backend.onLlmInput({ ...llmInput(), ...ctx, prompt: sessionId }, ctx);
+      backend.onLlmOutput({ ...llmOutput(), ...ctx }, ctx);
+    }
+    assert.equal(backend.state().sessions.size, 2);
+    assert.deepEqual(nf.calls.llmCall.map(call => (call.metadata as { sessionId: string }).sessionId),
+      ['first', 'second']);
+    await backend.cleanupSession({ runId: 'first', reason: 'reset' });
+    assert.equal(nf.calls.popScope.length, 0);
+    await backend.onSessionEnd({ sessionId: 'first', messageCount: 1 }, { sessionId: 'first' });
+    await backend.cleanupSession({ runId: 'first', reason: 'reset' });
+    assert.equal(nf.calls.popScope.length, 1);
+    await backend.onSessionEnd({ sessionId: 'second', messageCount: 1 }, { sessionId: 'second' });
+    assert.equal(nf.calls.popScope.length, 2);
+    assert.equal(backend.state().runOwners.size, 0);
+  });
+
+  it('skips queued direct replay after deferred writes succeed', () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf);
+    const sessionKey = 'agent:child:subagent:queued';
+    const ctx = { sessionKey, sessionId: 'session-1', runId: 'run-1' };
+    backend.onSessionStart({ sessionId: 'parent' }, { sessionId: 'parent' });
+    backend.onLlmInput(llmInput(), ctx);
+    backend.onAfterToolCall({ toolName: 'read', params: {} }, ctx);
+    backend.onModelCallEnded(modelEnded('first', 1), ctx);
+    backend.onBeforeMessageWrite({
+      message: { role: 'assistant', provider: 'openai', model: 'gpt-4', content: 'reply' },
+    }, { sessionKey });
+    backend.onAgentEnd({ messages: [], success: true }, ctx);
+    backend.onLlmOutput(llmOutput(), ctx);
+    backend.onSubagentSpawned({
+      childSessionKey: sessionKey, agentId: 'child', mode: 'run', threadRequested: false, runId: ctx.runId,
+    }, { requesterSessionKey: 'parent', childSessionKey: sessionKey, runId: ctx.runId });
+    assert.equal(nf.calls.llmCallEnd.length, 1);
+    assert.match(JSON.stringify(nf.calls.llmCallEnd[0]?.response), /reply/);
+  });
+
+  it('allows late direct replay when deferred write replay was dropped', () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf, { maxRecordsPerKey: 1 });
+    const sessionKey = 'agent:child:subagent:queued';
+    const ctx = { sessionKey, sessionId: 'session-1', runId: 'run-1' };
+    backend.onSessionStart({ sessionId: 'parent' }, { sessionId: 'parent' });
+    backend.onLlmInput(llmInput(), ctx);
+    backend.onAfterToolCall({ toolName: 'read', params: {} }, ctx);
+    backend.onModelCallEnded(modelEnded('first', 1), ctx);
+    backend.onBeforeMessageWrite({
+      message: { role: 'assistant', provider: 'openai', model: 'gpt-4', content: 'reply' },
+    }, { sessionKey });
+    backend.onAgentEnd({ messages: [], success: true }, ctx);
+    assert.ok(backend.state().counters.capacityDrops > 0);
+    assert.equal(backend.state().sessions.get(ctx.sessionId)?.replay.phase(ctx.runId), 'recoverable');
+    backend.onSubagentSpawned({
+      childSessionKey: sessionKey, agentId: 'child', mode: 'run', threadRequested: false, runId: ctx.runId,
+    }, { requesterSessionKey: 'parent', childSessionKey: sessionKey, runId: ctx.runId });
+    backend.onLlmOutput(llmOutput(), ctx);
+    assert.equal(nf.calls.llmCallEnd.length, 1);
+    assert.match(JSON.stringify(nf.calls.llmCallEnd[0]?.response), /"hi"/);
+  });
+
+  it('keeps a shared run ambiguous after capacity pressure', async () => {
+    const backend = createBackend(createNemoRelayRuntime());
+    for (let i = 0; i <= 512; i++) backend.onLlmInput({ ...llmInput(), runId: String(i) }, {});
+    backend.onLlmInput({ ...llmInput(), sessionId: 'other', runId: '0' }, {});
+    await backend.cleanupSession({ runId: '0', reason: 'reset' });
+    assert.equal(backend.state().sessions.size, 2);
+    assert.equal(backend.state().runOwners.size, 512);
+  });
+
+  it('deduplicates a completion after only its call index entry was evicted', () => {
+    const backend = createBackend(createNemoRelayRuntime());
+    backend.onModelCallEnded(modelEnded('first', 1), {});
+    for (let i = 0; i < 512; i++) backend.onModelCallStarted(modelStarted(String(i)), {});
+    backend.onModelCallEnded(modelEnded('first', 2), {});
+    assert.equal([...backend.state().modelTimingsByLlmKey.values()].flat().length, 1);
+  });
+
+  it('bounds the initial history including the current prompt', () => {
+    const backend = createBackend(createNemoRelayRuntime(), { maxRecordsPerKey: 1 });
+    backend.onLlmInput({ ...llmInput(), historyMessages: [{ role: 'user', content: 'earlier' }] }, {});
+    const turn = backend.state().sessions.get('session-1')?.replay.turns.get('run-1');
+    assert.equal(turn?.history.length, 1);
+    assert.doesNotMatch(JSON.stringify(turn?.history), /earlier/);
+  });
+
+  it('locates an oversized prompt after compaction without buffering its text', () => {
+    const backend = createBackend(createNemoRelayRuntime());
+    const ctx = { sessionId: 'session-1', runId: 'run-1' };
+    const prompt = 'secret'.repeat(12000);
+    backend.onLlmInput({ ...llmInput(), prompt, historyMessages: Array(10).fill({}) }, ctx);
+    const session = backend.state().sessions.get(ctx.sessionId)!;
+    assert.doesNotMatch(JSON.stringify([...session.replay.turns.values()]), /secret/);
+    backend.onAgentEnd({ success: true, messages: [
+      { role: 'user', content: prompt }, { role: 'assistant', content: 'answer' },
+    ] }, ctx);
+    assert.equal(session.replay.replies.current?.content, 'answer');
+  });
+
+  it('rejects stale transcript fallback after expiry markers overflow', () => {
+    const backend = createBackend(createNemoRelayRuntime(), { maxRecordsPerKey: 600 });
+    const ctx = { sessionId: 'session-1' };
+    for (let i = 0; i < 513; i++) backend.onLlmInput({ ...llmInput(), runId: String(i) }, ctx);
+    const session = backend.state().sessions.get(ctx.sessionId)!;
+    for (const turn of session.replay.turns.values()) turn.observedAtMs = 0;
+    backend.onAgentEnd({ runId: '0', success: true, messages: [{ role: 'assistant', content: 'old' }] }, ctx);
+    assert.equal(session.replay.replies.current, undefined);
+  });
+
+  it('matches a compacted transcript without retaining hidden prompts', () => {
+    const backend = createBackend(createNemoRelayRuntime(), {}, { includePrompts: false });
+    const ctx = { sessionId: 'session-1', runId: 'run-1' };
+    backend.onLlmInput({ ...llmInput(), prompt: 'secret', historyMessages: Array(10).fill({}) }, ctx);
+    const session = backend.state().sessions.get(ctx.sessionId)!;
+    assert.doesNotMatch(JSON.stringify([...session.replay.turns.values()]), /secret/);
+    backend.onAgentEnd({ success: true, messages: [
+      { role: 'user', content: 'secret' }, { role: 'assistant', content: 'answer' },
+    ] }, ctx);
+    assert.equal(session.replay.replies.current?.content, 'answer');
+    const marks = backend.state().counters.marksEmitted;
+    backend.onBeforeAgentFinalize({ ...ctx, runId: 'next', lastAssistantMessage: 'x'.repeat(65537), stopHookActive: false }, ctx);
+    assert.equal(backend.state().counters.marksEmitted, marks + 1);
+    assert.equal(session.replay.replies.current, undefined);
+  });
+
+  it('retains session-key cleanup after run ID churn', async () => {
+    const backend = createBackend(createNemoRelayRuntime());
+    backend.onSessionStart({ sessionId: 'session-1', sessionKey: 'stable' }, { sessionId: 'session-1' });
+    for (let i = 0; i < 520; i++) backend.onLlmInput({ ...llmInput(), runId: String(i) }, {});
+    await backend.cleanupSession({ sessionKey: 'stable', reason: 'reset' });
+    assert.equal(backend.state().sessions.size, 0);
+    assert.equal(backend.state().sessionAliases.size, 0);
+  });
+
+  it('discards expired outputs on both the grace timer and session drain without another hook', async () => {
+    for (const grace of [10, 10000]) {
+      const nf = createNemoRelayRuntime();
+      const backend = createBackend(nf, { recordTtlMs: 1, llmOutputGraceMs: grace });
+      backend.onLlmOutput(llmOutput(), {});
+      await delay(25);
+      assert.equal(backend.state().llmOutputsPendingInput.size, 0);
+      await backend.stop('test');
+      assert.equal(nf.calls.llmCall.length, 0);
+    }
+  });
+
+  it('expires idle turn snapshots as well as the input queue', async () => {
+    const backend = createBackend(createNemoRelayRuntime(), { recordTtlMs: 1 });
+    backend.onLlmInput(llmInput(), {});
+    await delay(10);
+    backend.onLlmInput({ ...llmInput(), runId: 'fresh' }, {});
+    assert.deepEqual([...backend.state().sessions.get('session-1')!.replay.turns.keys()], ['fresh']);
+    backend.onAgentEnd({ runId: 'run-1', messages: [{ role: 'assistant', content: 'old' }], success: true },
+      { sessionId: 'session-1' });
+    assert.equal(backend.state().sessions.get('session-1')!.replay.replies.current, undefined);
+  });
+
+  it('bounds distinct keys and preserves live roots under session pressure', () => {
+    const backend = createBackend(createNemoRelayRuntime(), {}, { includePrompts: false });
+    for (let i = 0; i < 520; i++) backend.onLlmInput({ ...llmInput(), runId: String(i) }, {});
+    const state = backend.state();
+    assert.equal(state.llmInputs.size, 512);
+    assert.equal(state.counters.captureSuppressed, 520);
+    for (let i = 0; i < 130; i++) backend.onLlmInput({ ...llmInput(), sessionId: 'new-' + i, runId: 'new-' + i }, {});
+    assert.equal(state.sessions.size, 128);
+    assert.ok(state.sessions.has('session-1'));
+    assert.ok(state.counters.capacityDrops > 0);
+  });
+
+  it('drops an oversized prompt without emitting a partial value', () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf);
+    backend.onLlmInput({ ...llmInput(), prompt: 'secret'.repeat(12000) }, {});
+    backend.onLlmOutput(llmOutput(), {});
+    assert.doesNotMatch(JSON.stringify(nf.calls.llmCall), /secret/);
+    assert.equal(backend.state().counters.oversizedPayloads, 1);
   });
 
   it('keeps disabled responses and stripped tool details out of history and root output', async () => {

@@ -33,7 +33,10 @@ export function replayAfterToolCall(
     observedAtMs: endMicros / 1000,
   });
 
-  const blockedDetails = blockedToolDetails(event, { runId: event.runId ?? ctx.runId });
+  const { toolName, durationMs } = event;
+  const toolCallId = event.toolCallId ?? ctx.toolCallId;
+  const runId = event.runId ?? ctx.runId;
+  const blockedDetails = blockedToolDetails(event, { runId });
   if (session && blockedDetails) {
     manager.emitCapturedUnderSession('openclaw.tool_blocked', session, () => {
       emitMark({
@@ -48,8 +51,8 @@ export function replayAfterToolCall(
           sessionId: session.sessionId,
           sessionKey: session.sessionKey,
           agentId: session.agentId,
-          runId: event.runId ?? ctx.runId,
-          toolCallId: event.toolCallId ?? ctx.toolCallId,
+          runId,
+          toolCallId,
         }),
         timestamp: endMicros,
       });
@@ -63,22 +66,19 @@ export function replayAfterToolCall(
 
   const metadata = toJsonRecord({
     source: 'openclaw.after_tool_call',
-    runId: event.runId ?? ctx.runId,
+    runId,
     sessionId: session.sessionId,
     sessionKey: session.sessionKey,
     agentId: session.agentId,
-    toolCallId: event.toolCallId ?? ctx.toolCallId,
-    durationMs: event.durationMs,
+    toolCallId,
+    durationMs,
   });
+  if (manager.config.capture.stripToolArgs || manager.config.capture.stripToolResults) {
+    manager.state.counters.captureSuppressed += 1;
+  }
   const argsPayload = toJsonValue(
     manager.config.capture.stripToolArgs
-      ? {
-          stripped: true,
-          argKeys:
-            event.params && typeof event.params === 'object' && !Array.isArray(event.params)
-              ? Object.keys(event.params)
-              : undefined,
-        }
+      ? { stripped: true }
       : (event.params ?? {}),
   );
   const endPayload = toJsonValue(
@@ -89,15 +89,20 @@ export function replayAfterToolCall(
         : { ...toolDisplayPayload(event, false), result: event.result ?? null },
   );
 
+  if (JSON.stringify([argsPayload, endPayload]).length > 65536) {
+    manager.state.counters.oversizedPayloads += 1;
+    manager.state.counters.skippedEvents += 1;
+    return;
+  }
   manager.emitCapturedUnderSession('after_tool_call', session, () => {
     const handle = manager.nf.toolCall(
-      event.toolName,
+      toolName,
       argsPayload,
       session.rootHandle,
       null,
       null,
       metadata,
-      event.toolCallId ?? ctx.toolCallId ?? null,
+      toolCallId ?? null,
       sessionTimestamp,
     );
     manager.nf.toolCallEnd(handle, { result: endPayload }, null, metadata, endMicros);
@@ -121,7 +126,7 @@ function toolDisplayPayload(event: PluginHookAfterToolCallEvent, stripped: boole
   };
 }
 
-/** Include result keys as a low-noise hint when full tool results are stripped. */
+/** Include result keys as a low-noise hint for opted-in tool results. */
 function resultKeys(result: unknown): string[] | undefined {
   return result && typeof result === 'object' && !Array.isArray(result) ? Object.keys(result) : undefined;
 }

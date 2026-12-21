@@ -6,10 +6,9 @@ import type { CaptureConfig, NemoRelayHookBackendConfig } from '../config.js';
 import type { PluginHookLlmOutputEvent } from '../openclaw-hook-types.js';
 import { isRecord, toJsonValue } from './marks.js';
 import type { LlmInputRecord, ModelCallRecord } from './session.js';
-import { mapUsage } from './usage.js';
 
 // Message writes carry provider-native usage, while llm_output supplies
-// OpenClaw counters. Normalize either form once at the serialization boundary.
+// OpenClaw counters. Usage is normalized at ingestion.
 export type ReplayOutput = Omit<PluginHookLlmOutputEvent, 'usage'> & { usage?: unknown; hasText?: boolean; hasTools?: boolean };
 
 /** Build the request payload passed to NeMo Relay for a replayed LLM span. */
@@ -45,7 +44,7 @@ export function buildReplayLlmResponse(
   timing: ModelCallRecord | undefined,
   config: NemoRelayHookBackendConfig,
 ): JsonValue {
-  const usage = mapUsage(event.usage);
+  const usage = event.usage;
   const calls = outputToolCalls(event);
   const message = assistantMessage(event.assistantTexts, calls, config.capture);
   return toJsonValue({
@@ -54,7 +53,7 @@ export function buildReplayLlmResponse(
       {
         index: 0,
         message,
-        finish_reason: timing?.outcome === 'error' ? null : message.tool_calls ? 'tool_calls' : 'stop',
+        finish_reason: timing?.outcome === 'error' ? null : (event.hasTools || message.tool_calls) ? 'tool_calls' : 'stop',
       },
     ],
     usage,
@@ -122,15 +121,16 @@ export function stringField(record: Record<string, unknown>, key: string): strin
 }
 
 /** Project only known message fields. Native hook objects may contain unfiltered copies. */
-function chatHistory(input: LlmInputRecord, capture: CaptureConfig): unknown[] {
+export function captureHistory(history: unknown[], capture: CaptureConfig): unknown[] {
+  if (!capture.includePrompts) return [];
   const messages: unknown[] = [];
-  let lastUser: string | undefined;
-  for (const entry of input.historyMessages) {
+
+  for (const entry of history) {
     if (!isRecord(entry)) continue;
     const role = entry.role;
     const texts = extractTextBlocks(entry);
     const content = texts.join('\n');
-    lastUser = role === 'user' ? content : undefined;
+
     if (role === 'assistant') {
       messages.push(assistantMessage(texts, extractToolCalls(entry), capture));
     } else if (role === 'tool' || role === 'toolResult') {
@@ -145,6 +145,13 @@ function chatHistory(input: LlmInputRecord, capture: CaptureConfig): unknown[] {
       messages.push({ role, content });
     }
   }
+  return messages;
+}
+
+function chatHistory(input: LlmInputRecord, capture: CaptureConfig): unknown[] {
+  const messages = captureHistory(input.historyMessages, capture);
+  const last = messages.at(-1);
+  const lastUser = isRecord(last) && last.role === 'user' ? last.content : undefined;
   const first = messages[0];
   if (input.systemPrompt && !(isRecord(first) && first.role === 'system' && first.content === input.systemPrompt)) {
     messages.unshift({ role: 'system', content: input.systemPrompt });
@@ -156,7 +163,7 @@ function chatHistory(input: LlmInputRecord, capture: CaptureConfig): unknown[] {
 }
 
 /** Use the same allowlist and capture decisions for a completion and its later history. */
-function assistantMessage(texts: string[], calls: unknown[], capture: CaptureConfig) {
+export function assistantMessage(texts: string[], calls: unknown[], capture: CaptureConfig) {
   const toolCalls = calls.flatMap((call) => {
     if (!isRecord(call)) return [];
     const fn = isRecord(call.function) ? call.function : call;

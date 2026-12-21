@@ -157,6 +157,10 @@ describe('nemo-relay OpenClaw plugin shell', () => {
       /unsupported nemo-relay backend: managed_execution/,
     );
     assert.throws(
+      () => parseConfig({ correlation: { llmOutputGraceMs: 2_147_483_648 } }),
+      /timer limit/,
+    );
+    assert.throws(
       () => parseConfig({ correlation: { llmOutputGraceMs: -1 } }),
       /correlation\.llmOutputGraceMs must be a non-negative integer/,
     );
