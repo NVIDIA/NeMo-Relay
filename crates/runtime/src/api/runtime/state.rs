@@ -20,9 +20,10 @@ use std::task::{Context, Poll};
 use futures_util::{FutureExt, Stream};
 
 use crate::api::event::{
-    BaseEvent, CategoryProfile, Event, EventCategory, EventSanitizeFields, MarkEvent,
-    ScopeCategory, ScopeEvent, is_valid_event_metadata_attribute_key, llm_attributes_to_strings,
-    scope_attributes_to_strings, tool_attributes_to_strings,
+    BaseEvent, CategoryProfile, Event, EventCategory, EventSanitizeFields,
+    GUARDRAIL_OUTCOME_FAILED, GUARDRAIL_OUTCOME_METADATA_KEY, GUARDRAIL_OUTCOME_REJECTED,
+    MarkEvent, ScopeCategory, ScopeEvent, is_valid_event_metadata_attribute_key,
+    llm_attributes_to_strings, scope_attributes_to_strings, tool_attributes_to_strings,
 };
 use crate::api::llm::{CreateLlmHandleParams, EndLlmHandleParams};
 use crate::api::llm::{LlmHandle, LlmRequest};
@@ -46,9 +47,7 @@ use crate::api::runtime::llm_execution_context::LlmExecutionCodecLeaseGuard;
 use crate::api::runtime::subscriber_dispatcher;
 use crate::api::runtime::{LlmExecutionContext, LlmExecutionFn, LlmStreamExecutionFn};
 use crate::api::scope::{CreateScopeHandleParams, EndScopeHandleParams, ScopeHandle, ScopeType};
-use crate::api::shared::{
-    metadata_with_otel_error, metadata_with_otel_status, snapshot_event_sanitizers,
-};
+use crate::api::shared::{metadata_with_otel_status, snapshot_event_sanitizers};
 use crate::api::tool::ToolHandle;
 use crate::api::tool::{
     CreateToolHandleParams, EndToolHandleParams, ToolExecutionInterceptOutcome,
@@ -215,11 +214,7 @@ impl GuardrailScopeCompletion<'_> {
 
     fn finish(mut self, output: Json, result: &crate::error::Result<Option<String>>) {
         let handle = self.handle.take().expect("guardrail scope handle");
-        let metadata = match result {
-            Ok(None) => handle.metadata.clone(),
-            Ok(Some(reason)) => guardrail_rejection_metadata(handle.metadata.clone(), reason),
-            Err(error) => metadata_with_otel_error(handle.metadata.clone(), error),
-        };
+        let metadata = guardrail_end_metadata(handle.metadata.clone(), result);
         subscriber_dispatcher::PendingPublication::sync_scope(
             self.pending_publication.as_ref(),
             || {
@@ -259,18 +254,62 @@ impl Drop for GuardrailScopeCompletion<'_> {
     }
 }
 
-/// Mark a rejected guardrail scope as an OpenTelemetry error.
+/// Build the metadata for a guardrail scope end event.
 ///
-/// A rejection blocks the guarded call, so the guardrail span carries an
-/// `ERROR` status described by the rejection reason, like a failed tool span.
-fn guardrail_rejection_metadata(metadata: Option<Json>, reason: &str) -> Option<Json> {
-    let mut metadata = metadata_with_otel_status(metadata, "ERROR", Some(reason.to_owned()));
+/// `metadata` is the guardrail scope handle's metadata, from which
+/// `emit_guardrail_scope_start` already removed any caller-supplied
+/// [`GUARDRAIL_OUTCOME_METADATA_KEY`]. Allowed decisions return it unchanged.
+/// A rejection or a callback failure marks the scope as an OpenTelemetry error
+/// and records the Relay-owned [`GUARDRAIL_OUTCOME_METADATA_KEY`], so
+/// exporters can tell a policy rejection from a failure.
+///
+/// Caller-supplied `otel.status_code`, `otel.status_description`,
+/// `error.type`, and `exception.type` values are preserved. The rejection
+/// reason and callback error text are never copied into metadata: they stay in
+/// the event data, where scope-end sanitizers can redact them, and exporters
+/// derive the span status description from the sanitized data.
+fn guardrail_end_metadata(
+    metadata: Option<Json>,
+    result: &crate::error::Result<Option<String>>,
+) -> Option<Json> {
+    let (outcome, error_type, exception_type) = match result {
+        Ok(None) => return metadata,
+        // Same classification `FlowError::otel_error_type` uses for rejections.
+        Ok(Some(_)) => (GUARDRAIL_OUTCOME_REJECTED, "guardrail_rejected", None),
+        Err(error) => (
+            GUARDRAIL_OUTCOME_FAILED,
+            error.otel_error_type(),
+            error.exception_type(),
+        ),
+    };
+    let mut metadata = match metadata {
+        Some(Json::Object(metadata)) => metadata,
+        // Match `merge_json`, which replaces non-object metadata.
+        _ => serde_json::Map::new(),
+    };
+    metadata
+        .entry("otel.status_code".to_string())
+        .or_insert_with(|| Json::String("ERROR".to_string()));
+    metadata
+        .entry("error.type".to_string())
+        .or_insert_with(|| Json::String(error_type.to_string()));
+    if let Some(exception_type) = exception_type {
+        metadata
+            .entry("exception.type".to_string())
+            .or_insert_with(|| Json::String(exception_type.to_string()));
+    }
+    metadata.insert(
+        GUARDRAIL_OUTCOME_METADATA_KEY.to_string(),
+        Json::String(outcome.to_string()),
+    );
+    Some(Json::Object(metadata))
+}
+
+/// Remove a caller-supplied [`GUARDRAIL_OUTCOME_METADATA_KEY`], which only the
+/// runtime may set.
+fn without_guardrail_outcome(mut metadata: Option<Json>) -> Option<Json> {
     if let Some(Json::Object(metadata)) = metadata.as_mut() {
-        metadata.insert(
-            "error.type".to_string(),
-            // Same classification `FlowError::otel_error_type` uses for rejections.
-            Json::String("guardrail_rejected".to_string()),
-        );
+        metadata.remove(GUARDRAIL_OUTCOME_METADATA_KEY);
     }
     metadata
 }
@@ -898,11 +937,14 @@ impl NemoRelayContextState {
         subscribers: &[EventSubscriberFn],
         scope_stack: ScopeStackHandle,
     ) -> ScopeHandle {
+        // Only the runtime may mark a guardrail outcome. Stripping it here
+        // keeps it off the start event and every end event built from the
+        // handle.
         let handle = ScopeHandle::builder()
             .name(name)
             .scope_type(ScopeType::Guardrail)
             .parent_uuid_opt(parent_uuid)
-            .metadata_opt(metadata)
+            .metadata_opt(without_guardrail_outcome(metadata))
             .build();
         let event = Event::Scope(ScopeEvent::new(
             BaseEvent::builder()
@@ -1281,7 +1323,7 @@ impl NemoRelayContextState {
     /// emitted. Guardrail start events identify the guardrail and target but
     /// intentionally omit raw tool arguments from their event data. The end
     /// event of a rejecting or failing guardrail carries an `ERROR`
-    /// OpenTelemetry status described by the rejection reason or error.
+    /// OpenTelemetry status; see `guardrail_end_metadata`.
     ///
     /// # Parameters
     /// - `name`: Tool name associated with the request.
@@ -1700,8 +1742,8 @@ impl NemoRelayContextState {
     /// registry locks held. If `entries` is empty, no guardrail scopes are
     /// emitted. Guardrail start events identify the guardrail but intentionally
     /// omit raw LLM requests from their event data. The end event of a
-    /// rejecting or failing guardrail carries an `ERROR` OpenTelemetry status
-    /// described by the rejection reason or error.
+    /// rejecting or failing guardrail carries an `ERROR` OpenTelemetry status;
+    /// see `guardrail_end_metadata`.
     ///
     /// # Parameters
     /// - `request`: LLM request to validate.

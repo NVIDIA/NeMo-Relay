@@ -154,7 +154,8 @@ The preset keeps `otel.status_code` values of `OK`, `ERROR`, and `UNSET`. For
 `ERROR`, it keeps recognized `error.type` values, including `_OTHER`. The
 `full` and `gen_ai` OpenTelemetry projections use `_OTHER` for errors without
 a recognized type. The preset removes free-form status descriptions and
-exception types.
+exception types. On guardrail scope end events, it keeps the reserved
+`nemo_relay.guardrail.outcome` field when its value is `rejected` or `failed`.
 
 Normalized LLM annotations retain message roles and content-part kinds; model,
 tool, provider, and metric names; request tuning parameters; finish reasons;

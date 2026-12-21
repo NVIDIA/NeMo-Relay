@@ -12,7 +12,8 @@ use nemo_relay_codecs::resolve::{
     ProviderSurface, detect_request_surface_with_hint, detect_response_surface,
 };
 use nemo_relay_runtime::api::event::{
-    CategoryProfile, Event, LOG_SEVERITY_METADATA_KEY, LogSeverity, METRIC_DATA_SCHEMA_NAME,
+    CategoryProfile, Event, GUARDRAIL_OUTCOME_FAILED, GUARDRAIL_OUTCOME_METADATA_KEY,
+    GUARDRAIL_OUTCOME_REJECTED, LOG_SEVERITY_METADATA_KEY, LogSeverity, METRIC_DATA_SCHEMA_NAME,
     METRIC_DATA_SCHEMA_VERSION, MetricEnvelope, ScopeCategory,
 };
 use nemo_relay_runtime::api::llm::LlmRequest;
@@ -1029,6 +1030,19 @@ fn sanitize_scope_metadata(event: &Event, metadata: Json) -> Json {
                 sanitized.insert(key.into(), Json::String(value.into()));
             }
         }
+    }
+    // Exporters use the bounded guardrail outcome to tell a policy rejection
+    // from a callback failure.
+    if event.scope_type() == Some(ScopeType::Guardrail)
+        && event.scope_category() == Some(ScopeCategory::End)
+        && let Some(outcome @ (GUARDRAIL_OUTCOME_REJECTED | GUARDRAIL_OUTCOME_FAILED)) = metadata
+            .get(GUARDRAIL_OUTCOME_METADATA_KEY)
+            .and_then(Json::as_str)
+    {
+        sanitized.insert(
+            GUARDRAIL_OUTCOME_METADATA_KEY.into(),
+            Json::String(outcome.into()),
+        );
     }
     let Some(status @ ("OK" | "ERROR" | "UNSET")) =
         metadata.get("otel.status_code").and_then(Json::as_str)

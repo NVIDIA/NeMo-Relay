@@ -438,9 +438,10 @@ This ordering preserves the distinction between the families:
 A conditional-execution guardrail can reject the call during the request phase.
 Relay emits a guardrail scope start/end pair for each conditional guardrail it
 evaluates. A rejecting guardrail's scope end event carries an `ERROR`
-OpenTelemetry status described by the rejection reason, so trace backends can
-find blocked calls by status. A guardrail whose callback fails also ends with an
-`ERROR` status. If a guardrail rejects the call, Relay skips the managed call
+OpenTelemetry status, so trace backends can find blocked calls by status. A
+guardrail whose callback fails also ends with an `ERROR` status. Relay keeps the
+rejection reason and callback error in the event data, so scope-end sanitizers
+can still redact them. If a guardrail rejects the call, Relay skips the managed call
 start and end events and does not run request intercepts, execution intercepts,
 or the real callback. It then sanitizes and enqueues the rejection mark before
 returning the rejection to the managed caller.

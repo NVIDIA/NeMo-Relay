@@ -2940,7 +2940,10 @@ fn expected_llm_option_stages(
 }
 
 #[test]
-fn llm_guardrail_rejection_marks_guardrail_scope_end_as_error() {
+fn llm_guardrail_rejection_and_failure_mark_guardrail_scope_end_as_error() {
+    use crate::api::event::{
+        GUARDRAIL_OUTCOME_FAILED, GUARDRAIL_OUTCOME_METADATA_KEY, GUARDRAIL_OUTCOME_REJECTED,
+    };
     use crate::api::registry::register_llm_conditional_execution_guardrail;
     let _guard = lock_global_runtime();
     reset_global();
@@ -2957,35 +2960,67 @@ fn llm_guardrail_rejection_marks_guardrail_scope_end_as_error() {
         }),
     )
     .unwrap();
+    // Reject the managed call, fail on the second call, and reject the stream.
+    let calls = Arc::new(AtomicUsize::new(0));
     register_llm_conditional_execution_guardrail(
         "model-policy",
         0,
-        Arc::new(|_| Box::pin(async { Ok(Some("model not allowed".to_string())) })),
+        Arc::new(move |_| {
+            let call = calls.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async move {
+                match call {
+                    1 => Err(FlowError::application(
+                        "policy lookup failed",
+                        "PolicyError",
+                    )),
+                    _ => Ok(Some("model not allowed".to_string())),
+                }
+            })
+        }),
     )
     .unwrap();
 
-    let error = tokio::runtime::Runtime::new()
-        .unwrap()
-        .block_on(llm_call_execute(
-            LlmCallExecuteParams::builder()
-                .name("blocked-llm")
-                .request(request())
-                .func(Arc::new(|_| panic!("rejected LLM call executed")))
-                .build(),
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    for expected_rejection in [true, false] {
+        let error = runtime
+            .block_on(llm_call_execute(
+                LlmCallExecuteParams::builder()
+                    .name("blocked-llm")
+                    .request(request())
+                    .func(Arc::new(|_| panic!("blocked LLM call executed")))
+                    .build(),
+            ))
+            .unwrap_err();
+        assert_eq!(
+            matches!(error, FlowError::GuardrailRejected(_)),
+            expected_rejection
+        );
+    }
+    let stream_error = runtime
+        .block_on(execute_openai_stream(
+            "blocked-llm-stream",
+            Arc::new(|_| panic!("blocked LLM stream executed")),
         ))
-        .unwrap_err();
-    assert!(matches!(error, FlowError::GuardrailRejected(_)));
+        .err()
+        .expect("stream rejection");
+    assert!(matches!(stream_error, FlowError::GuardrailRejected(_)));
     flush_subscribers().unwrap();
     assert!(deregister_subscriber("llm-guardrail-status").unwrap());
 
-    let ends = guardrail_ends.lock().unwrap();
+    let rejected = Some(json!({
+        "otel.status_code": "ERROR",
+        "error.type": "guardrail_rejected",
+        (GUARDRAIL_OUTCOME_METADATA_KEY): GUARDRAIL_OUTCOME_REJECTED,
+    }));
+    let failed = Some(json!({
+        "otel.status_code": "ERROR",
+        "error.type": "application_error",
+        "exception.type": "PolicyError",
+        (GUARDRAIL_OUTCOME_METADATA_KEY): GUARDRAIL_OUTCOME_FAILED,
+    }));
     assert_eq!(
-        *ends,
-        vec![Some(json!({
-            "otel.status_code": "ERROR",
-            "otel.status_description": "model not allowed",
-            "error.type": "guardrail_rejected",
-        }))]
+        *guardrail_ends.lock().unwrap(),
+        vec![rejected.clone(), failed, rejected]
     );
 }
 
