@@ -139,7 +139,7 @@ pub(crate) enum CliError {
     #[error("route credential rejected: {0}")]
     RouteCredentialRejected(String),
     #[error("gateway upstream error: {0}")]
-    Upstream(#[from] reqwest::Error),
+    Upstream(reqwest::Error),
     #[error("upstream forwarding error: {0}")]
     UpstreamTransport(#[from] crate::daemon::common::transport::TransportError),
     #[error("{0}")]
@@ -330,6 +330,14 @@ fn response_status(error: &CliError) -> StatusCode {
             response_status(source)
         }
         _ => StatusCode::INTERNAL_SERVER_ERROR,
+    }
+}
+
+impl From<reqwest::Error> for CliError {
+    fn from(error: reqwest::Error) -> Self {
+        // A transport error's URL can carry credentials, such as Gemini's `key` query parameter,
+        // and the rendered message reaches clients and logs.
+        Self::Upstream(error.without_url())
     }
 }
 
