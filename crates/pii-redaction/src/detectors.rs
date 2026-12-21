@@ -574,7 +574,7 @@ fn mask_jwt(text: &str, mask_char: &str) -> String {
 }
 
 fn mask_credit_card(text: &str, mask_char: &str) -> String {
-    let total_digits = text.chars().filter(|ch| ch.is_ascii_digit()).count();
+    let total_digits = text.chars().filter(|ch| ch.is_numeric()).count();
     if total_digits <= 4 {
         return text.to_string();
     }
@@ -582,7 +582,7 @@ fn mask_credit_card(text: &str, mask_char: &str) -> String {
     let mut masked_digits_remaining = total_digits - 4;
     let mut output = String::with_capacity(text.len());
     for ch in text.chars() {
-        if ch.is_ascii_digit() {
+        if ch.is_numeric() {
             if masked_digits_remaining > 0 {
                 output.push_str(mask_char);
                 masked_digits_remaining -= 1;
