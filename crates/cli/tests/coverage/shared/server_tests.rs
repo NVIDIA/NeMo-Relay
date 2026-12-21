@@ -9335,6 +9335,16 @@ async fn spawn_gemini_capture_upstream() -> (TestServer, Arc<Mutex<Vec<Value>>>)
     ) -> impl IntoResponse {
         let path = request.uri().path().to_string();
         let query = request.uri().query().map(str::to_owned);
+        let cookie = request
+            .headers()
+            .get("cookie")
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
+        let authorization = request
+            .headers()
+            .get("authorization")
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
         let goog_key = request
             .headers()
             .get("x-goog-api-key")
@@ -9345,7 +9355,7 @@ async fn spawn_gemini_capture_upstream() -> (TestServer, Arc<Mutex<Vec<Value>>>)
         captured
             .lock()
             .unwrap()
-            .push(json!({"path": path, "goog_key": goog_key, "query": query, "body": payload}));
+            .push(json!({"path": path, "goog_key": goog_key, "query": query, "cookie": cookie, "authorization": authorization, "body": payload}));
         Json(json!({
             "candidates": [{
                 "content": {"role": "model", "parts": [{"text": "ok"}]},
@@ -9502,6 +9512,7 @@ async fn gateway_sends_intercept_credentials_only_to_a_recognized_gemini_target(
                 .uri("/v1beta/models/gemini-2.5-flash:generateContent")
                 .header("content-type", "application/json")
                 .header("x-goog-api-key", "caller-key")
+                .header("cookie", "session=source")
                 .header("x-gemini-target-route", label)
                 .body(Body::from(
                     json!({"contents": [{"role": "user", "parts": [{"text": "hello"}]}]})
@@ -9532,6 +9543,7 @@ async fn gateway_sends_intercept_credentials_only_to_a_recognized_gemini_target(
     let delivered = target_requests.lock().unwrap().clone();
     assert_eq!(delivered.len(), 1);
     assert_eq!(delivered[0]["goog_key"], "replacement-key");
+    assert!(delivered[0]["cookie"].is_null());
 }
 
 #[tokio::test]
@@ -9691,6 +9703,7 @@ async fn gateway_drops_the_inherited_query_key_when_an_intercept_replaces_only_t
                 .uri("/v1beta/models/gemini-2.5-flash:generateContent?key=source-key&alt=json")
                 .header("content-type", "application/json")
                 .header("x-gemini-replace-header", "1")
+                .header("authorization", "Bearer source")
                 .body(Body::from(
                     json!({"contents": [{"role": "user", "parts": [{"text": "hello"}]}]})
                         .to_string(),
@@ -9705,4 +9718,5 @@ async fn gateway_drops_the_inherited_query_key_when_an_intercept_replaces_only_t
     assert_eq!(requests.len(), 1);
     assert_eq!(requests[0]["goog_key"], "replacement-key");
     assert_eq!(requests[0]["query"], "alt=json");
+    assert!(requests[0]["authorization"].is_null());
 }

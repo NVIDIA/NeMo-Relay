@@ -2030,8 +2030,15 @@ fn effective_dispatch_request(
     let overrides = dispatch_overrides(&request.headers);
     let credential_policy = if overrides.is_explicit_target() {
         crate::provider_auth::remove_provider_credentials(&mut headers);
+        // The caller's session belongs to the source upstream, as for the daemon's explicit targets.
+        headers.remove(header::COOKIE);
         TargetCredentialPolicy::ExplicitTarget
     } else {
+        // A request intercept that supplies its own credential header on a Gemini request replaces the
+        // caller's provider credentials, so none of them travel alongside it.
+        if route.is_gemini() && supplies_credential_header(&request.headers) {
+            crate::provider_auth::remove_provider_credentials(&mut headers);
+        }
         TargetCredentialPolicy::SourceOrEnvironment
     };
     // Observable source headers exclude credentials. Applying the rewritten map only after source
