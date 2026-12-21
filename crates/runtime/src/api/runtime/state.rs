@@ -252,15 +252,16 @@ impl Drop for GuardrailScopeCompletion<'_> {
 /// Merge a conditional guardrail's registration metadata into the call
 /// metadata for one guardrail scope.
 ///
-/// Registration keys override call keys with the same name. `null` call
-/// metadata is treated as absent. Other call metadata that is not a JSON object
-/// is kept unchanged, so registration metadata never replaces the caller's
-/// payload.
+/// Registration metadata never replaces caller-owned values: call keys take
+/// precedence over registration keys with the same name, and call metadata
+/// that is not a JSON object is kept unchanged. Exporters can map a caller's
+/// metadata key to an attribute such as `user.id`, so a registration must not
+/// change that value. `null` call metadata is treated as absent.
 fn guardrail_scope_metadata(call: Option<&Json>, registration: Option<&Json>) -> Option<Json> {
     match (call, registration) {
         (Some(Json::Null), Some(registration)) => Some(registration.clone()),
-        (Some(call), Some(_)) if !call.is_object() => Some(call.clone()),
-        (call, registration) => merge_json(call.cloned(), registration.cloned()),
+        // `merge_json` gives its second argument precedence.
+        (call, registration) => merge_json(registration.cloned(), call.cloned()),
     }
 }
 

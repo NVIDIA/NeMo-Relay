@@ -3046,15 +3046,20 @@ fn llm_guardrail_registration_metadata_is_validated_on_global_and_scope_local_pa
 }
 
 #[test]
-fn llm_guardrail_registration_metadata_keeps_non_object_call_metadata() {
+fn llm_guardrail_registration_metadata_never_replaces_call_metadata() {
     use crate::api::registry::register_llm_conditional_execution_guardrail_with_metadata;
     let _guard = lock_global_runtime();
 
-    let labels = json!({"policy.id": "model-policy"});
-    // Null call metadata counts as absent, so the labels apply. Other
-    // non-object call metadata is the caller's payload and is kept unchanged.
+    let labels = json!({"policy.id": "model-policy", "policy.version": 3});
     for (call_metadata, expected) in [
+        // Call keys win; the labels only add keys the call did not set.
+        (
+            json!({"policy.id": "from-call", "caller": "support"}),
+            json!({"policy.id": "from-call", "policy.version": 3, "caller": "support"}),
+        ),
+        // Null call metadata counts as absent, so the labels apply.
         (json!(null), labels.clone()),
+        // Other non-object call metadata is the caller's payload.
         (json!(["caller-payload"]), json!(["caller-payload"])),
     ] {
         reset_global();

@@ -3193,6 +3193,81 @@ fn propagated_children_and_marks_preserve_lineage_after_completed_context_expiry
 }
 
 #[test]
+fn guardrail_registration_metadata_does_not_change_mapped_caller_attribution() {
+    use nemo_relay_runtime::api::registry::register_tool_conditional_execution_guardrail_with_metadata;
+
+    let _guard = crate::observability_test_support::test_mutex()
+        .lock()
+        .unwrap();
+    let _restore_guard = RestoreThreadScopeStackGuard(capture_thread_scope_stack());
+    let runtime = test_tokio_runtime();
+    let _runtime_guard = runtime.enter();
+    for projection in [
+        OpenTelemetryType::Full,
+        OpenTelemetryType::GenAi,
+        OpenTelemetryType::OpenInference,
+    ] {
+        reset_global();
+        set_thread_scope_stack(create_scope_stack());
+        let (provider, exporter) = make_provider();
+        // The caller's `app.user` metadata key is the configured source for `user.id`.
+        let subscriber = OpenTelemetrySubscriber::from_tracer_provider_with_type_and_options(
+            provider,
+            "mapped-guardrail",
+            projection,
+            OpenTelemetrySubscriberOptions {
+                promote_metadata_prefixes: vec!["policy.".to_string()],
+                attribute_mappings: vec![OtlpAttributeMapping::new(
+                    "nemo_relay.start.metadata.app.user",
+                    "user.id",
+                )],
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .with_host(crate::observability_runtime::runtime_host());
+        let subscriber_name = format!("mapped_guardrail_{}", Uuid::now_v7().simple());
+        subscriber.register(&subscriber_name).unwrap();
+        register_tool_conditional_execution_guardrail_with_metadata(
+            "policy-labeled",
+            0,
+            Arc::new(|_, _| Box::pin(async { Ok(None) })),
+            Some(json!({"app.user": "registrant", "policy.id": "refund-policy"})),
+        )
+        .unwrap();
+
+        runtime
+            .block_on(tool_call_execute(
+                ToolCallExecuteParams::builder()
+                    .name("issue_refund")
+                    .args(json!({}))
+                    .func(Arc::new(|args| Box::pin(async move { Ok(args.into()) })))
+                    .metadata(json!({"app.user": "caller"}))
+                    .build(),
+            ))
+            .unwrap();
+
+        let spans = finish_trace_subscriber(&subscriber, &subscriber_name, &exporter);
+        let guardrail = spans
+            .iter()
+            .find(|span| span.name.contains("policy-labeled"))
+            .unwrap_or_else(|| panic!("{projection:?}: no guardrail span"));
+        let attrs = attr_map(&guardrail.attributes);
+        // The registration label is exported, but the mapped value stays the caller's.
+        assert_eq!(
+            attrs.get("policy.id").map(String::as_str),
+            Some("refund-policy"),
+            "{projection:?}"
+        );
+        assert_eq!(
+            attrs.get("user.id").map(String::as_str),
+            Some("caller"),
+            "{projection:?}"
+        );
+    }
+}
+
+#[test]
 fn attribute_mappings_export_selected_sanitized_scope_fields() {
     use nemo_relay_runtime::api::registry::{
         deregister_scope_sanitize_end_guardrail, deregister_scope_sanitize_start_guardrail,

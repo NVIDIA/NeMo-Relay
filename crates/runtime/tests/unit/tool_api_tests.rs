@@ -462,10 +462,11 @@ fn tool_guardrail_registration_metadata_is_added_to_guardrail_scopes() {
     flush_subscribers().unwrap();
     assert!(deregister_subscriber("guardrail-metadata").unwrap());
 
+    // The call's `policy.version` wins over the registration's value.
     let versioned = Some(json!({
         "caller": "support",
         "policy.id": "refund-policy",
-        "policy.version": "2026-12-01",
+        "policy.version": "from-call",
     }));
     let plain = Some(json!({"caller": "support", "policy.version": "from-call"}));
     assert_eq!(

@@ -1173,9 +1173,8 @@ const RESERVED_CONDITIONAL_GUARDRAIL_IDENTITY_KEYS: [&str; 6] = [
 
 /// Container keys that conditional-guardrail registration metadata cannot set.
 ///
-/// The GenAI exporter also searches these objects for session identity keys.
-/// Registration keys replace call keys with the same name, so setting one of
-/// these would replace the caller's whole object, including its identity keys.
+/// The GenAI exporter also searches these objects for session identity keys,
+/// so a registration could otherwise add identity keys inside them.
 const RESERVED_CONDITIONAL_GUARDRAIL_CONTAINER_KEYS: [&str; 3] = ["usage", "request", "response"];
 
 /// Validate optional conditional-guardrail registration metadata.
@@ -1295,9 +1294,9 @@ where
 ///
 /// Behaves like [`register_tool_conditional_execution_guardrail`] and also
 /// adds `metadata` to the metadata of every guardrail scope this guardrail
-/// emits. Registration metadata overrides call metadata with the same key.
-/// `null` call metadata counts as absent. Other call metadata that is not a
-/// JSON object is kept unchanged.
+/// emits. Call metadata keys take precedence over registration metadata keys
+/// with the same name. `null` call metadata counts as absent. Other call
+/// metadata that is not a JSON object is kept unchanged.
 ///
 /// # Parameters
 /// - `name`: Unique middleware name in the global registry.
@@ -1328,9 +1327,9 @@ pub fn register_tool_conditional_execution_guardrail_with_metadata(
 ///
 /// Behaves like [`register_llm_conditional_execution_guardrail`] and also adds
 /// `metadata` to the metadata of every guardrail scope this guardrail emits.
-/// Registration metadata overrides call metadata with the same key.
-/// `null` call metadata counts as absent. Other call metadata that is not a
-/// JSON object is kept unchanged.
+/// Call metadata keys take precedence over registration metadata keys with
+/// the same name. `null` call metadata counts as absent. Other call metadata
+/// that is not a JSON object is kept unchanged.
 ///
 /// # Parameters
 /// - `name`: Unique middleware name in the global registry.
@@ -1361,9 +1360,9 @@ pub fn register_llm_conditional_execution_guardrail_with_metadata(
 ///
 /// Behaves like [`scope_register_tool_conditional_execution_guardrail`] and
 /// also adds `metadata` to the metadata of every guardrail scope this
-/// guardrail emits. Registration metadata overrides call metadata with the
-/// same key. `null` call metadata counts as absent. Other call metadata that
-/// is not a JSON object is kept unchanged.
+/// guardrail emits. Call metadata keys take precedence over registration
+/// metadata keys with the same name. `null` call metadata counts as absent.
+/// Other call metadata that is not a JSON object is kept unchanged.
 ///
 /// # Parameters
 /// - `scope_uuid`: UUID of the active scope that owns the middleware.
@@ -1402,9 +1401,9 @@ pub fn scope_register_tool_conditional_execution_guardrail_with_metadata(
 ///
 /// Behaves like [`scope_register_llm_conditional_execution_guardrail`] and
 /// also adds `metadata` to the metadata of every guardrail scope this
-/// guardrail emits. Registration metadata overrides call metadata with the
-/// same key. `null` call metadata counts as absent. Other call metadata that
-/// is not a JSON object is kept unchanged.
+/// guardrail emits. Call metadata keys take precedence over registration
+/// metadata keys with the same name. `null` call metadata counts as absent.
+/// Other call metadata that is not a JSON object is kept unchanged.
 ///
 /// # Parameters
 /// - `scope_uuid`: UUID of the active scope that owns the middleware.

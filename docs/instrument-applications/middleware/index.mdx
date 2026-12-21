@@ -441,19 +441,20 @@ evaluation backends can group decisions by policy.
 Registration metadata follows these rules:
 
 - It must be a JSON object. An empty object is the same as no metadata.
-- A registration key overrides a call metadata key with the same name on the
-  guardrail scope. Call metadata that is `null` counts as absent. If the call
-  metadata is any other non-object value, Relay keeps it unchanged and does not
-  add the registration metadata.
+- It never replaces a value the call supplies. If the call metadata has a key
+  with the same name, the call's value wins. Call metadata that is `null`
+  counts as absent. If the call metadata is any other non-object value, Relay
+  keeps it unchanged and does not add the registration metadata. Exporter
+  attribute mappings that read a caller's metadata key, such as one mapped to
+  `user.id`, therefore always see the caller's value.
 - It cannot set the status and error keys Relay owns: `otel.status_code`,
   `otel.status_description`, `error.type`, and `exception.type`.
 - It cannot set the session identity keys that exporters use to attribute a
   trace: `session_id`, `user_id`, `agent_kind`, `conversation_id`,
   `thread_id`, and `gen_ai.conversation.id`. These keys must come from the
   call.
-- It cannot set `usage`, `request`, or `response`. The GenAI exporter also
-  searches these objects for session identity keys, and a registration key
-  would replace the caller's whole object.
+- It cannot set `usage`, `request`, or `response`, because the GenAI exporter
+  also searches these objects for session identity keys.
 - Event sanitizers and PII redaction apply to it like any other event metadata.
   The `trajectory_context` PII redaction preset keeps only allowlisted metadata
   keys, so it removes registration metadata. Refer to

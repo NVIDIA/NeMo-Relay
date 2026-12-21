@@ -295,10 +295,10 @@ def register_tool_conditional_execution(
             ``None`` to allow execution or a rejection message to block it.
         metadata: Optional JSON object added to the metadata of every
             guardrail scope this guardrail emits, such as a policy ID and
-            version. It overrides call metadata with the same key and cannot
-            set reserved keys, such as ``otel.status_code``, ``session_id``,
-            or ``request``. Call metadata that is not a JSON object is kept
-            unchanged.
+            version. Call metadata keys take precedence over its keys, and
+            it cannot set reserved keys, such as ``otel.status_code``,
+            ``session_id``, or ``request``. Call metadata that is not a JSON
+            object is kept unchanged.
 
     Returns:
         None: This function returns after the guardrail is registered.
@@ -443,10 +443,10 @@ def register_llm_conditional_execution(
             to allow execution or a rejection message to block the call.
         metadata: Optional JSON object added to the metadata of every
             guardrail scope this guardrail emits, such as a policy ID and
-            version. It overrides call metadata with the same key and cannot
-            set reserved keys, such as ``otel.status_code``, ``session_id``,
-            or ``request``. Call metadata that is not a JSON object is kept
-            unchanged.
+            version. Call metadata keys take precedence over its keys, and
+            it cannot set reserved keys, such as ``otel.status_code``,
+            ``session_id``, or ``request``. Call metadata that is not a JSON
+            object is kept unchanged.
 
     Returns:
         None: This function returns after the guardrail is registered.

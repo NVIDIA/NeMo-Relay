@@ -395,6 +395,43 @@ class TestScopeLocalConditionalExecution:
         for scope_category in ("start", "end"):
             assert _scope_event(events, "sl_policy", "guardrail", scope_category).metadata == expected
 
+    async def test_conditional_registration_metadata_keeps_call_values(self) -> None:
+        """Scope-local tool and LLM guardrails keep call metadata values over registration labels."""
+        events: list[Event] = []
+        subscribers.register("sl_guardrail_precedence_sub", events.append)
+
+        def my_tool(_args: Json) -> ToolExecutionResult[Json]:
+            return ToolExecutionResult({"ok": True})
+
+        def my_llm(_request: LLMRequest) -> Json:
+            return {"ok": True}
+
+        labels: JsonObject = {"policy": "registered", "policy.version": "v1"}
+        try:
+            with scope.scope("cond_precedence_scope", ScopeType.Agent) as handle:
+                scope_local.register_tool_conditional_execution(
+                    handle, "sl_tool_policy", 1, lambda _name, _args: None, metadata=labels
+                )
+                scope_local.register_llm_conditional_execution(
+                    handle, "sl_llm_policy", 1, lambda _request: None, metadata=labels
+                )
+                await tools.execute("refund", {}, my_tool, metadata={"policy": "called"})
+                await llm.execute(
+                    "scope-local-llm",
+                    LLMRequest({}, {"messages": [], "model": "scope-local"}),
+                    my_llm,
+                    metadata={"policy": "called"},
+                )
+            await subscribers.flush_async()
+        finally:
+            subscribers.deregister("sl_guardrail_precedence_sub")
+
+        # The call's value wins; the registration only adds keys the call did not set.
+        expected = {"policy": "called", "policy.version": "v1"}
+        for name in ("sl_tool_policy", "sl_llm_policy"):
+            for scope_category in ("start", "end"):
+                assert _scope_event(events, name, "guardrail", scope_category).metadata == expected
+
     @pytest.mark.parametrize(
         "metadata",
         [

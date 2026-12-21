@@ -2574,9 +2574,9 @@ def register_tool_conditional_execution_guardrail(
         guardrail: Callback that returns ``None`` to allow execution or a
             rejection message to block execution.
         metadata: Optional JSON object added to the metadata of every
-            guardrail scope this guardrail emits. It overrides call metadata
-            with the same key and cannot set reserved keys, such as
-            ``otel.status_code``, ``session_id``, or ``request``. Call
+            guardrail scope this guardrail emits. Call metadata keys take
+            precedence over its keys, and it cannot set reserved keys, such
+            as ``otel.status_code``, ``session_id``, or ``request``. Call
             metadata that is not a JSON object is kept unchanged.
 
     Returns:
@@ -2648,9 +2648,9 @@ def register_llm_conditional_execution_guardrail(
         guardrail: Callback that returns ``None`` to allow execution or a
             rejection message to block execution.
         metadata: Optional JSON object added to the metadata of every
-            guardrail scope this guardrail emits. It overrides call metadata
-            with the same key and cannot set reserved keys, such as
-            ``otel.status_code``, ``session_id``, or ``request``. Call
+            guardrail scope this guardrail emits. Call metadata keys take
+            precedence over its keys, and it cannot set reserved keys, such
+            as ``otel.status_code``, ``session_id``, or ``request``. Call
             metadata that is not a JSON object is kept unchanged.
 
     Returns:
@@ -2896,9 +2896,9 @@ def scope_register_tool_conditional_execution_guardrail(
         priority: Execution order; lower values run first.
         guardrail: Callback used while the owning scope is active.
         metadata: Optional JSON object added to the metadata of every
-            guardrail scope this guardrail emits. It overrides call metadata
-            with the same key and cannot set reserved keys, such as
-            ``otel.status_code``, ``session_id``, or ``request``. Call
+            guardrail scope this guardrail emits. Call metadata keys take
+            precedence over its keys, and it cannot set reserved keys, such
+            as ``otel.status_code``, ``session_id``, or ``request``. Call
             metadata that is not a JSON object is kept unchanged.
 
     Returns:
@@ -3035,9 +3035,9 @@ def scope_register_llm_conditional_execution_guardrail(
         priority: Execution order; lower values run first.
         guardrail: Callback used while the owning scope is active.
         metadata: Optional JSON object added to the metadata of every
-            guardrail scope this guardrail emits. It overrides call metadata
-            with the same key and cannot set reserved keys, such as
-            ``otel.status_code``, ``session_id``, or ``request``. Call
+            guardrail scope this guardrail emits. Call metadata keys take
+            precedence over its keys, and it cannot set reserved keys, such
+            as ``otel.status_code``, ``session_id``, or ``request``. Call
             metadata that is not a JSON object is kept unchanged.
 
     Returns:
