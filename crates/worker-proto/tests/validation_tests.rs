@@ -6,6 +6,26 @@
 use nemo_relay_worker_proto::{nvidia_worker_v1 as pb, validation::validate};
 
 #[test]
+fn restored_middleware_gates_require_callbacks() {
+    let mut registration = pb::ConditionalMiddlewareGuardrailRegistration {
+        name: "fixture".into(),
+        kinds: vec![pb::RegistrationSurface::Subscriber as i32],
+        registration_name: "fixture_target".into(),
+        reason: "fixture policy".into(),
+        callback: false,
+    };
+    validate(&registration).expect("static filters are valid registrations");
+    let gate = |registration| pb::RestoredMiddlewareGate {
+        handle: "gate-1".into(),
+        registration: Some(registration),
+    };
+    assert!(validate(&gate(registration.clone())).is_err());
+    registration.callback = true;
+    registration.reason.clear();
+    validate(&gate(registration)).expect("callback gate can be restored");
+}
+
+#[test]
 fn validates_required_fields_and_json_syntax() {
     assert!(validate(&pb::HandshakeRequest::default()).is_err());
     assert!(

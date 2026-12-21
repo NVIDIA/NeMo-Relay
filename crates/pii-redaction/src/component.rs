@@ -29,6 +29,7 @@ use super::detectors::{detector_regex_pattern, supported_detector_summary};
 use super::local::register_local_backend;
 pub use super::local::{clear_local_backend_provider, register_local_backend_provider};
 pub use super::local_edits::{LocalDocument, LocalTextDetector, register_local_llm_edits};
+use super::publication_diagnostics::PublicationDiagnostics;
 
 /// The plugin kind reserved for the built-in privacy component.
 pub const PII_REDACTION_PLUGIN_KIND: &str = "pii_redaction";
@@ -598,6 +599,10 @@ fn register_pii_redaction_backend(
     config: PiiRedactionConfig,
     ctx: &mut dyn nemo_relay_plugin_host::PluginRegistrationContext,
 ) -> PluginResult<()> {
+    let diagnostics = PublicationDiagnostics::new(
+        ctx.diagnostics_context()
+            .and_then(|context| context.downcast_ref::<nemo_relay_diagnostics::Diagnostics>()),
+    );
     if !config.profiles.is_empty() {
         let profiles = config.profiles.clone();
         for (index, profile) in profiles.into_iter().enumerate() {
@@ -606,23 +611,29 @@ fn register_pii_redaction_backend(
             }
             let profile_name = format!("profile_{index}");
             let profile_config = profile_as_legacy_config(&config, profile);
-            register_single_pii_redaction_backend(profile_config, ctx, Some(&profile_name))?;
+            register_single_pii_redaction_backend(
+                profile_config,
+                ctx,
+                Some(&profile_name),
+                &diagnostics,
+            )?;
         }
         return Ok(());
     }
 
-    register_single_pii_redaction_backend(config, ctx, None)
+    register_single_pii_redaction_backend(config, ctx, None, &diagnostics)
 }
 
 fn register_single_pii_redaction_backend(
     config: PiiRedactionConfig,
     ctx: &mut dyn nemo_relay_plugin_host::PluginRegistrationContext,
     profile_name: Option<&str>,
+    diagnostics: &PublicationDiagnostics,
 ) -> PluginResult<()> {
     validate_targets(&config).map_err(PluginError::InvalidConfig)?;
     match config.mode.as_str() {
-        "targeted" => register_targeted_backend(config, ctx, profile_name),
-        "builtin" => register_builtin_backend(config, ctx, profile_name),
+        "targeted" => register_targeted_backend(config, ctx, profile_name, diagnostics),
+        "builtin" => register_builtin_backend(config, ctx, profile_name, diagnostics),
         "local_model" => register_local_backend(config, ctx, profile_name),
         other => Err(PluginError::InvalidConfig(format!(
             "unsupported PII redaction mode '{other}'"
@@ -1387,6 +1398,7 @@ fn register_targeted_backend(
     config: PiiRedactionConfig,
     ctx: &mut dyn nemo_relay_plugin_host::PluginRegistrationContext,
     profile_name: Option<&str>,
+    diagnostics: &PublicationDiagnostics,
 ) -> PluginResult<()> {
     use TargetDocument::*;
     let settings = config
@@ -1416,7 +1428,8 @@ fn register_targeted_backend(
                 CompiledBuiltinBackend::new(settings, config.codec.clone())?,
                 ctx,
                 Some(&key),
-            ),
+            )
+            .with_publication_diagnostics(diagnostics.clone()),
         );
     }
     if let Some(sanitize) = super::builtin::targeted_request(
@@ -1468,6 +1481,7 @@ fn register_builtin_backend(
     config: PiiRedactionConfig,
     ctx: &mut dyn nemo_relay_plugin_host::PluginRegistrationContext,
     profile_name: Option<&str>,
+    diagnostics: &PublicationDiagnostics,
 ) -> PluginResult<()> {
     let builtin = config.builtin.clone().ok_or_else(|| {
         PluginError::InvalidConfig("built-in PII redaction config is missing".to_string())
@@ -1476,7 +1490,8 @@ fn register_builtin_backend(
         CompiledBuiltinBackend::new(builtin, config.codec.clone())?,
         ctx,
         profile_name,
-    );
+    )
+    .with_publication_diagnostics(diagnostics.clone());
     log::info!(
         target: "nemo_relay.plugin",
         event = "plugin_resource_validation_completed",

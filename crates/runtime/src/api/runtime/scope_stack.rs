@@ -1220,17 +1220,15 @@ pub(crate) fn with_thread_active_event_trace_context<T>(
     callback()
 }
 
-pub(crate) async fn with_anchored_active_event<T>(
+pub(crate) fn with_anchored_active_event<T>(
     active_event: AnchoredActiveEvent,
     trace_context: Option<W3cTraceContext>,
     future: impl Future<Output = T>,
-) -> T {
-    ACTIVE_EVENT
-        .scope(
-            active_event,
-            ACTIVE_EVENT_TRACE_CONTEXT.scope(trace_context, future),
-        )
-        .await
+) -> impl Future<Output = T> {
+    ACTIVE_EVENT.scope(
+        active_event,
+        ACTIVE_EVENT_TRACE_CONTEXT.scope(trace_context, future),
+    )
 }
 
 pub(crate) fn capture_anchored_active_event() -> Option<AnchoredActiveEvent> {
@@ -1470,11 +1468,13 @@ pub fn capture_thread_scope_stack() -> ThreadScopeStackBinding {
 /// # Returns
 /// `()`.
 pub fn restore_thread_scope_stack(binding: ThreadScopeStackBinding) {
-    THREAD_SCOPE_STACK.with(|stack| *stack.borrow_mut() = binding.stack);
+    let previous = THREAD_SCOPE_STACK.with(|stack| stack.replace(binding.stack));
     THREAD_SCOPE_STACK_EXPLICIT.with(|flag| flag.set(binding.explicit));
     THREAD_ACTIVE_EVENT.with(|event| *event.borrow_mut() = binding.active_event);
     THREAD_ACTIVE_EVENT_TRACE_CONTEXT
         .with(|context| *context.borrow_mut() = binding.active_event_trace_context);
+    // Registrations in the displaced stack can run user cleanup on drop.
+    drop(previous);
 }
 
 pub(crate) fn install_thread_continuation_context(

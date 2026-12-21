@@ -388,7 +388,7 @@ fn test_defaults_anthropic_claude_sonnet_46() {
         .get("claude-sonnet-4.6")
         .expect("claude-sonnet-4.6 not found");
 
-    assert_eq!(family.min_cacheable_tokens, Some(2048));
+    assert_eq!(family.min_cacheable_tokens, Some(1024));
     assert_eq!(family.max_cache_breakpoints, Some(4));
 }
 

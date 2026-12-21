@@ -8,8 +8,8 @@ from __future__ import annotations
 import asyncio
 import copy
 import inspect
-from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING, Any, Protocol, cast
+from collections.abc import Awaitable, Callable, Iterator
+from typing import TYPE_CHECKING, Any, Literal, Protocol, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -1390,7 +1390,12 @@ def test_langchain_model_response_codec_decodes_text_and_tool_calls() -> None:
     ("metadata_key", "finish_reason", "expected_finish_reason"),
     [
         ("stop_reason", "refusal", "content_filter"),
+        ("stop_reason", "model_context_window_exceeded", "length"),
         ("finish_reason", "function_call", "tool_use"),
+        ("finish_reason", "STOP", "complete"),
+        ("finish_reason", "MAX_TOKENS", "length"),
+        ("finish_reason", "SAFETY", "content_filter"),
+        ("finish_reason", "MALFORMED_FUNCTION_CALL", "MALFORMED_FUNCTION_CALL"),
     ],
 )
 def test_langchain_model_response_codec_maps_finish_reasons(
@@ -1414,6 +1419,80 @@ def test_langchain_model_response_codec_maps_finish_reasons(
     )
 
     annotated = codec.decode_response(model_response_to_json(response, nemo_relay.typed.BestEffortAnyCodec()))
+
+    assert annotated.finish_reason == expected_finish_reason
+
+
+@pytest.mark.parametrize(
+    ("finish_reason", "normalized_finish_reason", "has_tool_call", "expected_finish_reason"),
+    [
+        ("completed", "stop", False, "complete"),
+        ("completed", "tool_call", True, "tool_use"),
+        ("completed", "stop", True, "tool_use"),
+        ("completed", "refusal", False, "content_filter"),
+        ("incomplete", "length", False, "length"),
+        ("incomplete", "content_filter", False, "content_filter"),
+        ("incomplete", "other", False, "incomplete"),
+        ("length", "stop", False, "length"),
+    ],
+)
+def test_langchain_model_response_codec_uses_normalized_finish_reasons(
+    finish_reason: str,
+    normalized_finish_reason: str,
+    has_tool_call: bool,
+    expected_finish_reason: str,
+) -> None:
+    from langchain.agents.middleware import ModelResponse
+    from langchain_core.messages import AIMessage
+
+    from nemo_relay.integrations.langchain._serialization import LangChainCodec, model_response_to_json
+
+    response = ModelResponse(
+        result=[
+            AIMessage(
+                content="done",
+                tool_calls=[{"name": "get_weather", "args": {}, "id": "call-1"}] if has_tool_call else [],
+                response_metadata={
+                    "finish_reason": finish_reason,
+                    "normalized_finish_reason": normalized_finish_reason,
+                },
+            )
+        ]
+    )
+
+    annotated = LangChainCodec().decode_response(
+        model_response_to_json(response, nemo_relay.typed.BestEffortAnyCodec())
+    )
+
+    assert annotated.finish_reason == expected_finish_reason
+
+
+@pytest.mark.parametrize(
+    ("finish_reason", "expected_finish_reason"),
+    [("STOP", "tool_use"), ("MAX_TOKENS", "length")],
+)
+def test_langchain_model_response_codec_maps_gemini_finish_reasons_with_tool_calls(
+    finish_reason: str,
+    expected_finish_reason: str,
+) -> None:
+    from langchain.agents.middleware import ModelResponse
+    from langchain_core.messages import AIMessage
+
+    from nemo_relay.integrations.langchain._serialization import LangChainCodec, model_response_to_json
+
+    response = ModelResponse(
+        result=[
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "get_weather", "args": {"city": "Paris"}, "id": "call-1"}],
+                response_metadata={"finish_reason": finish_reason},
+            )
+        ]
+    )
+
+    annotated = LangChainCodec().decode_response(
+        model_response_to_json(response, nemo_relay.typed.BestEffortAnyCodec())
+    )
 
     assert annotated.finish_reason == expected_finish_reason
 
@@ -1818,6 +1897,304 @@ def test_tool_call_propagates_ordinary_errors(
             asyncio.run(nemo_relay_middleware.awrap_tool_call(tool_call_request, async_handler))
         else:
             nemo_relay_middleware.wrap_tool_call(tool_call_request, handler)
+
+
+def _refund_policy(tool_name: str, args: nemo_relay.Json) -> str | None:
+    """Reject refunds above the limit."""
+    if tool_name == "issue_refund" and isinstance(args, dict) and args.get("amount", 0) > 500:
+        return f"refund of ${args['amount']} exceeds the $500 limit"
+    return None
+
+
+@pytest.fixture(name="refund_policy")
+def refund_policy_fixture() -> Iterator[None]:
+    nemo_relay.guardrails.register_tool_conditional_execution("refund-policy", 10, _refund_policy)
+    try:
+        yield
+    finally:
+        nemo_relay.guardrails.deregister_tool_conditional_execution("refund-policy")
+
+
+@pytest.mark.usefixtures("refund_policy")
+@pytest.mark.parametrize("use_async", [False, True])
+@pytest.mark.parametrize("on_guardrail_rejection", ["raise", "tool_message"])
+def test_agent_guardrail_rejection(use_async: bool, on_guardrail_rejection: Literal["raise", "tool_message"]) -> None:
+    """The opt-in mode returns the rejection to the model; the default raises."""
+    from langchain.agents import create_agent
+    from langchain_core.messages import AIMessage, ToolMessage
+    from langchain_core.tools import tool
+
+    from nemo_relay.integrations.langchain.middleware import NemoRelayMiddleware
+
+    refunds: list[int] = []
+
+    @tool
+    def issue_refund(customer_id: str, amount: int) -> str:
+        """Refund a customer."""
+        refunds.append(amount)
+        return f"refunded ${amount} to {customer_id}"
+
+    model = _mk_mock_model(
+        [
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "issue_refund", "args": {"customer_id": "c-1", "amount": 600}, "id": "call-1"}],
+            ),
+            AIMessage(content="I can't refund more than $500 without a supervisor."),
+        ]
+    )
+    agent = create_agent(
+        model=model,
+        tools=[issue_refund],
+        middleware=[NemoRelayMiddleware(on_guardrail_rejection=on_guardrail_rejection)],
+    )
+    payload = {"messages": [{"role": "user", "content": "Refund $600 to customer c-1"}]}
+
+    def run() -> dict[str, Any]:
+        if use_async:
+            return asyncio.run(agent.ainvoke(payload))
+        return agent.invoke(payload)
+
+    if on_guardrail_rejection == "raise":
+        with pytest.raises(nemo_relay.guardrails.GuardrailRejectedError) as error:
+            run()
+        assert error.value.reason == "refund of $600 exceeds the $500 limit"
+        assert error.value.tool_name == "issue_refund"
+        assert refunds == []
+        return
+
+    result = run()
+    assert refunds == []
+    rejection = next(message for message in result["messages"] if isinstance(message, ToolMessage))
+    assert rejection.tool_call_id == "call-1"
+    assert rejection.name == "issue_refund"
+    assert rejection.status == "error"
+    assert rejection.content == "guardrail rejected: refund of $600 exceeds the $500 limit"
+    assert rejection.artifact == {
+        "nemo_relay": {"guardrail_rejected": True, "reason": "refund of $600 exceeds the $500 limit"}
+    }
+    assert result["messages"][-1].content == "I can't refund more than $500 without a supervisor."
+
+
+@pytest.mark.usefixtures("refund_policy")
+@pytest.mark.parametrize("use_async", [False, True])
+def test_tool_message_mode_raises_rejections_of_nested_calls(
+    use_async: bool, tool_call_request: ToolCallRequest
+) -> None:
+    """Only a rejection of the wrapped call becomes a tool message."""
+    from nemo_relay.integrations.langchain.middleware import NemoRelayMiddleware
+    from nemo_relay.utils import run_sync
+
+    middleware = NemoRelayMiddleware(on_guardrail_rejection="tool_message")
+
+    async def async_handler(_request: ToolCallRequest) -> ToolMessage:
+        """Make a nested tool call that the guardrail rejects."""
+        await nemo_relay.tools.execute(
+            "issue_refund", {"amount": 600}, lambda _args: nemo_relay.ToolExecutionResult("refunded")
+        )
+        raise AssertionError("nested call was not rejected")
+
+    def handler(request: ToolCallRequest) -> ToolMessage:
+        """Run the nested call from the sync tool handler."""
+        return run_sync(async_handler(request))
+
+    with pytest.raises(nemo_relay.guardrails.GuardrailRejectedError) as error:
+        if use_async:
+            asyncio.run(middleware.awrap_tool_call(tool_call_request, async_handler))
+        else:
+            middleware.wrap_tool_call(tool_call_request, handler)
+    assert error.value.tool_name == "issue_refund"
+
+
+@pytest.mark.parametrize("use_async", [False, True])
+def test_tool_message_mode_raises_rejections_of_intercept_calls(
+    use_async: bool, tool_call_request: ToolCallRequest
+) -> None:
+    """A rejected call made by an execution intercept is not this call's rejection."""
+    from nemo_relay.integrations.langchain.middleware import NemoRelayMiddleware
+
+    middleware = NemoRelayMiddleware(on_guardrail_rejection="tool_message")
+
+    def reject_nested_lookup(tool_name: str, args: nemo_relay.Json) -> str | None:
+        """Allow the wrapped lookup and reject the intercept's nested lookup."""
+        if tool_name == "lookup" and isinstance(args, dict) and args.get("nested"):
+            return "nested lookup blocked"
+        return None
+
+    async def nested_lookup(
+        context: nemo_relay.ToolExecutionContext,
+        next_call: Callable[[nemo_relay.Json], Awaitable[nemo_relay.ToolExecutionResult[nemo_relay.Json]]],
+    ) -> nemo_relay.ToolExecutionInterceptOutcome:
+        """Make a nested call with the same tool name before the wrapped tool runs."""
+        await nemo_relay.tools.execute(
+            "lookup", {"nested": True}, lambda _args: nemo_relay.ToolExecutionResult("nested")
+        )
+        result = await next_call(context.args)
+        return nemo_relay.ToolExecutionInterceptOutcome(result.result, annotation=result.annotation)
+
+    def handler(_request: ToolCallRequest) -> ToolMessage:
+        raise AssertionError("the wrapped tool must not run")
+
+    async def async_handler(request: ToolCallRequest) -> ToolMessage:
+        return handler(request)
+
+    nemo_relay.guardrails.register_tool_conditional_execution("nested-lookup-policy", 10, reject_nested_lookup)
+    nemo_relay.intercepts.register_tool_execution("nested-lookup", 10, nested_lookup)
+    try:
+        with pytest.raises(nemo_relay.guardrails.GuardrailRejectedError) as error:
+            if use_async:
+                asyncio.run(middleware.awrap_tool_call(tool_call_request, async_handler))
+            else:
+                middleware.wrap_tool_call(tool_call_request, handler)
+    finally:
+        nemo_relay.intercepts.deregister_tool_execution("nested-lookup")
+        nemo_relay.guardrails.deregister_tool_conditional_execution("nested-lookup-policy")
+    assert error.value.tool_name == "lookup"
+    assert error.value.tool_call_id is None
+
+
+@pytest.mark.parametrize("use_async", [False, True])
+def test_tool_message_mode_raises_rejections_of_intercept_llm_calls(
+    use_async: bool, tool_call_request: ToolCallRequest
+) -> None:
+    """A rejected LLM call made by an execution intercept keeps ``tool_name=None`` and raises."""
+    from nemo_relay.integrations.langchain.middleware import NemoRelayMiddleware
+
+    middleware = NemoRelayMiddleware(on_guardrail_rejection="tool_message")
+
+    async def judge_with_llm(
+        context: nemo_relay.ToolExecutionContext,
+        next_call: Callable[[nemo_relay.Json], Awaitable[nemo_relay.ToolExecutionResult[nemo_relay.Json]]],
+    ) -> nemo_relay.ToolExecutionInterceptOutcome:
+        """Make an LLM call that an LLM guardrail rejects before the wrapped tool runs."""
+        await nemo_relay.llm.execute(
+            "judge",
+            nemo_relay.LLMRequest({}, {"messages": [], "model": "judge-model"}),
+            lambda _request: {"verdict": "allow"},
+        )
+        result = await next_call(context.args)
+        return nemo_relay.ToolExecutionInterceptOutcome(result.result, annotation=result.annotation)
+
+    def handler(_request: ToolCallRequest) -> ToolMessage:
+        raise AssertionError("the wrapped tool must not run")
+
+    async def async_handler(request: ToolCallRequest) -> ToolMessage:
+        return handler(request)
+
+    nemo_relay.guardrails.register_llm_conditional_execution("judge-policy", 10, lambda _request: "judge blocked")
+    nemo_relay.intercepts.register_tool_execution("llm-judge", 10, judge_with_llm)
+    try:
+        with pytest.raises(nemo_relay.guardrails.GuardrailRejectedError) as error:
+            if use_async:
+                asyncio.run(middleware.awrap_tool_call(tool_call_request, async_handler))
+            else:
+                middleware.wrap_tool_call(tool_call_request, handler)
+    finally:
+        nemo_relay.intercepts.deregister_tool_execution("llm-judge")
+        nemo_relay.guardrails.deregister_llm_conditional_execution("judge-policy")
+    assert error.value.reason == "judge blocked"
+    assert error.value.tool_name is None
+    assert error.value.tool_call_id is None
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"tool_name": "other_tool", "tool_call_id": "other-id"},
+        {"tool_call_id": "inner"},
+        {},
+    ],
+    ids=["other-call", "call-id-only", "no-fields"],
+)
+@pytest.mark.parametrize("use_async", [False, True])
+def test_tool_message_mode_keeps_fields_of_rejections_raised_by_intercept(
+    use_async: bool, fields: dict[str, str], tool_call_request: ToolCallRequest
+) -> None:
+    """A rejection an intercept raises itself passes through unchanged and raises."""
+    from nemo_relay.integrations.langchain.middleware import NemoRelayMiddleware
+
+    middleware = NemoRelayMiddleware(on_guardrail_rejection="tool_message")
+
+    async def reject_for_other_tool(
+        _context: nemo_relay.ToolExecutionContext,
+        _next_call: Callable[[nemo_relay.Json], Awaitable[nemo_relay.ToolExecutionResult[nemo_relay.Json]]],
+    ) -> nemo_relay.ToolExecutionInterceptOutcome:
+        """Raise a rejection with the parametrized tool fields."""
+        raise nemo_relay.guardrails.GuardrailRejectedError("other blocked", **fields)
+
+    def handler(_request: ToolCallRequest) -> ToolMessage:
+        raise AssertionError("the wrapped tool must not run")
+
+    async def async_handler(request: ToolCallRequest) -> ToolMessage:
+        return handler(request)
+
+    nemo_relay.intercepts.register_tool_execution("reject-for-other-tool", 10, reject_for_other_tool)
+    try:
+        with pytest.raises(nemo_relay.guardrails.GuardrailRejectedError) as error:
+            if use_async:
+                asyncio.run(middleware.awrap_tool_call(tool_call_request, async_handler))
+            else:
+                middleware.wrap_tool_call(tool_call_request, handler)
+    finally:
+        nemo_relay.intercepts.deregister_tool_execution("reject-for-other-tool")
+    assert error.value.tool_name == fields.get("tool_name")
+    assert error.value.tool_call_id == fields.get("tool_call_id")
+
+
+@pytest.mark.parametrize("use_async", [False, True])
+def test_tool_message_mode_raises_rejections_of_calls_without_id(
+    use_async: bool, tool_call_request: ToolCallRequest
+) -> None:
+    """A ToolMessage needs a tool-call ID, so a rejected call without one raises."""
+    from nemo_relay.integrations.langchain.middleware import NemoRelayMiddleware
+
+    middleware = NemoRelayMiddleware(on_guardrail_rejection="tool_message")
+    request = tool_call_request.override(tool_call={**tool_call_request.tool_call, "id": None})
+
+    def handler(_request: ToolCallRequest) -> ToolMessage:
+        raise AssertionError("the rejected tool must not run")
+
+    async def async_handler(request: ToolCallRequest) -> ToolMessage:
+        return handler(request)
+
+    nemo_relay.guardrails.register_tool_conditional_execution("lookup-policy", 10, lambda _name, _args: "no lookups")
+    try:
+        with pytest.raises(nemo_relay.guardrails.GuardrailRejectedError, match="^guardrail rejected: no lookups$"):
+            if use_async:
+                asyncio.run(middleware.awrap_tool_call(request, async_handler))
+            else:
+                middleware.wrap_tool_call(request, handler)
+    finally:
+        nemo_relay.guardrails.deregister_tool_conditional_execution("lookup-policy")
+
+
+@pytest.mark.parametrize("use_async", [False, True])
+def test_tool_call_propagates_errors_without_middleware_init(
+    use_async: bool, tool_call_request: ToolCallRequest
+) -> None:
+    """A subclass that skips ``__init__`` keeps raising the tool's own error."""
+    from nemo_relay.integrations.langchain.middleware import NemoRelayMiddleware
+
+    middleware = NemoRelayMiddleware.__new__(NemoRelayMiddleware)
+
+    def handler(_request: ToolCallRequest) -> ToolMessage:
+        raise ValueError("ordinary tool failure")
+
+    async def async_handler(request: ToolCallRequest) -> ToolMessage:
+        return handler(request)
+
+    with pytest.raises(ValueError, match="^ordinary tool failure$"):
+        if use_async:
+            asyncio.run(middleware.awrap_tool_call(tool_call_request, async_handler))
+        else:
+            middleware.wrap_tool_call(tool_call_request, handler)
+
+
+def test_middleware_rejects_unknown_guardrail_rejection_mode() -> None:
+    from nemo_relay.integrations.langchain.middleware import NemoRelayMiddleware
+
+    with pytest.raises(ValueError, match="on_guardrail_rejection"):
+        NemoRelayMiddleware(on_guardrail_rejection=cast(Any, "ignore"))
 
 
 @pytest.mark.parametrize("use_async", [False, True])

@@ -94,7 +94,7 @@ Use [Scopes](/about-nemo-relay/concepts/scopes) and [Instrument Applications Cod
 
 Unexpected shared scopes, middleware, or events across concurrent requests usually means more than one request is using the same scope stack. Create a fresh scope stack per request or agent, and pass that stack into async tasks, threads, callbacks, or worker boundaries that continue the request.
 
-Use [Adding Scopes and Marks](/instrument-applications/adding-scopes-and-marks) and [Scopes](/about-nemo-relay/concepts/scopes) to verify that the root scope matches the request boundary.
+Use [Add Scopes and Marks](/instrument-applications/adding-scopes-and-marks) and [Scopes](/about-nemo-relay/concepts/scopes) to verify that the root scope matches the request boundary.
 
 ## Middleware Does Not Run
 

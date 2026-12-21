@@ -170,6 +170,89 @@ It saves the current parent and creates a separate child stack. Use
 `child.Run(...)` in the child goroutine and call `child.Close()` after the child
 finishes. Scope-local registrations are not copied.
 
+## Record Inference Across Goroutines
+
+Use one `Session` per sandbox when the proxy observes inference requests and
+responses in separate handlers. `NewSession("sandbox-42", ScopeTypeAgent)`
+creates the parent scope. Store the returned session in the sandbox state.
+On each request, call `session.StartLLM(name, request)` and store the returned
+`*SessionCall` in the request state. On the response, call
+`call.End(responseJSON)`. The handlers may run on different goroutines, and
+concurrent requests may finish in any order. The binding releases the OS
+thread between Relay operations.
+
+A session creates a private scope stack. Scope-local sanitizers registered on
+an existing stack do not carry over. Before migrating, verify that applicable
+global sanitizers enforce the same policy on requests and responses. Keep using
+the existing scope for calls that rely on its local sanitizers.
+
+Call `session.Close()` on sandbox shutdown. Once closing begins, new calls
+return `ErrSessionClosed`. If close returns `ErrSessionBusy`, finish the
+outstanding calls and retry close. For a failed upstream request, end its call
+with JSON `null` and the appropriate status metadata.
+
+### Record a buffered HTTP inference exchange
+
+Import `github.com/NVIDIA/NeMo-Relay/go/nemo_relay/inferencehttp` to describe
+a request with identifiers from your application:
+
+```go
+ids := inferencehttp.Correlation{SessionID: sandboxID, RequestID: requestID}
+```
+
+**When your proxy forwards the request**, start the call once you have the
+provider JSON. Pass only the headers your telemetry policy allows, or pass
+`nil` to record just the correlation headers:
+
+```go
+call, err := session.StartHTTP("openai", ids, selectedHeaders, requestJSON)
+if err != nil {
+    return err
+}
+// Store call in the request state before forwarding with your existing client.
+// At completion, possibly on another goroutine:
+if err := call.EndHTTP(statusCode, responseBody, transportErr); err != nil {
+    // Retain call in the request state so completion can be retried.
+    return err
+}
+```
+
+Both the gateway and `StartHTTP` record one selected text header value as a
+JSON string and repeated values as an ordered array, including duplicates.
+For example, two `X-Request-Tag` lines produce `"x-request-tag": ["a", "b"]`.
+Repeated `anthropic-beta` values use a single comma-separated string.
+
+`EndHTTP` records the final HTTP status and JSON response, marks HTTP or
+transport failures as errors, and records caller cancellation as neutral.
+Pass status zero if the transport failed before a response. Empty or non-JSON
+responses record a null payload. If Relay rejects a response payload, keep the
+same call and retry `EndHTTP` with an acceptable payload or `nil` and the
+original status and transport error. For example, a deeply nested JSON payload
+can exceed the native parser's depth limit. If shutdown returned
+`ErrSessionBusy`, retry `Close` after the call ends.
+
+These helpers work on bytes already available to the proxy. Use the streaming
+API for incremental responses.
+
+**When the Relay gateway forwards the request**, point your provider client at
+the gateway and attach the same identifiers to its outbound request:
+
+```go
+headers, err := ids.Headers(req.Header)
+if err != nil {
+    return err
+}
+req.Header = headers
+// Send req to the managed gateway route with the existing HTTP client.
+```
+
+The gateway owns the LLM span on managed routes. The gateway client only needs
+the `inferencehttp` subpackage, which builds with `CGO_ENABLED=0`.
+`Headers` copies the input and replaces all five explicit Relay correlation
+headers. An empty identifier removes its corresponding header. In local
+recording the session owns the event parent, and the IDs are recorded as
+request headers.
+
 ## Streaming and Context Cancellation
 
 `LlmStreamCallExecute` accepts `LLMStreamExecutionFunc`, which opens an owned

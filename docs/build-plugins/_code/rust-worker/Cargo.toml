@@ -9,7 +9,7 @@ publish = false
 
 [dependencies]
 # First-party crates.
-nemo-relay-worker = { version = "1.0.0", path = "../../crates/worker" }
+nemo-relay-worker = { version = "1.1.0", path = "../../crates/worker" }
 
 # Third-party dependencies.
 futures-util = "0.3"

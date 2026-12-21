@@ -1,0 +1,144 @@
+---
+title: "NeMo Switchyard Plugin"
+sidebar-title: "About NeMo Switchyard"
+description: "Install and enable the NeMo Switchyard plugin to route model requests through Relay."
+position: 1
+---
+{/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+SPDX-License-Identifier: Apache-2.0 */}
+
+The NeMo Switchyard plugin routes model requests across models and providers.
+Its plugin ID is `nvidia.switchyard`. A caller requests a route ID, and
+Switchyard selects a target from the route's configuration. Relay returns the
+response in the caller's API format.
+
+NVIDIA distributes the plugin through
+[NeMo Relay Plugins](https://github.com/NVIDIA/NeMo-Relay-Plugins/tree/main/plugins/switchyard-plugin).
+Use plugin `0.4.1` with NeMo Relay `1.0.0`. Plugin `0.3.2` uses an older native
+API and cannot load on Relay `1.0.0`. The plugin runs as a native library
+inside the Relay process. Install bundles only from a source you trust.
+
+## Prerequisites
+
+Before you install the plugin, prepare the following tools and credentials:
+
+- Install the [Relay CLI](/nemo-relay-cli/install-details) for a supported platform.
+- Install the [GitHub CLI](https://cli.github.com/). Sign in with
+  `gh auth login`, or set `GH_TOKEN` or `GITHUB_TOKEN` for GitHub CLI.
+- Get inference access for the providers in your routes. The
+  [verification walkthrough](/configure-plugins/switchyard/verify-routing) uses
+  an [NVIDIA API key](https://build.nvidia.com/settings/api-keys).
+
+<Steps toc={true}>
+
+## Install the Plugin
+
+1. Install the release bundle for your user account. Keep it disabled while you
+   configure routing.
+
+   ```bash
+   nemo-relay plugins install --user github:NVIDIA/NeMo-Relay-Plugins@switchyard-plugin-0.4.1 --no-enable
+   ```
+
+2. Confirm that Relay lists the installed plugin.
+
+   ```bash
+   nemo-relay plugins list --user
+   ```
+
+Relay selects the bundle for your platform. It checks the signature with its
+[built-in NVIDIA key](/configure-plugins/discoverable-plugins#trust-signed-nvidia-plugins).
+Relay registers `nvidia.switchyard` and saves the artifact digest in `plugins.toml`.
+The plugin stays disabled until you configure and enable it.
+
+For a system installation, use `--global` with install and list. Run those
+commands with an account that can write to the system directory and sign in
+to GitHub CLI. Install in one scope to avoid duplicate plugin IDs. Refer to
+[Manage Plugins](/configure-plugins/discoverable-plugins) for scopes and bundle
+verification.
+
+## Configure the Plugin
+
+1. Edit the `plugins.toml` file for your installation scope. These are the
+   default locations:
+
+   | Scope | Configuration File |
+   | --- | --- |
+   | User | `$XDG_CONFIG_HOME/nemo-relay/plugins.toml`, or `~/.config/nemo-relay/plugins.toml` when `XDG_CONFIG_HOME` is unset |
+   | System on Unix | `/etc/nemo-relay/plugins.toml` |
+   | System on Windows | `%ProgramData%\nemo-relay\plugins.toml` |
+
+2. Keep the installer's plugin entry and its `manifest` path.
+3. Add a Switchyard deployment to that entry. Keep the trust policy from
+   installation. Refer to [Configuration](/configure-plugins/switchyard/configuration)
+   for an example route and provider credentials. Configure the deployment
+   before you enable the plugin.
+
+## Validate the Plugin
+
+1. Set the credential environment variables named in your deployment.
+2. Validate the settings:
+
+   ```bash
+   nemo-relay plugins validate nvidia.switchyard
+   ```
+
+3. Check that the report marks the plugin as valid. Resolve any errors before
+   continuing. The command's exit code alone does not prove that the plugin is valid.
+
+## Enable the Configured Plugin
+
+Enable the configured plugin:
+
+```bash
+nemo-relay plugins enable nvidia.switchyard
+```
+
+Validation and enable take the plugin ID without a scope flag. For a system
+installation, run them with an account that can update the system plugin state.
+
+## Verify the Plugin
+
+1. Restart the gateway or SDK host to load the plugin. SDK applications must load
+   the same configuration. Refer to
+   [Initialize Plugins](/configure-plugins/initialize-plugins) for SDK setup.
+2. Follow [Verify Routing](/configure-plugins/switchyard/verify-routing) to send
+   a request and inspect its routing decision.
+
+</Steps>
+
+## Request Handling
+
+The plugin supports OpenAI Chat Completions, OpenAI Responses, and Anthropic
+Messages requests. It handles requests as follows:
+
+- A model name that matches a configured route ID runs that route.
+- A model name that does not match a route continues through Relay unchanged.
+- Switchyard returns buffered or streaming responses in the caller's API format.
+
+The caller and target can use different supported formats. Test any
+provider-specific fields your application needs before deploying a route
+that translates between formats. Refer to the
+[upstream plugin guide](https://github.com/NVIDIA-NeMo/Switchyard/tree/release/0.4/crates/switchyard-nemo-relay-plugin#request-handling)
+for format support and streaming behavior.
+
+## Disable or Remove
+
+To stop loading the plugin while keeping its bundle, disable it:
+
+```bash
+nemo-relay plugins disable nvidia.switchyard
+```
+
+Restart the host to apply the disabled state.
+
+To remove the installed bundle, stop the host first. Then run this command:
+
+```bash
+nemo-relay plugins uninstall nvidia.switchyard --user
+```
+
+Use `--global` with uninstall for a system installation. Review any remaining
+observability and trust settings in `plugins.toml` before reusing the file.
+For upgrades from an older bundle, refer to
+[Upgrade the NeMo Switchyard Plugin](/about-nemo-relay/migration-guides#upgrade-the-nemo-switchyard-plugin).

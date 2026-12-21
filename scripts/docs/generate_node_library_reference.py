@@ -53,6 +53,7 @@ MODULE_TITLES = {
     "nemo-relay-node/observability": "Observability Helpers",
     "nemo-relay-node/pii_redaction": "PII Redaction Helpers",
     "nemo-relay-node/model_pricing": "Model Pricing Helpers",
+    "nemo-relay-node/diagnostics": "Diagnostics Helpers",
 }
 MODULE_DESCRIPTIONS = {
     "nemo-relay-node": "Main runtime lifecycle, scope, middleware, subscriber, and exporter APIs.",
@@ -62,6 +63,9 @@ MODULE_DESCRIPTIONS = {
     "nemo-relay-node/observability": "Observability plugin configuration helpers.",
     "nemo-relay-node/pii_redaction": "PII redaction plugin configuration helpers.",
     "nemo-relay-node/model_pricing": "Model pricing plugin configuration helpers.",
+    "nemo-relay-node/diagnostics": (
+        "Read process diagnostics, inspect memory usage, and check diagnostic budgets and logging coverage."
+    ),
 }
 BASE_URL = "/reference/api/nodejs-library-reference"
 
@@ -107,7 +111,10 @@ class ModuleDoc:
 def _escape_text(value: str) -> str:
     value = value.replace("``", "`")
     value = value.replace("→", "->")
-    return escape_mdx_text(value, preserve_ascii_arrows=True)
+    return "".join(
+        part if index % 2 else escape_mdx_text(part, preserve_ascii_arrows=True)
+        for index, part in enumerate(re.split(r"(`[^`]*`)", value))
+    )
 
 
 def _collapse_words(value: str) -> str:
@@ -120,12 +127,12 @@ def _paragraphs(lines: list[str]) -> list[str]:
     for line in lines:
         if not line.strip():
             if current:
-                paragraphs.append(_escape_text(_collapse_words(" ".join(current))))
+                paragraphs.append(_collapse_words(" ".join(current)))
                 current = []
             continue
         current.append(line.strip())
     if current:
-        paragraphs.append(_escape_text(_collapse_words(" ".join(current))))
+        paragraphs.append(_collapse_words(" ".join(current)))
     return paragraphs
 
 
@@ -162,7 +169,7 @@ def _parse_jsdoc(raw_lines: list[str]) -> JsDoc:
     return JsDoc(
         body=_paragraphs(body_lines),
         params=params,
-        returns=_escape_text(_collapse_words(" ".join(returns_lines))) if returns_lines else "",
+        returns=_collapse_words(" ".join(returns_lines)) if returns_lines else "",
         remarks=_paragraphs(remarks_lines),
     )
 
@@ -176,7 +183,7 @@ def _parse_jsdoc_line(
     current_tag: tuple[str, int | None] | None,
 ) -> tuple[str, int | None] | None:
     if match := re.match(r"@param\s+(?P<name>[^\s-]+)\s*-?\s*(?P<text>.*)$", line):
-        params.append(ParamDoc(name=match.group("name"), text=_escape_text(_collapse_words(match.group("text")))))
+        params.append(ParamDoc(name=match.group("name"), text=_collapse_words(match.group("text"))))
         return "param", len(params) - 1
     for tag, target in (("returns", returns_lines), ("remarks", remarks_lines)):
         if match := re.match(rf"@{tag}?\s*-?\s*(?P<text>.*)$", line):
@@ -188,7 +195,7 @@ def _parse_jsdoc_line(
         body_lines.append(line)
     elif current_tag[0] == "param" and current_tag[1] is not None:
         param = params[current_tag[1]]
-        param.text = _escape_text(_collapse_words(f"{param.text} {line}"))
+        param.text = _collapse_words(f"{param.text} {line}")
     elif current_tag[0] == "returns":
         returns_lines.append(line)
     else:
@@ -446,19 +453,19 @@ def _write_index(output_dir: Path, modules: list[ModuleDoc]) -> None:
 
 def _write_doc(lines: list[str], doc: JsDoc) -> None:
     for paragraph in doc.body:
-        lines.append(f"{paragraph}\n\n")
+        lines.append(f"{_escape_text(paragraph)}\n\n")
     if doc.params:
         lines.append("**Parameters**\n\n")
         for param in doc.params:
-            lines.append(f"- `{param.name}`: {param.text}\n")
+            lines.append(f"- `{param.name}`: {_escape_text(param.text)}\n")
         lines.append("\n")
     if doc.returns:
         lines.append("**Returns**\n\n")
-        lines.append(f"{doc.returns}\n\n")
+        lines.append(f"{_escape_text(doc.returns)}\n\n")
     if doc.remarks:
         lines.append("**Remarks**\n\n")
         for remark in doc.remarks:
-            lines.append(f"{remark}\n\n")
+            lines.append(f"{_escape_text(remark)}\n\n")
 
 
 def _write_item(lines: list[str], item: ApiItem, *, disambiguate: bool = False) -> None:

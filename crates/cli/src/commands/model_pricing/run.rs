@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use nemo_relay_model_pricing::catalog::{
-    PricingCatalogSource, pricing_catalog_sources_from_config, resolve_pricing,
+    PricingCatalogSource, resolve_pricing, validated_pricing_catalog_sources_from_config,
 };
 use nemo_relay_model_pricing::plugin::{
     PRICING_PLUGIN_KIND, ensure_pricing_component, pricing_config_from_component,
@@ -192,7 +192,13 @@ fn pricing_catalog_sources_from_current_config() -> Result<Vec<PricingCatalogSou
         return Ok(vec![]);
     };
     let pricing_config = pricing_config_from_component(component).map_err(pricing_config_error)?;
-    pricing_catalog_sources_from_config(&pricing_config, read_pricing_catalog)
+    validated_pricing_catalog_sources_from_config(
+        &pricing_config,
+        read_pricing_catalog,
+        |source, error| {
+            CliError::Config(format!("invalid model pricing catalog '{source}': {error}"))
+        },
+    )
 }
 
 fn target_pricing_scope(scope: &ConfigurationScope) -> Result<TargetScope, CliError> {

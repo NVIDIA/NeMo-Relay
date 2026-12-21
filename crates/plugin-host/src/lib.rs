@@ -72,14 +72,23 @@ pub use nemo_relay_plugin::component::{
 mod builtins;
 pub use builtins::initialize_runtime;
 mod initialization;
-pub use initialization::{initialize_exact, initialize_with_verified_specs};
+pub use initialization::{
+    WorkerSnapshotVerifier, initialize_exact, initialize_with_verified_specs,
+    initialize_with_worker_snapshot_verifiers,
+};
 pub mod composition;
 pub mod dynamic;
 /// Exporter constructors bound to the shared execution runtime.
 pub mod exporter;
+/// The CLI and embedded hosts use this module to check worker environments.
+#[doc(hidden)]
+pub mod managed_environment;
 mod observability_runtime;
 /// Resource collection and supervised-process integration.
 pub mod resource_metrics;
+#[cfg(windows)]
+#[doc(hidden)]
+pub mod windows_security;
 pub use dynamic::*;
 
 type PluginMap = HashMap<String, RegisteredPlugin>;
@@ -1257,8 +1266,8 @@ fn unregistered_component_message(kind: &str) -> String {
     if kind == "nemo_guardrails" {
         return "the built-in 'nemo_guardrails' component was removed in 1.0; remove or disable \
                 this component in plugins.toml and application plugin configuration. \
-                The external nemo-guardrails-plugin-0.1.0 supports Relay versions below 1.0 \
-                and cannot replace it on Relay 1.0. See \
+                Use the external NeMo Guardrails plugin 0.1.1 to check Relay-managed tool calls \
+                against a Guardrails hooks server. See \
                 https://docs.nvidia.com/nemo/relay/reference/migration-guides#remove-built-in-nemo-guardrails-configuration"
             .to_string();
     }
@@ -2341,6 +2350,15 @@ pub fn user_config_dir() -> Option<PathBuf> {
 }
 
 pub(crate) fn clear_plugin_configuration_for_host(owner_id: u64) -> PluginHostClearOutcome {
+    if nemo_relay_runtime::api::runtime::subscriber_dispatcher::in_dispatcher_callback() {
+        return PluginHostClearOutcome {
+            result: Err(PluginError::Conflict(
+                "close the plugin host outside the subscriber callback".into(),
+            )),
+            callbacks_cleared: false,
+            report: None,
+        };
+    }
     if let Err(error) = verify_plugin_host_owner(owner_id) {
         return PluginHostClearOutcome {
             result: Err(error),

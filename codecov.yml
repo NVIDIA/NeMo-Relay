@@ -111,6 +111,7 @@ ignore:
   - ".*\\.toml$"
   - ".*\\.lock$"
   - ".*\\.json$"
+  - ".*\\.jsonc$"
   - "(.*/)?examples/"
   - "(.*/)?tests/"
   - "crates/cli/tests/"

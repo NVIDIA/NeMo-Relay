@@ -251,6 +251,30 @@ fn package_absolute_imports_and_search_paths_fail_before_loading() {
     }
 }
 
+/// Reject external loader paths through both native and worker capture.
+#[cfg(not(windows))]
+#[test]
+fn external_imports_and_search_paths_fail_before_staging() {
+    use crate::dynamic::native_dependencies::{capture, capture_worker};
+
+    let (fixtures, consumer, _) = dependency_fixture();
+    let package = tempfile::tempdir().unwrap();
+    for fixture in [
+        fixtures.join("absolute").join(&consumer),
+        fixtures.join(format!("absolute-search-{consumer}")),
+    ] {
+        let bytes = std::fs::read(fixture).unwrap();
+        let path = package.path().join(&consumer);
+        std::fs::write(&path, &bytes).unwrap();
+        for capture in [capture, capture_worker] {
+            let error = capture(&path, package.path(), bytes.clone())
+                .err()
+                .expect("external loader path must be rejected");
+            assert!(error.contains("escapes its package"), "{error}");
+        }
+    }
+}
+
 #[test]
 fn resident_main_image_cannot_override_a_captured_sidecar() {
     let (directory, consumer, helper) = dependency_fixture();

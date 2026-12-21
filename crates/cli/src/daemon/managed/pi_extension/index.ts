@@ -54,7 +54,7 @@ type McpLease = {
 
 type HookOutcome =
   | { kind: 'allow'; body: Record<string, unknown> }
-  | { kind: 'block'; reason: string }
+  | { kind: 'block'; reason: string; recovering?: true }
   | { kind: 'fault'; reason: string; routePending?: true };
 
 type PiModel = {
@@ -519,7 +519,7 @@ export default function managedNemoRelayPi(pi: ExtensionAPI): void {
     }
     if (outcome.kind === 'block') {
       return { block: true, reason: outcome.reason,
-        ...(process.env.NEMO_RELAY_PI_TERMINATE_ON_DENY === '1' ? { terminate: true } : {}),
+        ...(!outcome.recovering && process.env.NEMO_RELAY_PI_TERMINATE_ON_DENY === '1' ? { terminate: true } : {}),
       };
     }
     const transformed = decideManagedToolTransform(outcome.body, event.toolCallId, event.input);
@@ -950,6 +950,10 @@ async function postHook(
       if (isRecord(detail) && detail.type === 'nemo_relay_guardrail_rejected' && typeof detail.reason === 'string') {
         return { kind: 'block', reason: detail.reason };
       }
+    }
+    if (response.status === 503 && isRecord(decoded) && isRecord(decoded.error) &&
+      decoded.error.type === 'nemo_relay_required_worker_unavailable' && typeof decoded.error.message === 'string') {
+      return { kind: 'block', reason: decoded.error.message, recovering: true };
     }
     return { kind: 'fault', reason: `daemon returned HTTP ${response.status}` };
   } catch (error) {

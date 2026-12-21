@@ -12,15 +12,25 @@ use crate::error::CliError;
 
 pub(super) fn observable_headers(headers: &HeaderMap) -> Map<String, Value> {
     let mut output = Map::new();
-    for (name, value) in headers {
-        if name.as_str() == "anthropic-beta" || name.as_str() == "anthropic-version" {
+    for name in headers.keys() {
+        if matches!(name.as_str(), "anthropic-beta" | "anthropic-version")
+            || !should_record_header(name, headers)
+        {
             continue;
         }
-        if should_record_header(name, headers)
-            && let Ok(value) = value.to_str()
-        {
-            output.insert(name.as_str().to_string(), json!(value));
-        }
+        let mut values = headers.get_all(name).iter().filter_map(|v| v.to_str().ok());
+        let Some(first) = values.next() else { continue };
+        let recorded = match values.next() {
+            None => json!(first),
+            Some(second) => Value::Array(
+                [first, second]
+                    .into_iter()
+                    .chain(values)
+                    .map(Value::from)
+                    .collect(),
+            ),
+        };
+        output.insert(name.as_str().to_owned(), recorded);
     }
     record_anthropic_protocol_headers(headers, &mut output);
     output
@@ -125,11 +135,12 @@ pub(super) fn should_forward_request_header(name: &HeaderName, headers: &HeaderM
 
 // Allows headers into observability metadata only after removing credentials and provider API keys.
 // The forwarding filter runs first so hop-by-hop transport headers are also excluded from recorded
-// LLM request attributes. The credential blocklist covers the four canonical cases we see in
+// LLM request attributes. The credential blocklist covers the canonical cases we see in
 // practice: `Authorization` (most providers), `Cookie` (session credentials), `x-api-key` (OpenAI
-// SDK and similar), `anthropic-api-key` (Anthropic), and the generic `api-key` alias used by some
-// providers/proxies (e.g., Azure OpenAI). `HeaderName::as_str()` already returns the canonical
-// lowercase form so string comparisons are case-insensitive by construction.
+// SDK and similar), `anthropic-api-key` (Anthropic), `x-goog-api-key` (Gemini), and the generic
+// `api-key` alias used by some providers/proxies (e.g., Azure OpenAI). `HeaderName::as_str()`
+// already returns the canonical lowercase form so string comparisons are case-insensitive by
+// construction.
 pub(super) fn should_record_header(name: &HeaderName, headers: &HeaderMap) -> bool {
     should_forward_request_header(name, headers)
         && name != http::header::AUTHORIZATION
@@ -137,6 +148,7 @@ pub(super) fn should_record_header(name: &HeaderName, headers: &HeaderMap) -> bo
         && name.as_str() != "x-api-key"
         && name.as_str() != "api-key"
         && name.as_str() != "anthropic-api-key"
+        && name.as_str() != "x-goog-api-key"
         && !name.as_str().starts_with("x-nemo-relay-internal-")
 }
 

@@ -433,3 +433,52 @@ async fn adaptive_plugin_registers_runtime_and_rolls_back_registration() {
     assert_eq!(registrations.len(), 1);
     rollback_registrations(&mut registrations);
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn operational_diagnostics_follow_plugin_registration_and_teardown() {
+    use nemo_relay_diagnostics::{DiagnosticQuery, Diagnostics, DiagnosticsSettings};
+
+    let _guard = crate::TEST_GLOBAL_CONTEXT_MUTEX.lock().await;
+    reset_global();
+    let diagnostics = Diagnostics::from_settings(
+        Diagnostics::default().source().clone(),
+        DiagnosticsSettings {
+            enabled: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let mut ctx = HostPluginRegistrationContext::with_diagnostics(&diagnostics);
+    let config =
+        json!({"state": {"backend": {"kind": "in_memory"}}, "acg": {"provider": "anthropic"}});
+    AdaptivePlugin
+        .register(config.as_object().unwrap(), &mut ctx)
+        .await
+        .unwrap();
+    let components = || {
+        diagnostics
+            .snapshot(&DiagnosticQuery::default())
+            .unwrap()
+            .to_snapshot()
+            .unwrap()
+            .components
+    };
+    let component = || {
+        components()
+            .into_iter()
+            .find(|row| row.identity.key == "adaptive.acg")
+            .unwrap()
+    };
+    // The nested feature registration has finished, and the host still owns its evidence.
+    assert!(
+        components()
+            .iter()
+            .any(|row| row.identity.key == "plugin.activation" && row.closed_at.is_some())
+    );
+    let active = component();
+    assert!(active.closed_at.is_none());
+    rollback_registrations(&mut ctx.into_registrations());
+    let closed = component();
+    assert_eq!(active.identity, closed.identity);
+    assert!(closed.closed_at.is_some());
+}

@@ -440,6 +440,51 @@ impl Drop for CancellationBody {
     }
 }
 
+#[tokio::test]
+async fn forwarded_response_body_is_pull_driven_and_drop_propagates() {
+    assert_relay_body_is_pull_driven_and_drop_propagates(box_body).await;
+}
+
+#[tokio::test]
+async fn held_response_body_is_pull_driven_and_drop_propagates() {
+    assert_relay_body_is_pull_driven_and_drop_propagates(|body| hold_body(body, ())).await;
+}
+
+async fn assert_relay_body_is_pull_driven_and_drop_propagates(relay: fn(CountedBody) -> RelayBody) {
+    let polls = Arc::new(AtomicUsize::new(0));
+    let response = prepare_forward_response(
+        Response::new(CountedBody {
+            remaining: 2,
+            frame: Bytes::from_static(b"frame"),
+            polls: Arc::clone(&polls),
+        }),
+        &[],
+    )
+    .expect("response head is valid");
+    let mut body = relay(response.into_body());
+
+    assert_eq!(polls.load(Ordering::SeqCst), 0);
+    for expected_polls in 1..=2 {
+        let frame = body.frame();
+        tokio::pin!(frame);
+        let Poll::Ready(frame) = futures_util::poll!(frame.as_mut()) else {
+            panic!("ready source body must produce a frame");
+        };
+        let frame = frame
+            .expect("ready body must produce a frame")
+            .expect("source frame succeeds");
+        assert_eq!(frame.into_data().expect("source emits data"), "frame");
+        assert_eq!(polls.load(Ordering::SeqCst), expected_polls);
+    }
+
+    drop(body);
+    assert_eq!(
+        Arc::strong_count(&polls),
+        1,
+        "dropping the relay body drops its source"
+    );
+}
+
 #[test]
 fn strips_connection_scoped_headers_and_preserves_trailer_declaration() {
     let mut headers = HeaderMap::new();
@@ -1397,4 +1442,97 @@ fn http_model_hosts_provider_hop_preserves_known_body_lengths_on_every_transport
             prepare_provider_request(request, url.parse().unwrap(), &[], &config, false).unwrap();
         assert_eq!(request.body().size_hint().exact(), Some(11), "{url}");
     }
+}
+
+#[test]
+fn http_model_hosts_provider_hop_removes_the_gemini_query_key() {
+    let config = crate::configuration::GatewayConfig {
+        gemini_base_url: "http://model.test:8000".into(),
+        insecure_http_model_hosts: crate::configuration::HttpModelHosts::parse(vec![
+            "model.test".into(),
+        ])
+        .unwrap(),
+        ..Default::default()
+    };
+    let request = Request::post("/v1/responses")
+        .body(Full::new(Bytes::from_static(b"{}")))
+        .unwrap();
+    let prepared = prepare_provider_request(
+        request,
+        "http://model.test:8000/v1/responses?key=query-secret&alt=json"
+            .parse()
+            .unwrap(),
+        &[],
+        &config,
+        false,
+    )
+    .unwrap();
+    assert_eq!(prepared.uri().query(), Some("alt=json"));
+
+    let request = Request::post("/v1/responses")
+        .body(Full::new(Bytes::from_static(b"{}")))
+        .unwrap();
+    let prepared = prepare_provider_request(
+        request,
+        "https://provider.example/v1/responses?key=query-secret"
+            .parse()
+            .unwrap(),
+        &[],
+        &config,
+        false,
+    )
+    .unwrap();
+    assert_eq!(prepared.uri().query(), Some("key=query-secret"));
+}
+
+#[test]
+fn http_model_hosts_provider_hop_removes_the_gemini_dollar_key() {
+    let config = crate::configuration::GatewayConfig {
+        gemini_base_url: "http://model.test:8000".into(),
+        insecure_http_model_hosts: crate::configuration::HttpModelHosts::parse(vec![
+            "model.test".into(),
+        ])
+        .unwrap(),
+        ..Default::default()
+    };
+    let request = Request::post("/v1/responses")
+        .body(Full::new(Bytes::from_static(b"{}")))
+        .unwrap();
+    let prepared = prepare_provider_request(
+        request,
+        "http://model.test:8000/v1/responses?%24key=query-secret&alt=json"
+            .parse()
+            .unwrap(),
+        &[],
+        &config,
+        false,
+    )
+    .unwrap();
+    assert_eq!(prepared.uri().query(), Some("alt=json"));
+}
+
+#[test]
+fn http_model_hosts_provider_hop_removes_gemini_oauth_tokens() {
+    let config = crate::configuration::GatewayConfig {
+        gemini_base_url: "http://model.test:8000".into(),
+        insecure_http_model_hosts: crate::configuration::HttpModelHosts::parse(vec![
+            "model.test".into(),
+        ])
+        .unwrap(),
+        ..Default::default()
+    };
+    let request = Request::post("/v1/responses")
+        .body(Full::new(Bytes::from_static(b"{}")))
+        .unwrap();
+    let prepared = prepare_provider_request(
+        request,
+        "http://model.test:8000/v1/responses?access_token=a&oauth_token=b&alt=json"
+            .parse()
+            .unwrap(),
+        &[],
+        &config,
+        false,
+    )
+    .unwrap();
+    assert_eq!(prepared.uri().query(), Some("alt=json"));
 }

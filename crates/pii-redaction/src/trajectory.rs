@@ -13,9 +13,10 @@ use nemo_relay_codecs::resolve::{
 };
 use nemo_relay_runtime::api::event::{
     CategoryProfile, Event, LOG_SEVERITY_METADATA_KEY, LogSeverity, METRIC_DATA_SCHEMA_NAME,
-    METRIC_DATA_SCHEMA_VERSION, MetricEnvelope,
+    METRIC_DATA_SCHEMA_VERSION, MetricEnvelope, ScopeCategory,
 };
 use nemo_relay_runtime::api::llm::LlmRequest;
+use nemo_relay_runtime::api::scope::ScopeType;
 use nemo_relay_types::codec::optimization::LlmOptimizationSummary;
 use nemo_relay_types::codec::request::{
     AnnotatedLlmRequest, ApiSpecificRequest, ContentPart, FunctionCall, FunctionDefinition,
@@ -25,6 +26,8 @@ use nemo_relay_types::codec::request::{
 use nemo_relay_types::codec::response::{
     AnnotatedLlmResponse, ApiSpecificResponse, CostEstimate, FinishReason, ResponseToolCall, Usage,
 };
+
+use crate::publication_diagnostics::{Direction, Omission, PublicationDiagnostics};
 
 const PROVIDER_ATTRIBUTE: &str = "gen_ai.provider.name";
 const KNOWN_MARK_SUBTYPES: &[&str] = &["llm.chunk", "nemo_relay.llm.optimization", "skill.load"];
@@ -47,6 +50,7 @@ impl CustomMarkPayloadPolicy {
 
 #[derive(Clone)]
 pub(super) struct TrajectorySanitizer {
+    pub(super) publication_diagnostics: PublicationDiagnostics,
     pub(super) approval:
         nemo_relay_runtime::api::runtime::subscriber_dispatcher::ProjectionApproval,
     replacement: Arc<String>,
@@ -67,6 +71,7 @@ impl TrajectorySanitizer {
         metric_string_attribute_allowlist: BTreeMap<String, Vec<String>>,
     ) -> Self {
         Self {
+            publication_diagnostics: PublicationDiagnostics::default(),
             approval: Default::default(),
             replacement: Arc::new(replacement),
             custom_mark_payload_policy: policy,
@@ -225,7 +230,7 @@ impl TrajectorySanitizer {
         }
         fields.metadata = fields
             .metadata
-            .map(|metadata| sanitize_scope_status_metadata(event, metadata));
+            .map(|metadata| sanitize_scope_metadata(event, metadata));
 
         let provider = (category == Some("llm"))
             .then(|| provider_name(event))
@@ -270,6 +275,12 @@ impl TrajectorySanitizer {
                         let surface = annotated_surface.or(detected_surface)?;
                         (detected_surface == Some(surface)).then_some(())?;
                         crate::trajectory_projection::render_request(surface, &sanitized)
+                            .inspect_err(|_| {
+                                self.publication_diagnostics
+                                    .record(Direction::Request, Omission::EventRendering);
+                            })
+                            .ok()
+                            .flatten()
                     })
                     .and_then(|rendered| serde_json::to_value(rendered).ok())
                     .unwrap_or_else(empty_object);
@@ -290,6 +301,12 @@ impl TrajectorySanitizer {
                             .or_else(|| detect_response_surface(payload))?;
                         (detect_response_surface(payload) == Some(surface)).then_some(())?;
                         crate::trajectory_projection::render_response(surface, &sanitized)
+                            .inspect_err(|_| {
+                                self.publication_diagnostics
+                                    .record(Direction::Response, Omission::EventRendering);
+                            })
+                            .ok()
+                            .flatten()
                     })
                     .unwrap_or_else(empty_object);
                 Some(ProjectedLlmEvent {
@@ -913,6 +930,7 @@ fn sanitize_api_specific_response(
                         "tool_use",
                         "pause_turn",
                         "refusal",
+                        "model_context_window_exceeded",
                     ],
                     replacement,
                 )
@@ -998,11 +1016,17 @@ fn sanitize_native_kind(kind: String, replacement: &str) -> String {
     )
 }
 
-/// Keep only known status and tool completion fields in scope metadata.
-fn sanitize_scope_status_metadata(event: &Event, metadata: Json) -> Json {
+fn sanitize_scope_metadata(event: &Event, metadata: Json) -> Json {
     let mut sanitized = Map::new();
     if !matches!(event, Event::Scope(_)) {
         return Json::Object(sanitized);
+    }
+    // ATIF uses this marker to recognize custom turn starts as trajectory roots.
+    if event.scope_type() == Some(ScopeType::Custom)
+        && event.scope_category() == Some(ScopeCategory::Start)
+        && metadata.get("nemo_relay_scope_role").and_then(Json::as_str) == Some("turn")
+    {
+        sanitized.insert("nemo_relay_scope_role".into(), Json::String("turn".into()));
     }
     if event.category().map(|category| category.as_str()) == Some("tool") {
         for (key, allowed) in [

@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
 
 use axum::Router;
 use axum::extract::State;
+use axum::http::HeaderValue;
 use axum::routing::post;
 use http_body_util::{BodyExt as _, Full, StreamBody};
 use nemo_relay_runtime::api::llm::LlmRequestInterceptOutcome;
@@ -3307,8 +3308,6 @@ async fn managed_helper_error_and_metadata_paths_are_explicit() {
         )]),
         content: Value::Null,
     }));
-    assert_eq!(json_header_value(&json!(42)).unwrap(), "42");
-    assert!(json_header_value(&json!("\n")).is_none());
     assert_eq!(
         merge_object(json!("not-an-object"), json!({"added": true})),
         json!({"added": true})

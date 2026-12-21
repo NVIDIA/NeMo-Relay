@@ -6908,6 +6908,7 @@ async fn subscriber_gates_run_without_scope_read_locks() {
         chunk.unwrap();
     }
     stream.close().await.unwrap();
+    flush_subscribers().unwrap();
     let handle = nemo_relay_runtime::api::llm::llm_call(
         nemo_relay_runtime::api::llm::LlmCallParams::builder()
             .name("subscriber-lock-probe-wrapper")
@@ -6928,6 +6929,7 @@ async fn subscriber_gates_run_without_scope_read_locks() {
         None,
     );
     assert!(wrapper.next().await.is_none());
+    flush_subscribers().unwrap();
     event(EmitMarkEventParams::builder().name("compaction").build()).unwrap();
     pop_scope(
         nemo_relay_runtime::api::scope::PopScopeParams::builder()

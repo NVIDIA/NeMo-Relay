@@ -1,5 +1,5 @@
 ---
-title: "About Build Plugins"
+title: "About Building Plugins"
 description: "Choose a NeMo Relay plugin model and follow a complete authoring path."
 position: 1
 ---
@@ -73,7 +73,7 @@ value contains the application payload in `result` and an optional opaque
 
 Worker manifests declare
 `compat.worker_protocol = "nvidia.nemo.relay.worker.v1"`. The worker SDK uses
-`compat.relay = ">=1.0.0,<2.0"` to declare its supported Relay releases.
+`compat.relay = ">=1.1.0,<2.0"` to declare its supported Relay releases.
 
 Codec access belongs to that execution callback. For a non-streaming call, it
 expires when the callback finishes. For a streaming call, request codec access

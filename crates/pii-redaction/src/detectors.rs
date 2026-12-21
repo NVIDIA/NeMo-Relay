@@ -1,6 +1,13 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+use std::iter::Peekable;
+use std::ops::Range;
+use std::sync::LazyLock;
+
+use chrono::{FixedOffset, NaiveDate, NaiveTime};
+use regex::{Match, Matches, Regex};
+
 use nemo_relay_plugin_host::PluginError;
 
 use super::builtin::mask_text;
@@ -55,7 +62,7 @@ const BUILTIN_DETECTOR_SPECS: &[BuiltinDetectorSpec] = &[
         detector: BuiltinDetector::ApiKey,
         name: "api_key",
         category: BuiltinDetectorCategory::StructuredSecret,
-        regex_pattern: r"\b(?:sk|rk|pk|ak)-[A-Za-z0-9_-]{8,}",
+        regex_pattern: r"\b(?:sk|rk|pk|ak|nvapi)-[A-Za-z0-9_-]{8,}",
     },
     BuiltinDetectorSpec {
         detector: BuiltinDetector::IpAddress,
@@ -67,13 +74,32 @@ const BUILTIN_DETECTOR_SPECS: &[BuiltinDetectorSpec] = &[
         detector: BuiltinDetector::Ipv6,
         name: "ipv6",
         category: BuiltinDetectorCategory::CommonPii,
-        regex_pattern: r"(?:([A-Fa-f0-9]{1,4}:){7}[A-Fa-f0-9]{1,4}|([A-Fa-f0-9]{1,4}:){1,7}:|([A-Fa-f0-9]{1,4}:){1,6}:[A-Fa-f0-9]{1,4}|([A-Fa-f0-9]{1,4}:){1,5}(?::[A-Fa-f0-9]{1,4}){1,2}|([A-Fa-f0-9]{1,4}:){1,4}(?::[A-Fa-f0-9]{1,4}){1,3}|([A-Fa-f0-9]{1,4}:){1,3}(?::[A-Fa-f0-9]{1,4}){1,4}|([A-Fa-f0-9]{1,4}:){1,2}(?::[A-Fa-f0-9]{1,4}){1,5}|[A-Fa-f0-9]{1,4}:(?:(?::[A-Fa-f0-9]{1,4}){1,6})|:(?:(?::[A-Fa-f0-9]{1,4}){1,7}|:))",
+        // Leftmost-first matching needs the alternatives with more groups after `::` first.
+        // Addresses with an embedded IPv4 tail, such as `::ffff:192.0.2.1`, must come before
+        // the forms that would stop at the first octet.
+        // Keep the existing captures for full addresses and addresses ending in `::`.
+        regex_pattern: r"(?x)
+            (?:
+                (?:[A-Fa-f0-9]{1,4}:){6}
+                | (?:(?:[A-Fa-f0-9]{1,4}:){1,5}|:):(?:[A-Fa-f0-9]{1,4}:){0,5}
+            )(?:\d{1,3}\.){3}\d{1,3}\b
+            | ([A-Fa-f0-9]{1,4}:){7}[A-Fa-f0-9]{1,4}
+            | [A-Fa-f0-9]{1,4}:(?::[A-Fa-f0-9]{1,4}){1,6}
+            | (?:[A-Fa-f0-9]{1,4}:){1,2}(?::[A-Fa-f0-9]{1,4}){1,5}
+            | (?:[A-Fa-f0-9]{1,4}:){1,3}(?::[A-Fa-f0-9]{1,4}){1,4}
+            | (?:[A-Fa-f0-9]{1,4}:){1,4}(?::[A-Fa-f0-9]{1,4}){1,3}
+            | (?:[A-Fa-f0-9]{1,4}:){1,5}(?::[A-Fa-f0-9]{1,4}){1,2}
+            | (?:[A-Fa-f0-9]{1,4}:){1,6}:[A-Fa-f0-9]{1,4}
+            | ([A-Fa-f0-9]{1,4}:){1,7}:
+            | :(?:(?::[A-Fa-f0-9]{1,4}){1,7}|:)",
     },
     BuiltinDetectorSpec {
         detector: BuiltinDetector::Url,
         name: "url",
         category: BuiltinDetectorCategory::CommonPii,
-        regex_pattern: r#"https?://[^\s"<>]+"#,
+        // At least one character after `://`, and never end on sentence punctuation or a
+        // quote. A trailing `)` stays in the candidate so `url_match_len` can check it.
+        regex_pattern: r#"https?://[^\s"<>](?:[^\s"<>]*[^\s"<>.,;:!?'])?"#,
     },
     BuiltinDetectorSpec {
         detector: BuiltinDetector::Uuid,
@@ -85,13 +111,13 @@ const BUILTIN_DETECTOR_SPECS: &[BuiltinDetectorSpec] = &[
         detector: BuiltinDetector::BearerToken,
         name: "bearer_token",
         category: BuiltinDetectorCategory::StructuredSecret,
-        regex_pattern: r"(?i)\bBearer\s+[A-Za-z0-9._~+/\-]{12,}={0,2}\b",
+        regex_pattern: r"(?i)\bBearer\s+[A-Za-z0-9._~+/\-]{12,}={0,2}\b{end-half}",
     },
     BuiltinDetectorSpec {
         detector: BuiltinDetector::Jwt,
         name: "jwt",
         category: BuiltinDetectorCategory::StructuredSecret,
-        regex_pattern: r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b",
+        regex_pattern: r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b{end-half}",
     },
     BuiltinDetectorSpec {
         detector: BuiltinDetector::CreditCard,
@@ -109,21 +135,177 @@ const BUILTIN_DETECTOR_SPECS: &[BuiltinDetectorSpec] = &[
         detector: BuiltinDetector::AwsSecretAccessKey,
         name: "aws_secret_access_key",
         category: BuiltinDetectorCategory::CloudCredential,
-        regex_pattern: r"\b[A-Za-z0-9/+=]{40}\b",
+        // `+`, `/` and `=` are not word characters, so a plain `\b` fails when
+        // a key starts or ends with one of them. Half boundaries only check
+        // the outer side.
+        regex_pattern: r"\b{start-half}[A-Za-z0-9/+=]{40}\b{end-half}",
     },
     BuiltinDetectorSpec {
         detector: BuiltinDetector::GcpApiKey,
         name: "gcp_api_key",
         category: BuiltinDetectorCategory::CloudCredential,
-        regex_pattern: r"\bAIza[0-9A-Za-z\-_]{35}\b",
+        regex_pattern: r"\bAIza[0-9A-Za-z\-_]{35}\b{end-half}",
     },
     BuiltinDetectorSpec {
         detector: BuiltinDetector::AzureStorageAccountKey,
         name: "azure_storage_account_key",
         category: BuiltinDetectorCategory::CloudCredential,
-        regex_pattern: r"\b[A-Za-z0-9+/]{86}==",
+        regex_pattern: r"\b{start-half}[A-Za-z0-9+/]{86}==",
     },
 ];
+
+/// Returns where a `url` match ends once a trailing `)` without a matching `(` is left out.
+///
+/// The `url` pattern already stops before trailing sentence punctuation and quotes. A `)` is
+/// legal in a URL, as in `/wiki/Rust_(programming_language)`, but in prose and Markdown an
+/// unmatched one usually closes the text around the link. One left-to-right pass keeps every
+/// byte up to the last one that is neither punctuation nor an unmatched `)`, so punctuation
+/// that came before a trimmed `)` is trimmed too. The first character after `://` always stays.
+pub(super) fn url_match_len(url: &str) -> usize {
+    let Some(rest) = url.find("://").map(|index| index + 3) else {
+        return url.len();
+    };
+    let mut end = rest + url[rest..].chars().next().map_or(0, char::len_utf8);
+    let mut open = 0usize;
+    for (index, byte) in url.bytes().enumerate().skip(rest) {
+        let keep = match byte {
+            b'.' | b',' | b';' | b':' | b'!' | b'?' | b'\'' => false,
+            b'(' => {
+                open += 1;
+                true
+            }
+            b')' if open > 0 => {
+                open -= 1;
+                true
+            }
+            b')' => false,
+            _ => true,
+        };
+        if keep {
+            end = end.max(index + 1);
+        }
+    }
+    end
+}
+
+// Locate ISO-style candidates before checking their calendar and time values.
+static PHONE_TIMESTAMP_CANDIDATE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?x)
+        \b (?<date>[0-9]{4}-[0-9]{2}-[0-9]{2})
+        [Tt\x20] (?<time>[0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:[.,](?<fraction>[0-9]+))?)?)
+        (?<offset>[Zz]|[+-][0-9]{2}:?[0-9]{2})?
+        \b",
+    )
+    .expect("ISO-style timestamp candidate pattern must compile")
+});
+
+pub(super) fn phone_timestamp_spans<'a>(
+    text: &'a str,
+    phone_regex: &'a Regex,
+) -> impl Iterator<Item = Range<usize>> + 'a {
+    let mut phone_matches = phone_regex.find_iter(text).peekable();
+    let mut last_preserved_end = 0;
+
+    PHONE_TIMESTAMP_CANDIDATE
+        .captures_iter(text)
+        .filter_map(move |candidate| {
+            let span = candidate.get(0)?;
+            let date = candidate.name("date")?;
+            let time = candidate.name("time")?.as_str();
+            let bytes = text.as_bytes();
+            let before = &bytes[..span.start()];
+            let after = &bytes[span.end()..];
+            // Attached signs and numeric groups are evidence of a phone.
+            if matches!(before, [.., b'+'] | [.., b'0'..=b'9', b'-']) {
+                return None;
+            }
+            NaiveDate::parse_from_str(date.as_str(), "%Y-%m-%d").ok()?;
+            let clock = time.split_once(['.', ',']).map_or(time, |(clock, _)| clock);
+            let format = if clock.len() == 5 {
+                "%H:%M"
+            } else {
+                "%H:%M:%S"
+            };
+            NaiveTime::parse_from_str(clock, format).ok()?;
+
+            if let Some(matched) = phone_match_ending_after(&mut phone_matches, date.start())
+                .filter(|matched| matched.start() < date.end())
+            {
+                let start = matched.start().max(last_preserved_end);
+                if let Some(prefix) = text.get(start..date.start())
+                    && is_phone_fragment(prefix, phone_regex)
+                {
+                    return None;
+                }
+            }
+
+            let mut end = span.end();
+            if let Some(offset) = candidate.name("offset") {
+                let zone = offset.as_str();
+                if !zone.eq_ignore_ascii_case("Z") {
+                    zone.parse::<FixedOffset>().ok()?;
+                    if zone.len() == 5 && continues_phone_run(&text[end..]) {
+                        // A compact offset followed by a numeric group can be
+                        // the beginning of a phone. Keep it searchable.
+                        let offset_and_tail = &text[offset.start()..];
+                        let phone_start = usize::from(zone.starts_with('-'));
+                        let phone = phone_regex.find(offset_and_tail)?;
+                        if phone.start() != phone_start {
+                            return None;
+                        }
+                        end = offset.start();
+                    }
+                }
+            }
+            if let Some(fraction) = candidate.name("fraction")
+                && phone_match_ending_after(&mut phone_matches, fraction.start())
+                    .is_some_and(|matched| matched.start() < fraction.end())
+            {
+                // A decimal separator can also precede a phone number.
+                end = fraction.start();
+            }
+            if end == span.end() && matches!(after, [b'-', b'0'..=b'9', ..]) {
+                return None;
+            }
+            if let Some(matched) = phone_match_ending_after(&mut phone_matches, end)
+                .filter(|matched| matched.start() < end)
+                && is_phone_fragment(&text[end..matched.end()], phone_regex)
+            {
+                // A short local number can match only with digits that belong
+                // to the timestamp. Keep the original run searchable.
+                return None;
+            }
+
+            last_preserved_end = end;
+            Some(span.start()..end)
+        })
+}
+
+fn phone_match_ending_after<'a>(
+    matches: &mut Peekable<Matches<'_, 'a>>,
+    boundary: usize,
+) -> Option<Match<'a>> {
+    while matches
+        .peek()
+        .is_some_and(|matched| matched.end() <= boundary)
+    {
+        matches.next();
+    }
+    matches.peek().copied()
+}
+
+fn is_phone_fragment(text: &str, phone_regex: &Regex) -> bool {
+    // Separators alone can make a short group satisfy the regex's length
+    // rule. Require at least seven digits before splitting the run.
+    let digits = text.bytes().filter(u8::is_ascii_digit).take(7).count();
+    digits > 0 && (digits < 7 || !phone_regex.is_match(text))
+}
+
+fn continues_phone_run(text: &str) -> bool {
+    text.trim_start_matches(|ch: char| ch.is_whitespace() || matches!(ch, '(' | ')' | '-'))
+        .starts_with(|ch: char| ch.is_ascii_digit())
+}
 
 impl BuiltinDetector {
     pub(super) fn parse(value: &str) -> Result<Self, PluginError> {
@@ -273,6 +455,11 @@ fn mask_ipv6(text: &str, mask_char: &str) -> String {
         if !segment.is_empty() {
             *segment = mask_char.repeat(4);
         }
+    }
+    if let Some(tail) = segments.last_mut()
+        && tail.contains('.')
+    {
+        *tail = mask_ip_address(tail, mask_char);
     }
     segments.join(":")
 }

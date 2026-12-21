@@ -13,10 +13,10 @@ use crate::acg::{CacheRequestFacts, CapabilityRegistry};
 use chrono::{DateTime, Utc};
 use nemo_relay_types::codec::request::AnnotatedLlmRequest;
 
+use crate::acg_diagnostics::{AcgDiagnostics, Failure, Operation};
 use crate::acg_profile::derive_acg_learning_key;
 use crate::types::cache::HotCache;
 
-const DEFAULT_ANTHROPIC_MIN_TOKENS: u32 = 1024;
 const OPENAI_MIN_TOKENS: u32 = 1024;
 const ANTHROPIC_RETENTION_WINDOW_SECS: f64 = 300.0;
 const HASH_PREFIX_LEN: usize = 12;
@@ -53,9 +53,35 @@ pub fn build_cache_request_facts(
     hot_cache: &Arc<RwLock<HotCache>>,
     tracker: &Arc<RwLock<CacheDiagnosticsTracker>>,
 ) -> Option<CacheRequestFacts> {
-    let prompt_ir = build_prompt_ir(annotated_request).ok()?;
-    let hot_cache = hot_cache.read().ok()?;
-    let mut tracker = tracker.write().ok()?;
+    build_cache_request_facts_with_diagnostics(
+        agent_id,
+        provider,
+        annotated_request,
+        hot_cache,
+        tracker,
+        &AcgDiagnostics::default(),
+    )
+}
+
+pub(crate) fn build_cache_request_facts_with_diagnostics(
+    agent_id: &str,
+    provider: &str,
+    annotated_request: &AnnotatedLlmRequest,
+    hot_cache: &Arc<RwLock<HotCache>>,
+    tracker: &Arc<RwLock<CacheDiagnosticsTracker>>,
+    diagnostics: &AcgDiagnostics,
+) -> Option<CacheRequestFacts> {
+    let prompt_ir = build_prompt_ir(annotated_request)
+        .inspect_err(|_| diagnostics.record(Operation::RequestFacts, Failure::BuildPromptIr))
+        .ok()?;
+    let hot_cache = hot_cache
+        .read()
+        .inspect_err(|_| diagnostics.record(Operation::RequestFacts, Failure::HotCachePoisoned))
+        .ok()?;
+    let mut tracker = tracker
+        .write()
+        .inspect_err(|_| diagnostics.record(Operation::RequestFacts, Failure::TrackerPoisoned))
+        .ok()?;
     let profile_key = derive_acg_learning_key(agent_id, annotated_request);
 
     Some(build_cache_request_facts_from_prompt_ir(
@@ -189,7 +215,13 @@ fn build_cache_request_facts_from_prompt_ir(
     };
 
     let required_min_tokens = match provider {
-        "anthropic" => Some(resolve_anthropic_min_tokens(model)),
+        "anthropic" => {
+            let minimum = resolve_anthropic_min_tokens(model);
+            if minimum.is_none() {
+                missing_facts.push("required_min_tokens_unavailable".to_string());
+            }
+            minimum
+        }
         "openai" => Some(OPENAI_MIN_TOKENS),
         _ => None,
     };
@@ -241,26 +273,12 @@ fn build_cache_request_facts_from_prompt_ir(
     }
 }
 
-fn resolve_anthropic_min_tokens(model: Option<&str>) -> u32 {
+fn resolve_anthropic_min_tokens(model: Option<&str>) -> Option<u32> {
     let registry = CapabilityRegistry::with_defaults();
-    model
-        .and_then(|model| {
-            registry.get_backend("anthropic").and_then(|backend| {
-                backend
-                    .model_families
-                    .get(model)
-                    .or_else(|| {
-                        backend
-                            .model_families
-                            .iter()
-                            .filter(|(family, _)| model.starts_with(family.as_str()))
-                            .max_by_key(|(family, _)| family.len())
-                            .map(|(_, caps)| caps)
-                    })
-                    .and_then(|family| family.min_cacheable_tokens)
-            })
-        })
-        .unwrap_or(DEFAULT_ANTHROPIC_MIN_TOKENS)
+    registry
+        .get_backend("anthropic")?
+        .resolve_anthropic_model(model?)?
+        .min_cacheable_tokens
 }
 
 fn first_mismatch(

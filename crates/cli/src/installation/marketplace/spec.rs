@@ -36,6 +36,7 @@ pub(crate) trait MarketplaceHost: Copy {
     fn executable(self) -> &'static str;
     fn validate_version_output(self, output: &str) -> Result<(), String>;
     fn version_requirement(self) -> String;
+    fn gateway_startup_remediation(self) -> &'static str;
     fn marketplace_manifest_relative(self) -> &'static [&'static str];
     fn plugin_manifest_relative(self) -> &'static [&'static str];
     fn marketplace_manifest(self, marketplace: &str, plugin: &str) -> Value;
@@ -72,6 +73,9 @@ pub(crate) trait MarketplaceHost: Copy {
         generation_fence: &Path,
     ) -> bool;
     fn setup_action_description(self, action: &str) -> String;
+    fn registration_settings_absent(self) -> bool;
+    fn setup_backup_absent(self) -> bool;
+    fn clear_registration_settings(self) -> Result<(), String>;
     fn snapshot_setup(self) -> Result<Option<PluginSetupSnapshot>, String>;
     fn setup_plugin(
         self,

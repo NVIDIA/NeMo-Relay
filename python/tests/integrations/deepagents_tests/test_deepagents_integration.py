@@ -428,6 +428,37 @@ def test_tool_call_routes_through_langchain_execution_middleware(
     assert kwargs["tool_call_id"] == "call-1"
 
 
+def test_deepagents_middleware_returns_guardrail_rejection_as_tool_message(
+    deepagents_integration_module: types.ModuleType,
+) -> None:
+    from langchain.agents.middleware import ToolCallRequest
+    from langchain_core.messages import ToolMessage
+
+    middleware = deepagents_integration_module.NemoRelayDeepAgentsMiddleware(on_guardrail_rejection="tool_message")
+    request = ToolCallRequest(
+        tool_call={"name": "lookup", "args": {"query": "secret"}, "id": "call-1"},
+        tool=None,
+        state={},
+        runtime=MagicMock(),
+    )
+
+    def handler(_request: ToolCallRequest) -> ToolMessage:
+        raise AssertionError("the rejected tool must not run")
+
+    nemo_relay.guardrails.register_tool_conditional_execution(
+        "deepagents-lookup-policy", 10, lambda _name, _args: "lookup blocked"
+    )
+    try:
+        response = middleware.wrap_tool_call(request, handler)
+    finally:
+        nemo_relay.guardrails.deregister_tool_conditional_execution("deepagents-lookup-policy")
+
+    assert isinstance(response, ToolMessage)
+    assert response.status == "error"
+    assert response.tool_call_id == "call-1"
+    assert response.content == "guardrail rejected: lookup blocked"
+
+
 def test_skill_load_mark_survives_deepagents_middleware(
     subscribed_events: list[nemo_relay.Event],
     deepagents_integration_module: types.ModuleType,
@@ -1068,6 +1099,56 @@ def test_integration_position_preserves_explicit_middleware(
 def test_integration_rejects_invalid_position(deepagents_integration_module: types.ModuleType) -> None:
     with pytest.raises(ValueError, match='position must be "outer" or "inner"'):
         deepagents_integration_module.add_nemo_relay_integration(position="invalid")
+
+
+def test_integration_applies_guardrail_rejection_mode_to_added_middleware(
+    deepagents_integration_module: types.ModuleType,
+) -> None:
+    from langchain.agents.middleware import ToolCallRequest
+    from langchain_core.messages import ToolMessage
+
+    middleware_type = deepagents_integration_module.NemoRelayDeepAgentsMiddleware
+    existing = middleware_type()
+    observed = deepagents_integration_module.add_nemo_relay_integration(
+        name="main-agent",
+        subagents=[{"name": "worker"}, {"name": "configured", "middleware": [existing]}],
+        on_guardrail_rejection="tool_message",
+    )
+    default = deepagents_integration_module.add_nemo_relay_integration()
+    assert "on_guardrail_rejection" not in observed
+
+    def relay(middleware: list[Any]) -> Any:
+        return next(item for item in middleware if isinstance(item, middleware_type))
+
+    request = ToolCallRequest(
+        tool_call={"name": "lookup", "args": {}, "id": "call-1"},
+        tool=None,
+        state={},
+        runtime=MagicMock(),
+    )
+
+    def handler(_request: ToolCallRequest) -> ToolMessage:
+        raise AssertionError("the rejected tool must not run")
+
+    nemo_relay.guardrails.register_tool_conditional_execution(
+        "deepagents-helper-policy", 10, lambda _name, _args: "lookup blocked"
+    )
+    try:
+        for middleware in (relay(observed["middleware"]), relay(observed["subagents"][0]["middleware"])):
+            response = middleware.wrap_tool_call(request, handler)
+            assert isinstance(response, ToolMessage)
+            assert response.status == "error"
+        for middleware in (relay(default["middleware"]), relay(observed["subagents"][1]["middleware"])):
+            with pytest.raises(nemo_relay.guardrails.GuardrailRejectedError):
+                middleware.wrap_tool_call(request, handler)
+    finally:
+        nemo_relay.guardrails.deregister_tool_conditional_execution("deepagents-helper-policy")
+    assert relay(observed["subagents"][1]["middleware"]) is existing
+
+
+def test_integration_rejects_invalid_guardrail_rejection_mode(deepagents_integration_module: types.ModuleType) -> None:
+    with pytest.raises(ValueError, match="on_guardrail_rejection"):
+        deepagents_integration_module.add_nemo_relay_integration(on_guardrail_rejection="ignore")
 
 
 def test_outer_position_can_skip_subagent_instrumentation(deepagents_integration_module: types.ModuleType) -> None:

@@ -87,7 +87,7 @@ google-adk-test = [
 
 [project.optional-dependencies]
 cli = [
-    "nemo-relay-cli-bin==1.0.0",
+    "nemo-relay-cli-bin==1.1.0",
 ]
 
 langchain = [
@@ -148,6 +148,13 @@ override-dependencies = [
     # LiteLLM caps filelock below 4; locking security fixes require >=4.3.0.
     # Remove this override when LiteLLM permits the patched release.
     "filelock>=4.3.0,<5",
+]
+
+[tool.uv.audit]
+ignore-until-fixed = [
+    "PYSEC-2026-4403",
+    "PYSEC-2026-4405",
+    "PYSEC-2026-4406",
 ]
 
 [tool.uv.sources]

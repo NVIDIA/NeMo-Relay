@@ -602,17 +602,16 @@ fn test_translate_token_minimum_enforcement() {
     let registry = CapabilityRegistry::with_defaults();
     let plugin = AnthropicCachePlugin::new(&registry);
 
-    // Use a model with high token minimum (claude-opus-4.5 has 4096)
+    // Haiku 4.5 requires 4096 tokens, above the unknown-model threshold of 1024.
     let request = LlmRequest {
         headers: serde_json::Map::new(),
         content: json!({
-            "model": "claude-opus-4.5",
+            "model": "claude-haiku-4-5-20251001",
             "system": [{"type": "text", "text": "Short system."}],
             "messages": [{"role": "user", "content": "Hi"}]
         }),
     };
 
-    // IR with very small blocks (token_count = 100, well below 4096)
     let ir = PromptIR {
         ir_id: Uuid::new_v4(),
         blocks: vec![PromptBlock {
@@ -625,7 +624,7 @@ fn test_translate_token_minimum_enforcement() {
             sensitivity: SensitivityLabel::Public,
             token_metadata: Some(TokenizationMetadata {
                 model_family: "claude".to_string(),
-                token_count: 100,
+                token_count: 1600,
             }),
         }],
         tool_schema_hashes: None,

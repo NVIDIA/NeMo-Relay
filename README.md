@@ -109,7 +109,7 @@ Follow these steps to record a local session:
 > updates Windows PATH.
 >
 > **Version selection:** The installer selects the **latest stable GitHub
-> release** by default. This repository's `main` branch tracks Relay development
+> release** by default. This repository's `main` branch tracks Relay 1.1.0 development
 > and can be ahead of that release. Use `nemo-relay --version` to check what you
 > installed. For release pinning with `NEMO_RELAY_VERSION`, refer to
 > [CLI installer reference](https://docs.nvidia.com/nemo/relay/dev/nemo-relay-cli/install-details#installer-reference).

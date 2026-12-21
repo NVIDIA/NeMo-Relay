@@ -49,6 +49,18 @@ type PiiRedactionDocumentTarget struct {
 	Globs    []string `json:"globs,omitempty"`
 }
 
+// PiiRedactionProfile is one ordered redaction policy in PiiRedactionConfig.Profiles.
+type PiiRedactionProfile struct {
+	// Enabled defaults to true when nil.
+	Enabled *bool  `json:"enabled,omitempty"`
+	Mode    string `json:"mode,omitempty"`
+	// Priority defaults to 100 when nil. Lower values run earlier.
+	Priority *int32                        `json:"priority,omitempty"`
+	Targets  []PiiRedactionDocumentTarget  `json:"targets,omitempty"`
+	Builtin  *PiiRedactionBuiltinConfig    `json:"builtin,omitempty"`
+	Local    *PiiRedactionLocalModelConfig `json:"local,omitempty"`
+}
+
 // PiiRedactionConfig is the canonical Go shape for the PII redaction plugin config document.
 type PiiRedactionConfig struct {
 	Targets    []PiiRedactionDocumentTarget  `json:"targets,omitempty"`
@@ -64,6 +76,38 @@ type PiiRedactionConfig struct {
 	Builtin    *PiiRedactionBuiltinConfig    `json:"builtin,omitempty"`
 	Local      *PiiRedactionLocalModelConfig `json:"local,omitempty"`
 	Policy     *ConfigPolicy                 `json:"policy,omitempty"`
+	// Profiles holds ordered redaction policies. Leave Targets, Builtin, and Local unset
+	// when using it; NewPiiRedactionConfig sets Builtin. A nil Profiles is omitted, while
+	// a non-nil empty slice is sent as an empty list, which Relay reports.
+	Profiles []PiiRedactionProfile `json:"profiles,omitempty"`
+}
+
+// MarshalJSON leaves out the single-policy fields that Relay rejects next to profiles.
+//
+// With non-nil Profiles, even an empty slice, the surface flags are never sent, and
+// Mode and Priority are sent only when they differ from their defaults.
+func (config PiiRedactionConfig) MarshalJSON() ([]byte, error) {
+	type piiRedactionConfig PiiRedactionConfig
+	if config.Profiles == nil {
+		return json.Marshal(piiRedactionConfig(config))
+	}
+	if config.Mode == "builtin" {
+		config.Mode = ""
+	}
+	if config.Priority == 100 {
+		config.Priority = 0
+	}
+	// The outer fields hide the embedded surface flags, and nil pointers are omitted.
+	// Profiles is sent even when empty.
+	return json.Marshal(struct {
+		piiRedactionConfig
+		Profiles   []PiiRedactionProfile `json:"profiles"`
+		Input      *bool                 `json:"input,omitempty"`
+		Output     *bool                 `json:"output,omitempty"`
+		Mark       *bool                 `json:"mark,omitempty"`
+		ToolInput  *bool                 `json:"tool_input,omitempty"`
+		ToolOutput *bool                 `json:"tool_output,omitempty"`
+	}{piiRedactionConfig: piiRedactionConfig(config), Profiles: config.Profiles})
 }
 
 // PiiRedactionComponentSpec wraps one PII redaction config as a top-level plugin component.

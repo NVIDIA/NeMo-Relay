@@ -1171,6 +1171,8 @@ fn assert_chat_message_decode_branches() {
         json!({"role": "assistant", "content": null, "future": 1}),
         json!({"role": "assistant", "content": null, "tool_calls": [{"type": "custom"}]}),
         json!({"role": "future", "content": "x"}),
+        json!({"role": "assistant", "content": null, "refusal": "no"}),
+        json!({"role": "assistant", "content": "x", "annotations": [{"type": "url_citation"}]}),
     ] {
         assert!(matches!(
             decode_chat_message(&native).unwrap(),
@@ -1184,6 +1186,12 @@ fn assert_chat_message_decode_branches() {
         json!({"role": "assistant", "content": null, "tool_calls": null, "name": "bot"}),
         json!({"role": "tool", "content": "ok", "tool_call_id": "call"}),
         json!({"role": "function", "content": null, "name": "legacy"}),
+        json!({
+            "role": "assistant", "content": null, "refusal": null, "annotations": [],
+            "audio": null, "function_call": null,
+            "tool_calls": [{"id": "call", "type": "function",
+                "function": {"name": "lookup", "arguments": "{}"}}]
+        }),
     ] {
         assert!(!matches!(
             decode_chat_message(&portable).unwrap(),
@@ -2191,4 +2199,74 @@ fn openai_chat_streaming_codec_keeps_sparse_choice_frames_replayable() {
             "finish_reason": null,
         }])
     );
+}
+
+#[test]
+fn openai_chat_streaming_codec_keeps_tool_call_id_and_name_across_empty_continuations() {
+    // Qwen-style streams repeat `id: ""` (and some proxies `name: ""` or `type: ""`) on argument-only chunks.
+    let codec = OpenAIChatStreamingCodec::new();
+    let mut collector = codec.collector();
+    let finalizer = codec.finalizer();
+
+    collector(json!({
+        "id": "chatcmpl-q", "object": "chat.completion.chunk", "created": 1, "model": "qwen-plus",
+        "choices": [{"index": 0, "delta": {"role": "assistant", "tool_calls": [{
+            "index": 0, "id": "call_q1", "type": "function",
+            "function": {"name": "get_weather", "arguments": ""}
+        }]}, "finish_reason": null}]
+    }))
+    .unwrap();
+    for fragment in [r#"{"city":"#, r#""Paris"}"#] {
+        collector(json!({
+            "id": "chatcmpl-q", "object": "chat.completion.chunk", "created": 1, "model": "qwen-plus",
+            "choices": [{"index": 0, "delta": {"tool_calls": [{
+                "index": 0, "id": "", "type": "",
+                "function": {"name": "", "arguments": fragment}
+            }]}, "finish_reason": null}]
+        }))
+        .unwrap();
+    }
+    collector(json!({
+        "id": "chatcmpl-q", "object": "chat.completion.chunk", "created": 1, "model": "qwen-plus",
+        "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]
+    }))
+    .unwrap();
+
+    let assembled = finalizer();
+    let calls = assembled["choices"][0]["message"]["tool_calls"]
+        .as_array()
+        .expect("tool calls");
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0]["id"], "call_q1");
+    assert_eq!(calls[0]["type"], "function");
+    assert_eq!(calls[0]["function"]["name"], "get_weather");
+    assert_eq!(calls[0]["function"]["arguments"], r#"{"city":"Paris"}"#);
+}
+
+#[test]
+fn test_decode_sdk_echoed_assistant_message_keeps_tool_calls() {
+    // OpenAI SDKs serialize an appended `completion.choices[0].message` with its
+    // empty response fields, so history assistant turns carry these keys.
+    let message = decode_chat_message(&json!({
+        "role": "assistant",
+        "content": null,
+        "refusal": null,
+        "annotations": [],
+        "tool_calls": [{
+            "id": "call_1",
+            "type": "function",
+            "function": {"name": "lookup", "arguments": "{\"q\":\"x\"}"}
+        }]
+    }))
+    .unwrap();
+    let Message::Assistant {
+        tool_calls: Some(calls),
+        ..
+    } = message
+    else {
+        panic!("expected a portable assistant message, got {message:?}");
+    };
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].id, "call_1");
+    assert_eq!(calls[0].function.name, "lookup");
 }

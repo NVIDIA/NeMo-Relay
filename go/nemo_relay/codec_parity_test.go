@@ -246,8 +246,17 @@ func TestRequestCodecCallbackStateIsReleasedBeforeNativeEntryFailures(t *testing
 
 func TestLLMStreamingOptimizationRecorder(t *testing.T) {
 	runWithTestScopeStack(t, func() {
-		recorded := false
-		if err := RegisterLlmStreamExecutionIntercept("stream-record-optimization", 0, LLMExecutionInterceptFunc(func(request json.RawMessage, context LLMExecutionContext, next func(json.RawMessage) (json.RawMessage, error)) (json.RawMessage, error) {
+		owner, err := PushScope("stream-record-optimization-owner", ScopeTypeCustom)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			if err := PopScope(owner); err != nil {
+				t.Error(err)
+			}
+		}()
+		recorded := make(chan struct{}, 1)
+		if err := ScopeRegisterLlmStreamExecutionIntercept(owner.UUID(), "stream-record-optimization", 0, LLMExecutionInterceptFunc(func(request json.RawMessage, context LLMExecutionContext, next func(json.RawMessage) (json.RawMessage, error)) (json.RawMessage, error) {
 			if context.ResponseCodec != nil {
 				return nil, errors.New("streaming context has a unary response codec")
 			}
@@ -258,12 +267,20 @@ func TestLLMStreamingOptimizationRecorder(t *testing.T) {
 			if !accepted {
 				return nil, errors.New("stream contribution rejected")
 			}
-			recorded = true
+			select {
+			case recorded <- struct{}{}:
+			default:
+				return nil, errors.New("stream contribution recorded more than once")
+			}
 			return next(request)
 		}).AsStream()); err != nil {
 			t.Fatal(err)
 		}
-		defer DeregisterLlmStreamExecutionIntercept("stream-record-optimization")
+		defer func() {
+			if err := ScopeDeregisterLlmStreamExecutionIntercept(owner.UUID(), "stream-record-optimization"); err != nil {
+				t.Error(err)
+			}
+		}()
 		stream, err := LlmStreamCallExecute("stream-optimization", requestForTest(makeRequest()), LLMExecutionFunc(func(json.RawMessage) (json.RawMessage, error) { return json.RawMessage(`{"chunk":true}`), nil }).AsStream(), nil, nil, WithLLMCodec(NewOpenAIChatCodec()))
 		if err != nil {
 			t.Fatal(err)
@@ -275,7 +292,9 @@ func TestLLMStreamingOptimizationRecorder(t *testing.T) {
 		if err := stream.Close(); err != nil {
 			t.Fatal(err)
 		}
-		if !recorded {
+		select {
+		case <-recorded:
+		default:
 			t.Fatal("streaming intercept did not record evidence")
 		}
 	})

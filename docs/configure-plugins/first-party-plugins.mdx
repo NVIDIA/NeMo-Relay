@@ -1,0 +1,37 @@
+---
+title: "First-Party Plugins"
+sidebar-title: "About First-Party Plugins"
+description: "Choose a first-party plugin for tool checks, model routing, or response caching."
+---
+{/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+SPDX-License-Identifier: Apache-2.0 */}
+
+First-party plugins add NVIDIA-maintained features to NeMo Relay. NVIDIA
+publishes them separately from Relay in the
+[NeMo Relay Plugins repository](https://github.com/NVIDIA/NeMo-Relay-Plugins).
+Install the plugins you need with the Relay CLI. Each plugin has its own
+version and configuration.
+
+The repository uses these plugin IDs and release tag formats. Replace
+`<version>` with the plugin's release version:
+
+| Plugin Name | Plugin ID | Release Tag Format | Description |
+| --- | --- | --- | --- |
+| NeMo Guardrails | `nvidia.nemo_guardrails` | `nemo-guardrails-plugin-<version>` | Checks tool calls against rules on a NeMo Guardrails hooks server. |
+| NeMo Switchyard | `nvidia.switchyard` | `switchyard-plugin-<version>` | Routes model requests across models and providers. |
+| Response Cache | `nvidia.response_cache` | `response-cache-plugin-<version>` | Reuses model responses and eligible tool results, with optional record/replay. |
+
+## NeMo Guardrails
+
+Refer to [About NeMo Guardrails](/configure-plugins/nemo-guardrails/about)
+and [Configuration](/configure-plugins/nemo-guardrails/configuration).
+
+## NeMo Switchyard
+
+Refer to [About NeMo Switchyard](/configure-plugins/switchyard/about)
+and [Configuration](/configure-plugins/switchyard/configuration).
+
+## Response Cache
+
+Refer to [About Response Cache](/configure-plugins/response-cache/about)
+and [Configuration](/configure-plugins/response-cache/configuration).

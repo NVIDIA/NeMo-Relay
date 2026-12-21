@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+name: Set up Windows unzip
+description: Ensure unzip is available to binary installer actions on Windows runners
+
+runs:
+  using: composite
+  steps:
+    - name: Install unzip
+      if: ${{ runner.os == 'Windows' }}
+      shell: pwsh
+      run: choco install unzip --version=6.0.0.20250209 --yes --no-progress

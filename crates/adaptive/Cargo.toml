@@ -20,6 +20,7 @@ workspace = true
 [dependencies]
 # First-party crates.
 nemo-relay-codecs.workspace = true
+nemo-relay-diagnostics.workspace = true
 nemo-relay-plugin-host.workspace = true
 nemo-relay-runtime.workspace = true
 nemo-relay-types.workspace = true

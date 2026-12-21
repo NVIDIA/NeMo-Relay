@@ -4,9 +4,10 @@
 """NeMo Relay integrations for LangChain."""
 
 from nemo_relay.integrations.langchain.callbacks import NemoRelayCallbackHandler
-from nemo_relay.integrations.langchain.middleware import NemoRelayMiddleware
+from nemo_relay.integrations.langchain.middleware import GuardrailRejectionMode, NemoRelayMiddleware
 
 __all__ = [
+    "GuardrailRejectionMode",
     "NemoRelayCallbackHandler",
     "NemoRelayMiddleware",
 ]

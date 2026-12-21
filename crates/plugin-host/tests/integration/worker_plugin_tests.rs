@@ -573,6 +573,33 @@ async fn rust_worker_conditional_middleware_callback_controls_target_and_cleans_
 }
 
 #[tokio::test]
+async fn eager_worker_gates_apply_before_component_registration() {
+    use nemo_relay_runtime::api::registry::{
+        RuntimeRegistrationKind, runtime_registration_is_enabled,
+    };
+
+    let _guard = WORKER_PLUGIN_TEST_LOCK.lock().await;
+    let fixture = build_fixture_worker();
+    let (_dir, manifest_ref) = write_manifest(fixture.binary_path());
+    let target = || {
+        runtime_registration_is_enabled(
+            RuntimeRegistrationKind::Subscriber,
+            "fixture_worker_gate_target",
+        )
+    };
+    let activation = load_worker_plugins([WorkerPluginLoadSpec {
+        plugin_id: "fixture_worker".into(),
+        manifest_ref: manifest_ref.to_string_lossy().into_owned(),
+        environment_ref: None,
+        config: Map::new(),
+    }])
+    .unwrap();
+    assert!(!target());
+    activation.clear();
+    assert!(target());
+}
+
+#[tokio::test]
 async fn rust_worker_event_metadata_injector_error_preserves_event_delivery() {
     let _guard = WORKER_PLUGIN_TEST_LOCK.lock().await;
     let fixture = build_fixture_worker();
@@ -626,7 +653,9 @@ async fn rust_worker_event_metadata_injector_error_preserves_event_delivery() {
 async fn rust_worker_event_metadata_injector_process_exit_preserves_event_delivery() {
     let _guard = WORKER_PLUGIN_TEST_LOCK.lock().await;
     let fixture = build_fixture_worker();
-    let (_manifest_dir, manifest_ref) = write_manifest(fixture.binary_path());
+    let (dir, manifest_ref) = write_manifest(fixture.binary_path());
+    let entered = dir.path().join("entered.json");
+    std::fs::write(dir.path().join("release"), "").unwrap();
     let (mut activation, _) = crate::PluginHostActivation::initialize_with_verified_specs(
         PluginConfig::default(),
         [VerifiedDynamicPluginSpec {
@@ -637,6 +666,7 @@ async fn rust_worker_event_metadata_injector_process_exit_preserves_event_delive
             config: Map::from_iter([
                 ("event_metadata_injector_only".into(), json!(true)),
                 ("exit_in_event_metadata_injector".into(), json!(true)),
+                ("register_gate_directory".into(), json!(dir.path())),
             ]),
         }],
     )
@@ -651,6 +681,7 @@ async fn rust_worker_event_metadata_injector_process_exit_preserves_event_delive
         Arc::new(move |event| captured.lock().unwrap().push(event.clone())),
     )
     .expect("test subscriber should register");
+    std::fs::remove_file(&entered).unwrap();
     event(
         EmitMarkEventParams::builder()
             .name("external-plugin-event-metadata-injection-worker-process-exit")
@@ -659,26 +690,49 @@ async fn rust_worker_event_metadata_injector_process_exit_preserves_event_delive
     )
     .expect("mark should emit");
     flush_subscribers().expect("terminated worker must not block delivery");
-    let events = events.lock().unwrap();
-    let delivered = find_event(
-        &events,
-        "external-plugin-event-metadata-injection-worker-process-exit",
-        None,
-    );
-    assert_eq!(delivered.metadata().unwrap(), &json!({"existing": true}));
-    drop(events);
+    {
+        let events = events.lock().unwrap();
+        let delivered = find_event(
+            &events,
+            "external-plugin-event-metadata-injection-worker-process-exit",
+            None,
+        );
+        assert_eq!(delivered.metadata().unwrap(), &json!({"existing": true}));
+    }
 
     deregister_subscriber(subscriber_name).expect("test subscriber should deregister");
-    activation
-        .close()
-        .expect_err("terminated worker should report shutdown failure");
+    let health = activation.required_worker_health(|_| true);
+    // The failing RPC can return before the original worker's exit is visible.
+    wait_for_worker_recovery(|| entered.is_file() && health.is_ready()).await;
+    activation.close().expect("recovered host should close");
 }
 
 #[tokio::test]
-async fn plugin_host_clear_surfaces_worker_shutdown_failure_and_releases_safe_owner() {
+async fn worker_gate_applies_to_marks_emitted_during_register() {
     let _guard = WORKER_PLUGIN_TEST_LOCK.lock().await;
+    const MARK: &str = "fixture-register-gated-mark";
+    const TARGET: &str = "fixture_register_gate_target";
+    const OBSERVER: &str = "fixture_register_gate_observer";
+
+    let target_deliveries = Arc::new(Mutex::new(Vec::new()));
+    let observer_deliveries = Arc::new(Mutex::new(Vec::new()));
+    for (name, deliveries) in [
+        (TARGET, target_deliveries.clone()),
+        (OBSERVER, observer_deliveries.clone()),
+    ] {
+        register_subscriber(
+            name,
+            Arc::new(move |event| {
+                if event.name() == MARK {
+                    deliveries.lock().unwrap().push(event.name().to_owned());
+                }
+            }),
+        )
+        .unwrap();
+    }
+
     let fixture = build_fixture_worker();
-    let (_manifest_dir, manifest_ref) = write_manifest(fixture.binary_path());
+    let (_dir, manifest_ref) = write_manifest(fixture.binary_path());
     let (mut activation, _) = crate::PluginHostActivation::initialize_with_verified_specs(
         PluginConfig::default(),
         [VerifiedDynamicPluginSpec {
@@ -686,35 +740,230 @@ async fn plugin_host_clear_surfaces_worker_shutdown_failure_and_releases_safe_ow
             kind: DynamicPluginKind::Worker,
             manifest_ref: manifest_ref.to_string_lossy().into_owned(),
             environment_ref: None,
-            config: Map::from_iter([("exit_in_tool_request".into(), json!(true))]),
+            config: Map::from_iter([
+                ("emit_gated_mark_during_register".into(), json!(true)),
+                ("exit_in_tool_request".into(), json!(true)),
+            ]),
         }],
     )
     .await
-    .expect("worker plugin host should activate");
+    .unwrap();
+    flush_subscribers().unwrap();
+    assert_eq!(*observer_deliveries.lock().unwrap(), [MARK]);
+    assert!(target_deliveries.lock().unwrap().is_empty());
 
-    tool_request_intercepts("terminate-worker", json!({ "input": true }))
+    let health = activation.required_worker_health(|_| true);
+    tool_request_intercepts("terminate-worker", json!({}))
         .await
-        .expect_err("fixture worker should terminate during callback");
-    let error = activation
-        .close()
-        .expect_err("worker shutdown failure should be surfaced")
-        .to_string();
-    assert!(error.contains("fixture_worker"), "{error}");
-    assert!(error.contains("shutdown"), "{error}");
+        .unwrap_err();
+    // A callback can fail before the host observes the worker process exit.
+    wait_for_worker_recovery(|| {
+        observer_deliveries.lock().unwrap().len() >= 2 && health.is_ready()
+    })
+    .await;
+    flush_subscribers().unwrap();
+    assert_eq!(*observer_deliveries.lock().unwrap(), [MARK, MARK]);
+    assert!(target_deliveries.lock().unwrap().is_empty());
+    activation.close().unwrap();
+    deregister_subscriber(TARGET).unwrap();
+    deregister_subscriber(OBSERVER).unwrap();
+}
 
+#[tokio::test]
+async fn worker_relaunch_rechecks_the_verified_snapshot_before_spawning() {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    const LATE_SUBSCRIBER: &str = "fixture_late_subscriber";
+
+    let _guard = WORKER_PLUGIN_TEST_LOCK.lock().await;
+    let fixture = build_fixture_worker();
+    let (dir, manifest_ref) = write_manifest(fixture.binary_path());
+    let entered = dir.path().join("entered.json");
+    std::fs::write(dir.path().join("release"), "").unwrap();
+    let verified = Arc::new(AtomicBool::new(true));
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let verifier: crate::WorkerSnapshotVerifier = Arc::new({
+        let verified = verified.clone();
+        let attempts = attempts.clone();
+        move || {
+            let valid = verified.load(Ordering::Acquire);
+            attempts.fetch_add(1, Ordering::Release);
+            if valid {
+                Ok(())
+            } else {
+                Err(crate::PluginError::InvalidConfig(
+                    "test snapshot changed".into(),
+                ))
+            }
+        }
+    });
+    let (mut activation, _) =
+        crate::PluginHostActivation::initialize_with_worker_snapshot_verifiers(
+            PluginConfig::default(),
+            [VerifiedDynamicPluginSpec {
+                plugin_id: "fixture_worker".into(),
+                kind: DynamicPluginKind::Worker,
+                manifest_ref: manifest_ref.to_string_lossy().into_owned(),
+                environment_ref: None,
+                config: Map::from_iter([
+                    ("exit_in_tool_request".into(), json!(true)),
+                    ("test_registration_discovery".into(), json!(true)),
+                    ("register_gate_directory".into(), json!(dir.path())),
+                ]),
+            }],
+            std::collections::HashMap::from([("fixture_worker".into(), verifier)]),
+        )
+        .await
+        .unwrap();
+    let health = activation.required_worker_health(|_| true);
+    let initial = attempts.load(Ordering::Acquire);
+    register_subscriber(LATE_SUBSCRIBER, Arc::new(|_| {})).unwrap();
+    std::fs::remove_file(&entered).unwrap();
+    verified.store(false, Ordering::Release);
+    tool_request_intercepts("terminate-worker", json!({}))
+        .await
+        .unwrap_err();
+
+    wait_for_worker_recovery(|| attempts.load(Ordering::Acquire) > initial).await;
+    assert!(!entered.exists());
+    assert!(!health.is_ready());
+    verified.store(true, Ordering::Release);
+    wait_for_worker_recovery(|| health.is_ready()).await;
+    assert!(entered.is_file());
+    let discovery = tool_request_intercepts("discover-later-subscriber", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(discovery["found"], true);
+    deregister_subscriber(LATE_SUBSCRIBER).unwrap();
+    activation.close().unwrap();
+}
+
+#[tokio::test]
+async fn python_worker_recovers_after_exit_and_keeps_policy() {
+    let Some(environment_ref) = std::env::var_os("NEMO_RELAY_PYTHON_PLUGIN_TEST_ENVIRONMENT")
+    else {
+        eprintln!("skipping managed Python worker crash test; test environment is unset");
+        return;
+    };
+    let _guard = WORKER_PLUGIN_TEST_LOCK.lock().await;
+    let (dir, manifest_ref) = write_worker_manifest(
+        "examples.python_grpc_worker",
+        &supported_relay_requirement(),
+        "python",
+        "recovery_worker:main",
+    );
+    std::fs::write(
+        dir.path().join("recovery_policy.py"),
+        "DENIAL = 'test policy denied the tool'\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.path().join("recovery_worker.py"),
+        r#"
+import asyncio
+import os
+from pathlib import Path
+
+from nemo_relay_plugin import WorkerPlugin, serve_plugin
+from recovery_policy import DENIAL
+
+root = Path(__file__).parent
+
+class PolicyWorker(WorkerPlugin):
+    plugin_id = "examples.python_grpc_worker"
+
+    async def register(self, ctx, config):
+        if (root / "crashed").exists():
+            if not (root / "first_restart").exists():
+                (root / "first_restart").touch()
+                ctx.register_tool_conditional_execution_guardrail("wrong-policy", lambda name, args: None)
+                return
+            (root / "restarting").touch()
+            while not (root / "release").exists():
+                await asyncio.sleep(0.02)
+
+            assert len(ctx.restored_middleware_gates) == 1
+            gate = ctx.restored_middleware_gates[0]
+            assert gate.name == "python-runtime-gate"
+            assert await ctx.runtime.deregister_conditional_middleware_guardrail(gate.handle)
+
+        async def check_tool(name, args):
+            if name == "terminate-worker":
+                from nemo_relay_plugin import RuntimeRegistrationKind
+                await ctx.runtime.register_conditional_middleware_guardrail(
+                    "python-runtime-gate", {RuntimeRegistrationKind.SUBSCRIBER},
+                    "python-recovery-target", lambda kinds, target: DENIAL,
+                )
+                (root / "crashed").touch()
+                os._exit(44)
+            return DENIAL
+
+        ctx.register_tool_conditional_execution_guardrail("tool-policy", check_tool)
+
+async def main():
+    await serve_plugin(PolicyWorker())
+"#,
+    )
+    .unwrap();
     let (mut activation, _) = crate::PluginHostActivation::initialize_with_verified_specs(
         PluginConfig::default(),
         [VerifiedDynamicPluginSpec {
-            plugin_id: "fixture_worker".into(),
+            plugin_id: "examples.python_grpc_worker".into(),
             kind: DynamicPluginKind::Worker,
             manifest_ref: manifest_ref.to_string_lossy().into_owned(),
-            environment_ref: None,
+            environment_ref: Some(
+                PathBuf::from(environment_ref)
+                    .to_string_lossy()
+                    .into_owned(),
+            ),
             config: Map::new(),
         }],
     )
     .await
-    .expect("a stopped worker process should permit owner release");
-    activation.close().expect("recovered host should close");
+    .expect("Python policy worker should activate");
+    let health = activation.required_worker_health(|_| true);
+
+    async fn call_tool(name: &str) -> FlowResult<ToolExecutionResult> {
+        tool_call_execute(
+            ToolCallExecuteParams::builder()
+                .name(name.to_string())
+                .args(json!({}))
+                .func(Arc::new(|_| {
+                    panic!("worker policy must prevent tool execution")
+                }))
+                .build(),
+        )
+        .await
+    }
+
+    assert!(health.is_ready());
+    assert!(!dir.path().join("__pycache__").exists());
+    assert!(call_tool("terminate-worker").await.is_err());
+    wait_for_worker_recovery(|| dir.path().join("restarting").is_file()).await;
+    assert!(!health.is_ready());
+    assert!(call_tool("protected-tool").await.is_err());
+
+    std::fs::write(dir.path().join("release"), "").unwrap();
+    wait_for_worker_recovery(|| health.is_ready()).await;
+    let error = call_tool("protected-tool").await.unwrap_err();
+    assert!(
+        error.to_string().contains("test policy denied the tool"),
+        "{error}"
+    );
+    assert!(!dir.path().join("__pycache__").exists());
+    activation
+        .close()
+        .expect("recovered Python worker should close");
+}
+
+async fn wait_for_worker_recovery(mut ready: impl FnMut() -> bool) {
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while !ready() {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("worker recovery step did not complete");
 }
 
 #[tokio::test]
@@ -1129,34 +1378,30 @@ async fn assert_llm_request_representation_limits() {
     ] {
         let prompt = "x".repeat(bytes);
         let expected = prompt.clone();
-        let result = tokio::time::timeout(
-            std::time::Duration::from_secs(20),
-            llm_call_execute(
-                LlmCallExecuteParams::builder()
-                    .name(name)
-                    .request(LlmRequest {
-                        headers: Map::new(),
-                        content: json!({
-                            "model": "test-model",
-                            "messages": [{"role": "user", "content": prompt}],
-                        }),
-                    })
-                    .codec(Arc::new(OpenAIChatCodec))
-                    .response_codec(Arc::new(OpenAIChatCodec))
-                    .func(Arc::new(move |request| {
-                        assert!(accepted, "oversized request reached the provider");
-                        assert!(
-                            request.content["messages"][0]["content"].as_str()
-                                == Some(expected.as_str())
-                        );
-                        assert_eq!(request.content["worker_plugin_annotated_request"], true);
-                        Box::pin(async { Ok(json!({"id": "test-response", "choices": []})) })
-                    }))
-                    .build(),
-            ),
+        let result = llm_call_execute(
+            LlmCallExecuteParams::builder()
+                .name(name)
+                .request(LlmRequest {
+                    headers: Map::new(),
+                    content: json!({
+                        "model": "test-model",
+                        "messages": [{"role": "user", "content": prompt}],
+                    }),
+                })
+                .codec(Arc::new(OpenAIChatCodec))
+                .response_codec(Arc::new(OpenAIChatCodec))
+                .func(Arc::new(move |request| {
+                    assert!(accepted, "oversized request reached the provider");
+                    assert!(
+                        request.content["messages"][0]["content"].as_str()
+                            == Some(expected.as_str())
+                    );
+                    assert_eq!(request.content["worker_plugin_annotated_request"], true);
+                    Box::pin(async { Ok(json!({"id": "test-response", "choices": []})) })
+                }))
+                .build(),
         )
-        .await
-        .expect("LLM worker call must finish");
+        .await;
         if accepted {
             assert_eq!(result.unwrap()["id"], "test-response");
         } else {
@@ -1304,7 +1549,7 @@ async fn run_message_limit_cases(test_name: &str, runtime: &str) {
             None,
         ),
     ] {
-        let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+        let mut command = tokio::process::Command::new(std::env::current_exe().unwrap());
         command
             .args(["--exact", &test_name, "--nocapture"])
             .env(MESSAGE_LIMIT_CHILD_ENV, scenario)
@@ -1324,8 +1569,15 @@ async fn run_message_limit_cases(test_name: &str, runtime: &str) {
         if let Some(value) = host_names {
             command.env("NEMO_RELAY_WORKER_MAX_MESSAGE_BYTES_BY_NAME", value);
         }
-        let mut child = command.spawn().expect("message limit subprocess starts");
-        wait_for_message_limit_case(&mut child, runtime, scenario).await;
+        let status = command
+            .kill_on_drop(true)
+            .status()
+            .await
+            .expect("message limit subprocess runs");
+        assert!(
+            status.success(),
+            "{runtime} message limit scenario {scenario}"
+        );
     }
 }
 
@@ -1364,44 +1616,6 @@ async fn assert_named_message_boundaries(scenario: &str) {
         response_message_tool_call(0, direction)
             .await
             .expect("small response remains healthy");
-    }
-}
-
-/// Bounds each isolated case and cleans up its worker processes if it hangs.
-async fn wait_for_message_limit_case(
-    child: &mut std::process::Child,
-    runtime: &str,
-    scenario: &str,
-) {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(90);
-    loop {
-        if let Some(status) = child.try_wait().expect("poll message limit test") {
-            assert!(
-                status.success(),
-                "{runtime} message limit scenario {scenario}"
-            );
-            break;
-        }
-        if std::time::Instant::now() >= deadline {
-            // Only parent IDs are needed. Reading every process's environment,
-            // executable and thread data can stall cleanup on busy shared hosts.
-            let mut processes = sysinfo::System::new();
-            processes.refresh_processes_specifics(
-                sysinfo::ProcessesToUpdate::All,
-                true,
-                sysinfo::ProcessRefreshKind::nothing().without_tasks(),
-            );
-            let parent = sysinfo::Pid::from_u32(child.id());
-            for process in processes.processes().values() {
-                if process.parent() == Some(parent) {
-                    let _ = process.kill();
-                }
-            }
-            child.kill().expect("stop stuck test host");
-            child.wait().expect("reap stuck test host");
-            panic!("{runtime} message limit scenario {scenario} exceeded 90 seconds");
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
 }
 
@@ -1467,29 +1681,25 @@ async fn response_message_tool_call(
     assert!(serde_json::to_vec(&args).unwrap().len() < 128);
     let called = Arc::new(AtomicBool::new(false));
     let observed = called.clone();
-    let result = tokio::time::timeout(
-        std::time::Duration::from_secs(15),
-        tool_call_execute(
-            ToolCallExecuteParams::builder()
-                .name(if direction == "continuation-request" {
-                    "large-continuation-request".into()
-                } else {
-                    format!("large-{direction}-response")
+    let result = tool_call_execute(
+        ToolCallExecuteParams::builder()
+            .name(if direction == "continuation-request" {
+                "large-continuation-request".into()
+            } else {
+                format!("large-{direction}-response")
+            })
+            .args(args)
+            .func(Arc::new(move |_| {
+                observed.store(true, Ordering::SeqCst);
+                Box::pin(async move {
+                    Ok(ToolExecutionResult::new(json!({
+                        "text": "x".repeat(mib * 1024 * 1024)
+                    })))
                 })
-                .args(args)
-                .func(Arc::new(move |_| {
-                    observed.store(true, Ordering::SeqCst);
-                    Box::pin(async move {
-                        Ok(ToolExecutionResult::new(json!({
-                            "text": "x".repeat(mib * 1024 * 1024)
-                        })))
-                    })
-                }))
-                .build(),
-        ),
+            }))
+            .build(),
     )
-    .await
-    .expect("response-only message call must finish");
+    .await;
     if direction != "continuation-request" {
         assert_eq!(
             called.load(Ordering::SeqCst),
@@ -1502,20 +1712,16 @@ async fn response_message_tool_call(
 
 /// Traverses Invoke, ToolNext, and the worker response with an unchanged synthetic value.
 async fn large_message_tool_call(mib: usize) -> FlowResult<ToolExecutionResult> {
-    tokio::time::timeout(
-        std::time::Duration::from_secs(15),
-        tool_call_execute(
-            ToolCallExecuteParams::builder()
-                .name("large-message")
-                .args(json!({"text": "x".repeat(mib * 1024 * 1024)}))
-                .func(Arc::new(|args| {
-                    Box::pin(async move { Ok(ToolExecutionResult::new(args)) })
-                }))
-                .build(),
-        ),
+    tool_call_execute(
+        ToolCallExecuteParams::builder()
+            .name("large-message")
+            .args(json!({"text": "x".repeat(mib * 1024 * 1024)}))
+            .func(Arc::new(|args| {
+                Box::pin(async move { Ok(ToolExecutionResult::new(args)) })
+            }))
+            .build(),
     )
     .await
-    .expect("large message call must finish")
 }
 
 /// Starts a real Rust/Python worker with an authored per-plugin transport default.
@@ -2620,6 +2826,78 @@ fn python_worker_uses_configured_environment() {
 }
 
 #[tokio::test]
+async fn embedded_host_activates_cli_installed_python_worker() {
+    let Some(registry) = std::env::var_os("NEMO_RELAY_TEST_PYTHON_REGISTRY") else {
+        eprintln!("skipping CLI installation test outside test-python-plugin-e2e");
+        return;
+    };
+    let _guard = WORKER_PLUGIN_TEST_LOCK.lock().await;
+    let registry = PathBuf::from(registry);
+    let validate = || -> crate::DynamicPluginValidationReport {
+        let report = crate::validate(PluginConfig::default(), Some(registry.join("plugins.toml")))
+            .expect("read-only preflight");
+        let [worker]: [_; 1] = report.dynamic_plugins.try_into().expect("one worker");
+        worker
+    };
+    let preflight = validate();
+    assert!(preflight.selected && preflight.failure.is_none());
+    assert_eq!(
+        preflight.status.environment,
+        crate::DynamicPluginCheckState::Valid
+    );
+    let initialize =
+        || crate::initialize(PluginConfig::default(), Some(registry.join("plugins.toml")));
+    let mut activation = initialize()
+        .await
+        .expect("activate the CLI-approved installation");
+    let report = activation.report();
+    let [worker] = report.dynamic_plugins.as_slice() else {
+        panic!("expected one example worker")
+    };
+    assert_eq!(worker.plugin_id, "examples.python_grpc_worker");
+    assert!(worker.selected && worker.failure.is_none(), "{worker:?}");
+    assert_eq!(
+        worker.status.environment,
+        crate::DynamicPluginCheckState::Valid
+    );
+    let rewritten = tool_request_intercepts("lookup", json!({ "query": "relay" }))
+        .await
+        .unwrap();
+    assert_eq!(rewritten["_nemo_relay_plugin"]["tool"], "lookup");
+    activation.close().unwrap();
+
+    let state: Json =
+        serde_json::from_slice(&std::fs::read(registry.join(".dynamic-plugins.json")).unwrap())
+            .unwrap();
+    let environment = Path::new(
+        state["records"][0]["source"]["environment_ref"]
+            .as_str()
+            .unwrap(),
+    );
+    let changed = tempfile::NamedTempFile::new_in(environment).unwrap();
+    let rejected = validate();
+    assert!(!rejected.selected);
+    assert_eq!(
+        rejected.status.environment,
+        crate::DynamicPluginCheckState::Invalid
+    );
+    let failure = rejected
+        .failure
+        .expect("preflight should report the changed environment");
+    assert_eq!(failure.code, "environment_failed");
+    assert_eq!(failure.phase, crate::DynamicPluginFailurePhase::Validation);
+    let error = initialize()
+        .await
+        .err()
+        .expect("reject a changed environment");
+    assert!(
+        error.to_string().contains("changed after provisioning"),
+        "{error}"
+    );
+    drop(changed);
+}
+
+#[tokio::test]
 async fn python_worker_host_runtime_mark_and_mutated_request_round_trip() {
     let _guard = WORKER_PLUGIN_TEST_LOCK.lock().await;
     let Some(environment_ref) = std::env::var_os("NEMO_RELAY_PYTHON_PLUGIN_TEST_ENVIRONMENT")
@@ -3255,7 +3533,7 @@ fn toml_string(value: &str) -> String {
 }
 
 fn supported_relay_requirement() -> String {
-    ">=1.0.0,<2.0".into()
+    ">=1.1.0,<2.0".into()
 }
 
 fn assert_error_mentions_manifest_relative_entrypoint(

@@ -1414,6 +1414,36 @@ fn oci_streaming_codec_tracks_parallel_tool_calls_by_id() {
 }
 
 #[test]
+fn oci_streaming_codec_routes_id_less_fragments_to_the_latest_call_at_their_position() {
+    // GPT models on OCI stream parallel calls one after another at position 0: a fragment with
+    // id and name opens each call, and the argument fragments that follow carry neither.
+    let codec = OCIGenAIStreamingCodec::new();
+    let mut collector = codec.collector();
+    let finalizer = codec.finalizer();
+    for event in [
+        json!({"apiFormat": "GENERIC", "index": 0, "message": {"role": "ASSISTANT", "content": [],
+            "toolCalls": [{"id": "call-a", "type": "FUNCTION", "name": "get_weather", "arguments": ""}]}}),
+        json!({"index": 0, "message": {"content": [], "toolCalls": [{"arguments": "{\"city\": \"Paris\"}"}]}}),
+        json!({"index": 0, "message": {"content": [],
+            "toolCalls": [{"id": "call-b", "type": "FUNCTION", "name": "get_time", "arguments": ""}]}}),
+        json!({"index": 0, "message": {"content": [], "toolCalls": [{"arguments": "{\"zone\": "}]}}),
+        json!({"index": 0, "message": {"content": [], "toolCalls": [{"arguments": "\"CET\"}"}]},
+            "finishReason": "tool_calls"}),
+    ] {
+        collector(event).unwrap();
+    }
+
+    let annotated = OCIGenAIChatCodec.decode_response(&finalizer()).unwrap();
+    let tool_calls = annotated.tool_calls.as_ref().unwrap();
+    assert_eq!(tool_calls.len(), 2);
+    assert_eq!(tool_calls[0].id, "call-a");
+    assert_eq!(tool_calls[0].arguments, json!({"city": "Paris"}));
+    assert_eq!(tool_calls[1].id, "call-b");
+    assert_eq!(tool_calls[1].name, "get_time");
+    assert_eq!(tool_calls[1].arguments, json!({"zone": "CET"}));
+}
+
+#[test]
 fn oci_streaming_codec_tool_call_only_stream_decodes_without_message() {
     let codec = OCIGenAIStreamingCodec::new();
     let mut collector = codec.collector();

@@ -49,6 +49,9 @@ pub(super) fn run_plugin_uninstall(
         println!("{}", setup_runner.action_description("restore"));
         return Ok(());
     }
+    if !options.force && setup_runner.setup_backup_absent() {
+        return setup_runner.clear_registration_settings();
+    }
     setup_runner.uninstall(host.install_arg(), DEFAULT_GATEWAY_URL, plugin_root)
 }
 
@@ -100,6 +103,14 @@ pub(super) trait PluginSetupRunner {
 
     fn restore_snapshot(&self, snapshot: &PluginSetupSnapshot) -> Result<(), String> {
         snapshot.restore()
+    }
+
+    fn setup_backup_absent(&self) -> bool {
+        false
+    }
+
+    fn clear_registration_settings(&self) -> Result<(), String> {
+        Ok(())
     }
 
     fn refresh_gateway(&self) -> Result<(), String> {
@@ -164,8 +175,17 @@ impl<H: MarketplaceHost> PluginSetupRunner for HostPluginSetupRunner<H> {
         self.host.snapshot_setup()
     }
 
+    fn setup_backup_absent(&self) -> bool {
+        self.host.setup_backup_absent()
+    }
+
+    fn clear_registration_settings(&self) -> Result<(), String> {
+        self.host.clear_registration_settings()
+    }
+
     fn refresh_gateway(&self) -> Result<(), String> {
-        crate::bootstrap::state::stop_owned_and_reset(crate::bootstrap::DEFAULT_URL)
+        let bind = crate::mcp::persistent_gateway_bind().map_err(|error| error.to_string())?;
+        crate::bootstrap::state::stop_owned_and_reset(&format!("http://{bind}"))
     }
 
     fn setup(&self, _host_arg: &str, gateway_url: &str, plugin_root: &Path) -> Result<(), String> {

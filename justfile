@@ -454,13 +454,12 @@ print(match.group(1))
 PY
 }
 
-set_cargo_workspace_version() {
+validate_cargo_version() {
     local version="$1"
     local python_executable=""
     python_executable="$(uv_python_executable)"
 
     "$python_executable" - "$version" <<'PY'
-from pathlib import Path
 import re
 import sys
 
@@ -478,6 +477,21 @@ if not re.fullmatch(
         f"Unsupported Cargo version '{version}'; use 0.1.0, prereleases like "
         "0.1.0-rc.1, or build metadata like 0.1.0+deadbeef"
     )
+PY
+}
+
+set_cargo_workspace_version() {
+    local version="$1"
+    local python_executable=""
+    python_executable="$(uv_python_executable)"
+    validate_cargo_version "$version"
+
+    "$python_executable" - "$version" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+version = sys.argv[1]
 
 path = Path("Cargo.toml")
 text = path.read_text()
@@ -654,6 +668,23 @@ for manifest in [
 ]:
     replace_one(manifest, r'(\nversion = ")[^"]+("\n)', rf'\g<1>{python_version}\2')
 
+# Keep the standalone manifests displayed in the authoring guides aligned with
+# the workspace SDKs. Their illustrative plugin versions are independent.
+for manifest, dependency in [
+    ("docs/build-plugins/_code/native-rust/Cargo.toml", "nemo-relay-plugin"),
+    ("docs/build-plugins/_code/rust-worker/Cargo.toml", "nemo-relay-worker"),
+]:
+    replace_one(
+        manifest,
+        rf'({re.escape(dependency)} = \{{ version = ")[^"]+',
+        rf'\g<1>{version}',
+    )
+replace_one(
+    "docs/build-plugins/_code/python-worker/pyproject.toml",
+    r'(nemo-relay-plugin>=)[^"\n]+',
+    rf'\g<1>{python_version}',
+)
+
 node_example = Path("examples/language-binding-plugin/node/package.json")
 manifest = json.loads(node_example.read_text())
 dependency = manifest.get("dependencies", {}).get("nemo-relay-node")
@@ -674,6 +705,14 @@ set_node_package_version() {
 
 set_project_version() {
     local version="$1"
+    local previous_version=""
+    local python_executable=""
+    previous_version="$(read_workspace_version)"
+    python_executable="$(uv_python_executable)"
+    validate_cargo_version "$version"
+    # Finish compatibility updates before advancing their source version, so a
+    # partial update can retry the same transition using the original version.
+    "$python_executable" scripts/set_relay_compatibility.py "$previous_version" "$version"
     set_cargo_workspace_version "$version"
     set_node_package_versions "$version"
     set_example_package_versions "$version"
@@ -682,6 +721,12 @@ set_project_version() {
     set_coding_agent_plugin_versions "$version"
     # Resolve only after every workspace manifest has its final version.
     cargo metadata --format-version 1 >/dev/null
+    # These independent fixtures consume the live SDK; retain their other pins.
+    # Frozen ABI generations have separate versions and must remain unchanged.
+    for fixture in current current-missing current-dependency; do
+        cargo metadata --format-version 1 \
+            --manifest-path "crates/plugin-abi/tests/fixtures/$fixture/Cargo.toml" >/dev/null
+    done
     # Keep existing dependency pins; allow fetching build backends for dynamic metadata.
     uv lock
 }
@@ -1719,22 +1764,43 @@ test-python-plugin-e2e:
     "$python_executable" -c 'from pathlib import Path; import sys; print("nemo-relay-plugin @ " + Path(sys.argv[1]).resolve().as_uri())' "${worker_wheels[0]}" > "$tmp/worker-constraints.txt"
     cargo build -p nemo-relay-cli --features __skip-implicit-config
     cli="$NEMO_RELAY_REPO_ROOT/target/debug/nemo-relay"
-    config="$tmp/gateway.toml"
-    # Explicit --config paths must exist; plugin policy and state are sibling files.
+    registry="$XDG_CONFIG_HOME/nemo-relay"
+    mkdir -p "$registry"
+    config="$registry/config.toml"
     : > "$config"
-    printf '[plugins.policy.defaults]\nattestation = "integrity_only"\n' > "$tmp/plugins.toml"
-    manifest="$NEMO_RELAY_REPO_ROOT/examples/python-grpc-worker-plugin/relay-plugin.toml"
-    PIP_FIND_LINKS="$tmp/wheels" PIP_CONSTRAINT="$tmp/worker-constraints.txt" NEMO_RELAY_PYTHON="$python_executable" \
-        "$cli" --config "$config" plugins add "$manifest"
-    "$cli" --config "$config" plugins enable examples.python_grpc_worker
+    archive="$("$python_executable" -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve())' "$tmp/python-worker.tar.gz")"
+    # Package the current example without including any local build products.
+    digest="$("$python_executable" - "$archive" <<'PY'
+    import hashlib, pathlib, subprocess, sys, tarfile
+    example = pathlib.Path("examples/python-grpc-worker-plugin")
+    files = subprocess.check_output(["git", "ls-files", "-z", str(example)]).decode().split("\0")
+    # Forward Python settings in the test package to exercise isolated imports.
+    manifest = pathlib.Path(sys.argv[1]).with_name("relay-plugin.toml")
+    manifest.write_text((example / manifest.name).read_text().replace(
+        "[load]", '[load]\nforward_env = ["PYTHON*"]'
+    ))
+    with tarfile.open(sys.argv[1], "w:gz") as package:
+        for path in filter(None, files):
+            path = pathlib.Path(path)
+            package.add(manifest if path == example / manifest.name else path, arcname=path.relative_to(example.parent))
+    print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())
+    PY
+    )"
+    # Install into the isolated user profile. Require the worker so a skipped activation fails.
+    printf '[plugins.policy.defaults]\nstartup = "required"\n' > "$registry/plugins.toml"
+    NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG=0 PIP_FIND_LINKS="$tmp/wheels" PIP_CONSTRAINT="$tmp/worker-constraints.txt" NEMO_RELAY_PYTHON="$python_executable" \
+        "$cli" plugins install --user --approve-sha256 "sha256:$digest" "file:$archive"
     environment_ref="$("$python_executable" -c \
         'import json, sys; print(json.load(open(sys.argv[1]))["records"][0]["source"]["environment_ref"])' \
-        "$tmp/.dynamic-plugins.json")"
+        "$registry/.dynamic-plugins.json")"
     test -x "$environment_ref/bin/python" || test -x "$environment_ref/Scripts/python.exe"
 
     port="$("$python_executable" -c \
         'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
-    "$cli" --config "$config" --bind "127.0.0.1:$port" >"$tmp/gateway.log" 2>&1 &
+    shadow="$tmp/shadow/nemo_relay_python_grpc_worker_example"
+    mkdir -p "$shadow"
+    echo 'raise RuntimeError("worker imported an unverified package from PYTHONPATH")' > "$shadow/__init__.py"
+    PYTHONPATH="$tmp/shadow" "$cli" --config "$config" --bind "127.0.0.1:$port" >"$tmp/gateway.log" 2>&1 &
     gateway_pid=$!
     gateway_ready_timeout_seconds=30
     gateway_ready_deadline=$((SECONDS + gateway_ready_timeout_seconds))
@@ -1763,12 +1829,16 @@ test-python-plugin-e2e:
     NEMO_RELAY_PYTHON_PLUGIN_TEST_ENVIRONMENT="$environment_ref" \
         cargo nextest run --locked -p nemo-relay-plugin-host --features __skip-implicit-config \
         --lib \
-        -E 'test(python_worker_host_runtime_mark_and_mutated_request_round_trip) + test(python_worker_execution_codec_context_round_trips_host_codecs) + test(python_worker_message_limits_follow_plugin_defaults)' \
+        -E 'test(python_worker_host_runtime_mark_and_mutated_request_round_trip) + test(python_worker_execution_codec_context_round_trips_host_codecs) + test(python_worker_message_limits_follow_plugin_defaults) + test(python_worker_recovers_after_exit_and_keeps_policy)' \
         --no-capture \
         --profile ci
     kill "$gateway_pid" 2>/dev/null || true
     wait "$gateway_pid" 2>/dev/null || true
     gateway_pid=""
+    # This check deliberately changes the installation. Run it after other worker tests.
+    PYTHONPATH="$tmp/shadow" NEMO_RELAY_TEST_PYTHON_REGISTRY="$registry" \
+        cargo nextest run --locked -p nemo-relay-plugin-host --features __skip-implicit-config \
+        --lib -E 'test(embedded_host_activates_cli_installed_python_worker)' --profile ci
     "$cli" --config "$config" plugins remove examples.python_grpc_worker
     test ! -e "$environment_ref"
 

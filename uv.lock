@@ -2210,12 +2210,12 @@ test = [
 
 [[package]]
 name = "nemo-relay-cli-bin"
-version = "1.0.0"
+version = "1.1.0"
 source = { directory = "python/cli-bin" }
 
 [[package]]
 name = "nemo-relay-plugin"
-version = "1.0.0"
+version = "1.1.0"
 source = { editable = "python/plugin" }
 dependencies = [
     { name = "grpcio" },
@@ -2234,7 +2234,7 @@ requires-dist = [
 
 [[package]]
 name = "nemo-relay-python-grpc-worker-example"
-version = "1.0.0"
+version = "1.1.0"
 source = { editable = "examples/python-grpc-worker-plugin" }
 dependencies = [
     { name = "nemo-relay-plugin" },
@@ -2257,7 +2257,7 @@ test = [
 
 [[package]]
 name = "nemo-relay-python-language-binding-plugin-example"
-version = "1.0.0"
+version = "1.1.0"
 source = { virtual = "examples/language-binding-plugin/python" }
 dependencies = [
     { name = "nemo-relay" },
