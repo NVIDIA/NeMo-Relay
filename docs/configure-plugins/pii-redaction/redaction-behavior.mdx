@@ -281,6 +281,11 @@ for the supported detector names.
 their supported token alphabets in the match, including `-` and bearer-token
 `=` padding. With `action = "redact"`, the entire match is replaced.
 
+`url` matches up to whitespace, `"`, `<`, or `>`, then leaves trailing
+`.`, `,`, `;`, `:`, `!`, `?`, `'`, and any `)` without a matching `(` in the
+URL out of the match. Punctuation that ends a sentence or closes a Markdown
+link stays in the text.
+
 `bearer_token` is heuristic rather than vendor-specific. It can still match
 benign bearer-style values, so prefer a narrower detector when you know the
 credential family.
@@ -344,7 +349,9 @@ matches a `text` key in an object one level below `content`.
 With the built-in OpenAI Chat codec, `/messages/*/content` and exact pointers
 such as `/messages/0/content` also select plain-string message content when
 the message includes extra fields. With Anthropic Messages, adding `name` or
-`meta` to a message also preserves its logical `content` paths. For example,
+`meta` to a message also preserves its logical `content` paths. With OpenAI
+Responses, the same holds for message items that carry `id`, `status` or other
+extra fields, such as output items echoed back into `input`. For example,
 use this builtin policy to cover both a plain-string email and an email inside
 a text block:
 

@@ -53,6 +53,7 @@ _FINISH_REASON_MAP = {
     "function_call": "tool_use",
     "tool_use": "tool_use",
     "max_tokens": "length",
+    "model_context_window_exceeded": "length",
     "length": "length",
     "content_filter": "content_filter",
     "refusal": "content_filter",
