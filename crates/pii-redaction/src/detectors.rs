@@ -75,9 +75,15 @@ const BUILTIN_DETECTOR_SPECS: &[BuiltinDetectorSpec] = &[
         name: "ipv6",
         category: BuiltinDetectorCategory::CommonPii,
         // Leftmost-first matching needs the alternatives with more groups after `::` first.
+        // Addresses with an embedded IPv4 tail, such as `::ffff:192.0.2.1`, must come before
+        // the forms that would stop at the first octet.
         // Keep the existing captures for full addresses and addresses ending in `::`.
         regex_pattern: r"(?x)
-            ([A-Fa-f0-9]{1,4}:){7}[A-Fa-f0-9]{1,4}
+            (?:
+                (?:[A-Fa-f0-9]{1,4}:){6}
+                | (?:(?:[A-Fa-f0-9]{1,4}:){1,5}|:):(?:[A-Fa-f0-9]{1,4}:){0,5}
+            )(?:\d{1,3}\.){3}\d{1,3}\b
+            | ([A-Fa-f0-9]{1,4}:){7}[A-Fa-f0-9]{1,4}
             | [A-Fa-f0-9]{1,4}:(?::[A-Fa-f0-9]{1,4}){1,6}
             | (?:[A-Fa-f0-9]{1,4}:){1,2}(?::[A-Fa-f0-9]{1,4}){1,5}
             | (?:[A-Fa-f0-9]{1,4}:){1,3}(?::[A-Fa-f0-9]{1,4}){1,4}
@@ -91,7 +97,9 @@ const BUILTIN_DETECTOR_SPECS: &[BuiltinDetectorSpec] = &[
         detector: BuiltinDetector::Url,
         name: "url",
         category: BuiltinDetectorCategory::CommonPii,
-        regex_pattern: r#"https?://[^\s"<>]+"#,
+        // At least one character after `://`, and never end on sentence punctuation or a
+        // quote. A trailing `)` stays in the candidate so `url_match_len` can check it.
+        regex_pattern: r#"https?://[^\s"<>](?:[^\s"<>]*[^\s"<>.,;:!?'])?"#,
     },
     BuiltinDetectorSpec {
         detector: BuiltinDetector::Uuid,
@@ -145,6 +153,40 @@ const BUILTIN_DETECTOR_SPECS: &[BuiltinDetectorSpec] = &[
         regex_pattern: r"\b{start-half}[A-Za-z0-9+/]{86}==",
     },
 ];
+
+/// Returns where a `url` match ends once a trailing `)` without a matching `(` is left out.
+///
+/// The `url` pattern already stops before trailing sentence punctuation and quotes. A `)` is
+/// legal in a URL, as in `/wiki/Rust_(programming_language)`, but in prose and Markdown an
+/// unmatched one usually closes the text around the link. One left-to-right pass keeps every
+/// byte up to the last one that is neither punctuation nor an unmatched `)`, so punctuation
+/// that came before a trimmed `)` is trimmed too. The first character after `://` always stays.
+pub(super) fn url_match_len(url: &str) -> usize {
+    let Some(rest) = url.find("://").map(|index| index + 3) else {
+        return url.len();
+    };
+    let mut end = rest + url[rest..].chars().next().map_or(0, char::len_utf8);
+    let mut open = 0usize;
+    for (index, byte) in url.bytes().enumerate().skip(rest) {
+        let keep = match byte {
+            b'.' | b',' | b';' | b':' | b'!' | b'?' | b'\'' => false,
+            b'(' => {
+                open += 1;
+                true
+            }
+            b')' if open > 0 => {
+                open -= 1;
+                true
+            }
+            b')' => false,
+            _ => true,
+        };
+        if keep {
+            end = end.max(index + 1);
+        }
+    }
+    end
+}
 
 // Locate ISO-style candidates before checking their calendar and time values.
 static PHONE_TIMESTAMP_CANDIDATE: LazyLock<Regex> = LazyLock::new(|| {
@@ -413,6 +455,11 @@ fn mask_ipv6(text: &str, mask_char: &str) -> String {
         if !segment.is_empty() {
             *segment = mask_char.repeat(4);
         }
+    }
+    if let Some(tail) = segments.last_mut()
+        && tail.contains('.')
+    {
+        *tail = mask_ip_address(tail, mask_char);
     }
     segments.join(":")
 }

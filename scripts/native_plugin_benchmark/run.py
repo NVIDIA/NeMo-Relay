@@ -12,6 +12,7 @@ import shutil
 import statistics
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 # Support both direct CLI execution and imports by the repository test suite.
@@ -31,6 +32,9 @@ def prepare(source, directory):
     """Build an isolated host and plugin from one checkout and return their run metadata."""
     checked = "nemo-relay-plugin-abi" in (source / "crates/plugin/Cargo.toml").read_text()
     native_api = read_contract(source) if checked else "1"
+    version = tomllib.loads((source / "Cargo.toml").read_text())["workspace"]["package"]["version"]
+    version = version.partition("+")[0]
+    relay_range = f">={version},<{int(version.partition('.')[0]) + 1}.0"
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "Cargo.toml").write_text("""[workspace]
 resolver = "2"
@@ -96,7 +100,7 @@ panic = "unwind"
 id = "bench.native"
 kind = "rust_dynamic"
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = "{relay_range}"
 native_api = "{native_api}"
 [defaults]
 enabled = false

@@ -199,7 +199,7 @@ id = "{plugin_id}"
 {name}kind = "worker"
 
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 worker_protocol = "nvidia.nemo.relay.worker.v1"
 
 [defaults]

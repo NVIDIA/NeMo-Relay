@@ -220,7 +220,7 @@ id = {plugin_id}
 kind = "worker"
 
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 worker_protocol = "nvidia.nemo.relay.worker.v1"
 
 [defaults]
@@ -261,7 +261,7 @@ fn write_native_dynamic_plugin_manifest(dir: &Path, plugin_id: &str, api: &str) 
 id = {plugin_id:?}
 kind = "rust_dynamic"
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 native_api = {api:?}
 [defaults]
 enabled = false
@@ -311,7 +311,7 @@ id = {plugin_id}
 kind = "worker"
 
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 worker_protocol = "nvidia.nemo.relay.worker.v1"
 
 [defaults]
@@ -4757,6 +4757,69 @@ path = {}
     assert!(stdout.contains("model = custom-model"));
     assert!(stdout.contains("estimated_total"));
     assert!(stdout.contains("currency = USD"));
+}
+
+#[test]
+fn cli_model_pricing_resolve_rejects_invalid_inline_catalog() {
+    let _implicit_config = ImplicitConfigEnvScope::without_test_hook();
+    let temp = tempfile::tempdir().unwrap();
+    let cwd = temp.path().join("workdir");
+    let xdg = temp.path().join("xdg");
+    std::fs::create_dir_all(&cwd).unwrap();
+    std::fs::create_dir_all(xdg.join("nemo-relay")).unwrap();
+    std::fs::write(
+        xdg.join("nemo-relay/plugins.toml"),
+        r#"
+version = 1
+
+[[components]]
+kind = "pricing"
+
+[[components.config.sources]]
+type = "inline"
+
+[components.config.sources.catalog]
+version = 1
+
+[[components.config.sources.catalog.entries]]
+provider = "test"
+model_id = "custom-model"
+pricing_as_of = "2026-06-05"
+pricing_source = "test"
+prompt_cache = { read_accounting = "separate" }
+
+[components.config.sources.catalog.entries.rate_schedule]
+type = "prompt_token_threshold"
+tiers = [
+  { max_prompt_tokens = 200, rates = { input_per_million = 1.0, output_per_million = 1.0 } },
+  { min_prompt_tokens = 100, rates = { input_per_million = 2.0, output_per_million = 2.0 } },
+]
+"#,
+    )
+    .unwrap();
+
+    let output = Command::new(gateway_bin())
+        .current_dir(&cwd)
+        .env("XDG_CONFIG_HOME", &xdg)
+        .env("HOME", temp.path())
+        .env(
+            "NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR",
+            temp.path().join("system"),
+        )
+        .args(["model-pricing", "resolve", "custom-model"])
+        .args(["--prompt-tokens", "150"])
+        .output()
+        .unwrap();
+
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("invalid model pricing catalog 'inline:0'")
+            && stderr.contains(
+                "rate_schedule.tiers[1].min_prompt_tokens (overlaps rate_schedule.tiers[0]"
+            ),
+        "stderr was:\n{stderr}"
+    );
 }
 
 #[test]

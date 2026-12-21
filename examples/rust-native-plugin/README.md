@@ -9,7 +9,7 @@ This project is the complete native plugin used by the authoring guide. Its
 configuration, observation, request policy, execution wrappers, and runtime
 helpers live in separate source modules. Together they register the subscriber,
 all three event sanitizers, five tool surfaces, and six LLM surfaces exposed by
-the current typed 1.0.0 SDK.
+the current typed 1.1.0 SDK.
 
 The manifest declares `compat.native_api = "v1.0"`. The SDK export macro emits the
 standard header that Relay uses to check the plugin's interfaces before loading

@@ -16207,7 +16207,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## semver - 7.8.5
+## semver - 7.8.6
 **Repository URL**: https://github.com/npm/node-semver
 **License Type(s)**: ISC
 ### License: https://spdx.org/licenses/ISC.html

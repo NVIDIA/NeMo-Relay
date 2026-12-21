@@ -17,6 +17,9 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System};
 
+#[path = "coverage/shared/pidfd_probe.rs"]
+mod pidfd_probe;
+
 // Process-test exception to the five-second synchronization guard: fresh MCP
 // processes must start and disconnect while plugin registration stays blocked.
 // Initialization, process exit, stdout EOF, and disconnect checks each get WAIT,
@@ -28,6 +31,8 @@ const WAIT: Duration = Duration::from_secs(15);
 // Under coverage, worker startup can take most of WAIT before the plugin
 // process starts. Allow time for both startup and registration.
 const REGISTRATION_WAIT: Duration = Duration::from_secs(30);
+// An MCP polls its watch every 200 ms and retries a refused report for up to one second.
+const EXIT_REPORT_WAIT: Duration = Duration::from_secs(2);
 // Allow the existing request-drain interval plus test observation slack.
 const EXIT_WAIT: Duration = Duration::from_secs(150);
 
@@ -373,6 +378,26 @@ impl IdleDaemon {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
         setup
+    }
+
+    /// Kills the daemon and starts another on the same port, as a service manager would.
+    async fn restart(&mut self) {
+        self.daemon.0.kill().unwrap();
+        self.daemon.0.wait().unwrap();
+        let address = self.address.strip_prefix("http://").unwrap();
+        let (_, port) = address.rsplit_once(':').unwrap();
+        let mut child = account_command(self.root.path(), "daemon")
+            .args(["daemon", "--port", port])
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        self.logs = Capture::read(child.stderr.take().unwrap());
+        self.daemon = ChildGuard(child);
+        wait_until("restarted daemon listener", || {
+            std::net::TcpStream::connect(address).ok()
+        })
+        .await;
     }
 
     async fn mcp(&self) -> Mcp {
@@ -738,6 +763,77 @@ async fn forced_worker_death_stops_its_plugin() {
     .await;
     daemon.descendants_exited().await;
     mcp.cancel().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_reusing_mcp_replaces_a_crashed_worker_after_its_launcher_closed() {
+    reusing_mcp_replaces_a_crashed_worker(false).await;
+}
+
+/// A restarted daemon knows the worker's process only from its recovery.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_reusing_mcp_replaces_a_crashed_worker_that_recovered_after_a_daemon_restart() {
+    reusing_mcp_replaces_a_crashed_worker(true).await;
+}
+
+/// Passthrough would answer too, so only the worker's trace proves that it served the request.
+async fn worker_serves_a_request(daemon: &IdleDaemon) {
+    let marker = format!("after-crash-{}", uuid::Uuid::now_v7());
+    daemon
+        .client
+        .post(format!("{}/v1/chat/completions", daemon.address))
+        .header("x-nemo-relay-client-token", &daemon.token)
+        .json(&json!({"model": "idle-model", "messages": [{"role": "user", "content": marker}]}))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    let trace = daemon.root.path().join("traces/events.jsonl");
+    wait_until("worker trace of the request", || {
+        std::fs::read_to_string(&trace)
+            .is_ok_and(|events| events.contains(&marker))
+            .then_some(())
+    })
+    .await;
+}
+
+/// The report has its own deadline, so slow detection fails even though a replacement can take
+/// much longer to start.
+async fn crash_is_reported(daemon: &IdleDaemon, worker: ProcessIdentity) {
+    assert!(worker.kill(), "the worker is killed abruptly");
+    wait_until_deadline(
+        "the reusing MCP's exit report",
+        Instant::now() + EXIT_REPORT_WAIT,
+        || daemon.logs.events("worker_exit_reported").first().cloned(),
+    )
+    .await;
+}
+
+/// With the launching MCP closed, only an MCP that reused the worker can see it crash.
+async fn reusing_mcp_replaces_a_crashed_worker(restart_daemon: bool) {
+    if !pidfd_probe::host_can_watch_processes() {
+        return;
+    }
+    let mut daemon = IdleDaemon::start(0).await;
+    let launcher = daemon.mcp().await;
+    daemon.entered().await;
+    let plugin = daemon.descendants[0];
+    let worker = daemon.descendants[1];
+    daemon.release_gate();
+    daemon.ready().await;
+    if restart_daemon {
+        daemon.restart().await;
+    }
+    let crashed = daemon.ready().await["worker_id"].clone();
+    let reuser = daemon.mcp().await;
+    launcher.finish().await;
+    crash_is_reported(&daemon, worker).await;
+    daemon.entered_after(Some(plugin.pid)).await;
+    assert_ne!(daemon.ready().await["worker_id"], crashed);
+    worker_serves_a_request(&daemon).await;
+    reuser.finish().await;
+    daemon.descendants_exited().await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

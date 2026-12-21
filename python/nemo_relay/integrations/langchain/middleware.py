@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from types import UnionType
-from typing import TYPE_CHECKING, Any, Union, get_args, get_origin
+from typing import TYPE_CHECKING, Any, Literal, TypeAlias, Union, get_args, get_origin
 
 from langchain.agents.middleware import AgentMiddleware
 from langchain.agents.structured_output import AutoStrategy, ProviderStrategy, ToolStrategy
@@ -16,6 +16,7 @@ from langgraph.errors import GraphBubbleUp
 from langgraph.types import Command
 
 import nemo_relay
+from nemo_relay.guardrails import GuardrailRejectedError
 from nemo_relay.integrations.langchain._serialization import (
     LangChainCodec,
     get_model_name,
@@ -30,8 +31,13 @@ from nemo_relay.utils import run_sync
 
 if TYPE_CHECKING:
     from langchain.agents.middleware import ModelRequest, ModelResponse, ToolCallRequest
+    from langchain_core.messages import ToolCall
 
     from nemo_relay.codecs import LlmCodec, LlmResponseCodec
+
+
+GuardrailRejectionMode: TypeAlias = Literal["raise", "tool_message"]
+"""How the middleware handles a conditional-execution guardrail rejection."""
 
 
 def _schema_types(schema: Any) -> list[type[object]]:
@@ -43,25 +49,68 @@ def _schema_types(schema: Any) -> list[type[object]]:
     return []
 
 
+def _guardrail_rejection_message(error: GuardrailRejectedError, tool_call: ToolCall, tool_call_id: str) -> ToolMessage:
+    """Return the error ``ToolMessage`` the model sees for a rejected tool call."""
+    return ToolMessage(
+        content=str(error),
+        name=tool_call["name"],
+        tool_call_id=tool_call_id,
+        status="error",
+        artifact={"nemo_relay": {"guardrail_rejected": True, "reason": error.reason}},
+    )
+
+
 class NemoRelayMiddleware(AgentMiddleware):
     """Route LangChain agent model and tool calls through NeMo Relay.
 
     This uses LangChain's public ``AgentMiddleware`` hooks. It applies to agents
     built with ``langchain.agents.create_agent(..., middleware=[...])``.
+
+    Args:
+        name: Middleware name used by LangChain graph nodes and traces.
+        on_guardrail_rejection: What to do when a conditional-execution
+            guardrail rejects a tool call. ``"raise"`` (the default) raises
+            ``GuardrailRejectedError`` and ends the agent run. ``"tool_message"``
+            returns a ``ToolMessage`` with ``status="error"`` instead, so the
+            model sees the rejection and the agent loop continues.
     """
+
+    # Class default for subclasses that do not call ``__init__``.
+    _on_guardrail_rejection: GuardrailRejectionMode = "raise"
 
     def __init__(
         self,
         *,
         name: str = "NemoRelayMiddleware",
+        on_guardrail_rejection: GuardrailRejectionMode = "raise",
     ) -> None:
         super().__init__()
+        if on_guardrail_rejection not in get_args(GuardrailRejectionMode):
+            raise ValueError(
+                f"on_guardrail_rejection must be 'raise' or 'tool_message', got {on_guardrail_rejection!r}"
+            )
         self._name = name
+        self._on_guardrail_rejection = on_guardrail_rejection
 
     @property
     def name(self) -> str:
         """Middleware name used by LangChain graph nodes and traces."""
         return self._name
+
+    def _rejection_result(self, error: Exception, invoked: bool, request: ToolCallRequest) -> ToolMessage | None:
+        """Return the opt-in tool message when a guardrail rejected this tool call."""
+        if self._on_guardrail_rejection != "tool_message" or not isinstance(error, GuardrailRejectedError):
+            return None
+        # Convert only the rejection of this call. A rejection raised after the
+        # handler ran, or by a nested call without this call's ID (for example,
+        # one made by an execution intercept), raises. A call without an ID
+        # cannot become a ToolMessage, so its rejection raises too.
+        tool_call_id = request.tool_call.get("id")
+        if invoked or tool_call_id is None:
+            return None
+        if error.tool_name != request.tool_call["name"] or error.tool_call_id != tool_call_id:
+            return None
+        return _guardrail_rejection_message(error, request.tool_call, tool_call_id)
 
     async def _llm_execute(
         self,
@@ -164,10 +213,12 @@ class NemoRelayMiddleware(AgentMiddleware):
 
         (parent, codec, tool_name, tool_args, tool_call_id) = self._prepare_tool_call(request)
         graph_bubble: GraphBubbleUp | None = None
+        invoked = False
 
         def _call(args: Any) -> nemo_relay.ToolExecutionResult[ToolMessage | Command[Any]]:
             """Retain graph control flow while Relay closes the interrupted tool."""
-            nonlocal graph_bubble
+            nonlocal graph_bubble, invoked
+            invoked = True
             try:
                 result = handler(request.override(tool_call={**request.tool_call, "args": args}))
             except GraphBubbleUp as error:
@@ -189,9 +240,12 @@ class NemoRelayMiddleware(AgentMiddleware):
                     tool_call_id=tool_call_id,
                 )
             )
-        except Exception:
+        except Exception as error:
             if graph_bubble is not None:
                 raise graph_bubble from None
+            rejection = self._rejection_result(error, invoked, request)
+            if rejection is not None:
+                return rejection
             raise
         if graph_bubble is not None:
             raise graph_bubble
@@ -206,10 +260,12 @@ class NemoRelayMiddleware(AgentMiddleware):
 
         (parent, codec, tool_name, tool_args, tool_call_id) = self._prepare_tool_call(request)
         graph_bubble: GraphBubbleUp | None = None
+        invoked = False
 
         async def _call(args: Any) -> nemo_relay.ToolExecutionResult[ToolMessage | Command[Any]]:
             """Retain graph control flow while Relay closes the interrupted tool."""
-            nonlocal graph_bubble
+            nonlocal graph_bubble, invoked
+            invoked = True
             try:
                 result = await handler(request.override(tool_call={**request.tool_call, "args": args}))
             except GraphBubbleUp as error:
@@ -228,9 +284,12 @@ class NemoRelayMiddleware(AgentMiddleware):
                 handle=parent,
                 tool_call_id=tool_call_id,
             )
-        except Exception:
+        except Exception as error:
             if graph_bubble is not None:
                 raise graph_bubble from None
+            rejection = self._rejection_result(error, invoked, request)
+            if rejection is not None:
+                return rejection
             raise
         if graph_bubble is not None:
             raise graph_bubble

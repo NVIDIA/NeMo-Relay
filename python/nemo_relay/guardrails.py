@@ -79,6 +79,35 @@ from nemo_relay._native import (
     register_tool_sanitize_response_guardrail as _native_register_tool_sanitize_response,
 )
 
+
+class GuardrailRejectedError(RuntimeError):
+    """A conditional-execution guardrail rejected a tool or LLM call.
+
+    Subclasses ``RuntimeError``, so existing ``except RuntimeError`` handlers
+    still catch rejections. The message keeps the ``guardrail rejected: <reason>``
+    form.
+
+    Attributes:
+        reason: Rejection reason returned by the guardrail.
+        tool_name: Name of the rejected tool. ``None`` for LLM calls, for the
+            standalone ``conditional_execution`` helpers, and for rejections a
+            callback raises without setting it.
+        tool_call_id: Provider tool-call ID passed to the rejected managed
+            tool call. ``None`` when the call had no ID, and in the same cases
+            as ``tool_name``.
+    """
+
+    def __init__(self, reason: str, *, tool_name: str | None = None, tool_call_id: str | None = None) -> None:
+        super().__init__(f"guardrail rejected: {reason}")
+        self.reason = reason
+        self.tool_name = tool_name
+        self.tool_call_id = tool_call_id
+
+    def __reduce__(self) -> tuple[object, ...]:
+        # The default reduction would pass the formatted message back as ``reason``.
+        return type(self), (self.reason,), self.__dict__.copy()
+
+
 # ---------------------------------------------------------------------------
 # Mark and scope event guardrails
 # ---------------------------------------------------------------------------
@@ -422,6 +451,7 @@ def deregister_llm_conditional_execution(name: str) -> bool:
 
 
 __all__ = [
+    "GuardrailRejectedError",
     "register_mark_sanitize",
     "deregister_mark_sanitize",
     "register_scope_sanitize_start",

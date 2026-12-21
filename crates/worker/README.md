@@ -22,7 +22,7 @@ in a separate process and calls Relay through `nvidia.nemo.relay.worker.v1`.
 The protocol is `nvidia.nemo.relay.worker.v1`, with contract version `1.0.0`.
 Upgrade the host and worker SDK together. Rebuild workers and set these manifest
 values: `compat.worker_protocol = "nvidia.nemo.relay.worker.v1"` and
-`compat.relay = ">=1.0.0,<2.0"`. Old `grpc-v1` workers cannot connect.
+`compat.relay = ">=1.1.0,<2.0"`. Old `grpc-v1` workers cannot connect.
 Crate and wheel releases continue to follow the Relay release version.
 
 Callbacks use shared application types. The SDK converts Relay-owned values to

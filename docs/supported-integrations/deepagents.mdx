@@ -149,6 +149,34 @@ Refer to
 [LangChain middleware ordering](/supported-integrations/langchain#middleware-ordering)
 for guidance on retries and caches.
 
+## Guardrail Rejections
+
+By default, a conditional-execution guardrail that rejects a tool call raises
+`nemo_relay.guardrails.GuardrailRejectedError` and ends the run. To return the
+rejection to the model as a `ToolMessage` with `status="error"`, pass
+`on_guardrail_rejection="tool_message"` to `add_nemo_relay_integration`. Pass
+this option by name:
+
+```python
+agent = create_deep_agent(
+    **add_nemo_relay_integration(
+        model="nvidia:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+        tools=[],
+        on_guardrail_rejection="tool_message",
+    )
+)
+```
+
+The helper applies the option to the Relay middleware that it adds, including
+the middleware for custom subagents that you define as dictionaries. Relay
+middleware that is already in a list keeps its own setting. If you create
+`NemoRelayDeepAgentsMiddleware` yourself, pass the same option to its
+constructor.
+
+Refer to
+[LangChain guardrail rejections](/supported-integrations/langchain#guardrail-rejections)
+for the message format and the calls that still raise.
+
 ## Verify the Integration
 
 The integration works correctly when:

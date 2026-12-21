@@ -1428,10 +1428,17 @@ fn collect_pricing_component_checks(checks: &mut Vec<Check>, plugin_config: &Plu
 
 fn pricing_source_check(index: usize, source: &PricingSourceConfig) -> Check {
     match source {
-        PricingSourceConfig::Inline { catalog } => Check {
-            name: "Model pricing source",
-            status: Status::Pass,
-            details: format!("inline:{index} valid ({} entries)", catalog.entries.len()),
+        PricingSourceConfig::Inline { catalog } => match catalog.validate() {
+            Ok(()) => Check {
+                name: "Model pricing source",
+                status: Status::Pass,
+                details: format!("inline:{index} valid ({} entries)", catalog.entries.len()),
+            },
+            Err(error) => Check {
+                name: "Model pricing source",
+                status: Status::Fail,
+                details: format!("inline:{index} invalid catalog: {error}"),
+            },
         },
         PricingSourceConfig::File { path } => match std::fs::read_to_string(path) {
             Ok(raw) => match PricingCatalog::from_json_str(&raw) {

@@ -186,6 +186,53 @@ you run or serve the agent. Refer to the
 [LangGraph integration guide](/supported-integrations/langgraph) for callback
 configuration.
 
+## Guardrail Rejections
+
+When a conditional-execution guardrail rejects a tool call, `NemoRelayMiddleware`
+raises `nemo_relay.guardrails.GuardrailRejectedError` by default. The exception
+ends the agent run. It is a `RuntimeError` subclass with `reason`, `tool_name`,
+and `tool_call_id` attributes.
+
+To let the model see the rejection instead, set
+`on_guardrail_rejection="tool_message"`:
+
+```python
+agent = create_agent(
+    model="nvidia:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+    tools=[get_weather],
+    middleware=[NemoRelayMiddleware(on_guardrail_rejection="tool_message")],
+)
+```
+
+The rejected tool does not run. The middleware returns a `ToolMessage` with
+`status="error"`, the rejection message as its content, and
+`artifact={"nemo_relay": {"guardrail_rejected": True, "reason": ...}}`. The
+agent loop continues, so the model can explain the decision or try another
+approach. Relay still emits the rejection mark for the tool.
+
+The middleware converts a rejection only when its tool name and tool-call ID
+match the tool call it wraps. Rejections of nested tool calls made inside the
+tool still raise. A rejected call without a tool-call ID also raises.
+
+An execution intercept runs before the tool. If it makes a nested call with a
+different tool name or tool-call ID, the nested rejection raises. If the nested
+call reuses the wrapped call's tool name and tool-call ID, the middleware cannot
+tell the two calls apart and returns the rejection as the wrapped call's
+`ToolMessage`. Give nested calls their own tool-call ID, or none, to keep their
+rejections separate. A rejected nested LLM call has no tool name, so its
+rejection always raises.
+
+An execution intercept or a conditional-execution guardrail can also raise
+`GuardrailRejectedError` itself. Relay passes the exception through unchanged.
+The middleware returns it as the call's `ToolMessage` only when the exception
+sets `tool_name` and `tool_call_id` to the wrapped call's values and the tool
+has not started running. Otherwise it raises. Relay records a raised exception
+as a tool or guardrail error, not as a rejection mark.
+
+`NemoRelayDeepAgentsMiddleware` accepts the same `on_guardrail_rejection`
+option. Refer to
+[Deep Agents guardrail rejections](/supported-integrations/deepagents#guardrail-rejections).
+
 ## Verify the Integration
 
 The integration works correctly when:
