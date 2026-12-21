@@ -15,6 +15,7 @@ import type {
   PluginRuntimeLifecycleRegistration,
 } from './openclaw-api.js';
 
+import { ExecutionPolicy } from './execution-policy.js';
 import { parseConfig } from './config.js';
 import type { NemoRelayHookBackendConfig } from './config.js';
 import { createHealthSnapshot, type HookReplayBackendStatus } from './health.js';
@@ -33,7 +34,7 @@ const SERVICE_ID = 'nemo-relay-observability';
 const LIFECYCLE_ID = 'nemo-relay-observability-cleanup';
 const STATUS_METHOD = 'nemoRelay.status';
 type RuntimeCleanupContext = Parameters<NonNullable<PluginRuntimeLifecycleRegistration['cleanup']>>[0];
-type Running = { kind: 'running'; backend: HookReplayBackend };
+type Running = { kind: 'running'; backend: HookReplayBackend; policy: ExecutionPolicy };
 type Drain = {
   kind: 'stopping';
   backend: HookReplayBackend | undefined;
@@ -60,6 +61,9 @@ export class NemoRelayRuntimeState {
 
   private statusValue: HookReplayBackendStatus = { state: 'not_initialized' };
   private pluginHostActivation: PluginHostActivation | undefined;
+  private get policy(): ExecutionPolicy | undefined {
+    return this.lifecycle.kind === 'running' ? this.lifecycle.policy : undefined;
+  }
   private initializedPluginHost = false;
   private pluginHostOutputsHealthy = false;
   private toolHookRegistered = false;
@@ -103,14 +107,14 @@ export class NemoRelayRuntimeState {
       modelChecks: {
         permission: this.modelPermission,
         registered: this.modelHookRegistered,
-        ready: this.modelHookRegistered && this.modelPermission === 'granted' && this.pluginHostOutputsHealthy && this.backendValue !== undefined,
+        ready: this.modelHookRegistered && this.modelPermission === 'granted' && this.policy !== undefined,
         checks: this.modelChecks,
         blocked: this.modelBlocks,
       },
       toolChecks: {
         registered: this.toolHookRegistered,
         required: this.config.requireToolChecks,
-        ready: this.toolHookRegistered && this.pluginHostOutputsHealthy && this.backendValue !== undefined,
+        ready: this.toolHookRegistered && this.policy !== undefined,
         checks: this.checks,
         blocked: this.blocked,
       },
@@ -235,7 +239,7 @@ export class NemoRelayRuntimeState {
     this.registerBeforeExit(ctx.logger);
     this.statusValue =
       degradedReason === undefined ? { state: 'ready' } : { state: 'degraded', reason: degradedReason };
-    return { kind: 'running', backend };
+    return { kind: 'running', backend, policy: new ExecutionPolicy(modules.nf) };
   }
 
   /** Finalize the runtime at service stop or process exit. */
@@ -356,12 +360,14 @@ export class NemoRelayRuntimeState {
     }
   }
 
-  /** Return a backend for a hook, lazily starting from runtime context if needed. */
   private async backendForHook(workspaceDir?: string): Promise<HookReplayBackend | undefined> {
+    await this.ensureStarted(workspaceDir);
+    return this.backendValue;
+  }
+
+  private async ensureStarted(workspaceDir?: string): Promise<void> {
     if (this.lifecycle.kind === 'cleanupFailed' || this.lifecycle.kind === 'stopping') await this.resumeRestartDrain();
-    if (this.backendValue) {
-      return this.backendValue;
-    }
+    if (this.backendValue) return;
 
     // During gateway shutdown, only the existing backend may accept final hooks.
     if (this.gatewayStopping || (this.lifecycle.kind !== 'idle' && this.lifecycle.kind !== 'starting')) return;
@@ -378,7 +384,6 @@ export class NemoRelayRuntimeState {
     // Retry transient load failures at service start, never on every hook.
     if (this.statusValue.state === 'degraded') return undefined;
     await this.start(startContext);
-    return this.backendValue;
   }
 
   /** Run a synchronous hook against the backend with fail-open replay handling. */
@@ -453,7 +458,7 @@ export class NemoRelayRuntimeState {
     // payload through the observational hooks or return a replacement.
     if (this.modelPermission === 'granted') {
       this.api.on('before_model_request', async (event, ctx) => {
-        let backend: HookReplayBackend | undefined;
+        let policy: ExecutionPolicy | undefined;
         try {
           // A previously registered hook can outlive its conversation grant.
           if (this.modelPermission !== 'granted') throw new Error('Model permission withdrawn');
@@ -461,19 +466,20 @@ export class NemoRelayRuntimeState {
           // that a content-based guardrail could mistake for valid input.
           const payload = event.payload;
           if (payload == null) throw new Error('Missing model payload');
-          backend = await this.backendForHook(ctx.workspaceDir);
-          if (!backend || !this.pluginHostOutputsHealthy) throw new Error('Model checks unavailable');
+          await this.ensureStarted(ctx.workspaceDir);
+          policy = this.policy;
+          if (!policy) throw new Error('Model checks unavailable');
           // Permission can change while lazy initialization is pending.
           if (this.modelPermission !== 'granted') throw new Error('Model permission withdrawn');
           if (event.payload !== payload) throw new Error('Model payload replaced during startup');
           this.modelChecks += 1;
-          const verifyInput = await backend.onBeforeModelRequest(payload, ctx);
-          if (backend !== this.backendValue || this.modelPermission !== 'granted' || event.payload !== payload) {
+          const verifyInput = await policy.model(payload, this.backendValue?.trackedStack(ctx));
+          if (policy !== this.policy || this.modelPermission !== 'granted' || event.payload !== payload) {
             throw new Error('Model policy changed during check');
           }
           verifyInput();
         } catch {
-          if (!backend || backend === this.backendValue) this.modelBlocks += 1;
+          if (!policy || policy === this.policy) this.modelBlocks += 1;
           // OpenClaw stops dispatch when this awaited hook rejects.
           throw new Error('NeMo Relay model check unavailable or denied execution');
         }
@@ -482,10 +488,14 @@ export class NemoRelayRuntimeState {
     }
 
     this.api.on('before_tool_call', async (event, ctx) => {
-      let backend: HookReplayBackend | undefined;
+      // Pin active enforcement before teardown can detach it at an await.
+      let policy = this.policy;
       try {
-        backend = await this.backendForHook(undefined);
-        if (!backend || !this.pluginHostOutputsHealthy) {
+        if (!policy) {
+          await this.ensureStarted(undefined);
+          policy = this.policy;
+        }
+        if (!policy) {
           if (this.config.requireToolChecks || this.gatewayStopping || this.lifecycle.kind === 'cleanupFailed' ||
               this.lifecycle.kind === 'stopping') {
             this.blocked += 1;
@@ -494,10 +504,12 @@ export class NemoRelayRuntimeState {
           return;
         }
         this.checks += 1;
-        await backend.onBeforeToolCall(event, ctx);
-        if (backend !== this.backendValue) throw new Error('Tool policy changed during check');
+        await policy.tool(event, this.backendValue?.trackedStack({
+          sessionId: ctx.sessionId, sessionKey: ctx.sessionKey, runId: event.runId ?? ctx.runId,
+        }));
+        if (policy !== this.policy) throw new Error('Tool policy changed during check');
       } catch {
-        if (!backend || backend === this.backendValue) this.blocked += 1;
+        if (!policy || policy === this.policy) this.blocked += 1;
         return { block: true, blockReason: 'NeMo Relay tool check failed or denied execution' };
       }
     });

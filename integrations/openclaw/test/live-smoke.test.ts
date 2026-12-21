@@ -558,34 +558,28 @@ it('redacts a two-turn trajectory across message writes and llm_output', { skip:
 
 it('isolates overlapping async tool checks', { skip: !liveSmokeEnabled }, async () => {
   const { currentScopeStackSnapshot } = await import('nemo-relay-node');
-  const { HookReplayBackend } = await import('../src/hooks-backend.js');
-  const { parseConfig } = await import('../src/config.js');
+  const { ExecutionPolicy } = await import('../src/execution-policy.js');
   const { nf } = await loadRealNemoRelayModules();
   const releases: Array<() => void> = [];
   const active: Array<ReturnType<typeof currentScopeStackSnapshot>> = [];
-  const backend = new HookReplayBackend({
-    nf: {
-      ...nf,
-      toolConditionalExecution: async () => {
-        const scope = nf.pushScope('check-' + releases.length, nf.ScopeType!.Agent!);
-        try {
-          const inside = currentScopeStackSnapshot();
-          active.push(inside);
-          assert.equal(inside?.scopes.at(-1)?.scopeId, scope.uuid);
-          await new Promise<void>((resolve) => releases.push(resolve));
-          assert.deepEqual(currentScopeStackSnapshot(), inside);
-        } finally {
-          nf.popScope(scope);
-        }
-      },
+  const policy = new ExecutionPolicy({
+    ...nf,
+    toolConditionalExecution: async () => {
+      const scope = nf.pushScope('check-' + releases.length, nf.ScopeType!.Agent!);
+      try {
+        const inside = currentScopeStackSnapshot();
+        active.push(inside);
+        assert.equal(inside?.scopes.at(-1)?.scopeId, scope.uuid);
+        await new Promise<void>((resolve) => releases.push(resolve));
+        assert.deepEqual(currentScopeStackSnapshot(), inside);
+      } finally {
+        nf.popScope(scope);
+      }
     },
-    logger: createApi({ pluginConfig: {} }).logger,
-    config: parseConfig({}),
-    agentVersion: 'test',
   });
   const outside = currentScopeStackSnapshot();
-  const first = backend.onBeforeToolCall({ toolName: 'read', params: {} }, { sessionId: 'first' });
-  const second = backend.onBeforeToolCall({ toolName: 'read', params: {} }, { sessionId: 'second' });
+  const first = policy.tool({ toolName: 'read', params: {} });
+  const second = policy.tool({ toolName: 'read', params: {} });
   assert.deepEqual(currentScopeStackSnapshot(), outside);
   assert.equal(active.length, 2);
   assert.notDeepEqual(active[0], outside);
@@ -595,7 +589,6 @@ it('isolates overlapping async tool checks', { skip: !liveSmokeEnabled }, async 
   await first;
   releases[1]!();
   await second;
-  await backend.stop('test');
   assert.deepEqual(currentScopeStackSnapshot(), outside);
 });
 

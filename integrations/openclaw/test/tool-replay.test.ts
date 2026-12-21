@@ -236,10 +236,9 @@ describe('Tool replay', () => {
 
   it('runs tool guardrails even when no session key is available', async () => {
     const nf = createNemoRelayRuntime();
-    const backend = createBackend(nf);
-
-    await backend.onBeforeToolCall({ toolName: 'shell', params: { command: 'pwd' } }, {});
-
+    const { ExecutionPolicy } = await import('../src/execution-policy.js');
+    await new ExecutionPolicy(nf).tool({ toolName: 'shell', params: { command: 'pwd' } });
+    assert.equal(nf.calls.pushScope.length, 0);
     assert.deepEqual(nf.calls.toolConditionalExecution, [{ name: 'shell', args: { command: 'pwd' } }]);
     assert.equal(nf.calls.setThreadScopeStack.length, 0);
   });

@@ -452,6 +452,162 @@ describe('nemo-relay OpenClaw plugin shell', () => {
     assert.doesNotMatch(JSON.stringify([status, api.messages]), /private input|sensitive binding detail/);
   });
 
+  it('blocks malformed tool calls instead of checking synthetic empty arguments', async () => {
+    const modules = createModules();
+    const api = createApi();
+    registerPlugin(api, async () => modules);
+    const check = api.calls.hooks.find(h => h.hookName === 'before_tool_call')!.handler;
+    for (const event of [{ toolName: 'read' }, { toolName: 'read', params: null },
+      { toolName: 'read', params: [] }, { toolName: ' ', params: {} }]) {
+      assert.deepEqual(await check(event, {}), {
+        block: true, blockReason: 'NeMo Relay tool check failed or denied execution',
+      });
+    }
+    assert.equal(modules.nf.calls.toolConditionalExecution.length, 0);
+    await api.calls.services[0]!.stop({ stateDir: '/tmp', config: {}, logger: api.logger });
+  });
+
+  it('blocks changes that would compare equal after telemetry conversion', async () => {
+    const modules = createModules();
+    const api = createApi();
+    const hooks = { allowConversationAccess: true, allowModelRequest: true };
+    registerNemoRelayPlugin({ ...api, config: { plugins: { entries: { 'nemo-relay': { hooks } } } } },
+      async () => modules);
+    const tool = { toolName: 'read', params: { id: '42' as unknown } };
+    const model = { payload: { limit: null as unknown } };
+    modules.nf.toolConditionalExecution = async () => { tool.params.id = 42n; };
+    modules.nf.llmConditionalExecution = async () => { model.payload.limit = Infinity; };
+    const invoke = (name: string, event: unknown) => api.calls.hooks.find(h => h.hookName === name)!.handler(event, {});
+    assert.deepEqual(await invoke('before_tool_call', tool), {
+      block: true, blockReason: 'NeMo Relay tool check failed or denied execution',
+    });
+    await assert.rejects(async () => invoke('before_model_request', model), /denied execution/);
+    await api.calls.services[0]!.stop({ stateDir: '/tmp', config: {}, logger: api.logger });
+  });
+
+  it('rejects approvals for tool and model inputs changed in place during a check', async () => {
+    const modules = createModules();
+    const api = createApi();
+    const hooks = { allowConversationAccess: true, allowModelRequest: true };
+    registerNemoRelayPlugin({ ...api, config: { plugins: { entries: { 'nemo-relay': { hooks } } } } },
+      async () => modules);
+    const tool = { toolName: 'read', params: { path: 'allowed' } };
+    const model = { payload: { messages: [{ content: 'allowed' }] } };
+    modules.nf.toolConditionalExecution = async () => { tool.params.path = 'changed'; };
+    modules.nf.llmConditionalExecution = async () => { model.payload.messages[0]!.content = 'changed'; };
+    const invoke = (name: string, event: unknown) => api.calls.hooks.find(h => h.hookName === name)!.handler(event, {});
+    assert.deepEqual(await invoke('before_tool_call', tool), {
+      block: true, blockReason: 'NeMo Relay tool check failed or denied execution',
+    });
+    await assert.rejects(async () => invoke('before_model_request', model), /denied execution/);
+    await api.calls.services[0]!.stop({ stateDir: '/tmp', config: {}, logger: api.logger });
+  });
+
+  it('rejects a model approval if the grant changes during the check', async () => {
+    const modules = createModules();
+    const api = createApi();
+    const hooks = { allowConversationAccess: true, allowModelRequest: true };
+    registerNemoRelayPlugin({ ...api, config: { plugins: { entries: { 'nemo-relay': { hooks } } } } },
+      async () => modules);
+    modules.nf.llmConditionalExecution = async () => { hooks.allowModelRequest = false; };
+    const check = api.calls.hooks.find(h => h.hookName === 'before_model_request')!.handler;
+    await assert.rejects(async () => check({ payload: {} }, {}), /denied execution/);
+    await api.calls.services[0]!.stop({ stateDir: '/tmp', config: {}, logger: api.logger });
+  });
+
+  it('reuses the recorded scope when only the tool event carries the run ID', async () => {
+    const modules = createModules();
+    const api = createApi();
+    registerPlugin(api, async () => modules);
+    const invoke = (name: string, event: unknown) => api.calls.hooks.find(h => h.hookName === name)!.handler(event, {});
+    const create = modules.nf.createScopeStack;
+    let stacks = 0;
+    modules.nf.createScopeStack = () => { stacks += 1; return create(); };
+    await invoke('after_tool_call', { runId: 'run', toolName: 'read', params: {} });
+    assert.equal(stacks, 1);
+    assert.equal(await invoke('before_tool_call', { runId: 'run', toolName: 'read', params: {} }), undefined);
+    assert.equal(stacks, 1);
+    assert.equal(modules.nf.calls.toolConditionalExecution.length, 1);
+    await api.calls.services[0]!.stop({ stateDir: '/tmp', config: {}, logger: api.logger });
+  });
+
+  it('denies tool and model checks on a retained scope without blocking unrelated sessions', async () => {
+    const modules = createModules();
+    const api = createApi({ pluginConfig: { requireToolChecks: true } });
+    const hooks = { allowConversationAccess: true, allowModelRequest: true };
+    registerNemoRelayPlugin({ ...api, config: { plugins: { entries: { 'nemo-relay': { hooks } } } } },
+      async () => modules);
+    const ctx = { stateDir: '/tmp', config: {}, logger: api.logger };
+    const service = api.calls.services[0]!;
+    await service.start(ctx);
+    const invoke = (name: string, event: unknown, sessionId = 'first') =>
+      api.calls.hooks.find(h => h.hookName === name)!.handler(event, { sessionId });
+    await invoke('session_start', { sessionId: 'first' });
+    const pop = modules.nf.popScope;
+    modules.nf.popScope = () => { throw new Error('failed pop'); };
+    await invoke('session_end', { sessionId: 'first', messageCount: 0 });
+    modules.nf.popScope = pop;
+    const tool = { toolName: 'read', params: {} };
+    assert.deepEqual(await invoke('before_tool_call', tool), {
+      block: true, blockReason: 'NeMo Relay tool check failed or denied execution',
+    });
+    await assert.rejects(async () => invoke('before_model_request', { payload: {} }), /denied execution/);
+    assert.equal(modules.nf.calls.toolConditionalExecution.length, 0);
+    assert.equal(await invoke('before_tool_call', tool, 'unrelated'), undefined);
+    assert.equal(modules.nf.calls.toolConditionalExecution.length, 1);
+    await invoke('session_end', { sessionId: 'first', messageCount: 0 });
+    assert.equal(await invoke('before_tool_call', tool), undefined);
+    await service.stop(ctx);
+  });
+
+  it('blocks an optional tool check interrupted by stop in the same tick', async () => {
+    const modules = createModules();
+    const api = createApi();
+    registerPlugin(api, async () => modules);
+    const ctx = { stateDir: '/tmp', config: {}, logger: api.logger };
+    const service = api.calls.services[0]!;
+    await service.start(ctx);
+    const check = api.calls.hooks.find(h => h.hookName === 'before_tool_call')!.handler;
+    const decision = check({ toolName: 'read', params: {} }, {});
+    await service.stop(ctx);
+    assert.deepEqual(await decision, { block: true, blockReason: 'NeMo Relay tool check failed or denied execution' });
+  });
+
+  it('rejects tool and model decisions from a retired policy after restart', async () => {
+    const modules = createModules();
+    const api = createApi();
+    const hooks = { allowConversationAccess: true, allowModelRequest: true };
+    registerNemoRelayPlugin({ ...api, config: { plugins: { entries: { 'nemo-relay': { hooks } } } } },
+      async () => modules);
+    const ctx = { stateDir: '/tmp/openclaw-state', config: {}, logger: api.logger };
+    const service = api.calls.services[0]!;
+    await service.start(ctx);
+    let release!: () => void;
+    let signalStart!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    const started = new Promise<void>((resolve) => { signalStart = resolve; });
+    let arrived = 0;
+    const pause = async () => {
+      if (++arrived === 2) signalStart();
+      await pending;
+    };
+    modules.nf.toolConditionalExecution = pause;
+    modules.nf.llmConditionalExecution = pause;
+    const invoke = (name: string, event: unknown) => api.calls.hooks.find(h => h.hookName === name)!.handler(event, {});
+    const tool = invoke('before_tool_call', { toolName: 'read', params: {} });
+    const model = invoke('before_model_request', { payload: {} });
+    await started;
+    await service.stop(ctx);
+    await service.start(ctx);
+    release();
+    await assert.rejects(async () => model, /denied execution/);
+    assert.deepEqual(await tool, { block: true, blockReason: 'NeMo Relay tool check failed or denied execution' });
+    const restarted = await callGatewayStatus(api.calls.gatewayMethods[0]?.handler);
+    assert.equal(restarted.toolChecks.blocked, 0);
+    assert.equal(restarted.modelChecks.blocked, 0);
+    await service.stop(ctx);
+  });
+
   it('blocks hidden serializers before they can replace a checked argument', async () => {
     const modules = createModules();
     const api = createApi();
@@ -1081,41 +1237,6 @@ describe('nemo-relay OpenClaw plugin shell', () => {
       }
     });
   }
-
-  it('rejects tool and model decisions from a retired policy after restart', async () => {
-    const modules = createModules();
-    const api = createApi();
-    const hooks = { allowConversationAccess: true, allowModelRequest: true };
-    registerNemoRelayPlugin({ ...api, config: { plugins: { entries: { 'nemo-relay': { hooks } } } } },
-      async () => modules);
-    const ctx = { stateDir: '/tmp/openclaw-state', config: {}, logger: api.logger };
-    const service = api.calls.services[0]!;
-    await service.start(ctx);
-    let release!: () => void;
-    let signalStart!: () => void;
-    const pending = new Promise<void>((resolve) => { release = resolve; });
-    const started = new Promise<void>((resolve) => { signalStart = resolve; });
-    let arrived = 0;
-    const pause = async () => {
-      if (++arrived === 2) signalStart();
-      await pending;
-    };
-    modules.nf.toolConditionalExecution = pause;
-    modules.nf.llmConditionalExecution = pause;
-    const invoke = (name: string, event: unknown) => api.calls.hooks.find(h => h.hookName === name)!.handler(event, {});
-    const tool = invoke('before_tool_call', { toolName: 'read', params: {} });
-    const model = invoke('before_model_request', { payload: {} });
-    await started;
-    await service.stop(ctx);
-    await service.start(ctx);
-    release();
-    await assert.rejects(async () => model, /denied execution/);
-    assert.deepEqual(await tool, { block: true, blockReason: 'NeMo Relay tool check failed or denied execution' });
-    const restarted = await callGatewayStatus(api.calls.gatewayMethods[0]?.handler);
-    assert.equal(restarted.toolChecks.blocked, 0);
-    assert.equal(restarted.modelChecks.blocked, 0);
-    await service.stop(ctx);
-  });
 
   it('keeps lazy hooks stopped when service stop joins restart cleanup', async () => {
     const modules = createModules();
