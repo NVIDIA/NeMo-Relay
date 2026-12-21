@@ -56,9 +56,9 @@ body. Before opening a PR, read the current template and preserve its headings,
 checkboxes, comments' intent, and related-issue guidance.
 
 When creating or editing a PR, use only the template headings in order.
-Keep the three reviewer sections brief and use Related Issues for references.
-Prefer short bullets to paragraphs. Put deeper implementation context in a
-separate plan or design document on the Linear issue.
+Keep each section brief and prefer short bullets to paragraphs.
+Put deeper implementation context in a separate plan or design document
+on the Linear issue.
 
 When using GitHub CLI, prefer:
 
@@ -70,18 +70,19 @@ If a tool cannot consume the template directly, create the PR body from the
 template content and then fill in every visible section before opening the PR.
 Do not replace the template with a freeform summary.
 
-After creating or editing a PR, fetch the rendered body and verify that its
-headings and checklist items match the template exactly:
+After creating or editing a PR, fetch the rendered body and verify that the
+author's headings and checklist items match the template. Preserve separate
+bot-generated summaries when editing.
 
-- `#### Overview` with a concise summary and both contribution confirmation
-  checklist items preserved
-- `#### Details` with bullets for concrete changes, relevant validation results
-  and omissions, and any required AI disclosure (tool and extent of assistance)
+- `#### Overview` with what changed, why, and both contribution confirmations
+- `#### Details` with key changes and non-obvious decisions. Flag breaking
+  changes, migration steps, and Sonar suppressions when applicable.
+- `#### Testing` with checks run, results, and relevant omissions
+- `#### AI Assistance` with the tools used and what each did, or `None` if unused
 - `#### Where should the reviewer start?` with the most useful file, test, or
-  design decision
-- `#### Related Issues: (use one of the action keywords Closes / Fixes / Resolves / Relates to)`
-  with an issue reference, or a clear `Relates to: none` entry when there is no
-  related issue
+  design decision. Include dependencies and review order for stacked PRs.
+- `#### Related Issues` with a template action keyword and GitHub issue or
+  Linear ticket, or `Relates to: none` when there is no related issue
 
 Only check the contribution confirmation boxes when they are true. If either
 confirmation cannot be made, stop before opening the PR and surface the blocker.
