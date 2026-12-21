@@ -3,11 +3,8 @@
 
 /**
  * Shared runtime option and context types.
- *
- * These types avoid importing OpenClaw implementation modules outside the public
- * plugin SDK surface and keep runtime-state constructor signatures explicit.
  */
-import type { OpenClawPluginApi, OpenClawPluginServiceContext } from 'openclaw/plugin-sdk/plugin-entry';
+import type { OpenClawPluginApi, OpenClawPluginServiceContext } from './openclaw-api.js';
 
 import type { NemoRelayHookBackendConfig } from './config.js';
 import type { HookReplayBackendStatus } from './health.js';

@@ -11,9 +11,44 @@ import { parseConfig } from '../src/config.js';
 import { errorToJson, toJsonRecord } from '../src/hook-replay/marks.js';
 import { HookReplayBackend } from '../src/hooks-backend.js';
 import type { NemoRelayRuntimeModule } from '../src/modules.js';
-import type { PluginLogger } from 'openclaw/plugin-sdk/plugin-entry';
+import type { PluginLogger } from '../src/openclaw-api.js';
 
 describe('HookReplayBackend', () => {
+  it('admits a replacement while an enriched key-only owner is delivering', async () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf);
+    const sessionKey = 'shared';
+    backend.onAfterToolCall({ toolName: 'read', params: {} }, { sessionKey });
+    const first = { sessionKey, sessionId: 'first' };
+    backend.onSessionStart(first, first);
+    let release!: () => void;
+    const delivery = new Promise<void>(resolve => { release = resolve; });
+    nf.flushSubscribers = () => delivery;
+    const closing = backend.onSessionEnd({ ...first, messageCount: 1 }, first);
+    const next = { sessionKey, sessionId: 'next' };
+    backend.onSessionStart(next, next);
+    backend.onAfterToolCall({ toolName: 'late', params: {} }, first);
+    release();
+    await closing;
+    assert.ok(backend.state().sessions.get('next')?.rootHandle);
+    assert.equal(backend.state().counters.toolSpansReplayed, 1);
+    assert.equal(backend.state().sessionAliases.get(sessionKey), 'next');
+  });
+
+  it('does not infer a surviving child from a shared run after its sibling closes', async () => {
+    const backend = createBackend(createNemoRelayRuntime());
+    backend.onSessionStart({ sessionId: 'parent' }, { sessionId: 'parent' });
+    for (const childSessionKey of ['one', 'two']) {
+      backend.onSubagentSpawned({
+        childSessionKey, runId: 'shared', agentId: 'child', mode: 'run', threadRequested: false,
+      }, { requesterSessionKey: 'parent', childSessionKey, runId: 'shared' });
+      backend.onAfterToolCall({ toolName: 'read', params: {} }, { sessionKey: childSessionKey, runId: 'shared' });
+    }
+    await backend.cleanupSession({ sessionKey: 'two', reason: 'reset' });
+    backend.onAfterToolCall({ toolName: 'late', params: {} }, { runId: 'shared' });
+    assert.equal(backend.state().counters.toolSpansReplayed, 2);
+  });
+
   it('opens a session root and records aliases on session_start', () => {
     const nf = createNemoRelayRuntime();
     const backend = createBackend(nf);
@@ -121,6 +156,63 @@ describe('HookReplayBackend', () => {
     assert.equal(backend.state().sessionAliases.get('kb'), 'b');
   });
 
+  it('opens a fresh root when a closing session key is reused', async () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf);
+    const first = { sessionId: 'first', sessionKey: 'shared' };
+    const next = { sessionId: 'next', sessionKey: 'shared' };
+    backend.onSessionStart(first, first);
+    const closing = backend.onSessionEnd({ ...first, messageCount: 0 }, first);
+    backend.onSessionStart(next, next);
+    await closing;
+    assert.equal(nf.calls.pushScope.length, 2);
+    assert.equal(backend.state().sessionAliases.get('shared'), 'next');
+    assert.ok(backend.state().sessions.get('next')?.rootHandle);
+  });
+
+  it('does not resurrect a closed run association during delivery', async () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf);
+    const first = { sessionId: 'first', runId: 'run' };
+    backend.onSessionStart({ sessionId: 'other' }, { sessionId: 'other' });
+    backend.onAfterToolCall({ toolName: 'read', params: {} }, first);
+    let release!: () => void;
+    nf.flushSubscribers = () => new Promise<void>(resolve => { release = resolve; });
+    const closing = backend.onSessionEnd({ sessionId: 'first', messageCount: 1 }, first);
+    backend.onAfterToolCall({ toolName: 'read', params: {} }, first);
+    release();
+    await closing;
+    assert.equal(backend.state().runOwners.has('run'), false);
+    assert.equal(backend.state().sessionAliases.has('first'), false);
+    assert.equal(backend.state().counters.toolSpansReplayed, 1);
+  });
+
+  it('never redirects a delayed run-only cleanup to the remaining owner', async () => {
+    const backend = createBackend(createNemoRelayRuntime());
+    for (const sessionId of ['a', 'b']) {
+      backend.onAfterToolCall({ toolName: 'read', params: {} }, { sessionId, runId: 'shared' });
+    }
+    await backend.cleanupSession({ sessionKey: 'a', reason: 'idle' });
+    await backend.cleanupSession({ runId: 'shared', reason: 'idle' });
+    assert.deepEqual([...backend.state().sessions.keys()], ['b']);
+  });
+
+  it('rejects conflicting session identities without redirecting cleanup', async () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf);
+    for (const id of ['a', 'b']) {
+      const ctx = { sessionId: id, sessionKey: 'k' + id };
+      backend.onSessionStart(ctx, ctx);
+    }
+    for (const sessionId of ['a', 'unrelated']) {
+      backend.onAfterToolCall({ toolName: 'read', params: {}, durationMs: 1 },
+        { toolName: 'read', sessionId, sessionKey: 'kb' });
+    }
+    assert.equal(backend.state().counters.toolSpansReplayed, 0);
+    await backend.cleanupSession({ sessionKey: 'kb', reason: 'idle' });
+    assert.deepEqual([...backend.state().sessions.keys()], ['a']);
+  });
+
   it('drains before close, emits unpaired timing mark, and evicts session records', async () => {
     const nf = createNemoRelayRuntime();
     const backend = createBackend(nf);
@@ -207,7 +299,6 @@ describe('HookReplayBackend', () => {
       toolCallId: 'tool-call-1',
       runId: 'run-1',
       blocked: true,
-      deniedReason: 'policy',
       durationMs: 5,
     });
     assert.deepEqual(nf.calls.event[1]?.metadata, {
@@ -394,6 +485,34 @@ describe('HookReplayBackend', () => {
     assertNoOverclaimedHookMetadata(nf.calls.event[1]?.metadata);
     assert.equal(nf.calls.event[1]?.handle, nf.calls.event[0]?.handle);
     assert.deepEqual(nf.calls.event.at(-1)?.data, { reason: 'gateway stopping' });
+  });
+
+  it('does not infer a child from ambiguous or superseded spawn records', () => {
+    for (const [secondKey, secondRun] of [['other', 'shared'], ['child', 'replacement']] as const) {
+      const backend = createBackend(createNemoRelayRuntime());
+      const spawn = (childSessionKey: string, runId: string) => backend.onSubagentSpawned({
+        childSessionKey, runId, agentId: 'worker', mode: 'run', threadRequested: false,
+      }, { requesterSessionKey: 'parent', childSessionKey, runId });
+      spawn('child', 'shared');
+      spawn(secondKey, secondRun);
+      backend.onAfterToolCall({ toolName: 'read', params: {} }, { sessionId: 'separate', runId: 'shared' });
+      const session = backend.state().sessions.get('separate');
+      assert.ok(session);
+      assert.equal(session.scopeRole, undefined);
+      assert.equal(session.sessionKey, undefined);
+    }
+  });
+
+  it('does not attach an unrelated explicit key to a reused child run', () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf);
+    backend.onSubagentSpawned({
+      childSessionKey: 'child-key', agentId: 'child', mode: 'run', threadRequested: false, runId: 'shared',
+    }, { requesterSessionKey: 'parent', childSessionKey: 'child-key', runId: 'shared' });
+    backend.onAfterToolCall({ toolName: 'read', params: {}, durationMs: 1 },
+      { toolName: 'read', sessionKey: 'other', runId: 'shared' });
+    assert.equal(backend.state().sessionAliases.has('child-key'), false);
+    assert.equal(backend.state().sessions.get('other')?.scopeRole, undefined);
   });
 
   it('records subagent marks under the requester alias without merging child session identity', () => {
@@ -1111,6 +1230,7 @@ function createNemoRelayRuntime(): TestNemoRelayRuntime {
     createScopeStack: () =>
       ({ id: `stack-${nextScopeId++}` }) as unknown as ReturnType<NemoRelayRuntimeModule['createScopeStack']>,
     currentScopeStack: () => previousStack as unknown as ReturnType<NemoRelayRuntimeModule['currentScopeStack']>,
+    withScopeStack: (_stack, run) => run(),
     setThreadScopeStack: (stack) => calls.setThreadScopeStack.push(stack),
     pushScope: (name, scopeType, parentHandle, _attributes, data, metadata, input, timestamp) => {
       const handle = { id: `scope-${nextScopeId++}` };

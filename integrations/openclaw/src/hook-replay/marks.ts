@@ -47,7 +47,6 @@ export function blockedToolDetails(
     toolCallId: event.toolCallId,
     runId: event.runId ?? context?.runId,
     blocked: true,
-    deniedReason: typeof details.deniedReason === 'string' ? details.deniedReason : undefined,
     durationMs: event.durationMs,
   });
 }

@@ -10,7 +10,7 @@ import { describe, it } from 'node:test';
 import { parseConfig } from '../src/config.js';
 import { HookReplayBackend } from '../src/hooks-backend.js';
 import type { NemoRelayRuntimeModule } from '../src/modules.js';
-import type { PluginLogger } from 'openclaw/plugin-sdk/plugin-entry';
+import type { PluginLogger } from '../src/openclaw-api.js';
 
 describe('Tool replay', () => {
   it('replays after_tool_call with stripped payloads by default', () => {
@@ -62,7 +62,6 @@ describe('Tool replay', () => {
           durationMs: 7,
           hasError: false,
           stripped: true,
-          resultKeys: ['text'],
         },
       },
     });
@@ -257,6 +256,7 @@ function createNemoRelayRuntime(): TestNemoRelayRuntime {
     createScopeStack: () =>
       ({ id: `stack-${nextScopeId++}` }) as unknown as ReturnType<NemoRelayRuntimeModule['createScopeStack']>,
     currentScopeStack: () => previousStack as unknown as ReturnType<NemoRelayRuntimeModule['currentScopeStack']>,
+    withScopeStack: (_stack, run) => run(),
     setThreadScopeStack: (stack) => calls.setThreadScopeStack.push(stack),
     pushScope: (name, scopeType, _handle, _attributes, data) => {
       const handle = { id: `scope-${nextScopeId++}` };

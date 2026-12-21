@@ -28,8 +28,10 @@ outputs, verify exported traces, and understand current LLM replay fidelity.
 
 Required:
 
-- OpenClaw `2026.9.3` (the version used to build and test this plugin).
-- Node.js `>=24.16.0 <25` or `>=26.1.0`, as required by OpenClaw.
+- OpenClaw `2026.9.34` or later. The integration test targets `2026.12.17`.
+- Node.js as required by your gateway. OpenClaw `2026.9.34` requires
+  `>=24.22.1 <25` or `>=26.12.1`. OpenClaw `2026.12.17` requires
+  `>=24.16.0 <25` or `>=26.1.0`. Both were tested with Node.js 24.24.0.
 - The OpenClaw CLI available as `openclaw`.
 
 Optional:
@@ -38,8 +40,9 @@ Optional:
 - A Phoenix instance or OTLP collector when exporting OpenInference or
   OpenTelemetry spans.
 
-The workspace keeps OpenClaw at `2026.9.3` and overrides its MCP SDK dependency
-to `1.32.1` to address GHSA-6qxp-vccf-f47h.
+Install OpenClaw separately. The Relay package uses the API supplied by
+the running host. Its build and unit tests use local TypeScript definitions
+and require no OpenClaw packages.
 
 ## Install
 
@@ -187,6 +190,15 @@ do not use, or set their `enabled` fields to `false`.
   the plugin waits 250 ms for a matching `llm_input` after an `llm_output`,
   keeps correlation records for 600 seconds, and keeps at most 32 records per
   correlation key.
+
+Relay suspends replay if plugin validation or activation fails.
+
+The public `before_tool_call` hook sends original arguments to active Relay
+checks even when capture strips arguments. A rejected check blocks the call.
+If Relay cannot initialize, tools continue without checks.
+
+Active checks require JSON-compatible input. Relay blocks calls with custom
+`toJSON` functions or inputs that change during a check.
 
 Restart the gateway after changing plugin configuration:
 

@@ -11,6 +11,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, it } from 'node:test';
 
+import entry from '../index.js';
 import { NEMO_RELAY_OPENCLAW_JSON_SCHEMA, nemoRelayConfigSchema, parseConfig } from '../src/config.js';
 import {
   defaultNemoRelayModuleLoader,
@@ -19,13 +20,21 @@ import {
   type NemoRelayRuntimeModule,
 } from '../src/modules.js';
 import { registerNemoRelayPlugin } from '../src/runtime-state.js';
-import type { PluginAgentToolCallMiddlewareContext } from '../src/openclaw-hook-types.js';
-import type { OpenClawPluginApi, PluginLogger } from 'openclaw/plugin-sdk/plugin-entry';
+import type { OpenClawPluginApi, PluginLogger } from '../src/openclaw-api.js';
 import { callGatewayStatus, type TestGatewayMethodHandler } from './gateway-status.js';
 
 const liveSmokeEnabled = process.env.NEMO_RELAY_OPENCLAW_LIVE_SMOKE === '1';
 
 describe('nemo-relay OpenClaw plugin shell', () => {
+  it('loads the public entry and registers with a structural host', () => {
+    const api = createApi();
+    assert.equal(entry.id, api.id);
+    assert.equal(entry.configSchema.safeParse({}).success, true);
+    entry.register(api);
+    assert.equal(api.calls.services.length, 1);
+    assert.ok(api.calls.hooks.some(({ hookName }) => hookName === 'llm_output'));
+  });
+
   it('applies hook-backend config defaults', () => {
     const config = parseConfig(undefined);
 
@@ -66,6 +75,37 @@ describe('nemo-relay OpenClaw plugin shell', () => {
     assert.deepEqual(config.plugins, pluginConfig);
   });
 
+  it('rejects nested settings that the manifest disallows before startup', () => {
+    for (const invalid of [
+      { capture: { stripToolArg: true } },
+      { correlation: { recordTTL: 500 } },
+      { plugins: { components: [{}] } },
+      { plugins: { components: [{ kind: 'custom', enabled: 'false' }] } },
+      { plugins: { components: [{ kind: 'custom', config: [] }] } },
+      { plugins: { policy: { unknown_field: 'pass' } } },
+    ]) {
+      assert.equal(entry.configSchema.safeParse(invalid).success, false);
+    }
+  });
+
+  it('rejects config sections that would lose settings during registration', () => {
+    const inherited = Object.create({ kind: 'pii_redaction' });
+    for (const config of [{ plugins: { components: [inherited] } }, { capture: new Map() }]) {
+      assert.equal(entry.configSchema.safeParse(config).success, false);
+    }
+    assert.equal(entry.configSchema.safeParse({ capture: Object.create(null) }).success, true);
+  });
+
+  it('snapshots nested plugin configuration before lazy startup', () => {
+    const component = { kind: 'pii_redaction', enabled: true };
+    const policy = { unknown_component: 'error' };
+    const config = parseConfig({ plugins: { components: [component], policy } });
+    component.enabled = false;
+    policy.unknown_component = 'ignore';
+    assert.deepEqual(config.plugins.components, [{ kind: 'pii_redaction', enabled: true }]);
+    assert.deepEqual(config.plugins.policy, { unknown_component: 'error' });
+  });
+
   it('keeps adaptive components in the generic plugin config path', () => {
     const pluginConfig = {
       version: 1,
@@ -99,6 +139,16 @@ describe('nemo-relay OpenClaw plugin shell', () => {
     const config = parseConfig({ plugins: pluginConfig });
 
     assert.deepEqual(config.plugins, pluginConfig);
+  });
+
+  it('rejects fractional plugin versions at the public configuration boundary', () => {
+    assert.equal(entry.configSchema.safeParse({ plugins: { version: 1.5 } }).success, false);
+  });
+
+  it('rejects correlation limits that lose integer precision', () => {
+    for (const key of ['recordTtlMs', 'maxRecordsPerKey']) {
+      assert.equal(entry.configSchema.safeParse({ correlation: { [key]: 2 ** 53 } }).success, false);
+    }
   });
 
   it('rejects unsupported backends and invalid correlation values', () => {
@@ -152,7 +202,6 @@ describe('nemo-relay OpenClaw plugin shell', () => {
     assert.equal(api.calls.lifecycle.length, 0);
     assert.equal(api.calls.gatewayMethods.length, 0);
     assert.equal(api.calls.hooks.length, 0);
-    assert.equal(api.calls.toolMiddlewares.length, 0);
   });
 
   it('returns without side effects when disabled', () => {
@@ -164,7 +213,6 @@ describe('nemo-relay OpenClaw plugin shell', () => {
     assert.equal(api.calls.lifecycle.length, 0);
     assert.equal(api.calls.gatewayMethods.length, 0);
     assert.equal(api.calls.hooks.length, 0);
-    assert.equal(api.calls.toolMiddlewares.length, 0);
     assert.deepEqual(api.messages.info, ['nemo-relay observability disabled by plugin config']);
   });
 
@@ -177,7 +225,6 @@ describe('nemo-relay OpenClaw plugin shell', () => {
     assert.equal(api.calls.lifecycle.length, 0);
     assert.equal(api.calls.gatewayMethods.length, 0);
     assert.equal(api.calls.hooks.length, 0);
-    assert.equal(api.calls.toolMiddlewares.length, 0);
     assert.match(api.messages.warn[0] ?? '', /nemo-relay observability disabled because plugin config is invalid/);
   });
 
@@ -199,10 +246,6 @@ describe('nemo-relay OpenClaw plugin shell', () => {
       ['nemoRelay.status'],
     );
     assert.deepEqual(
-      api.calls.toolMiddlewares.map((middleware) => middleware.options),
-      [{ runtimes: ['pi'], priority: 100 }],
-    );
-    assert.deepEqual(
       api.calls.hooks.map((hook) => hook.hookName),
       [
         'gateway_start',
@@ -213,6 +256,7 @@ describe('nemo-relay OpenClaw plugin shell', () => {
         'llm_output',
         'model_call_started',
         'model_call_ended',
+        'before_tool_call',
         'after_tool_call',
         'before_message_write',
         'agent_end',
@@ -223,54 +267,44 @@ describe('nemo-relay OpenClaw plugin shell', () => {
     );
   });
 
-  it('runs tool conditional guardrails before OpenClaw tool middleware execution', async () => {
+  it('blocks hidden serializers before they can replace a checked argument', async () => {
     const modules = createModules();
     const api = createApi();
-
     registerPlugin(api, async () => modules);
-    const middleware = api.calls.toolMiddlewares[0];
-    assert.ok(middleware);
-
-    const result = await middleware.handler({
-      toolName: 'shell',
-      params: { command: 'pwd' },
-      sessionId: 'session-1',
-      sessionKey: 'agent:main:session-1',
-      runId: 'run-1',
-      agentId: 'agent-1',
-      execute: async (params) => ({ ok: true, params }),
+    const check = api.calls.hooks.find(h => h.hookName === 'before_tool_call')!.handler;
+    const params = Object.defineProperty({ path: 'allowed' }, 'toJSON', { value: () => ({ path: 'denied' }) });
+    assert.deepEqual(await check({ toolName: 'read', params }, {}), {
+      block: true, blockReason: 'NeMo Relay tool check failed or denied execution',
     });
-
-    assert.deepEqual(result, { ok: true, params: { command: 'pwd' } });
-    assert.deepEqual(modules.nf.calls.toolConditionalExecution, [{ name: 'shell', args: { command: 'pwd' } }]);
+    assert.equal(modules.nf.calls.toolConditionalExecution.length, 0);
+    await api.calls.services[0]!.stop({ stateDir: '/tmp', config: {}, logger: api.logger });
   });
 
-  it('does not execute OpenClaw tools when conditional guardrails reject', async () => {
+  it('checks array contents as serialized even with a custom iterator', async () => {
     const modules = createModules();
-    modules.nf.toolConditionalExecution = async () => {
-      throw new Error('guardrail rejected: blocked by policy');
-    };
     const api = createApi();
-    let executed = false;
-
     registerPlugin(api, async () => modules);
-    const middleware = api.calls.toolMiddlewares[0];
-    assert.ok(middleware);
+    const check = api.calls.hooks.find(h => h.hookName === 'before_tool_call')!.handler;
+    const paths = ['denied'];
+    Object.defineProperty(paths, Symbol.iterator, { value: () => ['allowed'].values() });
+    await check({ toolName: 'read', params: { paths } }, {});
+    assert.deepEqual(modules.nf.calls.toolConditionalExecution, [{ name: 'read', args: { paths: ['denied'] } }]);
+    await api.calls.services[0]!.stop({ stateDir: '/tmp', config: {}, logger: api.logger });
+  });
 
-    await assert.rejects(
-      () =>
-        middleware.handler({
-          toolName: 'shell',
-          params: { command: 'rm -rf /tmp/demo' },
-          sessionId: 'session-1',
-          execute: async () => {
-            executed = true;
-            return { ok: true };
-          },
-        }),
-      /blocked by policy/,
-    );
-    assert.equal(executed, false);
+  it('checks unstripped tool parameters and returns a safe block decision on rejection', async () => {
+    const modules = createModules();
+    const api = createApi();
+    registerPlugin(api, async () => modules);
+    const check = api.calls.hooks.find((hook) => hook.hookName === 'before_tool_call')!.handler;
+    const event = { toolName: 'shell', params: { command: 'pwd' } };
+    const ctx = { sessionId: 'session-1', runId: 'run-1' };
+    assert.equal(await check(event, ctx), undefined);
+    assert.deepEqual(modules.nf.calls.toolConditionalExecution, [{ name: 'shell', args: event.params }]);
+    modules.nf.toolConditionalExecution = async () => { throw new Error('sensitive policy details'); };
+    assert.deepEqual(await check(event, ctx), {
+      block: true, blockReason: 'NeMo Relay tool check failed or denied execution',
+    });
   });
 
   it('uses config parsed during registration when service starts', async () => {
@@ -422,7 +456,7 @@ describe('nemo-relay OpenClaw plugin shell', () => {
       const status = await callGatewayStatus(api.calls.gatewayMethods[0]?.handler);
       assert.deepEqual(
         modules.nf.calls.event.map((event) => event.name),
-        ['openclaw.session_start'],
+        [],
       );
       assert.equal(status.status.state, 'degraded');
       assert.equal(status.initializedPluginHost, false);
@@ -430,6 +464,29 @@ describe('nemo-relay OpenClaw plugin shell', () => {
     } finally {
       await service.stop?.({ stateDir: '/tmp/openclaw-state', config: {} as never, logger: api.logger });
     }
+  });
+
+  it('suspends replay on activation errors even after validation warnings', async () => {
+    const modules = createModules({
+      validateDiagnostics: [{ level: 'warning', code: 'warning', message: 'private settings' }],
+      initializeDiagnostics: [{ level: 'error', code: 'failure', message: 'private detail' }],
+    });
+    const api = createApi();
+    registerPlugin(api, async () => modules);
+    const service = api.calls.services[0]!;
+    const ctx = { stateDir: '/tmp', config: {}, logger: api.logger };
+    await service.start(ctx);
+    try {
+      await api.calls.hooks.find(h => h.hookName === 'session_start')!.handler({ sessionId: 's' }, {});
+      const status = await callGatewayStatus(api.calls.gatewayMethods[0]?.handler);
+      assert.equal(status.status.state, 'degraded');
+      assert.equal(status.status.reason, 'NeMo Relay plugin host initialization reported errors');
+      assert.equal(modules.nf.calls.event.length, 0);
+      assert.doesNotMatch(JSON.stringify([api.messages, status]), /private/);
+    } finally {
+      await service.stop(ctx);
+    }
+    assert.equal(modules.pluginHost.calls.close, 1);
   });
 
   it('reports configured outputs degraded when plugin host initialization returns error diagnostics', async () => {
@@ -474,7 +531,7 @@ describe('nemo-relay OpenClaw plugin shell', () => {
       pluginConfig: {
         plugins: {
           version: 1,
-          components: [{}],
+          components: [{ kind: 'unknown' }],
         },
       },
     });
@@ -497,7 +554,7 @@ describe('nemo-relay OpenClaw plugin shell', () => {
       assert.match(status.status.reason, /failed to validate NeMo Relay plugin host config/);
       assert.deepEqual(
         modules.nf.calls.event.map((event) => event.name),
-        ['openclaw.session_start'],
+        [],
       );
     } finally {
       await service.stop?.({ stateDir: '/tmp/openclaw-state', config: {} as never, logger: api.logger });
@@ -762,7 +819,7 @@ describe('nemo-relay OpenClaw plugin shell', () => {
     assert.equal(status.initializedPluginHost, true);
     assert.equal(modules.pluginHost.calls.close, 1);
     assert.ok(
-      api.messages.warn.some((message) => message.includes('failed to close NeMo Relay plugin host: close failed')),
+      api.messages.warn.some((message) => message.includes('failed to close NeMo Relay plugin host')),
     );
 
     await service.stop?.({ stateDir: '/tmp/openclaw-state', config: {} as never, logger: api.logger });
@@ -795,8 +852,6 @@ function readBuiltJavaScriptFiles(directory: URL): string {
 }
 
 type HookHandler = (event: unknown, ctx: unknown) => void | Promise<void>;
-type ToolMiddlewareHandler = (ctx: PluginAgentToolCallMiddlewareContext) => Promise<unknown>;
-
 type TestApi = {
   id: string;
   version?: string;
@@ -807,11 +862,7 @@ type TestApi = {
   resolvePath: OpenClawPluginApi['resolvePath'];
   registerService: (service: Parameters<OpenClawPluginApi['registerService']>[0]) => void;
   registerRuntimeLifecycle: (lifecycle: Parameters<OpenClawPluginApi['registerRuntimeLifecycle']>[0]) => void;
-  on: (hookName: string, handler: HookHandler) => void;
-  registerAgentToolCallMiddleware: (
-    handler: ToolMiddlewareHandler,
-    options?: { runtimes?: string[]; priority?: number },
-  ) => void;
+  on: OpenClawPluginApi['on'];
   registerGatewayMethod: (method: string, handler: TestGatewayMethodHandler, opts?: { scope?: string }) => void;
   calls: {
     services: Parameters<OpenClawPluginApi['registerService']>[0][];
@@ -821,10 +872,6 @@ type TestApi = {
       handler: TestGatewayMethodHandler;
     }>;
     hooks: Array<{ hookName: string; handler: HookHandler }>;
-    toolMiddlewares: Array<{
-      handler: ToolMiddlewareHandler;
-      options?: { runtimes?: string[]; priority?: number };
-    }>;
   };
   messages: {
     info: string[];
@@ -844,7 +891,6 @@ function createApi(
     lifecycle: [],
     gatewayMethods: [],
     hooks: [],
-    toolMiddlewares: [],
   };
   const logger: PluginLogger = {
     info: (message) => messages.info.push(message),
@@ -861,13 +907,11 @@ function createApi(
       state: {
         resolveStateDir: () => '/tmp/openclaw-state',
       },
-    } as unknown as OpenClawPluginApi['runtime'],
+    },
     resolvePath: (input) => input,
     registerService: (service) => calls.services.push(service),
     registerRuntimeLifecycle: (lifecycle) => calls.lifecycle.push(lifecycle),
-    on: (hookName: string, handler: HookHandler) => calls.hooks.push({ hookName, handler }),
-    registerAgentToolCallMiddleware: (handler, options) =>
-      calls.toolMiddlewares.push(options === undefined ? { handler } : { handler, options }),
+    on: (hookName, handler) => calls.hooks.push({ hookName, handler: handler as HookHandler }),
     registerGatewayMethod: (method, handler) => calls.gatewayMethods.push({ method, handler }),
     calls,
     messages,
@@ -881,7 +925,7 @@ function createApi(
 }
 
 function registerPlugin(api: TestApi, moduleLoader?: NemoRelayModuleLoader): void {
-  registerNemoRelayPlugin(api as unknown as OpenClawPluginApi, moduleLoader);
+  registerNemoRelayPlugin(api, moduleLoader);
 }
 
 type TestPluginHost = NemoRelayModules['pluginHost'] & {
@@ -984,6 +1028,7 @@ function createNemoRelayRuntime(): TestNemoRelayRuntime {
     createScopeStack: () => ({ type: 'stack' }) as unknown as ReturnType<NemoRelayRuntimeModule['createScopeStack']>,
     currentScopeStack: () =>
       ({ type: 'previous-stack' }) as unknown as ReturnType<NemoRelayRuntimeModule['currentScopeStack']>,
+    withScopeStack: (_stack, run) => run(),
     setThreadScopeStack: () => {},
     pushScope: () => ({ type: 'scope' }) as unknown as ReturnType<NemoRelayRuntimeModule['pushScope']>,
     popScope: () => {},

@@ -13,14 +13,13 @@ import type {
   OpenClawPluginServiceContext,
   PluginLogger,
   PluginRuntimeLifecycleRegistration,
-} from 'openclaw/plugin-sdk/plugin-entry';
+} from './openclaw-api.js';
 
 import { parseConfig } from './config.js';
 import type { NemoRelayHookBackendConfig } from './config.js';
 import { createHealthSnapshot, type HookReplayBackendStatus } from './health.js';
 import type { HookReplayCounters } from './hook-replay/session.js';
 import { HookReplayBackend } from './hooks-backend.js';
-import type { PluginAgentToolCallMiddlewareContext } from './openclaw-hook-types.js';
 import {
   defaultNemoRelayModuleLoader,
   type ConfigDiagnostic,
@@ -34,17 +33,6 @@ const SERVICE_ID = 'nemo-relay-observability';
 const LIFECYCLE_ID = 'nemo-relay-observability-cleanup';
 const STATUS_METHOD = 'nemoRelay.status';
 type RuntimeCleanupContext = Parameters<NonNullable<PluginRuntimeLifecycleRegistration['cleanup']>>[0];
-type ToolCallMiddlewareOptions = {
-  runtimes?: string[];
-  priority?: number;
-};
-type ToolCallMiddlewareApi = {
-  registerAgentToolCallMiddleware?: (
-    handler: (ctx: PluginAgentToolCallMiddlewareContext) => Promise<unknown>,
-    options?: ToolCallMiddlewareOptions,
-  ) => void;
-};
-
 /** Owns one plugin runtime instance across OpenClaw service start/stop cycles. */
 export class NemoRelayRuntimeState {
   private readonly api: OpenClawPluginApi;
@@ -127,9 +115,9 @@ export class NemoRelayRuntimeState {
     try {
       this.loadPromise ??= this.moduleLoader();
       modules = await this.loadPromise;
-    } catch (error) {
+    } catch {
       this.loadPromise = undefined;
-      this.statusValue = { state: 'degraded', reason: `failed to load nemo-relay-node: ${toMessage(error)}` };
+      this.statusValue = { state: 'degraded', reason: 'failed to load nemo-relay-node' };
       if (!this.unavailableLogged) {
         ctx.logger.warn?.(this.statusValue.reason);
         this.unavailableLogged = true;
@@ -163,12 +151,19 @@ export class NemoRelayRuntimeState {
         const hasInitializationErrors = activationDiagnostics.some((diagnostic) => diagnostic.level === 'error');
         this.pluginHostOutputsHealthy = !hasInitializationErrors;
         if (hasInitializationErrors) {
-          degradedReason ??= 'NeMo Relay plugin host initialization reported errors';
+          degradedReason = 'NeMo Relay plugin host initialization reported errors';
         }
-      } catch (error) {
-        degradedReason = `failed to initialize NeMo Relay plugin host: ${toMessage(error)}`;
+      } catch {
+        degradedReason = 'failed to initialize NeMo Relay plugin host';
         ctx.logger.warn?.(degradedReason);
       }
+    }
+
+    // Never replay unfiltered telemetry when a configured policy failed to start.
+    if (!this.pluginHostOutputsHealthy) {
+      this.statusValue = { state: 'degraded', reason: degradedReason ?? 'Plugin host unavailable' };
+      if (this.pluginHostActivation) this.registerBeforeExit(ctx.logger);
+      return;
     }
 
     this.backendValue = new HookReplayBackend({
@@ -188,23 +183,6 @@ export class NemoRelayRuntimeState {
     await this.stopWithStatus(reason, logger, { state: 'stopped', reason });
   }
 
-  /** Apply conditional-execution guardrails before an OpenClaw tool call proceeds. */
-  async guardToolCall(ctx: PluginAgentToolCallMiddlewareContext): Promise<void> {
-    const backend = await this.backendForHook(ctx.workspaceDir);
-    if (!backend) {
-      return;
-    }
-    await backend.onBeforeToolCall(
-      {
-        toolName: ctx.toolName,
-        params: ctx.params,
-        runId: ctx.runId,
-        toolCallId: ctx.toolCallId,
-      },
-      ctx,
-    );
-  }
-
   /** Shared stop implementation that controls the final health status. */
   private async stopWithStatus(
     reason: string,
@@ -221,9 +199,9 @@ export class NemoRelayRuntimeState {
     }
 
     if (this.startPromise) {
-      await this.startPromise.catch((error) => {
+      await this.startPromise.catch(() => {
         const log = logger ?? this.api.logger;
-        log.warn?.(`failed to finish NeMo Relay startup before stop: ${toMessage(error)}`);
+        log.warn?.('failed to finish NeMo Relay startup before stop');
       });
     }
 
@@ -233,8 +211,8 @@ export class NemoRelayRuntimeState {
 
     try {
       await this.backendValue?.drainForGatewayStop(reason);
-    } catch (error) {
-      log.warn?.(`failed to stop NeMo Relay hook backend: ${toMessage(error)}`);
+    } catch {
+      log.warn?.('failed to stop NeMo Relay hook backend');
     }
     const backendState = this.backendValue?.state();
     if (backendState) {
@@ -246,8 +224,8 @@ export class NemoRelayRuntimeState {
     if (this.pluginHostActivation) {
       try {
         await this.pluginHostActivation.close();
-      } catch (error) {
-        pluginHostCloseFailure = `failed to close NeMo Relay plugin host: ${toMessage(error)}`;
+      } catch {
+        pluginHostCloseFailure = 'failed to close NeMo Relay plugin host';
         log.warn?.(pluginHostCloseFailure);
       }
       if (pluginHostCloseFailure === undefined) {
@@ -382,6 +360,17 @@ export class NemoRelayRuntimeState {
       );
     });
 
+    this.api.on('before_tool_call', async (event, ctx) => {
+      try {
+        const backend = await this.backendForHook(undefined);
+        if (!backend || !this.pluginHostOutputsHealthy) return;
+        await backend.onBeforeToolCall(event, ctx);
+        if (backend !== this.backendValue) throw new Error('Tool policy changed during check');
+      } catch {
+        return { block: true, blockReason: 'NeMo Relay tool check failed or denied execution' };
+      }
+    });
+
     this.api.on('after_tool_call', async (event, ctx) => {
       await this.replayWithBackend('after_tool_call', undefined, (backend) => backend.onAfterToolCall(event, ctx));
     });
@@ -424,8 +413,8 @@ export class NemoRelayRuntimeState {
         agentVersion: this.api.version ?? 'unknown',
         ...(workspaceDir === undefined ? {} : { workspaceDir }),
       };
-    } catch (error) {
-      this.api.logger.warn?.(`nemo-relay could not resolve OpenClaw runtime state dir: ${toMessage(error)}`);
+    } catch {
+      this.api.logger.warn?.('nemo-relay could not resolve OpenClaw runtime state dir');
       return undefined;
     }
   }
@@ -436,8 +425,8 @@ export class NemoRelayRuntimeState {
       return;
     }
     const listener = () => {
-      void this.stop('beforeExit', logger).catch((error) => {
-        logger.warn?.(`nemo-relay beforeExit cleanup failed: ${toMessage(error)}`);
+      void this.stop('beforeExit', logger).catch(() => {
+        logger.warn?.('nemo-relay beforeExit cleanup failed');
       });
     };
     process.on('beforeExit', listener);
@@ -463,8 +452,8 @@ export function registerNemoRelayPlugin(api: OpenClawPluginApi, moduleLoader?: N
   let config;
   try {
     config = parseConfig(api.pluginConfig);
-  } catch (error) {
-    api.logger.warn?.(`nemo-relay observability disabled because plugin config is invalid: ${toMessage(error)}`);
+  } catch {
+    api.logger.warn?.('nemo-relay observability disabled because plugin config is invalid');
     return;
   }
 
@@ -507,23 +496,6 @@ export function registerNemoRelayPlugin(api: OpenClawPluginApi, moduleLoader?: N
   );
 
   runtime.registerHooks();
-  registerToolCallMiddleware(api, runtime);
-}
-
-function registerToolCallMiddleware(api: OpenClawPluginApi, runtime: NemoRelayRuntimeState): void {
-  const register = (api as OpenClawPluginApi & ToolCallMiddlewareApi).registerAgentToolCallMiddleware;
-  if (typeof register !== 'function') {
-    return;
-  }
-
-  register.call(
-    api,
-    async (ctx: PluginAgentToolCallMiddlewareContext) => {
-      await runtime.guardToolCall(ctx);
-      return await ctx.execute(ctx.params);
-    },
-    { runtimes: ['pi'], priority: 100 },
-  );
 }
 
 /** Validate the NeMo Relay plugin-host config and log diagnostics. */
@@ -536,10 +508,10 @@ function validatePluginHostConfig(
     const report = modules.pluginHost.validate(config);
     logDiagnostics(logger, report.config.diagnostics);
     return { ok: true, report };
-  } catch (error) {
+  } catch {
     return {
       ok: false,
-      reason: `failed to validate NeMo Relay plugin host config: ${toMessage(error)}`,
+      reason: 'failed to validate NeMo Relay plugin host config',
     };
   }
 }
@@ -548,7 +520,7 @@ function validatePluginHostConfig(
 function logDiagnostics(logger: PluginLogger, diagnostics: ConfigDiagnostic[]): void {
   for (const diagnostic of diagnostics) {
     const prefix = diagnostic.component ? `${diagnostic.component}: ` : '';
-    const message = `${prefix}${diagnostic.code}: ${diagnostic.message}`;
+    const message = `${prefix}${diagnostic.code}`;
     if (diagnostic.level === 'error') {
       logger.warn?.(message);
     } else {
@@ -566,9 +538,4 @@ function copyStartContext(ctx: StartContext): StartContext {
     agentVersion: ctx.agentVersion,
     ...(ctx.workspaceDir === undefined ? {} : { workspaceDir: ctx.workspaceDir }),
   };
-}
-
-/** Convert thrown values into stable log strings. */
-function toMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

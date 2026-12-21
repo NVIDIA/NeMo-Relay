@@ -10,7 +10,7 @@ import { describe, it } from 'node:test';
 import { parseConfig } from '../src/config.js';
 import { HookReplayBackend } from '../src/hooks-backend.js';
 import type { NemoRelayRuntimeModule } from '../src/modules.js';
-import type { PluginLogger } from 'openclaw/plugin-sdk/plugin-entry';
+import type { PluginLogger } from '../src/openclaw-api.js';
 
 describe('Replay failure model', () => {
   it('grace timer replay failure is caught and counted', async () => {
@@ -67,6 +67,7 @@ function createThrowingLlmRuntime(): NemoRelayRuntimeModule {
     createScopeStack: () =>
       ({ id: `stack-${nextScopeId++}` }) as unknown as ReturnType<NemoRelayRuntimeModule['createScopeStack']>,
     currentScopeStack: () => previousStack as unknown as ReturnType<NemoRelayRuntimeModule['currentScopeStack']>,
+    withScopeStack: (_stack, run) => run(),
     setThreadScopeStack: () => {},
     pushScope: () => ({ id: `scope-${nextScopeId++}` }) as unknown as ReturnType<NemoRelayRuntimeModule['pushScope']>,
     popScope: () => {},

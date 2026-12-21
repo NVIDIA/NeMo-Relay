@@ -366,7 +366,7 @@ export function replayAgentEndMessages(
   const runId = event.runId ?? ctx.runId;
   const runKey = trajectoryRunKey(session, runId);
   const currentRunMessages = currentRunAgentMessages(session, runId, event.messages);
-  const finalOutput = finalOutputFromAgentEnd(currentRunMessages, event, runId);
+  const finalOutput = finalOutputFromAgentEnd(currentRunMessages, event, runId, manager.config.capture.includeResponses);
   if (hasTrajectoryReplay(session, runId)) {
     return finalOutput;
   }
@@ -487,7 +487,7 @@ function assistantToolCallsForOutput(
   config: NemoRelayHookBackendConfig,
 ): unknown[] {
   const explicit = Array.isArray(event.assistantToolCalls) ? event.assistantToolCalls : [];
-  const inferred = explicit.length > 0 || !isRecord(event.lastAssistant) ? explicit : extractToolCalls(event.lastAssistant);
+  const inferred = explicit.length > 0 || !isRecord(event.lastAssistant) || event.lastAssistant.role !== 'assistant' ? explicit : extractToolCalls(event.lastAssistant);
   const snapshot = snapshotMessages(inferred);
   return config.capture.stripToolArgs ? snapshot.map(stripToolCallArgs) : snapshot;
 }
@@ -517,7 +517,7 @@ function replayExpiredPendingOutput(manager: SessionManager, key: string, record
     manager.state.counters.replayErrors += 1;
     manager.logBoundedWarn(
       `llm_grace_timer_failed:${key}`,
-      `nemo-relay failed to replay pending llm_output after grace timer: ${error instanceof Error ? error.message : String(error)}`,
+      `nemo-relay failed to replay pending llm_output after grace timer`,
     );
   }
 }
@@ -862,7 +862,10 @@ function sanitizePromptMessage(message: unknown, config: NemoRelayHookBackendCon
 
   let sanitized: Record<string, unknown> = { ...message };
   if ((sanitized.role === 'tool' || sanitized.role === 'toolResult') && config.capture.stripToolResults) {
-    sanitized = { ...sanitized, content: { stripped: true } };
+    return { role: sanitized.role, toolCallId: sanitized.toolCallId, content: { stripped: true } };
+  }
+  if (sanitized.role === 'assistant' && !config.capture.includeResponses) {
+    return { role: sanitized.role };
   }
   if (sanitized.role === 'assistant' && config.capture.stripToolArgs) {
     sanitized = stripAssistantToolArgs(sanitized);
@@ -955,9 +958,10 @@ function lastAssistantText(messages: unknown[]): string | undefined {
 function finalOutputFromAgentEnd(
   messages: unknown[],
   event: PluginHookAgentEndEvent,
-  runId?: string,
+  runId: string | undefined,
+  includeResponses: boolean,
 ): JsonRecord | undefined {
-  const lastText = lastAssistantText(messages);
+  const lastText = includeResponses ? lastAssistantText(messages) : undefined;
   if (lastText) {
     return toJsonRecord({
       content: lastText,
@@ -971,7 +975,7 @@ function finalOutputFromAgentEnd(
       source: 'openclaw.agent_end',
       runId,
       success: event.success,
-      error: event.error,
+      hasError: event.error ? true : undefined,
     });
   }
   return undefined;

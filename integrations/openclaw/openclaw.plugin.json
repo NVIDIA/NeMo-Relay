@@ -66,12 +66,14 @@
           },
           "recordTtlMs": {
             "type": "integer",
+            "maximum": 9007199254740991,
             "minimum": 0,
             "default": 600000,
             "description": "Maximum age in milliseconds for buffered correlation records."
           },
           "maxRecordsPerKey": {
             "type": "integer",
+            "maximum": 9007199254740991,
             "minimum": 1,
             "default": 32,
             "description": "Maximum buffered records per correlation key."

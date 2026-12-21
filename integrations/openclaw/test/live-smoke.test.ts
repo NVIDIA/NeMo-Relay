@@ -12,7 +12,7 @@ import { it } from 'node:test';
 
 import { registerNemoRelayPlugin } from '../src/runtime-state.js';
 import { defaultNemoRelayModuleLoader, type NemoRelayModuleLoader, type NemoRelayModules } from '../src/modules.js';
-import type { OpenClawPluginApi, PluginLogger } from 'openclaw/plugin-sdk/plugin-entry';
+import type { OpenClawPluginApi, PluginLogger } from '../src/openclaw-api.js';
 import { callGatewayStatus, type TestGatewayMethodHandler } from './gateway-status.js';
 
 const liveSmokeEnabled = process.env.NEMO_RELAY_OPENCLAW_LIVE_SMOKE === '1';
@@ -370,10 +370,11 @@ type TestApi = {
   registrationMode: OpenClawPluginApi['registrationMode'];
   pluginConfig?: Record<string, unknown>;
   logger: PluginLogger;
+  runtime: OpenClawPluginApi['runtime'];
   resolvePath: OpenClawPluginApi['resolvePath'];
   registerService: (service: Parameters<OpenClawPluginApi['registerService']>[0]) => void;
   registerRuntimeLifecycle: (lifecycle: Parameters<OpenClawPluginApi['registerRuntimeLifecycle']>[0]) => void;
-  on: (hookName: string, handler: HookHandler) => void;
+  on: OpenClawPluginApi['on'];
   registerGatewayMethod: (method: string, handler: TestGatewayMethodHandler, opts?: { scope?: string }) => void;
   calls: {
     services: Parameters<OpenClawPluginApi['registerService']>[0][];
@@ -405,17 +406,18 @@ function createApi(params: { pluginConfig: Record<string, unknown> }): TestApi {
     registrationMode: 'full',
     pluginConfig: params.pluginConfig,
     logger,
+    runtime: { state: { resolveStateDir: () => os.tmpdir() } },
     resolvePath: (input) => input,
     registerService: (service) => calls.services.push(service),
     registerRuntimeLifecycle: (lifecycle) => calls.lifecycle.push(lifecycle),
-    on: (hookName: string, handler: HookHandler) => calls.hooks.push({ hookName, handler }),
+    on: (hookName, handler) => calls.hooks.push({ hookName, handler: handler as HookHandler }),
     registerGatewayMethod: (method, handler) => calls.gatewayMethods.push({ method, handler }),
     calls,
   };
 }
 
 function registerPlugin(api: TestApi, moduleLoader: NemoRelayModuleLoader): void {
-  registerNemoRelayPlugin(api as unknown as OpenClawPluginApi, moduleLoader);
+  registerNemoRelayPlugin(api, moduleLoader);
 }
 
 async function loadRealNemoRelayModules(): Promise<NemoRelayModules> {
