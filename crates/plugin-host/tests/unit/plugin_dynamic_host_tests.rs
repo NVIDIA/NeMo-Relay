@@ -497,33 +497,54 @@ fn static_host_selects_and_closes_dispatch_diagnostics() {
     use nemo_relay_runtime::api::subscriber::{
         deregister_subscriber, flush_subscribers, register_subscriber,
     };
-    use std::sync::Arc;
+    use std::sync::{Arc, Mutex, mpsc};
+    use std::time::Duration;
+
+    const TIMEOUT: Duration = Duration::from_secs(5);
 
     let _guard = crate::test_support::runtime_owner_test_mutex()
         .lock()
         .unwrap_or_else(|error| error.into_inner());
-    let context = Diagnostics::from_settings(
-        Diagnostics::default().source().clone(),
-        DiagnosticsSettings {
-            enabled: true,
-            ..Default::default()
-        },
-    )
-    .unwrap();
+    let new_context = || {
+        Diagnostics::from_settings(
+            Diagnostics::default().source().clone(),
+            DiagnosticsSettings {
+                enabled: true,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+    };
+    let context = new_context();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .unwrap();
-    let mut activation = runtime
-        .block_on(initialize_with_diagnostics(
-            PluginConfig::default(),
-            None,
-            &context,
-        ))
-        .unwrap();
+    let activate = |context: &Diagnostics| {
+        runtime
+            .block_on(initialize_with_diagnostics(
+                PluginConfig::default(),
+                None,
+                context,
+            ))
+            .unwrap()
+    };
+    let mut activation = activate(&context);
+    let (started, callback_started) = mpsc::channel();
+    let (release, callback_release) = mpsc::channel();
+    let callback_release = Mutex::new(callback_release);
     register_subscriber(
         "dispatch-diagnostics-host-fixture",
-        Arc::new(|event| {
+        Arc::new(move |event| {
+            if event.name() == "dispatch-during-close" {
+                started.send(()).unwrap();
+                callback_release
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(TIMEOUT)
+                    .unwrap();
+                panic!("subscriber panic during teardown");
+            }
             if event.name() == "dispatch-host-diagnostic" {
                 panic!("test panic in dispatch subscriber");
             }
@@ -539,7 +560,7 @@ fn static_host_selects_and_closes_dispatch_diagnostics() {
         .unwrap();
         flush_subscribers().unwrap();
     };
-    let snapshot = || {
+    let snapshot = |context: &Diagnostics| {
         context
             .snapshot(&DiagnosticQuery {
                 component_key: Some("runtime.event_dispatch".into()),
@@ -550,12 +571,47 @@ fn static_host_selects_and_closes_dispatch_diagnostics() {
             .unwrap()
     };
     emit();
-    assert_eq!(snapshot().events.len(), 1);
-    assert!(snapshot().components[0].closed_at.is_none());
-    activation.close().unwrap();
+    assert_eq!(snapshot(&context).events.len(), 1);
+    assert!(snapshot(&context).components[0].closed_at.is_none());
+
+    event(
+        EmitMarkEventParams::builder()
+            .name("dispatch-during-close")
+            .build(),
+    )
+    .unwrap();
+    callback_started.recv_timeout(TIMEOUT).unwrap();
+    let (closing, close_started) = mpsc::channel();
+    let (closed, close_result) = mpsc::channel();
+    let closer = std::thread::spawn(move || {
+        closing.send(()).unwrap();
+        closed.send(activation.close()).unwrap();
+    });
+    close_started.recv_timeout(TIMEOUT).unwrap();
+    assert!(matches!(
+        close_result.recv_timeout(Duration::from_millis(100)),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    ));
+    release.send(()).unwrap();
+    close_result.recv_timeout(TIMEOUT).unwrap().unwrap();
+    closer.join().unwrap();
+
+    let closed = snapshot(&context);
+    assert_eq!(closed.events.len(), 2);
+    assert!(
+        closed
+            .events
+            .iter()
+            .all(|event| event.code() == "event_dispatch.subscriber_callback_failed")
+    );
+    assert!(closed.components[0].closed_at.is_some());
+
+    let replacement = new_context();
+    let mut next_host = activate(&replacement);
+    assert!(snapshot(&replacement).events.is_empty());
     emit();
     deregister_subscriber("dispatch-diagnostics-host-fixture").unwrap();
-    let closed = snapshot();
-    assert_eq!(closed.events.len(), 1);
-    assert!(closed.components[0].closed_at.is_some());
+    assert_eq!(snapshot(&replacement).events.len(), 1);
+    assert_eq!(snapshot(&context).events.len(), 2);
+    next_host.close().unwrap();
 }

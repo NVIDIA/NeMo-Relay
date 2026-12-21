@@ -460,9 +460,14 @@ component key and, optionally, one of its `event_dispatch` operation codes.
 | `event_dispatch.subscriber_callback_failed` | Deliver an event to a Rust subscriber. A panic affects that callback invocation, and delivery continues to other subscribers. |
 
 Recording uses the host's selected context, or the already-selected process
-context during standalone execution. A queued event retains the context
-selected when it was submitted. Evidence describes the failing operation and
-cause without including event data or panic text.
+context during standalone execution. Each event captures that selection at
+submission. During teardown, the host flushes subscriber work already queued
+on the dispatcher before closing its recorder. The flush does not wait for
+all pending publications. Failures observed after the recorder closes are
+discarded and never attributed to a replacement host.
+
+Evidence describes the failing operation and cause without including event
+data or panic text.
 
 ### Plugin Producer Boundaries
 
