@@ -55,11 +55,33 @@ Before creating or updating a PR description, automatically check the active
 session's usage metadata. Use conversation history to identify the work and
 tools involved. Never infer token counts or charges from message text.
 
+Use the source for the active tool. Read slash-command reports only when
+available in the existing session. Do not start another session to query usage.
+
 - In Codex, use the rollout matching `$CODEX_THREAD_ID` under
   `${CODEX_HOME:-$HOME/.codex}/sessions/` (`**/rollout-*-$CODEX_THREAD_ID.jsonl`).
   Only look up a specific, nonempty thread ID. Read model names from
   `turn_context.payload.model` and the latest non-null `payload.info.total_token_usage`
   from a `token_count` event. Cached input is included in input tokens.
+- In [Claude Code](https://code.claude.com/docs/en/costs), use the Session
+  block of `/usage` (`/cost`) for usage by model and estimated cost. Keep cache
+  reads and writes distinct when reported separately. Context window counts
+  describe the latest response.
+- In [OpenClaw](https://docs.openclaw.ai/concepts/usage-tracking), select the
+  active session in the Usage view or Gateway `sessions.usage` report. Use
+  its token and cost totals and `usage.modelUsage` for the model breakdown.
+  Exclude other sessions and last-response counters from `/status`.
+- In [Hermes Agent](https://hermes-agent.nousresearch.com/docs/reference/slash-commands/),
+  use `/status` for the active model and `/usage` for session tokens and cost.
+  Skip the Account limits block. Never invoke `/usage reset`.
+- In [Google Antigravity](https://antigravity.google/docs/sdk/observability/),
+  use the active SDK agent's `agent.conversation.total_usage` for session
+  tokens or `response.usage_metadata` for individual turns. The CLI's
+  `/usage` shows quotas and `/context` shows context occupancy. If only
+  those are available, report the known model and omit token counts.
+
+Apply these rules across tools:
+
 - Use session totals when the session covers only this PR. For mixed work,
   use attributable usage deltas or omit unrelated metrics. Refresh the
   snapshot on each edit. Never add cumulative snapshots together.
