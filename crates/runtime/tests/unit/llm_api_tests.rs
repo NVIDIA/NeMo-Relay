@@ -2995,6 +2995,112 @@ fn scope_local_llm_guardrail_registration_metadata_is_added_to_guardrail_scopes(
     );
 }
 
+#[test]
+fn llm_guardrail_registration_metadata_is_validated_on_global_and_scope_local_paths() {
+    use crate::api::registry::{
+        register_llm_conditional_execution_guardrail_with_metadata,
+        scope_register_llm_conditional_execution_guardrail_with_metadata,
+    };
+    let _guard = lock_global_runtime();
+    reset_global();
+    set_thread_scope_stack(create_scope_stack());
+    let scope = push_scope(
+        PushScopeParams::builder()
+            .name("request")
+            .scope_type(ScopeType::Agent)
+            .build(),
+    )
+    .unwrap();
+
+    // A non-object value and one key from each reserved group.
+    for (metadata, expected) in [
+        (json!("model-policy"), "JSON object"),
+        (json!({"error.type": "policy"}), "'error.type'"),
+        (json!({"agent_kind": "planner"}), "'agent_kind'"),
+        (
+            json!({"request": {"policy.id": "model-policy"}}),
+            "'request'",
+        ),
+    ] {
+        let global = register_llm_conditional_execution_guardrail_with_metadata(
+            "model-policy",
+            0,
+            Arc::new(|_| Box::pin(async { Ok(None) })),
+            Some(metadata.clone()),
+        )
+        .unwrap_err();
+        let scope_local = scope_register_llm_conditional_execution_guardrail_with_metadata(
+            &scope.uuid,
+            "model-policy",
+            0,
+            Arc::new(|_| Box::pin(async { Ok(None) })),
+            Some(metadata.clone()),
+        )
+        .unwrap_err();
+        for error in [global, scope_local] {
+            assert!(matches!(error, FlowError::InvalidArgument(_)), "{error}");
+            assert!(error.to_string().contains(expected), "{metadata}: {error}");
+        }
+    }
+    pop_scope(PopScopeParams::builder().handle_uuid(&scope.uuid).build()).unwrap();
+}
+
+#[test]
+fn llm_guardrail_registration_metadata_keeps_non_object_call_metadata() {
+    use crate::api::registry::register_llm_conditional_execution_guardrail_with_metadata;
+    let _guard = lock_global_runtime();
+
+    let labels = json!({"policy.id": "model-policy"});
+    // Null call metadata counts as absent, so the labels apply. Other
+    // non-object call metadata is the caller's payload and is kept unchanged.
+    for (call_metadata, expected) in [
+        (json!(null), labels.clone()),
+        (json!(["caller-payload"]), json!(["caller-payload"])),
+    ] {
+        reset_global();
+        set_thread_scope_stack(create_scope_stack());
+        let guardrail_metadata = Arc::new(Mutex::new(Vec::<Option<Json>>::new()));
+        let captured = guardrail_metadata.clone();
+        register_subscriber(
+            "llm-guardrail-call-payload",
+            Arc::new(move |event| {
+                if event.name() == "model-policy" {
+                    captured.lock().unwrap().push(event.metadata().cloned());
+                }
+            }),
+        )
+        .unwrap();
+        register_llm_conditional_execution_guardrail_with_metadata(
+            "model-policy",
+            0,
+            Arc::new(|_| Box::pin(async { Ok(None) })),
+            Some(labels.clone()),
+        )
+        .unwrap();
+
+        tokio::runtime::Runtime::new()
+            .unwrap()
+            .block_on(llm_call_execute(
+                LlmCallExecuteParams::builder()
+                    .name("allowed-llm")
+                    .request(request())
+                    .func(Arc::new(|_| Box::pin(async { Ok(json!({"ok": true})) })))
+                    .metadata(call_metadata.clone())
+                    .build(),
+            ))
+            .unwrap();
+        flush_subscribers().unwrap();
+        assert!(deregister_subscriber("llm-guardrail-call-payload").unwrap());
+
+        // Start and end carry the same metadata.
+        assert_eq!(
+            *guardrail_metadata.lock().unwrap(),
+            vec![Some(expected); 2],
+            "call metadata {call_metadata}"
+        );
+    }
+}
+
 /// Check stage order, returned values, and lifecycle events for every LLM option combination.
 #[test]
 fn execution_options_select_llm_stages_and_preserve_results_and_lifecycle() {

@@ -375,8 +375,9 @@ def register_tool_conditional_execution(
         metadata: Optional JSON object added to the metadata of every
             guardrail scope this guardrail emits, such as a policy ID and
             version. It overrides call metadata with the same key and cannot
-            set ``otel.status_code``, ``otel.status_description``,
-            ``error.type``, or ``exception.type``.
+            set reserved keys, such as ``otel.status_code``, ``session_id``,
+            or ``request``. Call metadata that is not a JSON object is kept
+            unchanged.
 
     Returns:
         None: This function returns after the scope-local guardrail is
@@ -608,8 +609,9 @@ def register_llm_conditional_execution(
         metadata: Optional JSON object added to the metadata of every
             guardrail scope this guardrail emits, such as a policy ID and
             version. It overrides call metadata with the same key and cannot
-            set ``otel.status_code``, ``otel.status_description``,
-            ``error.type``, or ``exception.type``.
+            set reserved keys, such as ``otel.status_code``, ``session_id``,
+            or ``request``. Call metadata that is not a JSON object is kept
+            unchanged.
 
     Returns:
         None: This function returns after the scope-local guardrail is

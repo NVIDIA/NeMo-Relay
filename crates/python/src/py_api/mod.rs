@@ -1780,13 +1780,18 @@ fn register_tool_conditional_execution_guardrail(
     guardrail: Py<PyAny>,
     metadata: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<()> {
+    // Report invalid metadata as ValueError, and keep the existing
+    // exception mapping for every other registration failure.
+    let metadata =
+        core_registry_api::validate_conditional_guardrail_metadata(opt_py_to_json(metadata)?)
+            .map_err(invalid_argument_to_py_err)?;
     core_registry_api::register_tool_conditional_execution_guardrail_with_metadata(
         name,
         priority,
         py_callable::wrap_py_tool_conditional_fn(guardrail),
-        opt_py_to_json(metadata)?,
+        metadata,
     )
-    .map_err(invalid_argument_to_py_err)
+    .map_err(flow_error_to_py_err)
 }
 
 /// Remove a previously registered tool conditional-execution guardrail.
@@ -1928,13 +1933,18 @@ fn register_llm_conditional_execution_guardrail(
     guardrail: Py<PyAny>,
     metadata: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<()> {
+    // Report invalid metadata as ValueError, and keep the existing
+    // exception mapping for every other registration failure.
+    let metadata =
+        core_registry_api::validate_conditional_guardrail_metadata(opt_py_to_json(metadata)?)
+            .map_err(invalid_argument_to_py_err)?;
     core_registry_api::register_llm_conditional_execution_guardrail_with_metadata(
         name,
         priority,
         py_callable::wrap_py_llm_conditional_fn(guardrail),
-        opt_py_to_json(metadata)?,
+        metadata,
     )
-    .map_err(invalid_argument_to_py_err)
+    .map_err(flow_error_to_py_err)
 }
 
 /// Remove a previously registered LLM conditional-execution guardrail.
@@ -2314,14 +2324,19 @@ fn scope_register_tool_conditional_execution_guardrail(
     metadata: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<()> {
     let uuid = parse_uuid(scope_uuid)?;
+    // Report invalid metadata as ValueError, and keep the existing
+    // exception mapping for every other registration failure.
+    let metadata =
+        core_registry_api::validate_conditional_guardrail_metadata(opt_py_to_json(metadata)?)
+            .map_err(invalid_argument_to_py_err)?;
     core_registry_api::scope_register_tool_conditional_execution_guardrail_with_metadata(
         &uuid,
         name,
         priority,
         py_callable::wrap_py_tool_conditional_fn(guardrail),
-        opt_py_to_json(metadata)?,
+        metadata,
     )
-    .map_err(invalid_argument_to_py_err)
+    .map_err(flow_error_to_py_err)
 }
 
 /// Remove a previously registered scope-local tool conditional-execution guardrail.
@@ -2473,14 +2488,19 @@ fn scope_register_llm_conditional_execution_guardrail(
     metadata: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<()> {
     let uuid = parse_uuid(scope_uuid)?;
+    // Report invalid metadata as ValueError, and keep the existing
+    // exception mapping for every other registration failure.
+    let metadata =
+        core_registry_api::validate_conditional_guardrail_metadata(opt_py_to_json(metadata)?)
+            .map_err(invalid_argument_to_py_err)?;
     core_registry_api::scope_register_llm_conditional_execution_guardrail_with_metadata(
         &uuid,
         name,
         priority,
         py_callable::wrap_py_llm_conditional_fn(guardrail),
-        opt_py_to_json(metadata)?,
+        metadata,
     )
-    .map_err(invalid_argument_to_py_err)
+    .map_err(flow_error_to_py_err)
 }
 
 /// Remove a previously registered scope-local LLM conditional-execution guardrail.

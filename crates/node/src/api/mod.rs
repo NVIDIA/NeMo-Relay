@@ -2839,8 +2839,8 @@ registration_api! {
     #[doc = ""]
     #[doc = " The optional `metadata` JSON object is added to the metadata of every guardrail"]
     #[doc = " scope this guardrail emits. It overrides call metadata with the same key and"]
-    #[doc = " cannot set `otel.status_code`, `otel.status_description`, `error.type`, or"]
-    #[doc = " `exception.type`."]
+    #[doc = " cannot set reserved keys, such as `otel.status_code`, `session_id`, or `request`."]
+    #[doc = " Call metadata that is not a JSON object, other than `null`, is kept unchanged."]
     fn register_tool_conditional_execution_guardrail(guardrail: "(toolName: string, args: Json) => string | null | Promise<string | null>", generics: "TMetadata extends JsonObjectCompatible<TMetadata> = JsonObject", plugin: method("registerToolConditionalExecutionGuardrail", "tool conditional execution guardrail"), metadata: metadata => core_registry_api::register_tool_conditional_execution_guardrail_with_metadata)
         = callable::wrap_js_tool_conditional_promise_fn => core_registry_api::register_tool_conditional_execution_guardrail;
     #[doc = " Deregister a tool conditional execution guardrail by name."]
@@ -2911,8 +2911,8 @@ registration_api! {
     #[doc = ""]
     #[doc = " The optional `metadata` JSON object is added to the metadata of every guardrail"]
     #[doc = " scope this guardrail emits. It overrides call metadata with the same key and"]
-    #[doc = " cannot set `otel.status_code`, `otel.status_description`, `error.type`, or"]
-    #[doc = " `exception.type`."]
+    #[doc = " cannot set reserved keys, such as `otel.status_code`, `session_id`, or `request`."]
+    #[doc = " Call metadata that is not a JSON object, other than `null`, is kept unchanged."]
     fn register_llm_conditional_execution_guardrail(guardrail: "(request: LlmRequestShape) => string | null | Promise<string | null>", generics: "TMetadata extends JsonObjectCompatible<TMetadata> = JsonObject", plugin: method("registerLlmConditionalExecutionGuardrail", "llm conditional execution guardrail"), metadata: metadata => core_registry_api::register_llm_conditional_execution_guardrail_with_metadata)
         = callable::wrap_js_llm_conditional_promise_fn => core_registry_api::register_llm_conditional_execution_guardrail;
     #[doc = " Deregister an LLM conditional execution guardrail by name."]
@@ -3043,8 +3043,8 @@ registration_api! {
     #[doc = ""]
     #[doc = " The optional `metadata` JSON object is added to the metadata of every guardrail"]
     #[doc = " scope this guardrail emits. It overrides call metadata with the same key and"]
-    #[doc = " cannot set `otel.status_code`, `otel.status_description`, `error.type`, or"]
-    #[doc = " `exception.type`."]
+    #[doc = " cannot set reserved keys, such as `otel.status_code`, `session_id`, or `request`."]
+    #[doc = " Call metadata that is not a JSON object, other than `null`, is kept unchanged."]
     fn scope_register_tool_conditional_execution_guardrail(guardrail: "(toolName: string, args: Json) => string | null | Promise<string | null>", generics: "TMetadata extends JsonObjectCompatible<TMetadata> = JsonObject", scope: scope_uuid, metadata: metadata => core_registry_api::scope_register_tool_conditional_execution_guardrail_with_metadata)
         = callable::wrap_js_tool_conditional_promise_fn => core_registry_api::scope_register_tool_conditional_execution_guardrail;
     #[doc = " Deregister a scope-local tool conditional execution guardrail by name."]
@@ -3118,8 +3118,8 @@ registration_api! {
     #[doc = ""]
     #[doc = " The optional `metadata` JSON object is added to the metadata of every guardrail"]
     #[doc = " scope this guardrail emits. It overrides call metadata with the same key and"]
-    #[doc = " cannot set `otel.status_code`, `otel.status_description`, `error.type`, or"]
-    #[doc = " `exception.type`."]
+    #[doc = " cannot set reserved keys, such as `otel.status_code`, `session_id`, or `request`."]
+    #[doc = " Call metadata that is not a JSON object, other than `null`, is kept unchanged."]
     fn scope_register_llm_conditional_execution_guardrail(guardrail: "(request: LlmRequestShape) => string | null | Promise<string | null>", generics: "TMetadata extends JsonObjectCompatible<TMetadata> = JsonObject", scope: scope_uuid, metadata: metadata => core_registry_api::scope_register_llm_conditional_execution_guardrail_with_metadata)
         = callable::wrap_js_llm_conditional_promise_fn => core_registry_api::scope_register_llm_conditional_execution_guardrail;
     #[doc = " Deregister a scope-local LLM conditional execution guardrail by name."]

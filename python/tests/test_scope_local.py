@@ -395,6 +395,29 @@ class TestScopeLocalConditionalExecution:
         for scope_category in ("start", "end"):
             assert _scope_event(events, "sl_policy", "guardrail", scope_category).metadata == expected
 
+    @pytest.mark.parametrize(
+        "metadata",
+        [
+            ["refund-policy"],
+            {"error.type": "policy"},
+            {"session_id": "s-1"},
+            {"request": {"policy.id": "refund-policy"}},
+        ],
+    )
+    def test_conditional_registration_metadata_is_validated(self, metadata: Json) -> None:
+        """Scope-local tool and LLM registrations reject invalid metadata with ValueError."""
+        with scope.scope("cond_invalid_metadata_scope", ScopeType.Agent) as handle:
+            with pytest.raises(ValueError, match="conditional guardrail metadata"):
+                scope_local.register_tool_conditional_execution(
+                    handle, "sl_invalid_metadata", 1, lambda _name, _args: None, metadata=metadata
+                )
+            with pytest.raises(ValueError, match="conditional guardrail metadata"):
+                scope_local.register_llm_conditional_execution(
+                    handle, "sl_invalid_metadata", 1, lambda _request: None, metadata=metadata
+                )
+            assert scope_local.deregister_tool_conditional_execution(handle, "sl_invalid_metadata") is False
+            assert scope_local.deregister_llm_conditional_execution(handle, "sl_invalid_metadata") is False
+
     async def test_conditional_inactive_after_scope_exit(self) -> None:
         """Conditional guardrail does not reject after its scope has been popped."""
         blocked_tools = {"blocked_tool"}

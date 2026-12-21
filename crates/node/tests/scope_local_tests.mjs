@@ -130,6 +130,32 @@ describe('Scope-local guardrail registration and execution', () => {
     assert.deepEqual(metadata, [expected, expected]);
   });
 
+  it('scope-local conditional guardrail registration metadata is validated', () => {
+    const scope = pushScope('sl_guard_cond_invalid', ScopeType.Agent, null, null);
+    try {
+      // A non-object value and one key from each reserved group.
+      for (const [metadata, expected] of [
+        [['refund-policy'], /JSON object/],
+        [{ 'error.type': 'policy' }, /reserved key 'error.type'/],
+        [{ session_id: 's-1' }, /reserved key 'session_id'/],
+        [{ request: { 'policy.id': 'refund-policy' } }, /reserved key 'request'/],
+      ]) {
+        assert.throws(
+          () => scopeRegisterToolConditionalExecutionGuardrail(scope.uuid, 'sl_cond_invalid', 10, () => null, metadata),
+          expected,
+        );
+        assert.throws(
+          () => scopeRegisterLlmConditionalExecutionGuardrail(scope.uuid, 'sl_cond_invalid', 10, () => null, metadata),
+          expected,
+        );
+      }
+      assert.equal(scopeDeregisterToolConditionalExecutionGuardrail(scope.uuid, 'sl_cond_invalid'), false);
+      assert.equal(scopeDeregisterLlmConditionalExecutionGuardrail(scope.uuid, 'sl_cond_invalid'), false);
+    } finally {
+      popScope(scope);
+    }
+  });
+
   it('scope-local sanitize request guardrail modifies tool args', async () => {
     const events = [];
     const scope = pushScope('sl_guard_exec', ScopeType.Agent, null, null);

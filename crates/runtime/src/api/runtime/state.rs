@@ -249,6 +249,21 @@ impl Drop for GuardrailScopeCompletion<'_> {
     }
 }
 
+/// Merge a conditional guardrail's registration metadata into the call
+/// metadata for one guardrail scope.
+///
+/// Registration keys override call keys with the same name. `null` call
+/// metadata is treated as absent. Other call metadata that is not a JSON object
+/// is kept unchanged, so registration metadata never replaces the caller's
+/// payload.
+fn guardrail_scope_metadata(call: Option<&Json>, registration: Option<&Json>) -> Option<Json> {
+    match (call, registration) {
+        (Some(Json::Null), Some(registration)) => Some(registration.clone()),
+        (Some(call), Some(_)) if !call.is_object() => Some(call.clone()),
+        (call, registration) => merge_json(call.cloned(), registration.cloned()),
+    }
+}
+
 /// Process-global runtime state backing middleware and event emission.
 ///
 /// The public API layer stores one shared instance of this type for the
@@ -1284,7 +1299,7 @@ impl NemoRelayContextState {
             let handle = Self::emit_guardrail_scope_start(
                 &entry.name,
                 parent_uuid,
-                merge_json(metadata.clone(), entry.payload.metadata.as_deref().cloned()),
+                guardrail_scope_metadata(metadata.as_ref(), entry.payload.metadata.as_deref()),
                 json!({
                     "kind": "tool_conditional_execution",
                     "target_name": name,
@@ -1700,7 +1715,7 @@ impl NemoRelayContextState {
             let handle = Self::emit_guardrail_scope_start(
                 &entry.name,
                 parent_uuid,
-                merge_json(metadata.clone(), entry.payload.metadata.as_deref().cloned()),
+                guardrail_scope_metadata(metadata.as_ref(), entry.payload.metadata.as_deref()),
                 json!({
                     "kind": "llm_conditional_execution",
                 }),

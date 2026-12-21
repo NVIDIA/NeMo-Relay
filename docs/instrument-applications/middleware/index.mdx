@@ -442,9 +442,18 @@ Registration metadata follows these rules:
 
 - It must be a JSON object. An empty object is the same as no metadata.
 - A registration key overrides a call metadata key with the same name on the
-  guardrail scope.
-- It cannot set `otel.status_code`, `otel.status_description`, `error.type`, or
-  `exception.type`.
+  guardrail scope. Call metadata that is `null` counts as absent. If the call
+  metadata is any other non-object value, Relay keeps it unchanged and does not
+  add the registration metadata.
+- It cannot set the status and error keys Relay owns: `otel.status_code`,
+  `otel.status_description`, `error.type`, and `exception.type`.
+- It cannot set the session identity keys that exporters use to attribute a
+  trace: `session_id`, `user_id`, `agent_kind`, `conversation_id`,
+  `thread_id`, and `gen_ai.conversation.id`. These keys must come from the
+  call.
+- It cannot set `usage`, `request`, or `response`. The GenAI exporter also
+  searches these objects for session identity keys, and a registration key
+  would replace the caller's whole object.
 - Event sanitizers and PII redaction apply to it like any other event metadata.
   The `trajectory_context` PII redaction preset keeps only allowlisted metadata
   keys, so it removes registration metadata. Refer to

@@ -480,33 +480,185 @@ fn tool_guardrail_registration_metadata_is_added_to_guardrail_scopes() {
 }
 
 #[test]
-fn tool_guardrail_registration_metadata_must_be_an_object_without_status_keys() {
+fn tool_guardrail_registration_metadata_must_be_an_object_without_reserved_keys() {
     use crate::api::registry::register_tool_conditional_execution_guardrail_with_metadata;
     let _guard = lock_global_runtime();
     reset_global();
 
-    for metadata in [
-        json!("refund-policy"),
-        json!(["refund-policy"]),
-        json!({"otel.status_code": "ERROR"}),
-        json!({"error.type": "policy"}),
+    let mut invalid = vec![
+        (json!("refund-policy"), "JSON object".to_string()),
+        (json!(["refund-policy"]), "JSON object".to_string()),
+    ];
+    // Status and error keys Relay owns.
+    for key in [
+        "otel.status_code",
+        "otel.status_description",
+        "error.type",
+        "exception.type",
     ] {
+        invalid.push((json!({ key: "policy" }), format!("'{key}'")));
+    }
+    // Session identity keys exporters use for attribution, and the containers
+    // the GenAI exporter also searches for them.
+    for key in [
+        "session_id",
+        "user_id",
+        "agent_kind",
+        "conversation_id",
+        "thread_id",
+        "gen_ai.conversation.id",
+        "usage",
+        "request",
+        "response",
+    ] {
+        invalid.push((
+            json!({ key: {"policy.id": "refund-policy"} }),
+            format!("'{key}'"),
+        ));
+    }
+    for (metadata, expected) in invalid {
         let error = register_tool_conditional_execution_guardrail_with_metadata(
             "policy-invalid",
+            0,
+            Arc::new(|_, _| Box::pin(async { Ok(None) })),
+            Some(metadata.clone()),
+        )
+        .unwrap_err();
+        assert!(matches!(error, FlowError::InvalidArgument(_)), "{error}");
+        assert!(error.to_string().contains(&expected), "{metadata}: {error}");
+    }
+    // Empty metadata and reserved key names inside other objects are allowed.
+    for (name, metadata) in [
+        ("policy-empty", json!({})),
+        (
+            "policy-nested",
+            json!({"policy": {"error.type": "policy", "session_id": "s-1"}}),
+        ),
+    ] {
+        register_tool_conditional_execution_guardrail_with_metadata(
+            name,
+            0,
+            Arc::new(|_, _| Box::pin(async { Ok(None) })),
+            Some(metadata),
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn scope_local_tool_guardrail_registration_metadata_is_validated() {
+    use crate::api::registry::scope_register_tool_conditional_execution_guardrail_with_metadata;
+    use crate::api::runtime::{create_scope_stack, set_thread_scope_stack};
+    use crate::api::scope::{PopScopeParams, PushScopeParams, ScopeType, pop_scope, push_scope};
+    let _guard = lock_global_runtime();
+    reset_global();
+    set_thread_scope_stack(create_scope_stack());
+    let scope = push_scope(
+        PushScopeParams::builder()
+            .name("request")
+            .scope_type(ScopeType::Agent)
+            .build(),
+    )
+    .unwrap();
+
+    // A non-object value and one key from each reserved group.
+    for (metadata, expected) in [
+        (json!(["refund-policy"]), "JSON object"),
+        (json!({"otel.status_code": "ERROR"}), "'otel.status_code'"),
+        (json!({"session_id": "s-1"}), "'session_id'"),
+        (json!({"usage": {"policy.id": "refund-policy"}}), "'usage'"),
+    ] {
+        let error = scope_register_tool_conditional_execution_guardrail_with_metadata(
+            &scope.uuid,
+            "policy-invalid",
+            0,
+            Arc::new(|_, _| Box::pin(async { Ok(None) })),
+            Some(metadata.clone()),
+        )
+        .unwrap_err();
+        assert!(matches!(error, FlowError::InvalidArgument(_)), "{error}");
+        assert!(error.to_string().contains(expected), "{metadata}: {error}");
+    }
+    pop_scope(PopScopeParams::builder().handle_uuid(&scope.uuid).build()).unwrap();
+}
+
+#[test]
+fn tool_guardrail_registration_checks_metadata_depth_before_its_shape() {
+    use crate::api::registry::register_tool_conditional_execution_guardrail_with_metadata;
+    use nemo_relay_types::{JSON_DEPTH_EXCEEDED, MAX_JSON_DEPTH};
+    let _guard = lock_global_runtime();
+    reset_global();
+
+    // Just past the limit, so a wrong check order fails the assertion instead
+    // of overflowing the stack when the value is dropped.
+    let too_deep = (0..=MAX_JSON_DEPTH).fold(Json::Null, |value, _| json!([value]));
+    // Cover both early returns: a non-object value and a reserved key.
+    for metadata in [too_deep.clone(), json!({"error.type": too_deep})] {
+        let error = register_tool_conditional_execution_guardrail_with_metadata(
+            "policy-too-deep",
             0,
             Arc::new(|_, _| Box::pin(async { Ok(None) })),
             Some(metadata),
         )
         .unwrap_err();
-        assert!(matches!(error, FlowError::InvalidArgument(_)), "{error}");
+        assert!(error.to_string().contains(JSON_DEPTH_EXCEEDED), "{error}");
     }
-    register_tool_conditional_execution_guardrail_with_metadata(
-        "policy-invalid",
-        0,
-        Arc::new(|_, _| Box::pin(async { Ok(None) })),
-        Some(json!({})),
-    )
-    .unwrap();
+}
+
+#[test]
+fn tool_guardrail_registration_metadata_keeps_non_object_call_metadata() {
+    use crate::api::registry::register_tool_conditional_execution_guardrail_with_metadata;
+    let _guard = lock_global_runtime();
+
+    let labels = json!({"policy.id": "refund-policy"});
+    // Null call metadata counts as absent, so the labels apply. Other
+    // non-object call metadata is the caller's payload and is kept unchanged.
+    for (call_metadata, expected) in [
+        (json!(null), labels.clone()),
+        (json!(["caller-payload"]), json!(["caller-payload"])),
+    ] {
+        reset_global();
+        let guardrail_metadata = Arc::new(Mutex::new(Vec::<Option<Json>>::new()));
+        let captured = guardrail_metadata.clone();
+        register_subscriber(
+            "guardrail-call-payload",
+            Arc::new(move |event| {
+                if event.name() == "policy-labeled" {
+                    captured.lock().unwrap().push(event.metadata().cloned());
+                }
+            }),
+        )
+        .unwrap();
+        register_tool_conditional_execution_guardrail_with_metadata(
+            "policy-labeled",
+            0,
+            Arc::new(|_, _| Box::pin(async { Ok(None) })),
+            Some(labels.clone()),
+        )
+        .unwrap();
+
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            tool_call_execute(
+                ToolCallExecuteParams::builder()
+                    .name("issue_refund")
+                    .args(json!({}))
+                    .func(Arc::new(|args| Box::pin(async move { Ok(args.into()) })))
+                    .metadata(call_metadata.clone())
+                    .build(),
+            )
+            .await
+            .unwrap();
+        });
+        flush_subscribers().unwrap();
+        assert!(deregister_subscriber("guardrail-call-payload").unwrap());
+
+        // Start and end carry the same metadata.
+        assert_eq!(
+            *guardrail_metadata.lock().unwrap(),
+            vec![Some(expected); 2],
+            "call metadata {call_metadata}"
+        );
+    }
 }
 
 /// Check stage order, result annotations, and lifecycle events for all tool option combinations.

@@ -2147,6 +2147,16 @@ describe('Tool intercepts', () => {
         /conditional guardrail metadata/,
       );
     }
+    // Session identity keys and the containers the GenAI exporter searches for them.
+    for (const key of ['session_id', 'user_id', 'agent_kind', 'conversation_id', 'request', 'usage', 'response']) {
+      assert.throws(
+        () =>
+          registerToolConditionalExecutionGuardrail('node_tool_cond_invalid', 10, () => null, {
+            [key]: { 'policy.id': 'refund-policy' },
+          }),
+        new RegExp(`reserved key '${key}'`),
+      );
+    }
     assert.equal(deregisterToolConditionalExecutionGuardrail('node_tool_cond_invalid'), false);
   });
 
