@@ -287,10 +287,11 @@ This section describes how to prepare and submit changes for review.
 
 Complete these checks before opening or updating a pull request.
 
-1. Open or identify an issue describing the proposed enhancement or bug fix and
-   follow the [PR etiquette](#pr-etiquette) requirements before creating a pull
-   request. External contributors should use a GitHub issue; NVIDIA contributors
-   may use a GitHub or Linear issue.
+1. Every PR must reference an existing issue covering the change. If none
+   exists, create one first. External contributors must be assigned to the
+   GitHub issue before opening a PR. NVIDIA contributors may use a GitHub
+   issue or internal Linear ticket. Follow the [PR etiquette](#pr-etiquette)
+   requirements.
 2. Run `uv run pre-commit run` against the staged changes.
 3. Run focused tests and the canonical suites for directly affected surfaces.
 4. Run a build-only recipe when packaging, generated artifacts, or a surface
