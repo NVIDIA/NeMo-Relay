@@ -20,13 +20,13 @@ suppressions when applicable. -->
 <!-- Identify AI tools used and describe the extent of assistance.
 Write "None" if no AI tools were used. -->
 
-<!-- Optional for this PR. Copy the subsection below into the description
-when useful. Omit unavailable fields and label estimates.
+<!-- Include usage attributable to this PR when available.
+Label estimates and mark unavailable costs explicitly.
 
 ##### Usage
 
 - Models:
-- Tokens (input / output):
+- Tokens (input / output / total):
 - Cost (include currency):
 -->
 

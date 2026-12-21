@@ -49,6 +49,27 @@ Common examples:
 - `test: add Python scope regression coverage`
 - `fix: preserve scope-local middleware cleanup`
 
+## Collect AI Usage
+
+Before creating or updating a PR description, automatically check the active
+session's usage metadata. Use conversation history to identify the work and
+tools involved. Never infer token counts or charges from message text.
+
+- In Codex, use the rollout matching `$CODEX_THREAD_ID` under
+  `${CODEX_HOME:-$HOME/.codex}/sessions/` (`**/rollout-*-$CODEX_THREAD_ID.jsonl`).
+  Only look up a specific, nonempty thread ID. Read model names from
+  `turn_context.payload.model` and the latest non-null `payload.info.total_token_usage`
+  from a `token_count` event. Cached input is included in input tokens.
+- Use session totals when the session covers only this PR. For mixed work,
+  use attributable usage deltas or omit unrelated metrics. Refresh the
+  snapshot on each edit. Never add cumulative snapshots together.
+- Use reported session cost with currency. Only estimate from verified
+  applicable rates and usage, and label the estimate. If cost is unavailable,
+  say so alongside known usage. Never substitute account-wide spending.
+- Publish only the relevant model names, aggregate figures, and snapshot
+  time. Keep session identifiers, logs, and prompts private. If no usage
+  metadata is available, omit the subsection and still disclose assistance.
+
 ## Opening A Pull Request
 
 Always use `.github/pull_request_template.md` as the source of truth for the PR
@@ -79,9 +100,8 @@ bot-generated summaries when editing.
   changes, migration steps, and Sonar suppressions when applicable.
 - `#### Testing` with checks run, results, and relevant omissions
 - `#### AI Assistance` with the tools used and what each did, or `None` if unused.
-  Optionally include `##### Usage` for models, input and output tokens, and
-  cost with currency attributable to this PR. Omit unknown fields and label
-  estimates.
+  Include `##### Usage` whenever session data is available. Verify the published
+  snapshot matches the figures collected above.
 - `#### Where should the reviewer start?` with the most useful file, test, or
   design decision. Include dependencies and review order for stacked PRs.
 - `#### Related Issues` with a template action keyword and GitHub issue or
