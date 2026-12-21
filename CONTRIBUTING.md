@@ -237,6 +237,25 @@ them. Documentation, comments, mechanical metadata, and other reversible
 low-impact changes do not need language suites or implementation-mirroring
 tests. When adding behavior, place meaningful tests in each affected surface.
 
+### Where to put tests
+
+Keep test cases out of `src/`. Place Rust unit tests under the crate's
+`tests/unit/` directory, Rust integration tests under the crate's `tests/`
+directory, and Python SDK tests under `python/tests/`.
+
+When Rust unit tests need access to private items, declare a child module
+in the source file and point it at the external test file. For example,
+[`crates/resource-metrics/src/manager.rs`](crates/resource-metrics/src/manager.rs)
+loads its unit tests with the following declaration.
+
+```rust
+#[cfg(test)]
+#[path = "../tests/unit/resource_metrics/manager_tests.rs"]
+mod tests;
+```
+
+Use `super::` in the test file to access items in the parent module.
+
 ## Documentation Checklist
 
 If your change affects public behavior, bindings, examples, or workspace

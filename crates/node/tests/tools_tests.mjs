@@ -2136,8 +2136,15 @@ describe('Tool intercepts', () => {
       deregisterSubscriber('node_tool_cond_metadata_sub');
     }
     const metadata = events.filter((e) => e.name === 'node_tool_cond_metadata').map((e) => e.metadata);
-    const expected = { 'policy.id': 'refund-policy', 'policy.version': '2026-12-01' };
-    assert.deepEqual(metadata, [expected, expected]);
+    const labels = { 'policy.id': 'refund-policy', 'policy.version': '2026-12-01' };
+    // The rejected end event keeps the labels next to the runtime's status keys.
+    const rejected = {
+      ...labels,
+      'otel.status_code': 'ERROR',
+      'error.type': 'guardrail_rejected',
+      'nemo_relay.guardrail.outcome': 'rejected',
+    };
+    assert.deepEqual(metadata, [labels, rejected]);
   });
 
   it('conditional guardrail registration metadata is validated', () => {

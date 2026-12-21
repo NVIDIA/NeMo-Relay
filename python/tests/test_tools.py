@@ -777,7 +777,15 @@ class TestToolGuardrails:
             subscribers.flush()
             subscribers.deregister("py_cond_metadata_sub")
         guardrail_metadata = [event.metadata for event in events if event.name == "py_cond_metadata"]
-        assert guardrail_metadata == [{"policy.id": "refund-policy", "policy.version": 2}] * 2
+        labels = {"policy.id": "refund-policy", "policy.version": 2}
+        # The rejected end event keeps the labels next to the runtime's status keys.
+        rejected = {
+            **labels,
+            "otel.status_code": "ERROR",
+            "error.type": "guardrail_rejected",
+            "nemo_relay.guardrail.outcome": "rejected",
+        }
+        assert guardrail_metadata == [labels, rejected]
 
     def test_conditional_registration_keeps_runtime_error_for_runtime_owner_failures(self) -> None:
         # Only metadata validation raises ValueError. Another binding owning the

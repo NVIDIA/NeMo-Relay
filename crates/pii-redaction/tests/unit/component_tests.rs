@@ -7,6 +7,7 @@
 use super::*;
 use crate::api::event::{
     BaseEvent, CategoryProfile, DataSchema, Event, EventCategory, EventSanitizeFields,
+    GUARDRAIL_OUTCOME_FAILED, GUARDRAIL_OUTCOME_METADATA_KEY, GUARDRAIL_OUTCOME_REJECTED,
     LOG_SEVERITY_METADATA_KEY, LogSeverity, METRIC_DATA_SCHEMA_NAME, METRIC_DATA_SCHEMA_VERSION,
     MarkEvent, MetricEnvelope, MetricKind, MetricMeasurement, MetricValueType, ScopeCategory,
     ScopeEvent,
@@ -2432,6 +2433,67 @@ async fn trajectory_preset_preserves_bounded_tool_completion_semantics() {
                 "otel.status_code": "ERROR", "error.type": "tool_execution_failed",
             }))
         );
+    }
+}
+
+/// The guardrail outcome marker survives only on guardrail scope ends with an allowed value.
+#[tokio::test]
+async fn trajectory_preset_preserves_bounded_guardrail_outcome() {
+    let callback = crate::builtin::event_sanitize_callback(trajectory_backend(None, "preserve"));
+    let guardrail_end = |category| {
+        Event::Scope(ScopeEvent::new(
+            BaseEvent::builder().name("refund-policy").build(),
+            ScopeCategory::End,
+            Vec::new(),
+            category,
+            None,
+        ))
+    };
+    let fields = |outcome: &str| EventSanitizeFields {
+        data: Some(json!({"rejected": true, "rejection_reason": "private reason"})),
+        category_profile: None,
+        metadata: Some(json!({
+            (GUARDRAIL_OUTCOME_METADATA_KEY): outcome,
+            "otel.status_code": "ERROR",
+            "error.type": "guardrail_rejected",
+            "otel.status_description": "private reason",
+            "exception.type": "PrivateError",
+        })),
+    };
+    for (category, outcome, expected) in [
+        (
+            EventCategory::guardrail(),
+            GUARDRAIL_OUTCOME_REJECTED,
+            json!({
+                (GUARDRAIL_OUTCOME_METADATA_KEY): GUARDRAIL_OUTCOME_REJECTED,
+                "otel.status_code": "ERROR",
+                "error.type": "guardrail_rejected",
+            }),
+        ),
+        (
+            EventCategory::guardrail(),
+            GUARDRAIL_OUTCOME_FAILED,
+            json!({
+                (GUARDRAIL_OUTCOME_METADATA_KEY): GUARDRAIL_OUTCOME_FAILED,
+                "otel.status_code": "ERROR",
+                "error.type": "guardrail_rejected",
+            }),
+        ),
+        (
+            EventCategory::guardrail(),
+            "private outcome",
+            json!({"otel.status_code": "ERROR", "error.type": "guardrail_rejected"}),
+        ),
+        (
+            EventCategory::tool(),
+            GUARDRAIL_OUTCOME_REJECTED,
+            json!({"otel.status_code": "ERROR", "error.type": "guardrail_rejected"}),
+        ),
+    ] {
+        let sanitized = callback(Arc::new(guardrail_end(category)), fields(outcome))
+            .await
+            .unwrap();
+        assert_eq!(sanitized.metadata, Some(expected), "{outcome}");
     }
 }
 
@@ -6386,7 +6448,7 @@ fn builtin_mask_with_credit_card_detector_preserves_last_four_digits() {
     .unwrap();
 
     let events = capture_events("pii-redaction-credit-card-default-mask-events");
-    let credit_card = ["4111", "1111", "1111", "1234"].join(" ");
+    let credit_card = ["4111", "1111", "1111", "1111"].join(" ");
     let _handle = tool_call(
         ToolCallParams::builder()
             .name("notify")
@@ -6403,12 +6465,68 @@ fn builtin_mask_with_credit_card_detector_preserves_last_four_digits() {
     assert_eq!(
         captured_events[0].input(),
         Some(&json!({
-            "card": "**** **** **** 1234",
+            "card": "**** **** **** 1111",
             "keep": "unchanged"
         }))
     );
 
     deregister_subscriber("pii-redaction-credit-card-default-mask-events").unwrap();
+    test_close_plugin_host().unwrap();
+}
+
+#[test]
+fn builtin_redact_with_credit_card_detector_skips_numbers_that_fail_luhn() {
+    let _guard = crate::plugins::pii_redaction::test_mutex().lock().unwrap();
+    reset_runtime();
+    setup_isolated_thread();
+
+    futures::executor::block_on(test_initialize_plugin_host_exact(plugin_config(json!({
+        "mode": "builtin",
+        "codec": "openai_chat",
+        "input": false,
+        "output": false,
+        "tool_input": true,
+        "tool_output": false,
+        "builtin": {
+            "action": "redact",
+            "detector": "credit_card"
+        }
+    }))))
+    .unwrap();
+
+    let events = capture_events("pii-redaction-credit-card-luhn-events");
+    let card = ["4111", "1111", "1111", "1111"].join(" ");
+    let amex = ["3782", "822463", "10005"].join("-");
+    let _handle = tool_call(
+        ToolCallParams::builder()
+            .name("notify")
+            .args(json!({
+                "note": format!("card {card} expires 12/28"),
+                "amex": format!("amex {amex}, thanks"),
+                "created_at_ms": "1765843200000",
+                "time_unix_nano": "1765843200123456789",
+                "message_id": "1450129387612340225",
+                "order": "order 2026121700045812 has shipped"
+            }))
+            .build(),
+    )
+    .unwrap();
+
+    let captured_events = captured_events_snapshot(&events);
+    assert_eq!(captured_events.len(), 1);
+    assert_eq!(
+        captured_events[0].input(),
+        Some(&json!({
+            "note": "card [REDACTED] expires 12/28",
+            "amex": "amex [REDACTED], thanks",
+            "created_at_ms": "1765843200000",
+            "time_unix_nano": "1765843200123456789",
+            "message_id": "1450129387612340225",
+            "order": "order 2026121700045812 has shipped"
+        }))
+    );
+
+    deregister_subscriber("pii-redaction-credit-card-luhn-events").unwrap();
     test_close_plugin_host().unwrap();
 }
 
