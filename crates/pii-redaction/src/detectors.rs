@@ -123,7 +123,9 @@ const BUILTIN_DETECTOR_SPECS: &[BuiltinDetectorSpec] = &[
         detector: BuiltinDetector::CreditCard,
         name: "credit_card",
         category: BuiltinDetectorCategory::StructuredSecret,
-        regex_pattern: r"\b(?:\d[ -]?){13,19}\b",
+        // Keep the entire run together. Overlapping cards can cross the 19-digit
+        // boundary, so luhn_card_spans applies the length limit per candidate.
+        regex_pattern: r"\b\d(?:[ -]?\d){12,}\b",
     },
     BuiltinDetectorSpec {
         detector: BuiltinDetector::AwsAccessKeyId,
@@ -186,6 +188,55 @@ pub(super) fn url_match_len(url: &str) -> usize {
         }
     }
     end
+}
+
+/// Returns whether the digits in `text` pass the Luhn checksum used by payment card numbers.
+///
+/// Non-digit characters, such as the spaces and dashes allowed by the `credit_card`
+/// pattern, are ignored.
+fn passes_luhn(text: &str) -> bool {
+    let mut sum = 0;
+    let mut digits = 0;
+    for digit in text.chars().rev().filter_map(|ch| ch.to_digit(10)) {
+        sum += if digits % 2 == 1 {
+            let doubled = digit * 2;
+            if doubled > 9 { doubled - 9 } else { doubled }
+        } else {
+            digit
+        };
+        digits += 1;
+    }
+    digits > 0 && sum % 10 == 0
+}
+
+/// Find cards starting at every digit group, merging overlaps before replacement.
+/// The regex supplies whole groups separated by a single space or dash.
+pub(super) fn luhn_card_spans(matched: &str) -> Vec<Range<usize>> {
+    let mut spans: Vec<Range<usize>> = Vec::new();
+    let mut start = 0;
+    for first in matched.split([' ', '-']) {
+        let mut digits = 0;
+        let mut end = start;
+        for group in matched[start..].split([' ', '-']) {
+            digits += group.chars().count();
+            if digits > 19 {
+                break;
+            }
+            end += group.len();
+            let candidate = &matched[start..end];
+            // Preserve pattern-only detection for non-ASCII decimal digits.
+            if digits >= 13 && (!candidate.is_ascii() || passes_luhn(candidate)) {
+                if let Some(last) = spans.last_mut().filter(|last| start < last.end) {
+                    last.end = last.end.max(end);
+                } else {
+                    spans.push(start..end);
+                }
+            }
+            end += 1; // Skip the separator before the next group.
+        }
+        start += first.len() + 1;
+    }
+    spans
 }
 
 // Locate ISO-style candidates before checking their calendar and time values.
