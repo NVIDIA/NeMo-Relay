@@ -142,6 +142,15 @@ When a release branch no longer needs nightly alpha tags, open a PR against
 `main` to remove that branch from
 [`.github/nightly-alpha-branches.yaml`](.github/nightly-alpha-branches.yaml).
 
+Run [nightly alpha tagging](.github/workflows/nightly-alpha-tag.yaml) from
+`main`, including manual runs. The branch matrix selects the commits to tag.
+The workflow pushes as a private NVIDIA-owned GitHub App so each new tag
+triggers CI. Install the App on `NVIDIA/NeMo-Relay` with **Contents** read and
+write access. Configure its workload federation policy to trust
+`.github/workflows/nightly-alpha-tag.yaml` in that repository on `main` for
+`schedule` and `workflow_dispatch`. Set the repository variable
+`NEMO_RELAY_NIGHTLY_APP_CLIENT_ID` to the App's client ID.
+
 The nightly alpha workflow deletes tags matching `<version>-alpha.YYYYMMDD`
 whose UTC date is older than 30 days, across all release lines. Tags dated
 exactly 30 days ago or newer are retained.

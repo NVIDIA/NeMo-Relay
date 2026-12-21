@@ -46,6 +46,7 @@ jobs:
         branch: ${{ fromJSON(needs.nightly-alpha-config.outputs.branches) }}
     permissions:
       contents: read
+      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -54,17 +55,20 @@ jobs:
           persist-credentials: false
           ref: ${{ matrix.branch }}
 
+      # Push as the App so the tag triggers CI.
+      - name: Create nightly tag token
+        id: tag-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.NEMO_RELAY_NIGHTLY_APP_CLIENT_ID }}
+          permission-contents: write
+
       - name: Create nightly alpha tag
         env:
           NEMO_RELAY_NIGHTLY_BRANCH: ${{ matrix.branch }}
-          NEMO_RELAY_NIGHTLY_TAG_TOKEN: ${{ secrets.NEMO_RELAY_NIGHTLY_TAG_TOKEN }}
+          GH_TOKEN: ${{ steps.tag-token.outputs.token }}
         run: |
           set -euo pipefail
-
-          if [[ -z "$NEMO_RELAY_NIGHTLY_TAG_TOKEN" ]]; then
-            echo "Error: NEMO_RELAY_NIGHTLY_TAG_TOKEN is required so the tag push can trigger tag CI." >&2
-            exit 1
-          fi
 
           version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n1)"
           if [[ -z "$version" ]]; then
@@ -99,8 +103,7 @@ jobs:
             --message "NeMo Relay ${version} Nightly ${tag_date}" \
             "$tag" \
             "$target_sha"
-          git remote set-url origin "https://x-access-token:${NEMO_RELAY_NIGHTLY_TAG_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git push origin "refs/tags/${tag}"
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin "refs/tags/${tag}"
           echo "Created nightly alpha tag for ${NEMO_RELAY_NIGHTLY_BRANCH}: ${tag}"
 
   delete-old-nightly-tags:
