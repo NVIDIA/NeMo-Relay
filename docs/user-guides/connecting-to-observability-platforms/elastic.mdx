@@ -1,0 +1,127 @@
+---
+title: "Connect to Elastic"
+description: "Send Relay traces, logs, and metrics to the Elastic Cloud Managed OTLP Endpoint and find them in Kibana."
+hide-nav-links: true
+position: 7
+---
+{/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+SPDX-License-Identifier: Apache-2.0 */}
+
+Use the [shared capture and verification path](/user-guides/connecting-to-observability-platforms)
+to send agent activity captured by [NVIDIA NeMo Relay](https://github.com/NVIDIA/NeMo-Relay)
+to [Elastic Observability](https://www.elastic.co/observability). Relay exports
+[OpenTelemetry](https://opentelemetry.io/) signals directly to the
+[Elastic Cloud Managed OTLP Endpoint](https://www.elastic.co/docs/reference/managed-inputs/managed-otlp-endpoint),
+which stores them natively in OTLP format.
+
+<Tip title="Use the same companion workload">
+Select `--destination elastic` in the parent guide's example. Supply the Managed OTLP trace URL in `RELAY_OTLP_ENDPOINT` and the full `ApiKey <key>` header value in `ELASTIC_OTLP_AUTH`.
+Find service `relay-support-triage` and apply this page's destination checks.
+</Tip>
+
+The example uses Relay's `gen_ai` trace type. Elastic stores the OpenTelemetry
+GenAI attributes (`gen_ai.*`) as received, including token counts and model and
+tool spans.
+
+## Find the endpoint and create an API key
+
+On Elastic Cloud Serverless or Elastic Cloud Hosted, the Managed OTLP Endpoint
+has its own ingestion host, separate from the Elasticsearch endpoint. Elastic's
+[endpoint reference](https://www.elastic.co/docs/reference/managed-inputs/managed-otlp-endpoint)
+describes where to copy it and how to create the API key.
+
+<Accordion title="Using a self-managed deployment?">
+The Managed OTLP Endpoint is not available for self-managed, Elastic Cloud
+Enterprise, or Elastic Cloud on Kubernetes clusters. You can still send Relay
+telemetry to them: deploy an Elastic Agent as an OpenTelemetry Collector
+gateway alongside your Elastic Stack. The gateway exposes the OTLP endpoint,
+performs the processing that Elastic's APM views need, and writes to
+Elasticsearch.
+
+In the configuration below, replace `endpoint` with the gateway's OTLP URL.
+The gateway owns the Elasticsearch credentials in that topology; keep
+`header_env` only if the gateway requires authentication from Relay. Follow
+Elastic's
+[gateway requirements for self-managed environments](https://www.elastic.co/docs/reference/edot-collector/modes)
+to deploy it.
+</Accordion>
+
+## Configure the exporter
+
+The following `plugins.toml` example sends traces, logs, and metrics to
+Elastic Cloud. Replace the illustrative host with your Managed OTLP Endpoint:
+
+```toml
+version = 1
+
+[[components]]
+kind = "observability"
+enabled = true
+
+[components.config]
+version = 4
+
+[components.config.opentelemetry]
+enabled = true
+
+[[components.config.opentelemetry.traces]]
+type = "gen_ai"
+endpoint = "https://my-project.ingest.us-east-1.aws.elastic.cloud"
+transport = "http_binary"
+service_name = "relay-support-triage"
+
+[components.config.opentelemetry.traces.header_env]
+authorization = "ELASTIC_OTLP_AUTH"
+
+[components.config.opentelemetry.traces.resource_attributes]
+"data_stream.dataset" = "nemo_relay"
+
+[components.config.opentelemetry.logs]
+enabled = true
+
+[components.config.opentelemetry.metrics]
+enabled = true
+```
+
+Set `ELASTIC_OTLP_AUTH` in the exporting process's environment to the full
+`ApiKey <your-api-key>` header value. All three signals go to the same Elastic endpoint with the same API key;
+omit the `logs` and `metrics` tables to send only traces.
+
+The `data_stream.dataset` resource attribute is optional. Without it, Elastic
+routes the signals to generic data streams such as
+`traces-generic.otel-default`. The example sets it to `nemo_relay` to keep
+Relay telemetry in dedicated streams: `traces-nemo_relay.otel-default`,
+`logs-nemo_relay.otel-default`, and `metrics-nemo_relay.otel-default`. Add a
+`data_stream.namespace` resource attribute to replace `default`.
+
+## Check the data in Kibana
+
+Verification is manual in Elastic; the companion's `--verify` option supports
+Phoenix only. An accepted OTLP request means that Elastic accepted the data for
+processing, not that it has been indexed. Confirm the documents in Kibana.
+
+In **Discover**, run this ES|QL query and find the test run by time. Query
+`traces-generic.otel-default` instead if you did not set a dataset:
+
+```esql
+FROM traces-nemo_relay.otel-default
+| SORT @timestamp DESC
+| LIMIT 50
+```
+
+Confirm that the agent turn, model calls, and tool calls share one trace. Check
+the model and token fields that your capture path provides and inspect
+payloads for approved redaction.
+
+Once the data arrives, build
+[dashboards](https://www.elastic.co/docs/explore-analyze/dashboards/create-dashboard)
+and [visualizations](https://www.elastic.co/docs/explore-analyze/visualize)
+on these data streams to track latency, errors, and token usage over time.
+
+If the data does not arrive, start with these checks:
+
+| Missing evidence | First place to check |
+| --- | --- |
+| No documents | The endpoint host, `ELASTIC_OTLP_AUTH`, and [Relay exporter delivery](/configure-plugins/observability/configuration). |
+| Documents in `traces-generic.otel-default` instead of the dedicated stream | The `data_stream.dataset` resource attribute. |
+| Traces without metrics | Relay exports cumulative metrics by default, and Elastic Cloud Hosted before Elastic Stack 9.5.3 does not accept every metric temporality. Review Elastic's endpoint reference and adjust `temporality` in the `metrics` table. |

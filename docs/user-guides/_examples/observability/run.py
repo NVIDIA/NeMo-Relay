@@ -159,7 +159,7 @@ def verify_phoenix(events, directory, *, allow_insecure=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--destination", choices=["phoenix", "langsmith", "weave", "datadog"], required=True)
+    parser.add_argument("--destination", choices=["phoenix", "langsmith", "weave", "datadog", "elastic"], required=True)
     parser.add_argument("--provider", help="Override the configured Hermes model provider")
     parser.add_argument("--model", help="Override the configured Hermes model")
     parser.add_argument("--verify", action="store_true", help="Query Phoenix for this run's trace")
@@ -196,7 +196,7 @@ def main():
     config = config.replace("insecure_http_hosts = []", "insecure_http_hosts = " + json.dumps(insecure_hosts))
     for placeholder, value in {
         "__LOG_DIRECTORY__": str(directory / "logs"),
-        "__PROJECTION__": "gen_ai" if args.destination == "weave" else "openinference",
+        "__PROJECTION__": "gen_ai" if args.destination in {"weave", "elastic"} else "openinference",
         "__TRACE_ENDPOINT__": endpoint,
     }.items():
         config = config.replace(json.dumps(placeholder), json.dumps(value))
@@ -222,6 +222,11 @@ def main():
         config += "\n[components.config.opentelemetry.endpoints.resource_attributes]\n"
         config += '"wandb.entity" = ' + json.dumps(os.environ.get("WANDB_ENTITY", "")) + "\n"
         config += '"wandb.project" = ' + json.dumps(os.environ.get("WANDB_PROJECT", "")) + "\n"
+    elif args.destination == "elastic":
+        required = ["ELASTIC_OTLP_AUTH"]
+        config += '\n[components.config.opentelemetry.endpoints.header_env]\nauthorization = "ELASTIC_OTLP_AUTH"\n'
+        config += "\n[components.config.opentelemetry.endpoints.resource_attributes]\n"
+        config += '"data_stream.dataset" = "nemo_relay"\n'
     # Datadog credentials belong to the receiving Collector, not this process.
     if not args.prepare_only:
         missing = [name for name in required if not os.environ.get(name)]
