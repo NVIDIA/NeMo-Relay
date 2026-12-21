@@ -33,6 +33,8 @@ GitHub or, for NVIDIA contributors, internal Linear.
 ## Checklist
 
 - [ ] Branch scope is coherent and reviewable
+- [ ] New test cases live outside `src/` and follow the placement guidance in
+      `CONTRIBUTING.md` under “Where to put tests”
 - [ ] Validation results accurately report checks already run and relevant
       omissions without widening validation solely for PR preparation
 - [ ] Pull request title follows Conventional Commit style and uses the correct
