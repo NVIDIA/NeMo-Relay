@@ -295,6 +295,10 @@ default mask for ASCII cards keeps only the last four digits of the combined spa
 Separate matches are replaced independently. Separators outside a match stay
 in the text, as does the expiration date in `4111 1111 1111 1111 12/28`.
 
+If you set `unmasked_prefix` or `unmasked_suffix`, Relay counts characters in
+the matched span, including separators. If the two counts together cover the
+entire span, the full card number stays visible.
+
 `bearer_token` is heuristic rather than vendor-specific. It can still match
 benign bearer-style values, so prefer a narrower detector when you know the
 credential family.

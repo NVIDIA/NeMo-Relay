@@ -1220,6 +1220,29 @@ fn builtin_mask_with_credit_card_detector_keeps_the_text_around_the_match() {
 }
 
 #[test]
+fn builtin_credit_card_explicit_mask_counts_only_the_card_span() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "mask".into(),
+            detector: Some("credit_card".into()),
+            unmasked_prefix: Some(9),
+            unmasked_suffix: Some(4),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+
+    for text in ["4222222222222", "4222222222222 12/28"] {
+        let input = Json::String(text.into());
+        assert_eq!(
+            backend.sanitize_json_with_change(input.clone()),
+            (input, false)
+        );
+    }
+}
+
+#[test]
 fn builtin_redact_with_credit_card_detector_finds_a_card_after_a_rejected_candidate() {
     let backend = CompiledBuiltinBackend::new(
         BuiltinBackendConfig {
