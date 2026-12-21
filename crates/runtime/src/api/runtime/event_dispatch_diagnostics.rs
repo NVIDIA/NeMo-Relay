@@ -118,7 +118,8 @@ struct Recorder {
 #[derive(Default)]
 struct State {
     recorder: Option<Recorder>,
-    retry_after: Option<Instant>,
+    retry_after: [Option<Instant>; Operation::ALL.len()],
+    component_retry_after: Option<Instant>,
     start_failure_recorded: bool,
     closed: bool,
 }
@@ -172,43 +173,48 @@ impl DispatchDiagnostics {
         }
         let (operation, class, detail) = failure.observation();
         let index = operation as usize;
-        if state
-            .recorder
-            .as_ref()
-            .and_then(|r| r.codes[index])
-            .is_none()
-            && state.retry_after.is_none_or(|deadline| now >= deadline)
-        {
-            state.retry_after = Some(now + ADMISSION_RETRY_INTERVAL);
-            if state.recorder.is_none() {
-                let Ok((owner, component)) = context.register_owned_component(
-                    ComponentRegistration::new("runtime.event_dispatch", &[]),
-                ) else {
-                    return;
-                };
-                state.recorder = Some(Recorder {
-                    owner,
-                    component,
-                    codes: [None; Operation::ALL.len()],
-                });
+        if state.recorder.is_none() {
+            // Even registering the component could evict a retained row.
+            if context.limits().max_extensions == 0 || context.limits().max_counters == 0 {
+                return;
             }
-            if let Some(recorder) = &mut state.recorder {
-                for operation in Operation::ALL {
-                    let code = &mut recorder.codes[operation as usize];
-                    if code.is_none() {
-                        *code = recorder
-                            .component
-                            .register_extension(operation.registration())
-                            .ok()
-                            .flatten();
-                    }
-                }
+            if state
+                .component_retry_after
+                .is_some_and(|deadline| now < deadline)
+            {
+                return;
             }
+            let Ok((owner, component)) = context.register_owned_component(
+                ComponentRegistration::new("runtime.event_dispatch", &[]),
+            ) else {
+                state.component_retry_after = Some(now + ADMISSION_RETRY_INTERVAL);
+                return;
+            };
+            state.recorder = Some(Recorder {
+                owner,
+                component,
+                codes: [None; Operation::ALL.len()],
+            });
         }
 
-        if let Some(recorder) = &state.recorder
-            && let Some(code) = recorder.codes[index]
+        // An unavailable code must not delay a different failure on the same event.
+        let State {
+            recorder,
+            retry_after,
+            ..
+        } = &mut *state;
+        let recorder = recorder.as_mut().expect("dispatch component admitted");
+        if recorder.codes[index].is_none()
+            && retry_after[index].is_none_or(|deadline| now >= deadline)
         {
+            recorder.codes[index] = recorder
+                .component
+                .register_extension(operation.registration())
+                .ok()
+                .flatten();
+            retry_after[index] = Some(now + ADMISSION_RETRY_INTERVAL);
+        }
+        if let Some(code) = recorder.codes[index] {
             let result = recorder.component.record_without_projection_lazy(|| {
                 Observation::extension(
                     code,

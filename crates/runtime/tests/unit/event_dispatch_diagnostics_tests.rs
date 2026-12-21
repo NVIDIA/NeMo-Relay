@@ -51,3 +51,30 @@ fn admission_recovers_after_the_retry_interval_and_closed_generations_are_inert(
     assert_eq!(recovered.events[0].code(), "event_dispatch.start_failed");
     assert_eq!(recovered.events[0].count.get(), 1);
 }
+
+#[test]
+fn one_extension_slot_records_the_first_observed_failure() {
+    let context = Diagnostics::from_settings(
+        Diagnostics::default().source().clone(),
+        DiagnosticsSettings {
+            enabled: true,
+            limits: DiagnosticLimits {
+                max_extensions: 1,
+                ..Default::default()
+            },
+        },
+    )
+    .unwrap();
+    let dispatch = DispatchDiagnostics::new(&context);
+    dispatch.record(Failure::SubscriberPanic);
+    let snapshot = context
+        .snapshot(&Default::default())
+        .unwrap()
+        .to_snapshot()
+        .unwrap();
+    assert_eq!(
+        snapshot.events[0].code(),
+        "event_dispatch.subscriber_callback_failed"
+    );
+    assert_eq!(snapshot.coverage.loss.keys_rejected.value.get(), 0);
+}

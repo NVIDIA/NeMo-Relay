@@ -8,6 +8,17 @@ use crate::{
 };
 use serde_json::{Map, Value as Json};
 
+fn dispatch_context() -> Diagnostics {
+    Diagnostics::from_settings(
+        Diagnostics::default().source().clone(),
+        nemo_relay_diagnostics::DiagnosticsSettings {
+            enabled: true,
+            ..Default::default()
+        },
+    )
+    .unwrap()
+}
+
 struct PoisonedRegistryCleanup;
 
 impl Drop for PoisonedRegistryCleanup {
@@ -31,12 +42,13 @@ fn subscriber_cannot_close_plugin_host() {
     let _guard = crate::test_support::runtime_owner_test_mutex()
         .lock()
         .unwrap_or_else(|error| error.into_inner());
+    let context = dispatch_context();
     let activation = Arc::new(Mutex::new(PluginHostActivation {
         active: true,
         report: PluginHostReport::default(),
         native: None,
         worker: None,
-        dispatch_diagnostics: None,
+        dispatch_diagnostics: attach_dispatch_diagnostics(&context).unwrap(),
         claim: Some(acquire_plugin_host_lease().unwrap()),
     }));
     let callback_activation = Arc::clone(&activation);
@@ -60,7 +72,12 @@ fn subscriber_cannot_close_plugin_host() {
     );
     let mut activation = activation.lock().unwrap();
     assert!(activation.is_active());
+    assert!(matches!(
+        attach_dispatch_diagnostics(&context),
+        Err(nemo_relay_runtime::error::FlowError::AlreadyExists(_))
+    ));
     activation.close().unwrap();
+    assert!(attach_dispatch_diagnostics(&context).unwrap().is_some());
 }
 
 #[test]
@@ -71,6 +88,7 @@ fn unsafe_kind_deregistration_keeps_activation_retryable() {
     let _cleanup = PoisonedRegistryCleanup;
     let claim = acquire_plugin_host_lease().expect("fixture host should acquire the owner");
     let owner_id = claim.owner_id();
+    let context = dispatch_context();
     let mut activation = PluginHostActivation {
         active: true,
         report: PluginHostReport::default(),
@@ -78,7 +96,7 @@ fn unsafe_kind_deregistration_keeps_activation_retryable() {
             "fixture.poisoned",
         )),
         worker: None,
-        dispatch_diagnostics: None,
+        dispatch_diagnostics: attach_dispatch_diagnostics(&context).unwrap(),
         claim: Some(claim),
     };
 
@@ -96,6 +114,10 @@ fn unsafe_kind_deregistration_keeps_activation_retryable() {
     assert!(error.contains("plugin registry lock poisoned"), "{error}");
     assert!(error.contains("activation owner were retained"), "{error}");
     assert!(activation.is_active());
+    assert!(matches!(
+        attach_dispatch_diagnostics(&context),
+        Err(nemo_relay_runtime::error::FlowError::AlreadyExists(_))
+    ));
     assert_eq!(
         *PLUGIN_MUTATION_OWNER.lock().unwrap(),
         PluginMutationOwner::Host(owner_id)
@@ -112,6 +134,7 @@ fn unsafe_kind_deregistration_keeps_activation_retryable() {
         .to_string();
     assert!(retry_error.contains("was not registered"), "{retry_error}");
     assert!(!activation.is_active());
+    assert!(attach_dispatch_diagnostics(&context).unwrap().is_some());
     assert_eq!(
         *PLUGIN_MUTATION_OWNER.lock().unwrap(),
         PluginMutationOwner::Idle
@@ -492,7 +515,7 @@ sha256 = "sha256:000000000000000000000000000000000000000000000000000000000000000
 #[cfg(feature = "__skip-implicit-config")]
 #[test]
 fn static_host_selects_and_closes_dispatch_diagnostics() {
-    use nemo_relay_diagnostics::{DiagnosticQuery, DiagnosticsSettings};
+    use nemo_relay_diagnostics::DiagnosticQuery;
     use nemo_relay_runtime::api::scope::{EmitMarkEventParams, event};
     use nemo_relay_runtime::api::subscriber::{
         deregister_subscriber, flush_subscribers, register_subscriber,
@@ -505,17 +528,7 @@ fn static_host_selects_and_closes_dispatch_diagnostics() {
     let _guard = crate::test_support::runtime_owner_test_mutex()
         .lock()
         .unwrap_or_else(|error| error.into_inner());
-    let new_context = || {
-        Diagnostics::from_settings(
-            Diagnostics::default().source().clone(),
-            DiagnosticsSettings {
-                enabled: true,
-                ..Default::default()
-            },
-        )
-        .unwrap()
-    };
-    let context = new_context();
+    let context = dispatch_context();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -529,6 +542,18 @@ fn static_host_selects_and_closes_dispatch_diagnostics() {
             ))
             .unwrap()
     };
+    let incumbent = attach_dispatch_diagnostics(&Diagnostics::default())
+        .unwrap()
+        .expect("incumbent lease");
+    assert!(matches!(
+        runtime.block_on(initialize_with_diagnostics(
+            PluginConfig::default(),
+            None,
+            &context
+        )),
+        Err(crate::PluginError::Conflict(_))
+    ));
+    drop(incumbent);
     let mut activation = activate(&context);
     let (started, callback_started) = mpsc::channel();
     let (release, callback_release) = mpsc::channel();
@@ -584,7 +609,7 @@ fn static_host_selects_and_closes_dispatch_diagnostics() {
     let (closing, close_started) = mpsc::channel();
     let (closed, close_result) = mpsc::channel();
     let closer = std::thread::spawn(move || {
-        closing.send(()).unwrap();
+        crate::test_support::TEARDOWN_FLUSH_STARTED.set(Some(closing));
         closed.send(activation.close()).unwrap();
     });
     close_started.recv_timeout(TIMEOUT).unwrap();
@@ -606,7 +631,7 @@ fn static_host_selects_and_closes_dispatch_diagnostics() {
     );
     assert!(closed.components[0].closed_at.is_some());
 
-    let replacement = new_context();
+    let replacement = dispatch_context();
     let mut next_host = activate(&replacement);
     assert!(snapshot(&replacement).events.is_empty());
     emit();

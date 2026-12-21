@@ -495,7 +495,9 @@ fn dispatcher_continues_after_subscriber_panic() {
             projection_count.fetch_add(1, Ordering::Relaxed);
         })
         .unwrap();
-    let disabled = attach_dispatch_diagnostics(&Diagnostics::default()).unwrap();
+    let disabled = attach_dispatch_diagnostics(&Diagnostics::default())
+        .unwrap()
+        .expect("dispatch lease");
     emit_mark("panic-isolated");
     flush_subscribers().unwrap();
     assert!(
@@ -689,7 +691,9 @@ fn queued_subscriber_failures_keep_the_original_diagnostics_selection() {
     };
     let first = new_context();
     let replacement = new_context();
-    let first_lease = attach_dispatch_diagnostics(&first).unwrap();
+    let first_lease = attach_dispatch_diagnostics(&first)
+        .unwrap()
+        .expect("dispatch lease");
     let (started_tx, started_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel();
     let release_rx = Mutex::new(release_rx);
@@ -709,7 +713,9 @@ fn queued_subscriber_failures_keep_the_original_diagnostics_selection() {
     started_rx.recv_timeout(Duration::from_secs(2)).unwrap();
     emit_mark("queued-under-first-selection");
     drop(first_lease);
-    let _replacement_lease = attach_dispatch_diagnostics(&replacement).unwrap();
+    let _replacement_lease = attach_dispatch_diagnostics(&replacement)
+        .unwrap()
+        .expect("dispatch lease");
     emit_mark("queued-under-replacement");
     release_tx.send(()).unwrap();
     flush_subscribers().unwrap();

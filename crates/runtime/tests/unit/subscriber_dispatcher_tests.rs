@@ -2230,6 +2230,9 @@ fn sanitizer_runtime_failure_clears_untransformed_event_fields() {
 
 #[test]
 fn synchronous_transform_panics_drop_only_the_current_event() {
+    let _lock = crate::shared_runtime::runtime_owner_test_mutex()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
     let event: crate::api::event::Event = serde_json::from_value(serde_json::json!({
         "kind": "mark",
         "atof_version": "0.1",

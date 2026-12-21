@@ -301,7 +301,8 @@ impl PluginHostActivation {
             "Dynamic plugin activation started"
         );
         let claim = acquire_plugin_host_lease()?;
-        let dispatch_diagnostics = attach_dispatch_diagnostics(&diagnostic_context);
+        let dispatch_diagnostics = attach_dispatch_diagnostics(&diagnostic_context)
+            .map_err(|error| crate::PluginError::Conflict(error.to_string()))?;
 
         // Builtin registration is cached process-wide. It must complete before
         // a dynamic plugin can claim a reserved builtin kind and permanently

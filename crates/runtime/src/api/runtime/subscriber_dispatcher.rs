@@ -619,15 +619,22 @@ mod native {
     /// Delivery captures this selection before it is queued. A disabled host
     /// selection also takes precedence over the standalone process default.
     #[doc(hidden)]
-    pub fn attach_dispatch_diagnostics(context: &Diagnostics) -> Option<DispatchDiagnosticsLease> {
-        let state = diagnostics_process_state()?;
+    /// Returns no lease after fork and an error if another selection is active.
+    pub fn attach_dispatch_diagnostics(
+        context: &Diagnostics,
+    ) -> Result<Option<DispatchDiagnosticsLease>> {
+        let Some(state) = diagnostics_process_state() else {
+            return Ok(None);
+        };
         let diagnostics = Arc::new(DispatchDiagnostics::new(context));
         let mut attached = state.diagnostics.lock().unwrap_or_else(|e| e.into_inner());
         if attached.is_some() {
-            return None;
+            return Err(FlowError::AlreadyExists(
+                "dispatch diagnostics selection".into(),
+            ));
         }
         *attached = Some(Arc::clone(&diagnostics));
-        Some(DispatchDiagnosticsLease { diagnostics })
+        Ok(Some(DispatchDiagnosticsLease { diagnostics }))
     }
 
     impl DispatchGuard {
