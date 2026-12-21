@@ -61,7 +61,9 @@ export function evictExpiredRecords<T extends TimestampedRecord>(
 
 /** Return wall-clock microseconds for NeMo Relay span APIs. */
 export function nowMicros(): number {
-  return Date.now() * 1000;
+  // Model spans may be emitted after their tools. Keep sub-millisecond
+  // ordering so a fast tool cannot sort after the next model completion.
+  return Math.round((performance.timeOrigin + performance.now()) * 1000);
 }
 
 /** Infer a start timestamp when OpenClaw gives end time plus duration. */

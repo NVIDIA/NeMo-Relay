@@ -135,6 +135,22 @@ fn test_decode_full_response() {
 }
 
 #[test]
+fn chat_cache_writes_are_part_of_prompt_tokens() {
+    let mut response = full_chat_response();
+    response["usage"]["cache_write_tokens"] = json!(3);
+    for (reads, expected) in [(json!(5), Some(1)), (Json::Null, Some(6)), (json!(7), None)] {
+        response["usage"]["prompt_tokens_details"]["cached_tokens"] = reads;
+        let usage = OpenAIChatCodec
+            .decode_response(&response)
+            .unwrap()
+            .usage
+            .unwrap();
+        assert_eq!(usage.cache_write_total(), Some(3));
+        assert_eq!(usage.uncached_input_tokens, expected);
+    }
+}
+
+#[test]
 fn test_decode_response_cached_tokens() {
     let codec = OpenAIChatCodec;
     let response = json!({

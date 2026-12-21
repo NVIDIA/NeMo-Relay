@@ -38,6 +38,8 @@ export type EnsureSessionInput = SessionLookupInput & {
   source: 'session_start' | 'lazy_session';
   resumedFrom?: string | undefined;
   timestamp?: number | undefined;
+  /** Hook arrival time when the span starts earlier than the hook. */
+  observedAtMs?: number;
   deferRootOpen?: boolean | undefined;
 };
 
@@ -53,13 +55,7 @@ export type SessionState = {
   resumedFrom?: string;
   finalOutput?: JsonRecord;
   trajectoryReplayedRuns?: Set<string>;
-  hookLlmOutputReplayCounts?: Map<string, number>;
-  agentRunInputSnapshots?: Map<
-    string,
-    { historyMessageCount: number; historyMessages: unknown[]; observedAtMs: number; prompt: string }
-  >;
-  messageWrites?: unknown[];
-  assistantMessageWrites?: AssistantMessageRecord[];
+  turns?: Map<string, ReplayTurn>;
   stack: ReturnType<NemoRelayRuntimeModule['createScopeStack']>;
   rootHandle?: ReturnType<NemoRelayRuntimeModule['pushScope']>;
   /** Shared closure retained while subscriber delivery is pending. */
@@ -99,16 +95,20 @@ export type LlmInputRecord = {
   placeholderRequest?: boolean | undefined;
 };
 
+export type ReplayTurn = {
+  input?: LlmInputRecord;
+  directOutput: boolean;
+  history: unknown[];
+  pending: AssistantMessageRecord[];
+};
+
 export type AssistantMessageRecord = {
-  sessionOwnerKey: string;
   provider: string;
   model: string;
   assistantTexts: string[];
   assistantToolCalls: unknown[];
   historyMessages: unknown[];
-  prompt: string;
   observedAtMs: number;
-  replayed: boolean;
   usage?: unknown;
 };
 

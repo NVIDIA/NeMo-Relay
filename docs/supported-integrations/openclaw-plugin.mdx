@@ -42,7 +42,9 @@ Optional:
 
 Install OpenClaw separately. The Relay package uses the API supplied by
 the running host. Its build and unit tests use local TypeScript definitions
-and require no OpenClaw packages.
+and require no OpenClaw packages. In gateway testing, 2026.9.3 delivered
+session events but skipped model hooks. Verify that `llmSpansReplayed`
+increases after a test conversation.
 
 ## Install
 
@@ -184,7 +186,9 @@ do not use, or set their `enabled` fields to `false`.
   replayed NeMo Relay events, while request-rewrite features such as adaptive
   hints require a managed execution path.
 - `config.capture` controls prompt, response, tool argument, and tool result
-  capture. Tool arguments and tool results are stripped by default because they
+  capture. By default, both direct and reconstructed requests include system
+  instructions. Set `config.capture.includePrompts` to `false` to omit system
+  instructions and user prompts. Tool arguments and tool results are stripped by default because they
   often contain user data, local paths, tokens, or large payloads.
 - `config.correlation` controls bounded in-memory hook correlation. By default,
   the plugin waits 250 ms for a matching `llm_input` after an `llm_output`,
@@ -312,6 +316,46 @@ and makes current fidelity boundaries explicit.
 When OpenClaw provides usage data, the plugin maps input, output, total, cache
 read, and cache write fields into OpenInference token-count attributes, and
 maps explicit cost fields into OpenInference cost attributes.
+
+## Upgrade Replay Consumers to 1.1
+
+Starting in `nemo-relay-openclaw@1.1.0`, both `llm_output` and
+`before_message_write` produce OpenAI Chat-compatible messages, regardless of
+the original provider. The plugin reconstructs these messages from hooks.
+The model still receives the original OpenClaw request.
+
+Review queries on raw ATOF events and OpenTelemetry attributes before upgrading.
+The event envelope and plugin configuration stay the same.
+
+| Replay field | 1.0 | 1.1 |
+| --- | --- | --- |
+| Current prompt and system instructions | `data.content.prompt` and `data.content.systemPrompt` | User and system entries in `data.content.messages` |
+| Assistant text | `data.content` on the end event | `data.choices[0].message.content` |
+| Tool calls | `data.tool_calls` | `data.choices[0].message.tool_calls` with a function name and JSON-encoded arguments |
+| Timing and outcome | `data.openclaw.duration_ms` and `data.openclaw.outcome` | `metadata.durationMs` and `metadata.outcome` |
+| Usage | `data.usage` | `data.usage` |
+
+Tool-only replies have null content. Read tool names from `function.name`
+and match results by call ID. When `capture.includeResponses` is false, the
+plugin also omits assistant prose from history and session finalization.
+Tool capture has separate controls. Leave `stripToolArgs` and
+`stripToolResults` enabled unless you need the values.
+
+### Check PII Redaction Paths
+
+Review both inline and inherited [PII profiles](/configure-plugins/pii-redaction/configuration).
+For a builtin profile using `openai_chat`, select `/messages/*/content` for
+history and `/choices/*/message/content` for replies in `target_path_globs`.
+Keep `/content` in `target_paths` for session output. A rule that selects
+only `/content` misses the nested reply. A rule that selects only
+`/messages/*/content/*/text` misses string content.
+
+If you capture arguments, include both
+`/choices/*/message/tool_calls/*/function/arguments` and
+`/messages/*/tool_calls/*/function/arguments`. Cover the separate tool span
+using paths for its parameters, such as `/path` for a file path.
+Check both ATOF and ATIF with distinct synthetic values in text and arguments
+before collecting sensitive conversations.
 
 ## Troubleshooting
 

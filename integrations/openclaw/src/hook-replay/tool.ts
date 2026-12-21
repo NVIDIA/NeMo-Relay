@@ -30,6 +30,7 @@ export function replayAfterToolCall(
     agentId: ctx.agentId,
     source: 'lazy_session',
     timestamp: sessionTimestamp,
+    observedAtMs: endMicros / 1000,
   });
 
   const blockedDetails = blockedToolDetails(event, { runId: event.runId ?? ctx.runId });
@@ -97,7 +98,7 @@ export function replayAfterToolCall(
       null,
       metadata,
       event.toolCallId ?? ctx.toolCallId ?? null,
-      startMicrosFromDuration(endMicros, event.durationMs),
+      sessionTimestamp,
     );
     manager.nf.toolCallEnd(handle, { result: endPayload }, null, metadata, endMicros);
     manager.state.counters.toolSpansReplayed += 1;

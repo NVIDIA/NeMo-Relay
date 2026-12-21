@@ -85,6 +85,28 @@ const components = [
       atof: { enabled: true, sinks: [{ type: 'file', output_directory: home, filename: 'events.jsonl' }] },
     },
   },
+  {
+    kind: 'pii_redaction',
+    enabled: true,
+    config: {
+      version: 1,
+      codec: 'openai_chat',
+      profiles: [
+        {
+          mode: 'builtin',
+          enabled: true,
+          priority: 90,
+          builtin: {
+            action: 'redact',
+            detector: 'email',
+            replacement: '[REDACTED]',
+            target_paths: ['/content'],
+            target_path_globs: ['/messages/*/content', '/choices/*/message/content'],
+          },
+        },
+      ],
+    },
+  },
 ];
 const config = {
   update: { checkOnStart: false },
@@ -179,13 +201,17 @@ try {
   clearTimeout(timeout);
   assert.equal(code, 0);
   const raw = await readFile(path.join(home, 'events.jsonl'), 'utf8');
+  assert.doesNotMatch(raw, /reader@example.org/);
   assert.ok(raw.trim(), 'expected ATOF events');
   const ends = raw
     .trim()
     .split('\n')
     .map((line) => JSON.parse(line))
     .filter((e) => e.category === 'llm' && e.scope_category === 'end');
-  assert.deepEqual(ends.map((end) => end.data?.content), ['Hello reader@example.org']);
+  assert.deepEqual(
+    ends.map((e) => e.data?.choices[0].message.content),
+    ['Hello [REDACTED]'],
+  );
 } catch (error) {
   console.error(logs.replaceAll(token, '[token]'));
   throw new Error(String(error).replaceAll(token, '[token]'));

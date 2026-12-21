@@ -136,6 +136,6 @@ function normalizeJsonValue(value: unknown, seen: WeakSet<object>): JsonValue {
 }
 
 /** Narrow unknown values to plain records for payload traversal. */
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

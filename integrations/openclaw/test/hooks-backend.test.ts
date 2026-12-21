@@ -1272,11 +1272,14 @@ function assertNoOverclaimedHookMetadata(metadata: unknown): void {
 
 function withMockedNow<T>(values: number[], fn: () => T): T {
   const originalNow = Date.now;
+  const performanceNow = performance.now;
+  performance.now = () => Date.now() - performance.timeOrigin;
   let index = 0;
   Date.now = () => values[Math.min(index++, values.length - 1)] ?? originalNow();
   try {
     return fn();
   } finally {
+    performance.now = performanceNow;
     Date.now = originalNow;
   }
 }
