@@ -520,7 +520,9 @@ where the signal is `traces`, `logs`, or `metrics`. Automatic and explicit
 OpenTelemetry destinations share a component for each signal in the same
 activation. The `exporter_delivery` codes identify the failed operation.
 They count one failed operation per attempt. ATOF `events_dropped` counts
-permanently discarded events, and OpenTelemetry `items_rejected` counts
+permanently discarded events, including the event that fails to serialize or
+write and subsequent events discarded by that sink before shutdown.
+OpenTelemetry `items_rejected` counts
 rejected items in decoded successful OTLP/HTTP responses. Those item counts
 have different units from attempt counts.
 

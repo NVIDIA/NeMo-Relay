@@ -491,15 +491,32 @@ impl AtofExporter {
             let Ok(mut state) = state.lock() else {
                 return;
             };
-            if state.closed || state.last_error.is_some() {
+            if state.closed {
                 return;
             }
-            let Ok(value) = event.try_to_json_value() else {
+            if state.last_error.is_some() {
                 diagnostics.record_delivery(
+                    Operation::DropEvents,
+                    FailureClass::InvalidState,
+                    "ATOF event discarded after a previous sink failure",
+                    1,
+                );
+                return;
+            }
+            let record_failure = |operation, class, detail| {
+                diagnostics.record_delivery(operation, class, detail, 1);
+                diagnostics.record_delivery(
+                    Operation::DropEvents,
+                    class,
+                    "ATOF event discarded because serialization or writing failed",
+                    1,
+                );
+            };
+            let Ok(value) = event.try_to_json_value() else {
+                record_failure(
                     Operation::Serialize,
                     FailureClass::ExecutionFailed,
                     "Could not serialize the ATOF event",
-                    1,
                 );
                 state.last_error = Some("failed to serialize ATOF event".to_string());
                 return;
@@ -519,7 +536,7 @@ impl AtofExporter {
                         "Could not append the ATOF event to the local file",
                     ),
                 };
-                diagnostics.record_delivery(operation, class, detail, 1);
+                record_failure(operation, class, detail);
                 state.last_error = Some(error.to_string());
                 return;
             }
@@ -527,11 +544,10 @@ impl AtofExporter {
                 return;
             }
             let Ok(raw_json) = serde_json::to_string(&value) else {
-                diagnostics.record_delivery(
+                record_failure(
                     Operation::Serialize,
                     FailureClass::ExecutionFailed,
                     "Could not serialize the ATOF event",
-                    1,
                 );
                 state.last_error = Some("failed to serialize ATOF event".to_string());
                 return;

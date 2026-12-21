@@ -1862,7 +1862,7 @@ fn canonical_atof_file_failure_is_counted_at_write_and_survives_teardown() {
     let delivery = DeliveryDiagnostics::with_context(
         Some(&service),
         "observability.atof.delivery",
-        &[Operation::Write],
+        &[Operation::Write, Operation::DropEvents],
     );
     let exporter = AtofExporter::new_with_plaintext_policy(
         AtofExporterConfig::new()
@@ -1890,6 +1890,7 @@ fn canonical_atof_file_failure_is_counted_at_write_and_survives_teardown() {
         exporter.shutdown(),
         Err(AtofExporterError::StoredFailure { .. })
     ));
+    subscriber(&make_mark_event("after shutdown"));
     drop(subscriber);
     drop(exporter);
     let snapshot = service
@@ -1897,7 +1898,15 @@ fn canonical_atof_file_failure_is_counted_at_write_and_survives_teardown() {
         .unwrap()
         .to_snapshot()
         .unwrap();
-    assert_eq!(snapshot.events.len(), 1);
+    assert_eq!(snapshot.events.len(), 3);
+    for (event, class) in snapshot.events[1..]
+        .iter()
+        .zip([expected_class, "invalid_state"])
+    {
+        assert_eq!(event.code(), "exporter_delivery.events_dropped");
+        assert_eq!(event.classification.failure_class(), Some(class));
+        assert_eq!(event.count.get(), 1);
+    }
     assert_eq!(
         snapshot.events[0].code(),
         "exporter_delivery.file_write_failed"
