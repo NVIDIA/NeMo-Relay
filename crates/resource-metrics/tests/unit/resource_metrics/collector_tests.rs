@@ -432,3 +432,38 @@ fn exit_errors_do_not_include_generic_invalid_input_or_permission_failures() {
         windows_sys::Win32::Foundation::ERROR_INVALID_PARAMETER as i32
     )));
 }
+
+#[test]
+fn process_discovery_failure_retains_non_process_measurements() {
+    for scope in [
+        super::ResourceMeasurementScope::ProcessTree,
+        super::ResourceMeasurementScope::Global,
+    ] {
+        let target = super::current_process_target(scope).unwrap();
+        let mut config = crate::config::ResourceMetricsConfig::default();
+        config.cpu.enabled = true;
+        config.memory.enabled = true;
+        config.process.enabled = true;
+        let mut saw = None;
+        let collected = super::collect_with_discovery(
+            &target,
+            &config,
+            &mut super::SamplingState::default(),
+            |_target, needs_process_ids| {
+                assert!(needs_process_ids);
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::PermissionDenied,
+                    "private process discovery error",
+                ))
+            },
+            |issue| saw = Some(issue),
+        );
+        assert_eq!(saw, Some(super::CollectionIssue::PermissionDenied));
+        assert!(collected.successful);
+        assert!(collected.snapshot.process_sampling.is_none());
+        let memory = collected.snapshot.memory.unwrap();
+        assert!(memory.resident.is_none());
+        #[cfg(any(target_os = "linux", target_os = "macos", windows))]
+        assert!(memory.system_total.is_some());
+    }
+}

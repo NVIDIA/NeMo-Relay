@@ -83,6 +83,132 @@ fn builtin_ipv6_detector_covers_embedded_ipv4_addresses() {
 }
 
 #[test]
+fn builtin_url_detector_leaves_trailing_punctuation_in_the_text() {
+    let backend = |action: &str, replacement: Option<&str>| {
+        CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: action.into(),
+                detector: Some("url".into()),
+                replacement: replacement.map(Into::into),
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap()
+    };
+    let redact = backend("redact", None);
+    let mask = backend("mask", None);
+    let wrap = backend("regex_replace", Some("<$0>"));
+
+    for (input, redacted, masked, wrapped) in [
+        (
+            "Read [the guide](https://example.com/guide) first.",
+            "Read [the guide]([REDACTED]) first.",
+            "Read [the guide](https://example.com/*) first.",
+            "Read [the guide](<https://example.com/guide>) first.",
+        ),
+        (
+            "Get https://example.com/file.zip. Then unzip it.",
+            "Get [REDACTED]. Then unzip it.",
+            "Get https://example.com/*. Then unzip it.",
+            "Get <https://example.com/file.zip>. Then unzip it.",
+        ),
+        (
+            "Mirrors: https://a.example.com/x, https://b.example.com/y; done",
+            "Mirrors: [REDACTED], [REDACTED]; done",
+            "Mirrors: https://a.example.com/*, https://b.example.com/*; done",
+            "Mirrors: <https://a.example.com/x>, <https://b.example.com/y>; done",
+        ),
+        (
+            "Did you open 'https://example.com/a?' yet",
+            "Did you open '[REDACTED]?' yet",
+            "Did you open 'https://example.com/*?' yet",
+            "Did you open '<https://example.com/a>?' yet",
+        ),
+        // A `)` that closes a `(` inside the URL belongs to the URL.
+        (
+            "See (https://en.wikipedia.org/wiki/Rust_(programming_language)).",
+            "See ([REDACTED]).",
+            "See (https://en.wikipedia.org/*).",
+            "See (<https://en.wikipedia.org/wiki/Rust_(programming_language)>).",
+        ),
+        // Punctuation inside the URL stays in the match.
+        (
+            "https://example.com/a.b,c;d!e?f=g'h end",
+            "[REDACTED] end",
+            "https://example.com/* end",
+            "<https://example.com/a.b,c;d!e?f=g'h> end",
+        ),
+        // A `)` that closes a later `(` stays, whatever came before it.
+        (
+            "https://x/a)b(c) end",
+            "[REDACTED] end",
+            "https://x/* end",
+            "<https://x/a)b(c)> end",
+        ),
+        (
+            "https://example.com/)(a) end",
+            "[REDACTED] end",
+            "https://example.com/* end",
+            "<https://example.com/)(a)> end",
+        ),
+        // Punctuation before a trimmed `)` is trimmed too.
+        (
+            "(see https://example.com/a.) next",
+            "(see [REDACTED].) next",
+            "(see https://example.com/*.) next",
+            "(see <https://example.com/a>.) next",
+        ),
+        // At least one character after `://` stays in the match.
+        (
+            "https://x. end",
+            "[REDACTED]. end",
+            "https://x. end",
+            "<https://x>. end",
+        ),
+    ] {
+        let input = Json::String(input.into());
+        assert_eq!(
+            redact.sanitize_json_with_change(input.clone()).0,
+            Json::String(redacted.into()),
+            "redact: {input}"
+        );
+        assert_eq!(
+            mask.sanitize_json_with_change(input.clone()).0,
+            Json::String(masked.into()),
+            "mask: {input}"
+        );
+        assert_eq!(
+            wrap.sanitize_json_with_change(input.clone()).0,
+            Json::String(wrapped.into()),
+            "regex_replace: {input}"
+        );
+    }
+}
+
+#[test]
+fn builtin_url_detector_trims_a_long_run_of_closing_parentheses() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "redact".into(),
+            detector: Some("url".into()),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+    let closing = ")".repeat(40_000);
+
+    // Every `)` is unmatched, so all of them stay in the text.
+    assert_eq!(
+        backend
+            .sanitize_json_with_change(Json::String(format!("https://x/{closing}")))
+            .0,
+        Json::String(format!("[REDACTED]{closing}"))
+    );
+}
+
+#[test]
 fn change_tracking_distinguishes_a_removed_key_from_an_already_null_slot() {
     for (path, input, expected, changed) in [
         (

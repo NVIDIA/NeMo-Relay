@@ -356,3 +356,18 @@ fn a_missing_sign_in_is_an_unauthorized_response_that_names_the_fix() {
     assert_eq!(error.log_kind(), "sign_in_required");
     assert!(error.to_string().contains("nemo-relay auth login"));
 }
+
+#[tokio::test]
+async fn upstream_errors_do_not_render_their_url() {
+    let error = reqwest::Client::new()
+        .get("http://127.0.0.1:9/v1beta/models/gemini-2.5-flash:generateContent?key=review-fake")
+        .send()
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("review-fake"));
+
+    let rendered = CliError::from(error).to_string();
+
+    assert!(!rendered.contains("review-fake"), "{rendered}");
+    assert!(!rendered.contains("127.0.0.1:9"), "{rendered}");
+}
