@@ -289,6 +289,24 @@ that the host application started for other work. In the CLI, explicitly
 selecting `process_tree` measures the launched agent process and its active
 descendants. The runtime chooses the process ID; plugin configuration does not.
 
+### Inspect polling failures
+
+When [Relay diagnostics](/operate-and-troubleshoot/diagnostics) and resource
+metrics polling are enabled, select the component key `resource_metrics.polling`
+to inspect polling failures.
+
+| Code | Operation |
+| --- | --- |
+| `resource_metrics.poll_failed` | Collect a periodic snapshot when the poll cannot produce a result. |
+| `resource_metrics.process_discovery_failed` | Discover processes for a periodic snapshot. Independent measurements can still reach subscribers. |
+| `resource_metrics.polling_thread_panicked` | Join a polling thread that exited with a panic. |
+
+Each accepted observation describes its operation and cause without including
+process identifiers or raw error text. Expected waits for a CLI-owned target,
+rate warm-up, and feature-level measurement availability use their ordinary
+sampling behavior.
+
+
 ## Collect One Snapshot
 
 Activate the `resource_metrics` component before collecting. Polling can stay
