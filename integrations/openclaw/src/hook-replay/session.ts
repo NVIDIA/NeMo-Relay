@@ -8,19 +8,20 @@
  * requester key, or child key depending on the hook. This module canonicalizes
  * those identifiers and owns the root `openclaw.session` scope lifecycle.
  */
+import type { ReplayOutput } from './messages.js';
 import type { NemoRelayHookBackendConfig } from '../config.js';
 import {
   evictExpiredRecords,
   tupleKey as tupleKeyFromCorrelation,
 } from './correlation.js';
 import type {
-  PluginHookAgentContext,
   PluginHookLlmOutputEvent,
   PluginHookModelCallEndedEvent,
 } from '../openclaw-hook-types.js';
 import type { PluginLogger } from '../openclaw-api.js';
 import type { JsonObject as JsonRecord } from 'nemo-relay-node/typed';
 import type { NemoRelayRuntimeModule } from '../modules.js';
+import { type PendingEmission, RunReplay } from './run.js';
 import { toJsonRecord } from './marks.js';
 
 export type SessionLookupInput = {
@@ -53,9 +54,7 @@ export type SessionState = {
   agentId?: string;
   source: 'session_start' | 'lazy_session';
   resumedFrom?: string;
-  finalOutput?: JsonRecord;
-  trajectoryReplayedRuns?: Set<string>;
-  turns?: Map<string, ReplayTurn>;
+  replay: RunReplay;
   stack: ReturnType<NemoRelayRuntimeModule['createScopeStack']>;
   rootHandle?: ReturnType<NemoRelayRuntimeModule['pushScope']>;
   /** Shared closure retained while subscriber delivery is pending. */
@@ -76,7 +75,6 @@ export type PendingLlmOutputRecord = {
   provider: string;
   model: string;
   event: PluginHookLlmOutputEvent;
-  ctx: PluginHookAgentContext;
   observedAtMs: number;
   timer?: ReturnType<typeof setTimeout> | undefined;
 };
@@ -97,7 +95,11 @@ export type LlmInputRecord = {
 
 export type ReplayTurn = {
   input?: LlmInputRecord;
-  directOutput: boolean;
+  delivery?: 'tool' | 'answer';
+  finalization?: PendingEmission;
+  fifoIncomplete?: boolean;
+  deferredAnswer?: { event: ReplayOutput; input: LlmInputRecord };
+  unmatchedDirect: Array<{ provider: string; model: string; timed: boolean; hasTools: boolean }>;
   history: unknown[];
   pending: AssistantMessageRecord[];
 };
@@ -105,8 +107,10 @@ export type ReplayTurn = {
 export type AssistantMessageRecord = {
   provider: string;
   model: string;
+  provenance?: Pick<PluginHookLlmOutputEvent, 'resolvedRef' | 'harnessId'>;
   assistantTexts: string[];
   assistantToolCalls: unknown[];
+  hasTools: boolean;
   historyMessages: unknown[];
   observedAtMs: number;
   usage?: unknown;
@@ -320,6 +324,7 @@ export function ensureSession(manager: SessionManager, input: EnsureSessionInput
 
   const stack = manager.nf.createScopeStack();
   const session: SessionState = {
+    replay: new RunReplay(manager.config.correlation.maxRecordsPerKey),
     ownerKey,
     sessionId: resolvedInput.sessionId ?? ownSessionKey(resolvedInput) ?? resolvedInput.runId ?? ownerKey,
     source: resolvedInput.source,
@@ -515,6 +520,7 @@ export function materializeSessionRoot(manager: SessionManager, session: Session
   for (const pending of pendingEmits) {
     manager.emitCapturedUnderSession(pending.label, session, pending.emit);
   }
+  session.replay.discardUnsent();
 }
 
 /** Cancel timers that would otherwise replay late LLM outputs after session close. */

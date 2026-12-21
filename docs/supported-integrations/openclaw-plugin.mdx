@@ -291,7 +291,7 @@ features such as adaptive hints require a managed execution path.
 | `llm_input` / `llm_output` | Replays direct LLM spans when request and response hooks can be paired safely. |
 | `before_message_write` | Records assistant turns for ordered LLM replay when provider timing can be paired later. |
 | `after_tool_call` | Replays successful tool calls as tool spans; blocked tools emit marks. |
-| `agent_end` | Emits an agent lifecycle mark, flushes recorded assistant-turn LLM spans, and preserves the final assistant answer as the session output. |
+| `agent_end` | Emits an agent lifecycle mark, finalizes recorded model attempts, and keeps the last answer across unrelated empty endings. A failed new request can replace the answer with error status. |
 | `before_agent_finalize` | Preserves the last assistant message as fallback session output and emits a lifecycle mark without mutating the finalization payload. |
 | `subagent_spawned` / `subagent_ended` | Emits subagent lifecycle marks and nests child subagent session scopes under the requester session when stable lineage is available. |
 
