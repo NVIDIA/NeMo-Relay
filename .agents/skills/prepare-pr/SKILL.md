@@ -78,7 +78,10 @@ bot-generated summaries when editing.
 - `#### Details` with key changes and non-obvious decisions. Flag breaking
   changes, migration steps, and Sonar suppressions when applicable.
 - `#### Testing` with checks run, results, and relevant omissions
-- `#### AI Assistance` with the tools used and what each did, or `None` if unused
+- `#### AI Assistance` with the tools used and what each did, or `None` if unused.
+  Optionally include `##### Usage` for models, input and output tokens, and
+  cost with currency attributable to this PR. Omit unknown fields and label
+  estimates.
 - `#### Where should the reviewer start?` with the most useful file, test, or
   design decision. Include dependencies and review order for stacked PRs.
 - `#### Related Issues` with a template action keyword and GitHub issue or

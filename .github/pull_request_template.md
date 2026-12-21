@@ -20,6 +20,16 @@ suppressions when applicable. -->
 <!-- Identify AI tools used and describe the extent of assistance.
 Write "None" if no AI tools were used. -->
 
+<!-- Optional for this PR. Copy the subsection below into the description
+when useful. Omit unavailable fields and label estimates.
+
+##### Usage
+
+- Models:
+- Tokens (input / output):
+- Cost (include currency):
+-->
+
 #### Where should the reviewer start?
 
 <!-- Point to the most important file, test, or design decision.
