@@ -34,7 +34,7 @@ use super::component::{
     BuiltinBackendConfig, DEFAULT_CUSTOM_MARK_PAYLOAD_POLICY,
     validate_metric_string_attribute_allowlist,
 };
-use super::detectors::{BuiltinDetector, phone_timestamp_spans, url_match_len};
+use super::detectors::{BuiltinDetector, luhn_card_spans, phone_timestamp_spans, url_match_len};
 use super::publication_diagnostics::{Direction, Omission, PublicationDiagnostics};
 use super::trajectory::{CustomMarkPayloadPolicy, TrajectorySanitizer, is_relay_metric_mark};
 
@@ -350,7 +350,8 @@ enum BuiltinAction {
 #[derive(Clone)]
 struct BuiltinMatcher {
     regex: Arc<Regex>,
-    /// The detector the pattern came from. It selects the phone and URL boundary handling.
+    /// The detector the pattern came from. It selects the phone, URL and credit card
+    /// boundary handling.
     detector: Option<BuiltinDetector>,
 }
 
@@ -371,14 +372,30 @@ impl BuiltinMatcher {
         }
     }
 
+    fn credit_card_spans(&self, segment: &str) -> impl Iterator<Item = Range<usize>> {
+        self.regex.find_iter(segment).flat_map(|matched| {
+            luhn_card_spans(matched.as_str())
+                .into_iter()
+                .map(move |span| matched.start() + span.start..matched.start() + span.end)
+        })
+    }
+
     fn replace_all(&self, text: &str, mut replacement: impl FnMut(&str) -> String) -> String {
         self.replace_unprotected(text, |segment, output| {
             let mut cursor = 0;
-            for matched in self.regex.find_iter(segment) {
-                let range = self.match_range(&matched);
-                output.push_str(&segment[cursor..range.start]);
-                output.push_str(&replacement(&segment[range.clone()]));
-                cursor = range.end;
+            if self.detector == Some(BuiltinDetector::CreditCard) {
+                for range in self.credit_card_spans(segment) {
+                    output.push_str(&segment[cursor..range.start]);
+                    output.push_str(&replacement(&segment[range.clone()]));
+                    cursor = range.end;
+                }
+            } else {
+                for matched in self.regex.find_iter(segment) {
+                    let range = self.match_range(&matched);
+                    output.push_str(&segment[cursor..range.start]);
+                    output.push_str(&replacement(&segment[range.clone()]));
+                    cursor = range.end;
+                }
             }
             output.push_str(&segment[cursor..]);
         })
@@ -387,23 +404,36 @@ impl BuiltinMatcher {
     fn replace_all_expanded(&self, text: &str, replacement: &str) -> String {
         self.replace_unprotected(text, |segment, output| {
             let mut cursor = 0;
-            for captures in self.regex.captures_iter(segment) {
-                let matched = captures
-                    .get(0)
-                    .expect("regular-expression captures always include the full match");
-                let range = self.match_range(&matched);
-                output.push_str(&segment[cursor..range.start]);
-                if range == matched.range() {
-                    captures.expand(replacement, output);
-                } else {
-                    // Only a `url` match is shortened, and its pattern has no capture groups,
-                    // so `$0` is the one group to expand.
+            if self.detector == Some(BuiltinDetector::CreditCard) {
+                // The `credit_card` pattern has no capture groups, so `$0` is the one group
+                // to expand, from the accepted span.
+                for range in self.credit_card_spans(segment) {
+                    output.push_str(&segment[cursor..range.start]);
                     WHOLE_MATCH
                         .captures(&segment[range.clone()])
                         .expect("the whole-match pattern matches any string")
                         .expand(replacement, output);
+                    cursor = range.end;
                 }
-                cursor = range.end;
+            } else {
+                for captures in self.regex.captures_iter(segment) {
+                    let matched = captures
+                        .get(0)
+                        .expect("regular-expression captures always include the full match");
+                    let range = self.match_range(&matched);
+                    output.push_str(&segment[cursor..range.start]);
+                    if range == matched.range() {
+                        captures.expand(replacement, output);
+                    } else {
+                        // Only a `url` match is shortened, and its pattern has no capture groups,
+                        // so `$0` is the one group to expand.
+                        WHOLE_MATCH
+                            .captures(&segment[range.clone()])
+                            .expect("the whole-match pattern matches any string")
+                            .expand(replacement, output);
+                    }
+                    cursor = range.end;
+                }
             }
             output.push_str(&segment[cursor..]);
         })

@@ -1169,3 +1169,267 @@ fn anthropic_wrapped_content_uses_logical_and_stored_selectors_once() {
     }
     assert_eq!(edited.content, expected);
 }
+
+#[test]
+fn luhn_card_spans_finds_card_numbers_and_rejects_other_digits() {
+    for (input, expected) in [
+        ("4111111111111111", 0..16),
+        ("4111 1111 1111 1111", 0..19),
+        ("3782-822463-10005", 0..17),
+        ("6011000990139424", 0..16),
+        ("4111 1111 1111 1111 12", 0..19),
+        ("12 4111 1111 1111 1111", 3..22),
+    ] {
+        let spans = luhn_card_spans(input);
+        assert_eq!(spans.len(), 1, "input: {input}");
+        assert_eq!(spans[0], expected, "input: {input}");
+    }
+    for other in ["4111111111111112", "1765843200000", "1450129387612340225"] {
+        assert!(luhn_card_spans(other).is_empty(), "value: {other}");
+    }
+}
+
+#[test]
+fn builtin_mask_with_credit_card_detector_keeps_the_text_around_the_match() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "mask".into(),
+            detector: Some("credit_card".into()),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+
+    let card = ["4111", "1111", "1111", "1111"].join("-");
+    let input = Json::String(format!("paid with {card}- refund at 1765843200000"));
+    assert_eq!(
+        backend.sanitize_json_with_change(input),
+        (
+            Json::String("paid with ****-****-****-1111- refund at 1765843200000".into()),
+            true
+        )
+    );
+
+    let card = ["4111", "1111", "1111", "1111"].join(" ");
+    let input = Json::String(format!("card {card} 12/28"));
+    assert_eq!(
+        backend.sanitize_json_with_change(input),
+        (Json::String("card **** **** **** 1111 12/28".into()), true)
+    );
+}
+
+#[test]
+fn builtin_credit_card_explicit_mask_counts_only_the_card_span() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "mask".into(),
+            detector: Some("credit_card".into()),
+            unmasked_prefix: Some(9),
+            unmasked_suffix: Some(4),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+
+    for text in ["4222222222222", "4222222222222 12/28"] {
+        let input = Json::String(text.into());
+        assert_eq!(
+            backend.sanitize_json_with_change(input.clone()),
+            (input, false)
+        );
+    }
+}
+
+#[test]
+fn builtin_redact_with_credit_card_detector_finds_a_card_after_a_rejected_candidate() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "redact".into(),
+            detector: Some("credit_card".into()),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+
+    // The first candidate, `1234 4111 1111 1111`, fails the checksum. The card starts at
+    // its second digit group and ends past it.
+    let card = ["4111", "1111", "1111", "1111"].join(" ");
+    let input = Json::String(format!("ref 1234 {card} done"));
+    assert_eq!(
+        backend.sanitize_json_with_change(input),
+        (Json::String("ref 1234 [REDACTED] done".into()), true)
+    );
+}
+
+#[test]
+fn builtin_credit_card_detector_finds_a_card_right_after_a_narrowed_one() {
+    // `4222222222222` is a valid 13-digit number. The first candidate takes it plus the next
+    // group, so the search must resume where the narrowed card ends.
+    let input = "4222222222222 4111 1111 1111 1111";
+    for (action, replacement, expected) in [
+        ("redact", None, "[REDACTED] [REDACTED]".to_string()),
+        (
+            "regex_replace",
+            Some("<card:${0}>"),
+            "<card:4222222222222> <card:4111 1111 1111 1111>".to_string(),
+        ),
+    ] {
+        let backend = CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: action.into(),
+                detector: Some("credit_card".into()),
+                replacement: replacement.map(Into::into),
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            backend.sanitize_json_with_change(Json::String(input.into())),
+            (Json::String(expected), true),
+            "{action}"
+        );
+    }
+}
+
+#[test]
+fn builtin_credit_card_merges_overlapping_valid_numbers() {
+    // The first two groups and the last four both pass Luhn. Masking the first
+    // match alone would leave its last four digits and the entire second card visible.
+    let input = "ref 0000000000008 4111 1111 1111 1111.";
+    for (action, replacement, expected) in [
+        ("redact", None, "ref [REDACTED]."),
+        ("mask", None, "ref ************* **** **** **** 1111."),
+        (
+            "regex_replace",
+            Some("<$0>"),
+            "ref <0000000000008 4111 1111 1111 1111>.",
+        ),
+    ] {
+        let backend = CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: action.into(),
+                detector: Some("credit_card".into()),
+                replacement: replacement.map(Into::into),
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            backend.sanitize_json_with_change(Json::String(input.into())),
+            (Json::String(expected.into()), true),
+            "{action}"
+        );
+    }
+}
+
+#[test]
+fn builtin_credit_card_never_skips_a_card_after_a_four_digit_group() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "redact".into(),
+            detector: Some("credit_card".into()),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+
+    for prefix in 0..10_000 {
+        let input = format!("€ {prefix:04}-4111 1111-1111 1111!");
+        let (output, changed) = backend.sanitize_json_with_change(Json::String(input.clone()));
+        // The prefix may be part of another valid number, but the card must always disappear.
+        assert!(changed);
+        assert!(
+            output == Json::String("€ [REDACTED]!".into())
+                || output == Json::String(format!("€ {prefix:04}-[REDACTED]!")),
+            "{input} became {output}"
+        );
+    }
+}
+
+#[test]
+fn builtin_regex_replace_with_zero_width_custom_patterns_matches_the_regex_crate() {
+    for (pattern, input) in [("^", "abc"), ("$", "abc"), ("a*", "baab"), ("\\b", "ab cd")] {
+        let backend = CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: "regex_replace".into(),
+                pattern: Some(pattern.into()),
+                replacement: Some("X".into()),
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+        let expected = Regex::new(pattern)
+            .unwrap()
+            .replace_all(input, "X")
+            .into_owned();
+        assert_eq!(
+            backend
+                .sanitize_json_with_change(Json::String(input.into()))
+                .0,
+            Json::String(expected),
+            "{pattern}"
+        );
+    }
+}
+
+#[test]
+fn builtin_redact_with_credit_card_detector_replaces_non_ascii_digits() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "redact".into(),
+            detector: Some("credit_card".into()),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+
+    // `4111111111111111` in Arabic-Indic digits. The checksum reads ASCII digits only, so
+    // these matches keep the pattern-only behavior.
+    let card: String = "4111111111111111"
+        .chars()
+        .map(|ch| char::from_u32(0x0660 + ch.to_digit(10).unwrap()).unwrap())
+        .collect();
+    let input = Json::String(format!("card {card} done"));
+    assert_eq!(
+        backend.sanitize_json_with_change(input),
+        (Json::String("card [REDACTED] done".into()), true)
+    );
+}
+
+#[test]
+fn builtin_regex_replace_with_credit_card_detector_expands_only_the_card_number() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "regex_replace".into(),
+            detector: Some("credit_card".into()),
+            replacement: Some("<card:${0}>".into()),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+
+    let card = ["4111", "1111", "1111", "1111"].join(" ");
+    let input = Json::String(format!("12 {card} at 1765843200000"));
+    assert_eq!(
+        backend.sanitize_json_with_change(input),
+        (
+            Json::String(format!("12 <card:{card}> at 1765843200000")),
+            true
+        )
+    );
+
+    let input = Json::String(format!("ref 1234 {card} done"));
+    assert_eq!(
+        backend.sanitize_json_with_change(input),
+        (Json::String(format!("ref 1234 <card:{card}> done")), true)
+    );
+}
