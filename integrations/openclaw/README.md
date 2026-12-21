@@ -514,3 +514,24 @@ Omit `OPENCLAW_TEST_MODEL_CHECKS=1` for older hosts without this hook.
 The test uses a temporary home and a loopback model provider. It verifies
 a tool loop with two model call IDs, stripped file contents, redaction,
 status counters and gateway shutdown. No provider credentials are required.
+
+Add `OPENCLAW_TEST_CANARY=1` to exercise the custom entry and denial
+example. The provider must receive neither the blocked file contents nor
+the denied model request. OpenClaw may retry a denial, so the number of
+blocked checks can exceed the number of prompts.
+
+On Linux and macOS, run the same compatibility checks as Linux CI with
+Node.js 24.24.0 after `just test-openclaw`.
+
+```bash
+npm run test:compat --workspace=nemo-relay-openclaw
+```
+
+Release tags set `OPENCLAW_TEST_MODEL_HOST=2026.12.17` to keep publication
+independent of changes to npm's `latest` tag. Set the same variable locally
+to reproduce the release check.
+
+By default this installs the minimum and latest stable hosts in disposable directories,
+checks the entry against each host's published TypeScript declarations, and
+runs both the unmodified packed extension and the example policy. The minimum
+host exercises tool enforcement only. The latest host also checks model denial.

@@ -63,6 +63,7 @@
     "prepack": "npm run build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build:test && node --test \".test-dist/test/*.test.js\"",
+    "test:compat": "npm run build && node scripts/test-compat.mjs",
     "test:gateway": "npm run build && node scripts/test-gateway.mjs",
     "test:live": "npm run build:test && node scripts/test-live.mjs"
   },

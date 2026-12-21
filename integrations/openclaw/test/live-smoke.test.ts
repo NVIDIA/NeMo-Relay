@@ -29,6 +29,69 @@ async function waitForExportFile(outputDir: string, prefix: string, timeoutMs = 
 }
 
 it(
+  'exports ATIF with the documented observability component through the real plugin host',
+  { skip: !liveSmokeEnabled },
+  async () => {
+    const outputDir = await fs.mkdtemp(path.join(os.tmpdir(), 'nemo-relay-openclaw-observability-'));
+    const api = createApi({
+      pluginConfig: {
+        plugins: {
+          version: 1,
+          components: [
+            {
+              kind: 'observability',
+              enabled: true,
+              config: {
+                version: 4,
+                atif: {
+                  enabled: true,
+                  agent_name: 'openclaw',
+                  output_directory: outputDir,
+                  filename_template: 'openclaw-e2e-{session_id}.json',
+                },
+              },
+            },
+          ],
+        },
+      },
+    });
+    let serviceStarted = false;
+
+    try {
+      registerPlugin(api, defaultNemoRelayModuleLoader);
+      const service = api.calls.services[0];
+      assert.ok(service);
+      await service.start({ stateDir: outputDir, config: {} as never, logger: api.logger });
+      serviceStarted = true;
+
+      const sessionStart = api.calls.hooks.find((hook) => hook.hookName === 'session_start');
+      const sessionEnd = api.calls.hooks.find((hook) => hook.hookName === 'session_end');
+      assert.ok(sessionStart);
+      assert.ok(sessionEnd);
+      await sessionStart.handler({ sessionId: 'session-1' }, { sessionId: 'session-1' });
+      await sessionEnd.handler(
+        { sessionId: 'session-1', messageCount: 1, reason: 'done' },
+        { sessionId: 'session-1' },
+      );
+
+      const atifFile = await waitForExportFile(outputDir, 'openclaw-e2e-');
+    assert.ok(atifFile, 'expected generic observability ATIF export');
+      const exported = JSON.parse(await fs.readFile(path.join(outputDir, atifFile), 'utf8')) as unknown;
+      assert.equal(typeof exported, 'object');
+
+      const status = await callGatewayStatus(api.calls.gatewayMethods[0]?.handler);
+      assert.equal(status.status.state, 'ready');
+      assert.equal(status.outputs.atif, 'enabled');
+    } finally {
+      if (serviceStarted) {
+        await api.calls.services[0]?.stop?.({ stateDir: outputDir, config: {} as never, logger: api.logger });
+      }
+      await fs.rm(outputDir, { recursive: true, force: true });
+    }
+  },
+);
+
+it(
   'preserves live ATIF and overwrite-mode ATOF exports after shutdown and late hooks',
   { skip: !liveSmokeEnabled },
   async () => {
