@@ -55,9 +55,10 @@ Always use `.github/pull_request_template.md` as the source of truth for the PR
 body. Before opening a PR, read the current template and preserve its headings,
 checkboxes, comments' intent, and related-issue guidance.
 
-This applies both when creating a new PR and when editing an existing PR
-description. Do not use a generic `Summary / Why / Validation` body unless the
-current repository template uses those headings.
+When creating or editing a PR, use only the template headings in order.
+Keep the three reviewer sections brief and use Related Issues for references.
+Prefer short bullets to paragraphs. Put deeper implementation context in a
+separate plan or design document on the Linear issue.
 
 When using GitHub CLI, prefer:
 
@@ -69,14 +70,13 @@ If a tool cannot consume the template directly, create the PR body from the
 template content and then fill in every visible section before opening the PR.
 Do not replace the template with a freeform summary.
 
-After creating or editing a PR, fetch the rendered PR body and verify that the
-template's visible headings and checklist items are still present.
-
-The PR body must include:
+After creating or editing a PR, fetch the rendered body and verify that its
+headings and checklist items match the template exactly:
 
 - `#### Overview` with a concise summary and both contribution confirmation
   checklist items preserved
-- `#### Details` with the concrete changes made
+- `#### Details` with bullets for concrete changes, relevant validation results
+  and omissions, and any required AI disclosure (tool and extent of assistance)
 - `#### Where should the reviewer start?` with the most useful file, test, or
   design decision
 - `#### Related Issues: (use one of the action keywords Closes / Fixes / Resolves / Relates to)`
