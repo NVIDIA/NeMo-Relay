@@ -170,6 +170,187 @@ describe('HookReplayBackend', () => {
     assert.ok(backend.state().sessions.get('next')?.rootHandle);
   });
 
+  it('joins delayed key-only cleanup without closing a successor', async () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf);
+    const sessionKey = 'shared';
+    backend.onAfterToolCall({ toolName: 'read', params: {} }, { sessionKey });
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    nf.flushSubscribers = () => pending;
+    const close = () => backend.cleanupSession({ sessionKey, reason: 'reset' });
+    const first = close();
+    const next = { sessionId: 'next', sessionKey };
+    backend.onSessionStart(next, next);
+    const duplicate = close();
+    release();
+    await Promise.all([first, duplicate]);
+    assert.equal(nf.calls.popScope.length, 1);
+    assert.ok(backend.state().sessions.get('next')?.rootHandle);
+    await backend.stop('test');
+  });
+
+  it('rejects ambiguous writes, tool observations and cleanup during key reuse', async () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf);
+    const sessionKey = 'shared';
+    const first = { sessionKey, sessionId: 'first' };
+    backend.onSessionStart(first, first);
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    nf.flushSubscribers = () => pending;
+    const close = backend.onSessionEnd({ ...first, messageCount: 0 }, first);
+    const next = { sessionKey, sessionId: 'next' };
+    backend.onSessionStart(next, next);
+    backend.onAfterToolCall({ toolName: 'allowed', params: {} }, { ...next, runId: 'shared-run' });
+    backend.onAfterToolCall({ toolName: 'late', params: {} }, { sessionKey });
+    const skipped = backend.state().counters.skippedEvents;
+    backend.onBeforeMessageWrite({
+      message: { role: 'assistant', provider: 'p', model: 'm', content: 'old reply' },
+    }, { sessionKey });
+    assert.equal(backend.state().counters.skippedEvents, skipped + 1);
+    const duplicate = backend.cleanupSession({ sessionKey, runId: 'shared-run', reason: 'reset' });
+    release();
+    await Promise.all([close, duplicate]);
+    assert.equal(backend.state().counters.toolSpansReplayed, 1);
+    assert.equal(backend.state().sessions.get('next')?.replay.turns.size, 0);
+    assert.equal(nf.calls.popScope.length, 1);
+    await backend.cleanupSession({ sessionKey, reason: 'reset' });
+    assert.equal(nf.calls.popScope.length, 1);
+    await backend.onSessionEnd({ ...next, messageCount: 0 }, next);
+    assert.equal(nf.calls.popScope.length, 2);
+  });
+
+  it('ignores late spawn events for a retiring child', async () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf);
+    const sessionKey = 'agent:child:subagent:late';
+    const first = { sessionKey, sessionId: 'first' };
+    backend.onSessionStart({ sessionId: 'parent' }, { sessionId: 'parent' });
+    backend.onSessionStart(first, first);
+    const close = backend.onSessionEnd({ ...first, messageCount: 0 }, first);
+    backend.onSubagentSpawned({
+      childSessionKey: sessionKey, runId: 'child', mode: 'run', agentId: 'child', threadRequested: false,
+    }, { requesterSessionKey: 'parent', childSessionKey: sessionKey, runId: 'child' });
+    await close;
+    const next = { sessionKey, sessionId: 'next' };
+    backend.onSessionStart(next, next);
+    assert.equal(backend.state().sessions.get('next')?.pendingRootOpen, true);
+    await backend.stop('test');
+  });
+
+  it('retires child lineage before retrying a failed pop', async () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf);
+    const sessionKey = 'agent:child:subagent:shared';
+    const first = { sessionId: 'first', sessionKey };
+    backend.onSessionStart({ sessionId: 'parent' }, { sessionId: 'parent' });
+    backend.onSubagentSpawned({
+      childSessionKey: sessionKey, runId: 'child', mode: 'run', agentId: 'child', threadRequested: false,
+    }, { requesterSessionKey: 'parent', childSessionKey: sessionKey, runId: 'child' });
+    backend.onSessionStart(first, first);
+    const pop = nf.popScope;
+    nf.popScope = () => { throw new Error('pop failed'); };
+    await assert.rejects(backend.onSessionEnd({ ...first, messageCount: 0 }, first));
+    nf.popScope = pop;
+    const next = { sessionId: 'next', sessionKey };
+    backend.onSessionStart(next, next);
+    assert.equal(backend.state().sessions.get('next')?.pendingRootOpen, true);
+    await backend.stop('test');
+  });
+
+  it('retries a unique failed owner even when active run routing saturates', async () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf);
+    const tool = (sessionId: string, runId: string) =>
+      backend.onAfterToolCall({ toolName: 'read', params: {} }, { sessionId, runId });
+    tool('first', 'retry');
+    const pop = nf.popScope;
+    nf.popScope = () => { throw new Error('pop failed'); };
+    const retry = () => backend.cleanupSession({ runId: 'retry', reason: 'reset' });
+    await assert.rejects(retry());
+    nf.popScope = pop;
+    for (let i = 0; i < 1025; i++) tool('second', String(i));
+    assert.ok(backend.state().runIndexFull);
+    await retry();
+    assert.deepEqual([...backend.state().sessions.keys()], ['second']);
+    await backend.stop('test');
+  });
+
+  it('isolates failed close retries from active run capacity and shared IDs', async () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf);
+    const tool = (sessionId: string, runId: string) =>
+      backend.onAfterToolCall({ toolName: 'read', params: {} }, { sessionId, runId });
+    for (let i = 0; i < 512; i++) tool('first', String(i));
+    const pop = nf.popScope;
+    nf.popScope = () => { throw new Error('pop failed'); };
+    await assert.rejects(backend.cleanupSession({ runId: '0', reason: 'reset' }), /root remains open/);
+    nf.popScope = pop;
+    tool('second', 'new');
+    tool('second', '1');
+    assert.equal(backend.state().runOwners.get('new'), 'second');
+    await backend.cleanupSession({ runId: '1', reason: 'reset' });
+    assert.equal(backend.state().sessions.size, 2);
+    await backend.cleanupSession({ runId: '0', reason: 'reset' });
+    assert.deepEqual([...backend.state().sessions.keys()], ['second']);
+    tool('second', 'another');
+    assert.equal(backend.state().runOwners.get('another'), 'second');
+    assert.deepEqual(backend.state().runOwners.get('1'), { remaining: 1 });
+    await backend.cleanupSession({ runId: 'new', reason: 'reset' });
+    assert.equal(backend.state().sessions.size, 0);
+  });
+
+  it('releases unique run slots before subscriber delivery finishes', async () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf);
+    for (let i = 0; i < 512; i++) {
+      backend.onAfterToolCall({ toolName: 'read', params: {} }, { sessionId: 'first', runId: String(i) });
+    }
+    let release!: () => void;
+    nf.flushSubscribers = () => new Promise<void>(resolve => { release = resolve; });
+    const closing = backend.onSessionEnd({ sessionId: 'first', messageCount: 1 }, { sessionId: 'first' });
+    backend.onAfterToolCall({ toolName: 'read', params: {} }, { sessionId: 'second', runId: 'new' });
+    release();
+    await closing;
+    assert.equal(backend.state().runOwners.get('new'), 'second');
+    assert.ok(!backend.state().runIndexFull);
+  });
+
+  for (const reuseDuringClose of [false, true]) {
+    it(`retains shared run ambiguity through both deliveries with late reuse=${reuseDuringClose}`, async () => {
+      const nf = createNemoRelayRuntime();
+      const backend = createBackend(nf);
+      let release!: () => void;
+      const delivery = new Promise<void>(resolve => { release = resolve; });
+      nf.flushSubscribers = () => delivery;
+      const open = (sessionId: string) => backend.onAfterToolCall({ toolName: 'read', params: {} },
+        { sessionId, runId: 'shared' });
+      open('a');
+      if (!reuseDuringClose) open('b');
+      const a = backend.cleanupSession({ sessionId: 'a', reason: 'reset' });
+      if (reuseDuringClose) open('b');
+      const b = backend.cleanupSession({ sessionId: 'b', reason: 'reset' });
+      open('c');
+      const delayed = backend.cleanupSession({ runId: 'shared', reason: 'reset' });
+      release();
+      await Promise.all([a, b, delayed]);
+      assert.deepEqual([...backend.state().sessions.keys()], ['c']);
+    });
+  }
+
+  it('retains child identity without inheriting a replacement requester', async () => {
+    const backend = createBackend(createNemoRelayRuntime());
+    backend.onSessionStart({ sessionId: 'parent' }, { sessionId: 'parent' });
+    backend.onSubagentSpawned({
+      childSessionKey: 'child', runId: 'child-run', agentId: 'child', mode: 'run', threadRequested: false,
+    }, { requesterSessionKey: 'parent', childSessionKey: 'child', runId: 'child-run' });
+    await backend.cleanupSession({ sessionId: 'parent', reason: 'reset' });
+    backend.onAfterToolCall({ toolName: 'read', params: {} }, { runId: 'child-run' });
+    assert.equal(backend.state().sessions.get('child')?.scopeRole, 'subagent');
+    assert.equal(backend.state().sessions.size, 1);
+  });
+
   it('does not resurrect a closed run association during delivery', async () => {
     const nf = createNemoRelayRuntime();
     const backend = createBackend(nf);
@@ -355,6 +536,22 @@ describe('HookReplayBackend', () => {
     assert.equal(nf.calls.event[0]?.timestamp, 993_000);
   });
 
+  it('recovers a live root by alias after its initial session mark fails', async () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf);
+    const ctx = { sessionId: 'session', sessionKey: 'key' };
+    const event = nf.event;
+    nf.event = () => { throw new Error('start failed'); };
+    backend.safeReplay('session_start', undefined, () => backend.onSessionStart(ctx, ctx));
+    nf.event = event;
+    await backend.cleanupSession({ sessionKey: ctx.sessionKey, reason: 'reset' });
+    assert.equal(nf.calls.pushScope.length, 1);
+    assert.deepEqual(nf.calls.event.map(e => e.name), ['openclaw.session_start', 'openclaw.session_end']);
+    assert.equal(nf.calls.popScope.length, 1);
+    assert.equal(nf.calls.popScope[0]?.handle, nf.calls.pushScope[0]?.handle);
+    assert.equal(backend.state().sessions.size, 0);
+  });
+
   it('safe replay restores the previous scope stack and fails open', () => {
     const nf = createNemoRelayRuntime();
     const backend = createBackend(nf);
@@ -416,6 +613,67 @@ describe('HookReplayBackend', () => {
     });
     assertNoOverclaimedHookMetadata(nf.calls.event[1]?.metadata);
     assert.equal(nf.calls.event[1]?.handle, nf.calls.event[0]?.handle);
+  });
+
+  it('keeps a spawn with an ambiguous requester out of a successor trace', async () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf);
+    const first = { sessionId: 'first', sessionKey: 'reused' };
+    backend.onSessionStart(first, first);
+    const pop = nf.popScope;
+    nf.popScope = () => { throw new Error('pop failed'); };
+    const close = () => backend.onSessionEnd({ ...first, messageCount: 0 }, first);
+    await assert.rejects(close, /root remains open/);
+    nf.popScope = pop;
+    const childSessionKey = 'agent:child:subagent:queued';
+    backend.onSubagentSpawned({
+      childSessionKey, runId: 'child', agentId: 'child', mode: 'run', threadRequested: false,
+    }, { requesterSessionKey: first.sessionKey, childSessionKey, runId: 'child' });
+    assert.equal(nf.calls.pushScope.length, 1);
+    const next = { ...first, sessionId: 'next' };
+    backend.onSessionStart(next, next);
+    assert.equal(nf.calls.pushScope.length, 2);
+    await close();
+    assert.equal(backend.state().sessionAliases.get(first.sessionKey), 'next');
+    assert.ok(!backend.state().sessions.has('first'));
+    await backend.stop('test');
+  });
+
+  it('keeps a failed pop retryable without accepting events after the end mark', async () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf);
+    const ctx = { sessionId: 'session', sessionKey: 'key' };
+    backend.onSessionStart(ctx, ctx);
+    const pop = nf.popScope;
+    nf.popScope = () => { throw new Error('pop failed'); };
+    const close = () => backend.onSessionEnd({ ...ctx, messageCount: 0 }, ctx);
+    await assert.rejects(close, /root remains open/);
+    backend.onAfterToolCall({ toolName: 'read', params: {} }, ctx);
+    backend.onBeforeMessageWrite({ message: { role: 'user', content: 'late' } }, ctx);
+    assert.equal(backend.state().counters.toolSpansReplayed, 0);
+    assert.equal(backend.state().sessions.get('session')?.replay.turns.size ?? 0, 0);
+    nf.popScope = pop;
+    await close();
+    assert.equal(backend.state().sessions.size, 0);
+    assert.equal(nf.calls.event.filter(event => event.name === 'openclaw.session_end').length, 1);
+  });
+
+  it('keeps aliases during subscriber delivery without replaying under a closed root', async () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf);
+    const ctx = { sessionId: 'session', sessionKey: 'key' };
+    backend.onSessionStart(ctx, ctx);
+    let release!: () => void;
+    nf.flushSubscribers = () => new Promise<void>(resolve => { release = resolve; });
+    const closing = backend.onSessionEnd({ ...ctx, messageCount: 0 }, ctx);
+    const duplicate = backend.cleanupSession({ sessionKey: 'key', reason: 'reset' });
+    backend.onAfterToolCall({ toolName: 'read', params: {} }, { sessionKey: 'key' });
+    assert.equal(nf.calls.pushScope.length, 1);
+    assert.equal(backend.state().counters.toolSpansReplayed, 0);
+    release();
+    await Promise.all([closing, duplicate]);
+    assert.equal(backend.state().sessionAliases.size, 0);
+    assert.equal(nf.calls.popScope.length, 1);
   });
 
   for (const failure of ['root creation', 'session-start mark']) {
@@ -1025,6 +1283,45 @@ describe('HookReplayBackend', () => {
     assert.equal(nf.calls.event.filter(e => e.name === 'openclaw.tool_blocked').length, 2);
     await withMockedNow([1100], () => backend.cleanupSession({ ...ctx, reason: 'reset' }));
     assert.equal(nf.calls.event.filter(e => e.name === 'openclaw.tool_blocked').length, 2);
+  });
+
+  it('quarantines retired runs when reclaiming a failed deferred close', async () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf, createLogger(), {
+      config: parseConfig({ correlation: { recordTtlMs: 10 } }),
+    });
+    withMockedNow([1000], () => {
+      for (let i = 0; i < 128; i++) backend.onAfterToolCall({ toolName: 'read', params: {} },
+        { sessionKey: 'agent:child:subagent:' + i, runId: String(i) });
+    });
+    const push = nf.pushScope;
+    nf.pushScope = () => { throw new Error('failed open'); };
+    await assert.rejects(backend.cleanupSession({ sessionKey: 'agent:child:subagent:0', reason: 'reset' }), /failed open/);
+    nf.pushScope = push;
+    withMockedNow([1020], () => backend.onAfterToolCall({ toolName: 'read', params: {} },
+      { sessionId: 'next', runId: '0' }));
+    await backend.cleanupSession({ runId: '0', reason: 'reset' });
+    assert.ok(backend.state().sessions.get('next')?.rootHandle);
+    await backend.stop('test');
+  });
+
+  it('keeps the original requester when retrying a failed deferred close', async () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf);
+    const childSessionKey = 'agent:child:subagent:retry';
+    backend.onSubagentSpawned({
+      childSessionKey, runId: 'run', agentId: 'child', mode: 'run', threadRequested: false,
+    }, { requesterSessionKey: 'parent', childSessionKey, runId: 'run' });
+    backend.onAfterToolCall({ toolName: 'read', params: {} }, { sessionKey: childSessionKey, runId: 'run' });
+    const close = () => backend.cleanupSession({ sessionKey: childSessionKey, reason: 'reset' });
+    const push = nf.pushScope;
+    nf.pushScope = () => { throw new Error('failed open'); };
+    await assert.rejects(close(), /failed open/);
+    nf.pushScope = push;
+    await close();
+    assert.ok(nf.calls.pushScope[0]?.handle);
+    assert.equal(nf.calls.pushScope[1]?.parentHandle, nf.calls.pushScope[0]?.handle);
+    await backend.stop('test');
   });
 
   it('requires fresh identity when cleanup reuses a reclaimed child key', async () => {

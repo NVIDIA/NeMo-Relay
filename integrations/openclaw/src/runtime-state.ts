@@ -33,18 +33,37 @@ const SERVICE_ID = 'nemo-relay-observability';
 const LIFECYCLE_ID = 'nemo-relay-observability-cleanup';
 const STATUS_METHOD = 'nemoRelay.status';
 type RuntimeCleanupContext = Parameters<NonNullable<PluginRuntimeLifecycleRegistration['cleanup']>>[0];
+type Running = { kind: 'running'; backend: HookReplayBackend };
+type Drain = {
+  kind: 'stopping';
+  backend: HookReplayBackend | undefined;
+  target: HookReplayBackendStatus;
+  promise: Promise<void>;
+};
+type Lifecycle =
+  | { kind: 'idle' | 'stopped' }
+  | { kind: 'starting'; promise: Promise<Running | undefined> }
+  | Running
+  | Drain
+  | { kind: 'cleanupFailed'; backend: HookReplayBackend | undefined; target: HookReplayBackendStatus };
+
 /** Owns one plugin runtime instance across OpenClaw service start/stop cycles. */
 export class NemoRelayRuntimeState {
   private readonly api: OpenClawPluginApi;
   private readonly config: NemoRelayHookBackendConfig;
   private readonly moduleLoader: NemoRelayModuleLoader;
   private loadPromise: Promise<NemoRelayModules> | undefined;
-  private startPromise: Promise<void> | undefined;
+  private lifecycle: Lifecycle = { kind: 'idle' };
+  private get backendValue(): HookReplayBackend | undefined {
+    return this.lifecycle.kind === 'running' ? this.lifecycle.backend : undefined;
+  }
+
   private statusValue: HookReplayBackendStatus = { state: 'not_initialized' };
   private pluginHostActivation: PluginHostActivation | undefined;
-  private backendValue: HookReplayBackend | undefined;
   private initializedPluginHost = false;
   private pluginHostOutputsHealthy = false;
+  private toolHookRegistered = false;
+  private modelHookRegistered = false;
   private get modelPermission(): 'disabled' | 'missing' | 'granted' {
     const hooks = this.api.config?.plugins?.entries?.['nemo-relay']?.hooks;
     if (hooks?.allowModelRequest !== true) return 'disabled';
@@ -52,13 +71,17 @@ export class NemoRelayRuntimeState {
   }
   private modelChecks = 0;
   private modelBlocks = 0;
-  private started = false;
-  private hookStartupAllowed = true;
+  private checks = 0;
+  private blocked = 0;
+  // gateway_stop precedes the final hooks and service stop.
+  private gatewayStopping = false;
   private beforeExitListener?: () => void;
   private unavailableLogged = false;
   private missingStartContextLogged = false;
   private lastStartContext?: StartContext;
   private lastCounters?: HookReplayCounters;
+  private lastOutputs?: ReturnType<typeof createHealthSnapshot>['outputs'];
+  private stopGeneration = 0;
 
   constructor(options: RuntimeStateOptions) {
     this.api = options.api;
@@ -73,10 +96,24 @@ export class NemoRelayRuntimeState {
 
   /** Build the operator-facing health payload served through the gateway method. */
   health() {
-    const backendState = this.backendValue?.state();
-    return createHealthSnapshot({
+    const backendState = 'backend' in this.lifecycle ? this.lifecycle.backend?.state() : undefined;
+    const snapshot = createHealthSnapshot({
       status: this.statusValue,
-      modelChecks: { checks: this.modelChecks, blocked: this.modelBlocks },
+      resolvedConfig: this.pluginHostActivation?.report.resolved_config,
+      modelChecks: {
+        permission: this.modelPermission,
+        registered: this.modelHookRegistered,
+        ready: this.modelHookRegistered && this.modelPermission === 'granted' && this.pluginHostOutputsHealthy && this.backendValue !== undefined,
+        checks: this.modelChecks,
+        blocked: this.modelBlocks,
+      },
+      toolChecks: {
+        registered: this.toolHookRegistered,
+        required: this.config.requireToolChecks,
+        ready: this.toolHookRegistered && this.pluginHostOutputsHealthy && this.backendValue !== undefined,
+        checks: this.checks,
+        blocked: this.blocked,
+      },
       initializedPluginHost: this.initializedPluginHost,
       pluginHostOutputsHealthy: this.pluginHostOutputsHealthy,
       config: this.config,
@@ -88,35 +125,47 @@ export class NemoRelayRuntimeState {
             counters: backendState.counters,
           }),
     });
+    if (!this.pluginHostActivation && this.lastOutputs) snapshot.outputs = { ...this.lastOutputs };
+    return snapshot;
   }
 
   /** Start NeMo Relay modules, generic plugins, and the hook replay backend. */
   async start(ctx: StartContext): Promise<void> {
-    this.hookStartupAllowed = true;
+    const generation = this.stopGeneration;
+    if (this.lifecycle.kind === 'stopping') await this.lifecycle.promise;
+    if (generation !== this.stopGeneration) return;
+    if (this.lifecycle.kind === 'cleanupFailed') {
+      // Preserve lazy restart eligibility even if this explicit retry fails.
+      await this.stopWithStatus('retry_teardown', ctx.logger, this.lifecycle.target);
+      if (generation !== this.stopGeneration) return;
+      if (this.lifecycle.kind === 'cleanupFailed') throw new Error('NeMo Relay teardown is incomplete');
+    }
+    this.gatewayStopping = false;
     this.lastStartContext = copyStartContext(ctx);
     this.missingStartContextLogged = false;
-
-    if (this.started || this.statusValue.state === 'ready' || this.statusValue.state === 'degraded') {
+    if (this.lifecycle.kind === 'starting') {
+      await this.lifecycle.promise;
       return;
     }
-
-    if (this.startPromise) {
-      await this.startPromise;
-      return;
-    }
-
-    this.startPromise = this.startInternal(ctx);
+    if (this.lifecycle.kind === 'running' || this.pluginHostActivation) return;
+    const starting = { kind: 'starting' as const, promise: this.startInternal(ctx) };
+    this.lifecycle = starting;
     try {
-      await this.startPromise;
+      const running = await starting.promise;
+      if (this.lifecycle === starting) this.lifecycle = running ?? { kind: 'idle' };
     } finally {
-      this.startPromise = undefined;
+      if (this.lifecycle === starting) this.lifecycle = { kind: 'idle' };
     }
   }
 
   /** Do the startup work behind a single-flight guard. */
-  private async startInternal(ctx: StartContext): Promise<void> {
+  private async startInternal(ctx: StartContext): Promise<Running | undefined> {
     delete this.lastCounters;
-    if (this.statusValue.state === 'stopped' || (this.statusValue.state === 'not_initialized' && this.statusValue.reason === 'restart')) {
+    delete this.lastOutputs;
+    // A transient load failure can trigger a retry within the same runtime.
+    if (this.statusValue.state === 'stopped' ||
+        (this.statusValue.state === 'not_initialized' && this.statusValue.reason === 'restart')) {
+      this.checks = this.blocked = 0;
       this.modelChecks = this.modelBlocks = 0;
     }
     this.initializedPluginHost = false;
@@ -177,20 +226,22 @@ export class NemoRelayRuntimeState {
       return;
     }
 
-    this.backendValue = new HookReplayBackend({
+    const backend = new HookReplayBackend({
       nf: modules.nf,
       config: this.config,
       logger: ctx.logger,
       agentVersion: ctx.agentVersion,
     });
     this.registerBeforeExit(ctx.logger);
-    this.started = true;
     this.statusValue =
       degradedReason === undefined ? { state: 'ready' } : { state: 'degraded', reason: degradedReason };
+    return { kind: 'running', backend };
   }
 
   /** Finalize the runtime at service stop or process exit. */
   async stop(reason: string, logger?: PluginLogger): Promise<void> {
+    // A later explicit stop supersedes starts queued behind an earlier drain.
+    this.stopGeneration += 1;
     await this.stopWithStatus(reason, logger, { state: 'stopped', reason });
   }
 
@@ -200,42 +251,60 @@ export class NemoRelayRuntimeState {
     logger: PluginLogger | undefined,
     finalStatus: HookReplayBackendStatus,
   ): Promise<void> {
-    this.hookStartupAllowed = false;
-    if (
-      this.statusValue.state === 'stopped' ||
-      this.statusValue.state === 'disabled' ||
-      this.statusValue.state === 'stopping'
-    ) {
-      return;
+    const prior = this.lifecycle;
+    if (prior.kind === 'stopping') {
+      if (finalStatus.state === 'stopped') prior.target = finalStatus;
+      return prior.promise;
     }
+    if (prior.kind === 'stopped') return;
+    const drain: Drain = {
+      kind: 'stopping', target: finalStatus, promise: Promise.resolve(),
+      backend: 'backend' in prior ? prior.backend : undefined,
+    };
+    this.lifecycle = drain;
+    drain.promise = this.drainRuntime(drain, prior, reason, logger ?? this.api.logger);
+    return drain.promise;
+  }
 
-    if (this.startPromise) {
-      await this.startPromise.catch(() => {
-        const log = logger ?? this.api.logger;
+  private async drainRuntime(drain: Drain, prior: Lifecycle, reason: string, log: PluginLogger): Promise<void> {
+    if (prior.kind === 'starting') {
+      const running = await prior.promise.catch(() => {
         log.warn?.('failed to finish NeMo Relay startup before stop');
+        return undefined;
       });
+      drain.backend = running?.backend;
     }
-
     this.statusValue = { state: 'stopping' };
-    const log = logger ?? this.api.logger;
     this.removeBeforeExitListener();
-
-    try {
-      await this.backendValue?.drainForGatewayStop(reason);
-    } catch {
-      log.warn?.('failed to stop NeMo Relay hook backend');
+    if (drain.backend) {
+      try {
+        try {
+          await drain.backend.drainForGatewayStop(reason);
+        } catch (error) {
+          // Restart may receive no subsequent service start. Retry once.
+          if (drain.target.state !== 'not_initialized' || prior.kind === 'cleanupFailed') throw error;
+          await drain.backend.drainForGatewayStop(reason);
+        }
+      } catch {
+        this.pluginHostOutputsHealthy = false;
+        this.statusValue = { state: 'degraded', reason: 'failed to stop NeMo Relay hook backend' };
+        this.lifecycle = { kind: 'cleanupFailed', backend: drain.backend, target: drain.target };
+        log.warn?.(this.statusValue.reason);
+        return;
+      } finally {
+        this.lastCounters = { ...drain.backend.state().counters };
+      }
+      drain.backend = undefined;
     }
-    const backendState = this.backendValue?.state();
-    if (backendState) {
-      this.lastCounters = { ...backendState.counters };
-    }
-    this.backendValue = undefined;
 
     let pluginHostCloseFailure: string | undefined;
     if (this.pluginHostActivation) {
       try {
+        // Keep only the four public output states across host disposal.
+        this.lastOutputs = this.health().outputs;
         await this.pluginHostActivation.close();
       } catch {
+        this.pluginHostOutputsHealthy = false;
         pluginHostCloseFailure = 'failed to close NeMo Relay plugin host';
         log.warn?.(pluginHostCloseFailure);
       }
@@ -246,9 +315,13 @@ export class NemoRelayRuntimeState {
       }
     }
 
-    this.started = false;
-    this.statusValue =
-      pluginHostCloseFailure === undefined ? finalStatus : { state: 'degraded', reason: pluginHostCloseFailure };
+    if (pluginHostCloseFailure) {
+      this.statusValue = { state: 'degraded', reason: pluginHostCloseFailure };
+      this.lifecycle = { kind: 'cleanupFailed', backend: undefined, target: drain.target };
+    } else {
+      this.statusValue = drain.target;
+      this.lifecycle = { kind: drain.target.state === 'stopped' ? 'stopped' : 'idle' };
+    }
   }
 
   /** Handle OpenClaw runtime lifecycle cleanup for either a session or the backend. */
@@ -262,6 +335,9 @@ export class NemoRelayRuntimeState {
       return;
     }
 
+    // Restart cleanup permits lazy startup. Terminal cleanup cancels queued starts.
+    if (ctx.reason !== 'restart') this.stopGeneration += 1;
+    else this.gatewayStopping = false;
     await this.stopWithStatus(
       ctx.reason,
       this.api.logger,
@@ -269,26 +345,26 @@ export class NemoRelayRuntimeState {
         ? { state: 'not_initialized', reason: 'restart' }
         : { state: 'stopped', reason: ctx.reason },
     );
-    if (ctx.reason === 'restart' && this.statusValue.state === 'not_initialized') {
-      this.hookStartupAllowed = true;
+  }
+
+  private async resumeRestartDrain(): Promise<void> {
+    const state = this.lifecycle;
+    if (state.kind === 'cleanupFailed' && state.target.state === 'not_initialized' && !this.gatewayStopping) {
+      await this.stopWithStatus('restart', this.api.logger, state.target);
+    } else if (state.kind === 'stopping' && state.target.state === 'not_initialized') {
+      await state.promise;
     }
   }
 
   /** Return a backend for a hook, lazily starting from runtime context if needed. */
   private async backendForHook(workspaceDir?: string): Promise<HookReplayBackend | undefined> {
+    if (this.lifecycle.kind === 'cleanupFailed' || this.lifecycle.kind === 'stopping') await this.resumeRestartDrain();
     if (this.backendValue) {
       return this.backendValue;
     }
 
     // During gateway shutdown, only the existing backend may accept final hooks.
-    if (
-      !this.hookStartupAllowed ||
-      this.statusValue.state === 'disabled' ||
-      this.statusValue.state === 'stopping' ||
-      this.statusValue.state === 'stopped'
-    ) {
-      return undefined;
-    }
+    if (this.gatewayStopping || (this.lifecycle.kind !== 'idle' && this.lifecycle.kind !== 'starting')) return;
 
     const startContext = this.lastStartContext ?? this.startContextFromRuntime(workspaceDir);
     if (!startContext) {
@@ -299,6 +375,8 @@ export class NemoRelayRuntimeState {
       return undefined;
     }
 
+    // Retry transient load failures at service start, never on every hook.
+    if (this.statusValue.state === 'degraded') return undefined;
     await this.start(startContext);
     return this.backendValue;
   }
@@ -310,7 +388,7 @@ export class NemoRelayRuntimeState {
     emit: (backend: HookReplayBackend) => void,
   ): Promise<void> {
     const backend = await this.backendForHook(workspaceDir);
-    if (!backend) {
+    if (!backend || backend !== this.backendValue) {
       return;
     }
 
@@ -324,7 +402,7 @@ export class NemoRelayRuntimeState {
     emit: (backend: HookReplayBackend) => Promise<void>,
   ): Promise<void> {
     const backend = await this.backendForHook(workspaceDir);
-    if (!backend) {
+    if (!backend || backend !== this.backendValue) {
       return;
     }
 
@@ -340,7 +418,7 @@ export class NemoRelayRuntimeState {
     this.api.on('gateway_stop', () => {
       // OpenClaw emits final session hooks before stopping plugin services.
       // Keep this backend and its exporters alive until service stop drains them.
-      this.hookStartupAllowed = false;
+      this.gatewayStopping = true;
     });
 
     this.api.on('session_start', async (event, ctx) => {
@@ -375,6 +453,7 @@ export class NemoRelayRuntimeState {
     // payload through the observational hooks or return a replacement.
     if (this.modelPermission === 'granted') {
       this.api.on('before_model_request', async (event, ctx) => {
+        let backend: HookReplayBackend | undefined;
         try {
           // A previously registered hook can outlive its conversation grant.
           if (this.modelPermission !== 'granted') throw new Error('Model permission withdrawn');
@@ -382,7 +461,7 @@ export class NemoRelayRuntimeState {
           // that a content-based guardrail could mistake for valid input.
           const payload = event.payload;
           if (payload == null) throw new Error('Missing model payload');
-          const backend = await this.backendForHook(ctx.workspaceDir);
+          backend = await this.backendForHook(ctx.workspaceDir);
           if (!backend || !this.pluginHostOutputsHealthy) throw new Error('Model checks unavailable');
           // Permission can change while lazy initialization is pending.
           if (this.modelPermission !== 'granted') throw new Error('Model permission withdrawn');
@@ -394,29 +473,36 @@ export class NemoRelayRuntimeState {
           }
           verifyInput();
         } catch {
-          this.modelBlocks += 1;
+          if (!backend || backend === this.backendValue) this.modelBlocks += 1;
           // OpenClaw stops dispatch when this awaited hook rejects.
           throw new Error('NeMo Relay model check unavailable or denied execution');
         }
       }, { priority: Number.MIN_SAFE_INTEGER });
+      this.modelHookRegistered = true;
     }
 
     this.api.on('before_tool_call', async (event, ctx) => {
+      let backend: HookReplayBackend | undefined;
       try {
-        const backend = await this.backendForHook(undefined);
+        backend = await this.backendForHook(undefined);
         if (!backend || !this.pluginHostOutputsHealthy) {
-          if (this.config.requireToolChecks) {
+          if (this.config.requireToolChecks || this.gatewayStopping || this.lifecycle.kind === 'cleanupFailed' ||
+              this.lifecycle.kind === 'stopping') {
+            this.blocked += 1;
             return { block: true, blockReason: 'NeMo Relay guardrails unavailable' };
           }
           return;
         }
+        this.checks += 1;
         await backend.onBeforeToolCall(event, ctx);
         if (backend !== this.backendValue) throw new Error('Tool policy changed during check');
       } catch {
+        if (!backend || backend === this.backendValue) this.blocked += 1;
         return { block: true, blockReason: 'NeMo Relay tool check failed or denied execution' };
       }
     });
 
+    this.toolHookRegistered = true;
     this.api.on('after_tool_call', async (event, ctx) => {
       await this.replayWithBackend('after_tool_call', undefined, (backend) => backend.onAfterToolCall(event, ctx));
     });

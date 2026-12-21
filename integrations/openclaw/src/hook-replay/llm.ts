@@ -38,6 +38,7 @@ import type { JsonObject as JsonRecord } from 'nemo-relay-node/typed';
 import { mapUsage } from './usage.js';
 import { emitMark, isRecord, toJsonRecord } from './marks.js';
 import {
+  acceptsReplay,
   evictExpiredCorrelationRecords,
   queueCapturedEmit,
   invalidateTiming,
@@ -279,6 +280,7 @@ export function recordBeforeMessageWrite(
   const phase = session.replay.phase(key);
   if (ambiguous || (message.role === 'assistant' && session.replay.turns.get(key)?.fifoIncomplete) ||
       phase === 'finalizing' || (key !== null && phase === 'recoverable')) {
+    manager.state.counters.ambiguousCalls += 1;
     manager.state.counters.skippedEvents += 1;
     return;
   }
@@ -576,11 +578,11 @@ function replayExpiredPendingOutput(manager: SessionManager, key: string, record
       event: record.event,
       input: placeholderInputRecord(record),
     });
-  } catch (error) {
+  } catch {
     manager.state.counters.replayErrors += 1;
     manager.logBoundedWarn(
-      `llm_grace_timer_failed:${key}`,
-      `nemo-relay failed to replay pending llm_output after grace timer`,
+      'llm_grace_timer_failed',
+      'nemo-relay failed to replay pending llm_output after grace timer',
     );
   }
 }
@@ -860,6 +862,7 @@ function selectTimingCandidate(
       candidate.ambiguous = true;
     }
     if (shouldEmit) {
+      manager.state.counters.ambiguousCalls += 1;
       emitModelTimingAmbiguousMark(manager, session, event, candidates.length);
     }
   }
@@ -989,7 +992,10 @@ function existingSessionForMessageWrite(
     return undefined;
   }
   const session = manager.state.sessions.get(key);
-  if (session?.rootClosed || session?.closePromise) return;
+  if (session && !acceptsReplay(session)) {
+    manager.state.counters.skippedEvents += 1;
+    return undefined;
+  }
   const sessionKey = event.sessionKey ?? ctx.sessionKey;
   if (session && session.sessionKey === undefined && sessionKey !== undefined) {
     session.sessionKey = sessionKey;

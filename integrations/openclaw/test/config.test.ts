@@ -11,6 +11,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, it } from 'node:test';
 
+import type { JsonValue } from 'nemo-relay-node/typed';
+
 import entry from '../index.js';
 import { NEMO_RELAY_OPENCLAW_JSON_SCHEMA, nemoRelayConfigSchema, parseConfig } from '../src/config.js';
 import {
@@ -282,6 +284,76 @@ describe('nemo-relay OpenClaw plugin shell', () => {
     }
   });
 
+  it('retries a failed load on service start and distinguishes missing hook grants', async () => {
+    const api = createApi();
+    const hooks = { allowModelRequest: true, allowConversationAccess: true, allowPromptModification: false };
+    let attempts = 0;
+    registerNemoRelayPlugin({ ...api, config: { plugins: { entries: { 'nemo-relay': { hooks } } } } }, async () => {
+      if (++attempts === 1) throw new Error('transient failure');
+      return createModules();
+    });
+    const service = api.calls.services[0]!;
+    const ctx = { stateDir: '/tmp/openclaw-state', config: {}, logger: api.logger };
+    const status = () => callGatewayStatus(api.calls.gatewayMethods[0]!.handler);
+    await service.start(ctx);
+    assert.equal((await status()).state, 'degraded');
+    await service.start(ctx);
+    const recovered = await status();
+    assert.equal(recovered.state, 'ready');
+    assert.equal(recovered.toolChecks.ready, true);
+    assert.equal(recovered.modelChecks.permission, 'missing');
+    assert.equal(recovered.modelChecks.registered, false);
+    assert.equal(recovered.modelChecks.ready, false);
+    await service.stop(ctx);
+  });
+
+  it('blocks optional tools after gateway_stop when binding startup failed', async () => {
+    const api = createApi();
+    registerPlugin(api, async () => { throw new Error('unavailable'); });
+    const check = api.calls.hooks.find(h => h.hookName === 'before_tool_call')!.handler;
+    const tool = { toolName: 'read', params: {} };
+    assert.equal(await check(tool, {}), undefined);
+    await api.calls.hooks.find(h => h.hookName === 'gateway_stop')!.handler({ reason: 'shutdown' }, {});
+    assert.deepEqual(await check(tool, {}), { block: true, blockReason: 'NeMo Relay guardrails unavailable' });
+    const status = await callGatewayStatus(api.calls.gatewayMethods[0]?.handler);
+    assert.equal(status.toolChecks.blocked, 1);
+  });
+
+  it('blocks tools and models instead of checking an isolated stack for a reused key', async () => {
+    const modules = createModules();
+    const api = createApi();
+    const hooks = { allowConversationAccess: true, allowModelRequest: true };
+    registerNemoRelayPlugin({ ...api, config: { plugins: { entries: { 'nemo-relay': { hooks } } } } },
+      async () => modules);
+    const invoke = (name: string, event: unknown, ctx: unknown) =>
+      api.calls.hooks.find(h => h.hookName === name)!.handler(event, ctx);
+    const first = { sessionId: 'a', sessionKey: 'shared' };
+    const next = { ...first, sessionId: 'b' };
+    await invoke('session_start', first, first);
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    let started!: () => void;
+    const flushing = new Promise<void>(resolve => { started = resolve; });
+    modules.nf.flushSubscribers = async () => { started(); await pending; };
+    const closing = invoke('session_end', { ...first, messageCount: 0 }, first);
+    await flushing;
+    try {
+      await invoke('session_start', next, next);
+      const key = { sessionKey: 'shared' };
+      const tool = { toolName: 'read', params: {} };
+      assert.deepEqual(await invoke('before_tool_call', tool, key), {
+        block: true, blockReason: 'NeMo Relay tool check failed or denied execution',
+      });
+      await assert.rejects(async () => invoke('before_model_request', { payload: {} }, key), /denied execution/);
+      assert.equal(modules.nf.calls.toolConditionalExecution.length, 0);
+      assert.equal(await invoke('before_tool_call', tool, next), undefined);
+    } finally {
+      release();
+      await closing;
+      await api.calls.services[0]!.stop({ stateDir: '/tmp', config: {}, logger: api.logger });
+    }
+  });
+
   it('blocks on an unavailable binding only when tool checks are required', async () => {
     for (const requireToolChecks of [true, false]) {
       const api = createApi({ pluginConfig: { requireToolChecks } });
@@ -354,6 +426,9 @@ describe('nemo-relay OpenClaw plugin shell', () => {
     const check = api.calls.hooks.find(h => h.hookName === 'before_model_request')!.handler;
     await assert.rejects(async () => check({ payload: 'private' }, {}), /denied execution/);
     assert.equal(calls, 0);
+    const status = await callGatewayStatus(api.calls.gatewayMethods[0]?.handler);
+    assert.equal(status.modelChecks.ready, false);
+    assert.equal(status.modelChecks.permission, 'missing');
     await api.calls.services[0]!.stop({ stateDir: '/tmp', config: {}, logger: api.logger });
   });
 
@@ -486,6 +561,7 @@ describe('nemo-relay OpenClaw plugin shell', () => {
       const status = await callGatewayStatus(api.calls.gatewayMethods[0]?.handler);
       assert.equal(status.status.state, 'ready');
       assert.deepEqual(status.outputs, {
+        atof: 'disabled',
         atif: 'enabled',
         otel: 'enabled',
         openInference: 'enabled',
@@ -535,7 +611,51 @@ describe('nemo-relay OpenClaw plugin shell', () => {
     }
   });
 
-  it('continues hook-backed telemetry when plugin host validation fails', async () => {
+  it('reports OpenInference destinations from resolved traces', async () => {
+    const modules = createModules({
+      resolvedConfig: { components: [{ kind: 'observability', config: {
+        opentelemetry: { enabled: true, traces: [{ type: 'openinference' }] },
+      } }] },
+    });
+    const api = createApi();
+    registerPlugin(api, async () => modules);
+    const service = api.calls.services[0]!;
+    const ctx = { stateDir: '/tmp', config: {}, logger: api.logger };
+    await service.start(ctx);
+    const status = await callGatewayStatus(api.calls.gatewayMethods[0]?.handler);
+    assert.equal(status.outputs.openInference, 'enabled');
+    await service.stop(ctx);
+  });
+
+  it('reports merged ATOF configuration and a failed subscriber flush without exposing error text', async () => {
+    const modules = createModules({
+      resolvedConfig: { components: [{ kind: 'observability', config: { atof: { enabled: true } } }] },
+    });
+    modules.nf.flushSubscribers = async () => { throw new Error('secret'); };
+    const api = createApi();
+    registerPlugin(api, async () => modules);
+    const ctx = { sessionId: 'session' };
+    const invoke = (name: string, event: unknown) => api.calls.hooks.find(h => h.hookName === name)!.handler(event, ctx);
+    await invoke('session_start', ctx);
+    const status = () => callGatewayStatus(api.calls.gatewayMethods[0]?.handler);
+    const before = await status();
+    assert.equal(before.outputs.atof, 'enabled');
+    await invoke('before_tool_call', { toolName: 'read', params: {} });
+    await invoke('session_end', { ...ctx, messageCount: 0 });
+    const after = await status();
+    assert.equal(after.counters.flushFailures, 1);
+    assert.equal(after.outputs.atof, 'degraded');
+    assert.equal(before.counters.flushFailures, 0);
+    assert.equal(after.toolChecks.ready, true);
+    assert.equal(after.toolChecks.checks, 1);
+    assert.doesNotMatch(JSON.stringify([after, api.messages]), /secret/);
+    await api.calls.services[0]!.stop?.({ stateDir: '/tmp', config: {} as never, logger: api.logger });
+    const stopped = await status();
+    assert.equal(stopped.outputs.atof, 'degraded');
+    assert.equal(stopped.counters.flushFailures, 1);
+  });
+
+  it('skips telemetry when plugin host validation fails', async () => {
     const modules = createModules({
       validateDiagnostics: [{ level: 'error', code: 'bad_config', message: 'invalid' }],
     });
@@ -896,6 +1016,24 @@ describe('nemo-relay OpenClaw plugin shell', () => {
     await service.stop?.({ stateDir: '/tmp/openclaw-state', config: {} as never, logger: api.logger });
   });
 
+  it('does not replay a queued session start on a detached backend', async () => {
+    const modules = createModules();
+    const api = createApi();
+    registerPlugin(api, async () => modules);
+    const service = api.calls.services[0]!;
+    const ctx = { stateDir: '/tmp', config: {}, logger: api.logger };
+    await service.start(ctx);
+    const start = api.calls.hooks.find(h => h.hookName === 'session_start')!.handler;
+    const pending = start({ sessionId: 'late' }, {});
+    await Promise.all([pending, service.stop(ctx)]);
+    assert.equal(modules.nf.calls.event.length, 0);
+    const status = await callGatewayStatus(api.calls.gatewayMethods[0]?.handler);
+    assert.equal(status.state, 'stopped');
+    assert.equal(status.lastError, undefined);
+    Object.assign(status.status, { state: 'ready' });
+    assert.equal((await callGatewayStatus(api.calls.gatewayMethods[0]?.handler)).state, 'stopped');
+  });
+
   it('removes beforeExit listener during normal stop', async () => {
     const modules = createModules();
     const api = createApi();
@@ -910,6 +1048,233 @@ describe('nemo-relay OpenClaw plugin shell', () => {
     await service.stop?.({ stateDir: '/tmp/openclaw-state', config: {} as never, logger: api.logger });
     assert.equal(process.listenerCount('beforeExit'), before);
     assert.equal(modules.pluginHost.calls.close, 1);
+  });
+
+  for (const requireToolChecks of [false, true]) {
+    it(`drains with live counters and requireToolChecks=${requireToolChecks}`, async () => {
+      const modules = createModules();
+      const api = createApi({ pluginConfig: { requireToolChecks } });
+      registerPlugin(api, async () => modules);
+      const ctx = { stateDir: '/tmp', config: {}, logger: api.logger };
+      const service = api.calls.services[0]!;
+      await service.start(ctx);
+      await api.calls.hooks.find(h => h.hookName === 'session_start')!.handler({ sessionId: 's' }, {});
+      let release!: () => void;
+      const pending = new Promise<void>((resolve) => { release = resolve; });
+      let draining!: () => void;
+      const started = new Promise<void>((resolve) => { draining = resolve; });
+      modules.nf.flushSubscribers = async () => { draining(); await pending; };
+      const stopping = service.stop(ctx);
+      await started;
+      try {
+        const status = await callGatewayStatus(api.calls.gatewayMethods[0]?.handler);
+        assert.equal(status.state, 'stopping');
+        assert.equal(status.counters.marksEmitted, 2);
+        const check = api.calls.hooks.find(h => h.hookName === 'before_tool_call')!.handler;
+        assert.deepEqual(await check({ toolName: 'read', params: {} }, {}), {
+          block: true, blockReason: 'NeMo Relay guardrails unavailable',
+        });
+        assert.equal(status.toolChecks.ready, false);
+      } finally {
+        release();
+        await stopping;
+      }
+    });
+  }
+
+  it('rejects tool and model decisions from a retired policy after restart', async () => {
+    const modules = createModules();
+    const api = createApi();
+    const hooks = { allowConversationAccess: true, allowModelRequest: true };
+    registerNemoRelayPlugin({ ...api, config: { plugins: { entries: { 'nemo-relay': { hooks } } } } },
+      async () => modules);
+    const ctx = { stateDir: '/tmp/openclaw-state', config: {}, logger: api.logger };
+    const service = api.calls.services[0]!;
+    await service.start(ctx);
+    let release!: () => void;
+    let signalStart!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    const started = new Promise<void>((resolve) => { signalStart = resolve; });
+    let arrived = 0;
+    const pause = async () => {
+      if (++arrived === 2) signalStart();
+      await pending;
+    };
+    modules.nf.toolConditionalExecution = pause;
+    modules.nf.llmConditionalExecution = pause;
+    const invoke = (name: string, event: unknown) => api.calls.hooks.find(h => h.hookName === name)!.handler(event, {});
+    const tool = invoke('before_tool_call', { toolName: 'read', params: {} });
+    const model = invoke('before_model_request', { payload: {} });
+    await started;
+    await service.stop(ctx);
+    await service.start(ctx);
+    release();
+    await assert.rejects(async () => model, /denied execution/);
+    assert.deepEqual(await tool, { block: true, blockReason: 'NeMo Relay tool check failed or denied execution' });
+    const restarted = await callGatewayStatus(api.calls.gatewayMethods[0]?.handler);
+    assert.equal(restarted.toolChecks.blocked, 0);
+    assert.equal(restarted.modelChecks.blocked, 0);
+    await service.stop(ctx);
+  });
+
+  it('keeps lazy hooks stopped when service stop joins restart cleanup', async () => {
+    const modules = createModules();
+    const api = createApi();
+    registerPlugin(api, async () => modules);
+    const service = api.calls.services[0]!;
+    const ctx = { stateDir: '/tmp', config: {}, logger: api.logger };
+    await service.start(ctx);
+    await Promise.all([api.calls.lifecycle[0]!.cleanup!({ reason: 'restart' }), service.stop(ctx)]);
+    await api.calls.hooks.find(h => h.hookName === 'session_start')!.handler({ sessionId: 'late' }, {});
+    assert.equal(modules.pluginHost.calls.initialize.length, 1);
+    assert.equal((await callGatewayStatus(api.calls.gatewayMethods[0]?.handler)).state, 'stopped');
+    await service.start(ctx);
+    assert.equal(modules.pluginHost.calls.initialize.length, 2);
+    await service.stop(ctx);
+  });
+
+  it('cancels only starts that precede the last explicit stop during drain', async () => {
+    const modules = createModules({
+      resolvedConfig: { components: [{ kind: 'observability', config: { atof: { enabled: true } } }] },
+    });
+    const api = createApi();
+    registerPlugin(api, async () => modules);
+    const service = api.calls.services[0]!;
+    const ctx = { stateDir: '/tmp', config: {}, logger: api.logger };
+    await service.start(ctx);
+    await api.calls.hooks.find(h => h.hookName === 'session_start')!.handler({ sessionId: 's' }, {});
+    let release!: () => void;
+    const flush = modules.nf.flushSubscribers;
+    modules.nf.flushSubscribers = () => new Promise<void>(resolve => { release = resolve; });
+    const requests = [service.stop(ctx), service.start(ctx), service.stop(ctx)];
+    if (flush) modules.nf.flushSubscribers = flush;
+    else delete modules.nf.flushSubscribers;
+    release();
+    await Promise.all(requests);
+    const stopped = await callGatewayStatus(api.calls.gatewayMethods[0]?.handler);
+    assert.equal(stopped.state, 'stopped');
+    assert.equal(stopped.outputs.atof, 'enabled');
+    assert.equal(modules.pluginHost.calls.initialize.length, 1);
+    await service.start(ctx);
+    assert.equal(modules.pluginHost.calls.initialize.length, 2);
+    await service.stop(ctx);
+  });
+
+  it('joins overlapping shutdowns during startup and restarts only after teardown', async () => {
+    const modules = createModules();
+    const api = createApi();
+    registerPlugin(api, async () => modules);
+    const service = api.calls.services[0]!;
+    const ctx = { stateDir: '/tmp/openclaw-state', config: {}, logger: api.logger };
+    await Promise.all([service.start(ctx), service.stop(ctx), service.stop(ctx), service.start(ctx)]);
+    assert.equal(modules.pluginHost.calls.close, 1);
+    assert.equal(modules.pluginHost.calls.initialize.length, 2);
+    assert.equal((await callGatewayStatus(api.calls.gatewayMethods[0]?.handler)).state, 'ready');
+    await service.stop(ctx);
+    assert.equal(modules.pluginHost.calls.close, 2);
+  });
+
+  it('retries a transient root close on lifecycle restart before the next lazy hook', async () => {
+    const modules = createModules();
+    const api = createApi();
+    registerPlugin(api, async () => modules);
+    const ctx = { stateDir: '/tmp', config: {}, logger: api.logger };
+    const service = api.calls.services[0]!;
+    await service.start(ctx);
+    const start = api.calls.hooks.find(h => h.hookName === 'session_start')!.handler;
+    await start({ sessionId: 'first' }, {});
+    let attempts = 0;
+    modules.nf.popScope = () => {
+      if (++attempts === 1) throw new Error('transient failure');
+    };
+    await api.calls.lifecycle[0]!.cleanup!({ reason: 'restart' });
+    assert.equal(attempts, 2);
+    assert.equal(modules.nf.calls.event.filter(e => e.name === 'openclaw.session_end').length, 1);
+    await start({ sessionId: 'next' }, {});
+    assert.equal((await callGatewayStatus(api.calls.gatewayMethods[0]?.handler)).state, 'ready');
+    await service.stop(ctx);
+  });
+
+  it('resumes a failed lifecycle restart on demand and never permits unchecked tools during recovery', async () => {
+    const modules = createModules();
+    const api = createApi();
+    registerPlugin(api, async () => modules);
+    const ctx = { stateDir: '/tmp', config: {}, logger: api.logger };
+    const service = api.calls.services[0]!;
+    await service.start(ctx);
+    const start = api.calls.hooks.find(h => h.hookName === 'session_start')!.handler;
+    await start({ sessionId: 'first' }, {});
+    const pop = modules.nf.popScope;
+    modules.nf.popScope = () => { throw new Error('pop failed'); };
+    await api.calls.lifecycle[0]!.cleanup!({ reason: 'restart' });
+    await assert.rejects(async () => service.start(ctx), /teardown is incomplete/);
+    const check = api.calls.hooks.find(h => h.hookName === 'before_tool_call')!.handler;
+    assert.deepEqual(await check({ toolName: 'read', params: {} }, {}), {
+      block: true, blockReason: 'NeMo Relay guardrails unavailable',
+    });
+    assert.equal(modules.pluginHost.calls.close, 0);
+    modules.nf.popScope = pop;
+    await start({ sessionId: 'second' }, {});
+    assert.equal((await callGatewayStatus(api.calls.gatewayMethods[0]?.handler)).state, 'ready');
+    assert.equal(modules.pluginHost.calls.close, 1);
+    assert.equal(modules.nf.calls.event.filter(e => e.name === 'openclaw.session_end').length, 1);
+    await service.stop(ctx);
+  });
+
+  it('blocks optional checks throughout an explicit failed-cleanup retry', async () => {
+    const modules = createModules();
+    const api = createApi();
+    registerPlugin(api, async () => modules);
+    const ctx = { stateDir: '/tmp', config: {}, logger: api.logger };
+    const service = api.calls.services[0]!;
+    await service.start(ctx);
+    await api.calls.hooks.find(h => h.hookName === 'session_start')!.handler({ sessionId: 'first' }, {});
+    const pop = modules.nf.popScope;
+    modules.nf.popScope = () => { throw new Error('pop failed'); };
+    await service.stop(ctx);
+    modules.nf.popScope = pop;
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    modules.nf.flushSubscribers = () => pending;
+    const retry = service.start(ctx);
+    try {
+      const check = api.calls.hooks.find(h => h.hookName === 'before_tool_call')!.handler;
+      assert.deepEqual(await check({ toolName: 'read', params: {} }, {}), {
+        block: true, blockReason: 'NeMo Relay guardrails unavailable',
+      });
+    } finally {
+      release();
+      await retry;
+      await service.stop(ctx);
+    }
+  });
+
+  it('preserves a failed session close and retries without duplicating the end mark', async () => {
+    const modules = createModules();
+    const api = createApi();
+    registerPlugin(api, async () => modules);
+    const ctx = { stateDir: '/tmp', config: {}, logger: api.logger };
+    const service = api.calls.services[0]!;
+    await service.start(ctx);
+    const start = api.calls.hooks.find(h => h.hookName === 'session_start')!.handler;
+    await start({ sessionId: 'session' }, {});
+    let attempts = 0;
+    modules.nf.popScope = () => {
+      if (++attempts === 1) throw new Error('private failure');
+    };
+    await service.stop(ctx);
+    const status = () => callGatewayStatus(api.calls.gatewayMethods[0]?.handler);
+    const failed = await status();
+    assert.equal(failed.state, 'degraded');
+    assert.equal(failed.toolChecks.ready, false);
+    assert.equal(modules.pluginHost.calls.close, 0);
+    assert.doesNotMatch(JSON.stringify([failed, api.messages]), /private failure/);
+    await service.start(ctx);
+    assert.equal((await status()).state, 'ready');
+    assert.equal(attempts, 2);
+    assert.equal(modules.pluginHost.calls.close, 1);
+    assert.equal(modules.nf.calls.event.filter(e => e.name === 'openclaw.session_end').length, 1);
+    await service.stop(ctx);
   });
 
   it('preserves failed plugin host teardown state so shutdown can retry', async () => {
@@ -1062,6 +1427,7 @@ function createModules(
   params: {
     validateDiagnostics?: Array<{ level: 'warning' | 'error'; code: string; message: string }>;
     validateThrows?: Error;
+    resolvedConfig?: { components: { kind: string; config: JsonValue }[] };
     initializeDiagnostics?: Array<{ level: 'warning' | 'error'; code: string; message: string }>;
     closeThrows?: Error;
     closeFailures?: Error[];
@@ -1106,7 +1472,7 @@ function createModules(
             config: { diagnostics: params.initializeDiagnostics ?? [] },
             dynamic_plugins: [],
             config_paths: [],
-            resolved_config: {},
+            resolved_config: params.resolvedConfig ?? {},
           },
           isActive: true,
           close: async () => {
