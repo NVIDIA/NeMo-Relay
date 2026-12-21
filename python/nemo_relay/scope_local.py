@@ -377,7 +377,8 @@ def register_tool_conditional_execution(
             version. Call metadata keys take precedence over its keys, and
             it cannot set reserved keys, such as ``otel.status_code``,
             ``session_id``, or ``request``. Call metadata that is not a JSON
-            object is kept unchanged.
+            object is kept unchanged, except on the end event of a rejected
+            or failed guardrail.
 
     Returns:
         None: This function returns after the scope-local guardrail is
@@ -611,7 +612,8 @@ def register_llm_conditional_execution(
             version. Call metadata keys take precedence over its keys, and
             it cannot set reserved keys, such as ``otel.status_code``,
             ``session_id``, or ``request``. Call metadata that is not a JSON
-            object is kept unchanged.
+            object is kept unchanged, except on the end event of a rejected
+            or failed guardrail.
 
     Returns:
         None: This function returns after the scope-local guardrail is

@@ -1148,13 +1148,14 @@ scope_execution_registry_api!(
     LlmStreamExecutionFn
 );
 
-/// Status and error keys that conditional-guardrail registration metadata
-/// cannot set. Relay owns these keys on guardrail scope events.
-const RESERVED_CONDITIONAL_GUARDRAIL_STATUS_KEYS: [&str; 4] = [
+/// Status, error, and outcome keys that conditional-guardrail registration
+/// metadata cannot set. Relay owns these keys on guardrail scope events.
+const RESERVED_CONDITIONAL_GUARDRAIL_STATUS_KEYS: [&str; 5] = [
     "otel.status_code",
     "otel.status_description",
     "error.type",
     "exception.type",
+    nemo_relay_types::api::event::GUARDRAIL_OUTCOME_METADATA_KEY,
 ];
 
 /// Session identity keys that conditional-guardrail registration metadata
@@ -1296,7 +1297,8 @@ where
 /// adds `metadata` to the metadata of every guardrail scope this guardrail
 /// emits. Call metadata keys take precedence over registration metadata keys
 /// with the same name. `null` call metadata counts as absent. Other call
-/// metadata that is not a JSON object is kept unchanged.
+/// metadata that is not a JSON object is kept unchanged, except on the end
+/// event of a rejected or failed guardrail, which carries the error status.
 ///
 /// # Parameters
 /// - `name`: Unique middleware name in the global registry.
@@ -1329,7 +1331,8 @@ pub fn register_tool_conditional_execution_guardrail_with_metadata(
 /// `metadata` to the metadata of every guardrail scope this guardrail emits.
 /// Call metadata keys take precedence over registration metadata keys with
 /// the same name. `null` call metadata counts as absent. Other call metadata
-/// that is not a JSON object is kept unchanged.
+/// that is not a JSON object is kept unchanged, except on the end event of a
+/// rejected or failed guardrail, which carries the error status.
 ///
 /// # Parameters
 /// - `name`: Unique middleware name in the global registry.
@@ -1362,7 +1365,9 @@ pub fn register_llm_conditional_execution_guardrail_with_metadata(
 /// also adds `metadata` to the metadata of every guardrail scope this
 /// guardrail emits. Call metadata keys take precedence over registration
 /// metadata keys with the same name. `null` call metadata counts as absent.
-/// Other call metadata that is not a JSON object is kept unchanged.
+/// Other call metadata that is not a JSON object is kept unchanged, except on
+/// the end event of a rejected or failed guardrail, which carries the error
+/// status.
 ///
 /// # Parameters
 /// - `scope_uuid`: UUID of the active scope that owns the middleware.
@@ -1403,7 +1408,9 @@ pub fn scope_register_tool_conditional_execution_guardrail_with_metadata(
 /// also adds `metadata` to the metadata of every guardrail scope this
 /// guardrail emits. Call metadata keys take precedence over registration
 /// metadata keys with the same name. `null` call metadata counts as absent.
-/// Other call metadata that is not a JSON object is kept unchanged.
+/// Other call metadata that is not a JSON object is kept unchanged, except on
+/// the end event of a rejected or failed guardrail, which carries the error
+/// status.
 ///
 /// # Parameters
 /// - `scope_uuid`: UUID of the active scope that owns the middleware.

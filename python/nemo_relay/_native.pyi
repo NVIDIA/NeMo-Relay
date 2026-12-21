@@ -2577,7 +2577,8 @@ def register_tool_conditional_execution_guardrail(
             guardrail scope this guardrail emits. Call metadata keys take
             precedence over its keys, and it cannot set reserved keys, such
             as ``otel.status_code``, ``session_id``, or ``request``. Call
-            metadata that is not a JSON object is kept unchanged.
+            metadata that is not a JSON object is kept unchanged, except on
+            the end event of a rejected or failed guardrail.
 
     Returns:
         ``None``.
@@ -2651,7 +2652,8 @@ def register_llm_conditional_execution_guardrail(
             guardrail scope this guardrail emits. Call metadata keys take
             precedence over its keys, and it cannot set reserved keys, such
             as ``otel.status_code``, ``session_id``, or ``request``. Call
-            metadata that is not a JSON object is kept unchanged.
+            metadata that is not a JSON object is kept unchanged, except on
+            the end event of a rejected or failed guardrail.
 
     Returns:
         ``None``.
@@ -2899,7 +2901,8 @@ def scope_register_tool_conditional_execution_guardrail(
             guardrail scope this guardrail emits. Call metadata keys take
             precedence over its keys, and it cannot set reserved keys, such
             as ``otel.status_code``, ``session_id``, or ``request``. Call
-            metadata that is not a JSON object is kept unchanged.
+            metadata that is not a JSON object is kept unchanged, except on
+            the end event of a rejected or failed guardrail.
 
     Returns:
         ``None``.
@@ -3038,7 +3041,8 @@ def scope_register_llm_conditional_execution_guardrail(
             guardrail scope this guardrail emits. Call metadata keys take
             precedence over its keys, and it cannot set reserved keys, such
             as ``otel.status_code``, ``session_id``, or ``request``. Call
-            metadata that is not a JSON object is kept unchanged.
+            metadata that is not a JSON object is kept unchanged, except on
+            the end event of a rejected or failed guardrail.
 
     Returns:
         ``None``.

@@ -493,12 +493,13 @@ fn tool_guardrail_registration_metadata_must_be_an_object_without_reserved_keys(
         (json!("refund-policy"), "JSON object".to_string()),
         (json!(["refund-policy"]), "JSON object".to_string()),
     ];
-    // Status and error keys Relay owns.
+    // Status, error, and outcome keys Relay owns.
     for key in [
         "otel.status_code",
         "otel.status_description",
         "error.type",
         "exception.type",
+        crate::api::event::GUARDRAIL_OUTCOME_METADATA_KEY,
     ] {
         invalid.push((json!({ key: "policy" }), format!("'{key}'")));
     }
@@ -607,6 +608,62 @@ fn tool_guardrail_registration_checks_metadata_depth_before_its_shape() {
         .unwrap_err();
         assert!(error.to_string().contains(JSON_DEPTH_EXCEEDED), "{error}");
     }
+}
+
+#[test]
+fn rejected_tool_guardrail_replaces_non_object_call_metadata_on_its_end_event() {
+    use crate::api::event::{GUARDRAIL_OUTCOME_METADATA_KEY, GUARDRAIL_OUTCOME_REJECTED};
+    use crate::api::registry::register_tool_conditional_execution_guardrail_with_metadata;
+    let _guard = lock_global_runtime();
+    reset_global();
+
+    let guardrail_metadata = Arc::new(Mutex::new(Vec::<Option<Json>>::new()));
+    let captured = guardrail_metadata.clone();
+    register_subscriber(
+        "rejected-guardrail-call-payload",
+        Arc::new(move |event| {
+            if event.name() == "policy-labeled" {
+                captured.lock().unwrap().push(event.metadata().cloned());
+            }
+        }),
+    )
+    .unwrap();
+    register_tool_conditional_execution_guardrail_with_metadata(
+        "policy-labeled",
+        0,
+        Arc::new(|_, _| Box::pin(async { Ok(Some("refund not allowed".to_string())) })),
+        Some(json!({"policy.id": "refund-policy"})),
+    )
+    .unwrap();
+
+    let error = tokio::runtime::Runtime::new()
+        .unwrap()
+        .block_on(tool_call_execute(
+            ToolCallExecuteParams::builder()
+                .name("issue_refund")
+                .args(json!({}))
+                .func(Arc::new(|_| panic!("rejected tool call executed")))
+                .metadata(json!(["caller-payload"]))
+                .build(),
+        ))
+        .unwrap_err();
+    assert!(matches!(error, FlowError::GuardrailRejected(_)));
+    flush_subscribers().unwrap();
+    assert!(deregister_subscriber("rejected-guardrail-call-payload").unwrap());
+
+    // The start keeps the caller's payload. The end needs an object for the
+    // error status, so it carries only the runtime's status keys.
+    assert_eq!(
+        *guardrail_metadata.lock().unwrap(),
+        vec![
+            Some(json!(["caller-payload"])),
+            Some(json!({
+                "otel.status_code": "ERROR",
+                "error.type": "guardrail_rejected",
+                (GUARDRAIL_OUTCOME_METADATA_KEY): GUARDRAIL_OUTCOME_REJECTED,
+            })),
+        ]
+    );
 }
 
 #[test]

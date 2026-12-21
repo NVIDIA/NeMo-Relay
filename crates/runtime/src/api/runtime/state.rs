@@ -258,7 +258,9 @@ impl Drop for GuardrailScopeCompletion<'_> {
 ///
 /// Registration metadata never replaces caller-owned values: call keys take
 /// precedence over registration keys with the same name, and call metadata
-/// that is not a JSON object is kept unchanged. Exporters can map a caller's
+/// that is not a JSON object is kept unchanged. (A rejected or failed
+/// guardrail's end event still replaces it; see `guardrail_end_metadata`.)
+/// Exporters can map a caller's
 /// metadata key to an attribute such as `user.id`, so a registration must not
 /// change that value. `null` call metadata is treated as absent.
 fn guardrail_scope_metadata(call: Option<&Json>, registration: Option<&Json>) -> Option<Json> {
@@ -299,7 +301,7 @@ fn guardrail_end_metadata(
     };
     let mut metadata = match metadata {
         Some(Json::Object(metadata)) => metadata,
-        // Match `merge_json`, which replaces non-object metadata.
+        // Non-object metadata cannot carry the status keys, so it is replaced.
         _ => serde_json::Map::new(),
     };
     metadata
