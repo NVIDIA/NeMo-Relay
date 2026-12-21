@@ -7244,10 +7244,22 @@ impl AtifRemoteStorage {
     }
 
     pub fn build_s3(index: usize, s3: &S3StorageConfig) -> std::io::Result<Self> {
-        let bucket = s3.bucket.clone();
-        let key_prefix = normalize_storage_key_prefix(s3.key_prefix.as_deref());
         let overrides = S3BuilderOverrides::resolve(index, s3)?;
+        Self::build_s3_with_builder(
+            index,
+            s3.bucket.clone(),
+            s3.key_prefix.as_deref(),
+            overrides.apply(object_store::aws::AmazonS3Builder::from_env()),
+        )
+    }
 
+    fn build_s3_with_builder(
+        index: usize,
+        bucket: String,
+        key_prefix: Option<&str>,
+        builder: object_store::aws::AmazonS3Builder,
+    ) -> std::io::Result<Self> {
+        let key_prefix = normalize_storage_key_prefix(key_prefix);
         let (req_tx, req_rx) = std::sync::mpsc::channel::<AtifUploadRequest>();
         let (ready_tx, ready_rx) = std::sync::mpsc::channel::<std::io::Result<()>>();
 
@@ -7266,11 +7278,7 @@ impl AtifRemoteStorage {
                         return;
                     }
                 };
-                let store = match overrides
-                    .apply(object_store::aws::AmazonS3Builder::from_env())
-                    .with_bucket_name(&bucket)
-                    .build()
-                {
+                let store = match builder.with_bucket_name(&bucket).build() {
                     Ok(store) => Arc::new(store) as Arc<dyn object_store::ObjectStore>,
                     Err(err) => {
                         let _ = ready_tx.send(Err(std::io::Error::other(format!(

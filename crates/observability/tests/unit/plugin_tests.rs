@@ -2012,25 +2012,19 @@ fn atif_s3_rejections_keep_service_classification_without_object_identity() {
         }
     });
 
-    const SECRET_ENV: &str = "NEMO_RELAY_TEST_ATIF_PRIVATE_S3_SECRET";
-    // SAFETY: This variable is specific to this fixture and its storage worker.
-    unsafe { std::env::set_var(SECRET_ENV, "synthetic-credential") };
-    let storage = AtifRemoteStorage::build_s3(
+    let builder = object_store::aws::AmazonS3Builder::new()
+        .with_access_key_id("synthetic-access-key")
+        .with_secret_access_key("synthetic-credential")
+        .with_region("us-east-1")
+        .with_endpoint(endpoint_url)
+        .with_allow_http(true);
+    let storage = AtifRemoteStorage::build_s3_with_builder(
         0,
-        &S3StorageConfig {
-            bucket: "private-bucket".into(),
-            key_prefix: Some("private-key".into()),
-            access_key_id: Some("synthetic-access-key".into()),
-            secret_access_key_var: Some(SECRET_ENV.into()),
-            session_token_var: None,
-            region: Some("us-east-1".into()),
-            endpoint_url: Some(endpoint_url),
-            allow_http: Some(true),
-        },
+        "private-bucket".into(),
+        Some("private-key"),
+        builder,
     )
     .unwrap();
-    // SAFETY: The storage worker has already resolved its credentials.
-    unsafe { std::env::remove_var(SECRET_ENV) };
 
     let service = crate::delivery_diagnostics::test_context();
     let mut dispatcher = AtifDispatcher::new(
