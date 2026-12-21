@@ -995,8 +995,9 @@ pub(crate) fn set_span_status_from_event_metadata<S>(
             metadata
                 .get("otel.status_description")
                 .and_then(nemo_relay_types::Json::as_str)
-                .unwrap_or_default()
-                .to_string(),
+                .map(ToOwned::to_owned)
+                .or_else(|| guardrail_status_description(event))
+                .unwrap_or_default(),
         ),
         "UNSET" => opentelemetry::trace::Status::Unset,
         _ => {
@@ -1010,6 +1011,39 @@ pub(crate) fn set_span_status_from_event_metadata<S>(
         }
     };
     span.set_status(status);
+}
+
+/// Status description for a rejected or failed guardrail scope end event.
+///
+/// The runtime keeps the rejection reason and callback error text out of
+/// metadata so scope-end sanitizers stay authoritative. The description is
+/// read from the sanitized event data, with a generic fallback when a
+/// sanitizer removed the text.
+fn guardrail_status_description(event: &nemo_relay_types::api::event::Event) -> Option<String> {
+    use nemo_relay_types::api::event::{
+        GUARDRAIL_OUTCOME_FAILED, GUARDRAIL_OUTCOME_METADATA_KEY, GUARDRAIL_OUTCOME_REJECTED,
+    };
+
+    if event.scope_type() != Some(nemo_relay_types::api::scope::ScopeType::Guardrail) {
+        return None;
+    }
+    let outcome = event
+        .metadata()?
+        .get(GUARDRAIL_OUTCOME_METADATA_KEY)
+        .and_then(nemo_relay_types::Json::as_str)?;
+    let (field, fallback) = match outcome {
+        GUARDRAIL_OUTCOME_REJECTED => ("rejection_reason", "guardrail rejected the call"),
+        GUARDRAIL_OUTCOME_FAILED => ("error", "guardrail evaluation failed"),
+        _ => return None,
+    };
+    Some(
+        event
+            .data()
+            .and_then(|data| data.get(field))
+            .and_then(nemo_relay_types::Json::as_str)
+            .unwrap_or(fallback)
+            .to_owned(),
+    )
 }
 
 /// Services supplied by the embedding runtime.

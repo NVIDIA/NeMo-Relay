@@ -3193,6 +3193,134 @@ fn propagated_children_and_marks_preserve_lineage_after_completed_context_expiry
 }
 
 #[test]
+fn guardrail_error_status_follows_scope_end_sanitizers_end_to_end() {
+    use nemo_relay_runtime::api::registry::{
+        deregister_mark_sanitize_guardrail, deregister_scope_sanitize_end_guardrail,
+        register_mark_sanitize_guardrail, register_scope_sanitize_end_guardrail,
+        register_tool_conditional_execution_guardrail,
+    };
+    use nemo_relay_types::error::FlowError;
+    use opentelemetry::trace::Status;
+
+    let _guard = crate::observability_test_support::test_mutex()
+        .lock()
+        .unwrap();
+    let _restore_guard = RestoreThreadScopeStackGuard(capture_thread_scope_stack());
+    let runtime = test_tokio_runtime();
+    let _runtime_guard = runtime.enter();
+    for projection in [
+        OpenTelemetryType::Full,
+        OpenTelemetryType::GenAi,
+        OpenTelemetryType::OpenInference,
+    ] {
+        for redact in [false, true] {
+            reset_global();
+            set_thread_scope_stack(create_scope_stack());
+            // Reject positive amounts and fail when the amount is missing.
+            register_tool_conditional_execution_guardrail(
+                "refund-policy",
+                0,
+                Arc::new(|_, args| {
+                    Box::pin(async move {
+                        match args["amount"].as_i64() {
+                            Some(_) => Ok(Some("refund for account 4111 exceeds the limit".into())),
+                            None => Err(FlowError::application(
+                                "lookup failed for account 4111",
+                                "PolicyError",
+                            )),
+                        }
+                    })
+                }),
+            )
+            .unwrap();
+            if redact {
+                // The guardrail scope end carries the text checked here; the
+                // rejection mark has its own sanitizer family.
+                for register in [
+                    register_scope_sanitize_end_guardrail,
+                    register_mark_sanitize_guardrail,
+                ] {
+                    register(
+                        "redact-guardrail-text",
+                        0,
+                        Arc::new(|_, mut fields| {
+                            fields.data = Some(json!({"redacted": true}));
+                            Box::pin(async move { Ok(fields) })
+                        }),
+                    )
+                    .unwrap();
+                }
+            }
+            let (provider, exporter) = make_provider();
+            let subscriber = crate::exporter::opentelemetry_from_provider_with_type(
+                provider,
+                "guardrail-status",
+                projection,
+            );
+            let subscriber_name = format!("guardrail_status_{}", Uuid::now_v7().simple());
+            subscriber.register(&subscriber_name).unwrap();
+            for amount in [json!(600), json!(null)] {
+                runtime
+                    .block_on(tool_call_execute(
+                        ToolCallExecuteParams::builder()
+                            .name("issue_refund")
+                            .args(json!({"amount": amount}))
+                            .func(Arc::new(|args| Box::pin(async move { Ok(args.into()) })))
+                            .build(),
+                    ))
+                    .unwrap_err();
+            }
+            let spans = finish_trace_subscriber(&subscriber, &subscriber_name, &exporter);
+            if redact {
+                assert!(deregister_scope_sanitize_end_guardrail("redact-guardrail-text").unwrap());
+                assert!(deregister_mark_sanitize_guardrail("redact-guardrail-text").unwrap());
+            }
+
+            // A rejection blocks the tool, so the guardrail spans are the
+            // only ones with a status; `full` also exports the rejection mark.
+            let guardrail_spans = spans
+                .iter()
+                .filter(|span| span.status != Status::Unset)
+                .collect::<Vec<_>>();
+            let statuses = guardrail_spans
+                .iter()
+                .map(|span| span.status.clone())
+                .collect::<Vec<_>>();
+            let expected = if redact {
+                vec![
+                    Status::error("guardrail rejected the call"),
+                    Status::error("guardrail evaluation failed"),
+                ]
+            } else {
+                vec![
+                    Status::error("refund for account 4111 exceeds the limit"),
+                    Status::error("lookup failed for account 4111"),
+                ]
+            };
+            assert_eq!(statuses, expected, "{projection:?}, redact={redact}");
+            let exceptions = guardrail_spans
+                .iter()
+                .map(|span| {
+                    span.events
+                        .events
+                        .iter()
+                        .filter(|event| event.name.as_ref() == "exception")
+                        .count()
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(exceptions, vec![0, 1], "{projection:?}, redact={redact}");
+            if redact {
+                let exported = format!("{spans:?}");
+                assert!(
+                    !exported.contains("4111"),
+                    "{projection:?}: redacted guardrail text was exported: {exported}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn attribute_mappings_export_selected_sanitized_scope_fields() {
     use nemo_relay_runtime::api::registry::{
         deregister_scope_sanitize_end_guardrail, deregister_scope_sanitize_start_guardrail,

@@ -2141,6 +2141,9 @@ pub struct ActiveSpan {
     pub inferred_tool_attribute_keys: HashSet<String>,
     pub start_promoted_metadata: Vec<KeyValue>,
     pub descendant_error_type: Option<String>,
+    /// Whether `descendant_error_type` came from a guardrail policy rejection.
+    /// A later non-rejection descendant failure replaces such a classification.
+    pub descendant_error_is_rejection: bool,
     pub descendant_exception_type: Option<String>,
     pub explicit_conversation_id: Option<Arc<str>>,
 }
@@ -2557,6 +2560,7 @@ impl OtelEventProcessor {
                 },
                 start_promoted_metadata,
                 descendant_error_type: None,
+                descendant_error_is_rejection: false,
                 descendant_exception_type: None,
                 explicit_conversation_id,
             },
@@ -2604,14 +2608,24 @@ impl OtelEventProcessor {
                         && !inferred_end_keys.contains(attribute.key.as_str()))
             });
         }
+        // A guardrail rejection is a policy decision, not an exception: never
+        // synthesize an `exception` event for it, even when caller metadata
+        // carries `exception.type`.
+        let is_guardrail_rejection = is_guardrail_rejection(event);
         let explicit_error_type = metadata_string(event, "error.type");
+        // Inherited rejection classifications rank below real failures when
+        // this span propagates its error to its own parent.
+        let error_is_rejection = is_guardrail_rejection
+            || (explicit_error_type.is_none()
+                && active_span.descendant_error_type.is_some()
+                && active_span.descendant_error_is_rejection);
         let error_type = is_error.then(|| {
             explicit_error_type
                 .map(ToOwned::to_owned)
                 .or(active_span.descendant_error_type.take())
                 .unwrap_or_else(|| "_OTHER".to_string())
         });
-        let exception_type = is_error
+        let exception_type = (is_error && !is_guardrail_rejection)
             .then(|| {
                 metadata_string(event, "exception.type")
                     .map(ToOwned::to_owned)
@@ -2685,8 +2699,14 @@ impl OtelEventProcessor {
         );
         self.remove_promoted_metadata_attributes(&mut attributes, event, promoted_metadata_keys);
         if is_error && let Some(parent_span) = self.find_parent_span_mut(event) {
-            if parent_span.descendant_error_type.is_none() {
+            // Keep the first descendant failure, except that a real failure
+            // replaces an earlier, handled guardrail rejection so the
+            // rejection cannot mask the failure that ended the parent.
+            if parent_span.descendant_error_type.is_none()
+                || (parent_span.descendant_error_is_rejection && !error_is_rejection)
+            {
                 parent_span.descendant_error_type = error_type;
+                parent_span.descendant_error_is_rejection = error_is_rejection;
             }
             if parent_span.descendant_exception_type.is_none() {
                 parent_span.descendant_exception_type = exception_type;
@@ -3070,6 +3090,15 @@ impl OtelEventProcessor {
 
 pub(crate) fn metadata_string<'a>(event: &'a Event, key: &str) -> Option<&'a str> {
     event.metadata()?.get(key)?.as_str()
+}
+
+/// Whether `event` ends a guardrail scope that rejected the guarded call.
+fn is_guardrail_rejection(event: &Event) -> bool {
+    event.scope_type() == Some(ScopeType::Guardrail)
+        && metadata_string(
+            event,
+            nemo_relay_types::api::event::GUARDRAIL_OUTCOME_METADATA_KEY,
+        ) == Some(nemo_relay_types::api::event::GUARDRAIL_OUTCOME_REJECTED)
 }
 
 pub(crate) fn span_kind(event: &EventView<'_>) -> SpanKind {
