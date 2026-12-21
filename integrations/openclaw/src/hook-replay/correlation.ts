@@ -73,7 +73,9 @@ export function nowMicros(): number {
 
 /** Infer a start timestamp when OpenClaw gives end time plus duration. */
 export function startMicrosFromDuration(endMicros: number, durationMs: number | undefined): number | null {
-  return durationMs === undefined ? null : endMicros - Math.round(durationMs * 1000);
+  if (durationMs === undefined || !Number.isFinite(durationMs) || durationMs < 0) return null;
+  const start = endMicros - Math.round(durationMs * 1000);
+  return Number.isSafeInteger(start) && start >= 0 ? start : null;
 }
 
 /** Select the most recent timestamp field available on a correlation record. */

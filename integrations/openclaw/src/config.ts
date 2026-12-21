@@ -35,6 +35,7 @@ export type NemoRelayPluginHostConfig = {
 export type NemoRelayHookBackendConfig = {
   enabled: boolean;
   backend: BackendKind;
+  requireToolChecks: boolean;
   plugins: NemoRelayPluginHostConfig;
   capture: CaptureConfig;
   correlation: CorrelationConfig;
@@ -50,6 +51,7 @@ export const NEMO_RELAY_OPENCLAW_JSON_SCHEMA = manifest.configSchema;
 export const DEFAULT_CONFIG: NemoRelayHookBackendConfig = {
   enabled: true,
   backend: 'hooks',
+  requireToolChecks: false,
   plugins: DEFAULT_PLUGIN_HOST_CONFIG,
   capture: {
     includePrompts: true,
@@ -89,7 +91,7 @@ export const nemoRelayConfigSchema = {
 export function parseConfig(value: unknown): NemoRelayHookBackendConfig {
   const raw = asRecord(value, 'config', true);
   rejectRemovedFields(raw);
-  rejectUnknownFields(raw, 'config', ['enabled', 'backend', 'plugins', 'capture', 'correlation']);
+  rejectUnknownFields(raw, 'config', ['enabled', 'backend', 'requireToolChecks', 'plugins', 'capture', 'correlation']);
   const backend = optionalString(raw.backend, 'backend') ?? DEFAULT_CONFIG.backend;
 
   if (backend !== 'hooks') {
@@ -109,6 +111,7 @@ export function parseConfig(value: unknown): NemoRelayHookBackendConfig {
   return {
     enabled: optionalBoolean(raw.enabled, 'enabled') ?? DEFAULT_CONFIG.enabled,
     backend,
+    requireToolChecks: optionalBoolean(raw.requireToolChecks, 'requireToolChecks') ?? false,
     plugins: parsePluginHostConfig(raw.plugins),
     capture: {
       includePrompts:

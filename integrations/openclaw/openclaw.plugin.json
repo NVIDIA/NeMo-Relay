@@ -5,9 +5,6 @@
   "activation": {
     "onStartup": true
   },
-  "contracts": {
-    "agentToolCallMiddleware": ["pi"]
-  },
   "configSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -16,6 +13,11 @@
         "type": "boolean",
         "default": true,
         "description": "Enables the NeMo Relay OpenClaw hook replay plugin."
+      },
+      "requireToolChecks": {
+        "type": "boolean",
+        "default": false,
+        "description": "Block intercepted tools when NeMo Relay cannot run conditional execution checks."
       },
       "backend": {
         "type": "string",

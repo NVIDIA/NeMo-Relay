@@ -149,7 +149,7 @@ const config = {
       'nemo-relay': {
         enabled: true,
         hooks: { allowConversationAccess: true },
-        config: { plugins: { version: 1, components } },
+        config: { requireToolChecks: true, plugins: { version: 1, components } },
       },
     },
   },

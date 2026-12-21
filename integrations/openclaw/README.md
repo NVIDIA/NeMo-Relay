@@ -193,10 +193,6 @@ do not use, or set their `enabled` fields to `false`.
 
 Relay suspends replay if plugin validation or activation fails.
 
-The public `before_tool_call` hook sends original arguments to active Relay
-checks even when capture strips arguments. A rejected check blocks the call.
-If Relay cannot initialize, tools continue without checks.
-
 Active checks require JSON-compatible input. Relay blocks calls with custom
 `toJSON` functions or inputs that change during a check.
 
@@ -229,6 +225,20 @@ access, run:
 ```bash
 openclaw gateway call nemoRelay.status --json
 ```
+
+### Check tool enforcement and delivery
+
+Set `plugins.entries["nemo-relay"].config.requireToolChecks` to `true` to
+block intercepted tool calls when Relay cannot initialize. The default is
+`false` so a telemetry outage lets tools continue. An active Relay check
+receives the original parameters even when capture strips arguments. A
+rejection or exception blocks that call. OpenClaw still controls whether the
+plugin loads and which tools invoke `before_tool_call`. A disabled plugin or
+a missing hook cannot enforce this setting.
+
+If startup fails, restore the binding or correct the plugin configuration,
+restart the gateway and verify a harmless tool call. Retrying the tool alone
+does not restart Relay. Blocked calls are never queued for later execution.
 
 ### Capture limits
 
@@ -389,4 +399,4 @@ OPENCLAW_CLI="$gateway_dir/node_modules/openclaw/openclaw.mjs" \
 
 The test uses a temporary home and a loopback model provider. It verifies
 a tool loop with two model call IDs, stripped file contents, redaction,
-replay counters and gateway shutdown. No provider credentials are required.
+status counters and gateway shutdown. No provider credentials are required.

@@ -312,6 +312,17 @@ describe('HookReplayBackend', () => {
     assertNoOverclaimedHookMetadata(nf.calls.event[1]?.metadata);
   });
 
+  it('ignores impossible durations when a tool opens the session', () => {
+    for (const durationMs of [-1, Infinity, NaN, Number.MAX_VALUE]) {
+      const nf = createNemoRelayRuntime();
+      const backend = createBackend(nf);
+      withMockedNow([1000], () => {
+        backend.onAfterToolCall({ toolName: 'read', params: {}, durationMs }, { sessionId: 'session' });
+      });
+      assert.equal(nf.calls.pushScope[0]?.timestamp, 1_000_000);
+    }
+  });
+
   it('backdates a lazy session root to tool start when after_tool_call is the first hook', () => {
     const nf = createNemoRelayRuntime();
     const backend = createBackend(nf);

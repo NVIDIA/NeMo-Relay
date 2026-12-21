@@ -271,6 +271,17 @@ describe('nemo-relay OpenClaw plugin shell', () => {
     );
   });
 
+  it('blocks on an unavailable binding only when tool checks are required', async () => {
+    for (const requireToolChecks of [true, false]) {
+      const api = createApi({ pluginConfig: { requireToolChecks } });
+      registerPlugin(api, async () => { throw new Error('unavailable'); });
+      const check = api.calls.hooks.find((hook) => hook.hookName === 'before_tool_call')!.handler;
+      assert.deepEqual(await check({ toolName: 'read', params: {} }, {}), requireToolChecks
+        ? { block: true, blockReason: 'NeMo Relay guardrails unavailable' }
+        : undefined);
+    }
+  });
+
   it('blocks hidden serializers before they can replace a checked argument', async () => {
     const modules = createModules();
     const api = createApi();
