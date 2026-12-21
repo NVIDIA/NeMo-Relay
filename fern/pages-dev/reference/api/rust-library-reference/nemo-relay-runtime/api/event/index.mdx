@@ -45,6 +45,9 @@ Lifecycle event types and builder-backed event constructors. Event types for Age
 ## Constants
 
 - [ATOF_VERSION](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/constant-atof-version): Agent Trajectory Observability Format (ATOF) protocol version emitted by this runtime.
+- [GUARDRAIL_OUTCOME_FAILED](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/constant-guardrail-outcome-failed): [`GUARDRAIL_OUTCOME_METADATA_KEY`](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/constant-guardrail-outcome-metadata-key) value for a guardrail whose callback failed.
+- [GUARDRAIL_OUTCOME_METADATA_KEY](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/constant-guardrail-outcome-metadata-key): Reserved metadata key Relay sets on the scope end event of a guardrail that rejected the guarded call or whose callback failed.
+- [GUARDRAIL_OUTCOME_REJECTED](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/constant-guardrail-outcome-rejected): [`GUARDRAIL_OUTCOME_METADATA_KEY`](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/constant-guardrail-outcome-metadata-key) value for a guardrail that rejected the call.
 - [LOG_SEVERITY_METADATA_KEY](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/constant-log-severity-metadata-key): Reserved metadata key carrying the canonical severity of a mark exported as a log.
 - [METRIC_DATA_SCHEMA_NAME](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/constant-metric-data-schema-name): Relay-owned schema name for mark payloads containing metric measurements.
 - [METRIC_DATA_SCHEMA_VERSION](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/constant-metric-data-schema-version): Current Relay-owned metric measurement schema version.
