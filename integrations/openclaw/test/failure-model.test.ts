@@ -78,6 +78,7 @@ function createThrowingLlmRuntime(): NemoRelayRuntimeModule {
     llmCallEnd: () => {},
     toolCall: () => ({}) as unknown as ReturnType<NemoRelayRuntimeModule['toolCall']>,
     toolCallEnd: () => {},
+    llmConditionalExecution: async () => {},
     toolConditionalExecution: async () => {},
   };
 }

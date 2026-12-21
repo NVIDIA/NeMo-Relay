@@ -45,6 +45,13 @@ export class NemoRelayRuntimeState {
   private backendValue: HookReplayBackend | undefined;
   private initializedPluginHost = false;
   private pluginHostOutputsHealthy = false;
+  private get modelPermission(): 'disabled' | 'missing' | 'granted' {
+    const hooks = this.api.config?.plugins?.entries?.['nemo-relay']?.hooks;
+    if (hooks?.allowModelRequest !== true) return 'disabled';
+    return hooks.allowConversationAccess === true && hooks.allowPromptModification !== false ? 'granted' : 'missing';
+  }
+  private modelChecks = 0;
+  private modelBlocks = 0;
   private started = false;
   private hookStartupAllowed = true;
   private beforeExitListener?: () => void;
@@ -69,6 +76,7 @@ export class NemoRelayRuntimeState {
     const backendState = this.backendValue?.state();
     return createHealthSnapshot({
       status: this.statusValue,
+      modelChecks: { checks: this.modelChecks, blocked: this.modelBlocks },
       initializedPluginHost: this.initializedPluginHost,
       pluginHostOutputsHealthy: this.pluginHostOutputsHealthy,
       config: this.config,
@@ -108,6 +116,9 @@ export class NemoRelayRuntimeState {
   /** Do the startup work behind a single-flight guard. */
   private async startInternal(ctx: StartContext): Promise<void> {
     delete this.lastCounters;
+    if (this.statusValue.state === 'stopped' || (this.statusValue.state === 'not_initialized' && this.statusValue.reason === 'restart')) {
+      this.modelChecks = this.modelBlocks = 0;
+    }
     this.initializedPluginHost = false;
     this.pluginHostOutputsHealthy = false;
 
@@ -359,6 +370,36 @@ export class NemoRelayRuntimeState {
         backend.onModelCallEnded(event, ctx),
       );
     });
+
+    // This policy hook also runs for incognito requests. Never route its
+    // payload through the observational hooks or return a replacement.
+    if (this.modelPermission === 'granted') {
+      this.api.on('before_model_request', async (event, ctx) => {
+        try {
+          // A previously registered hook can outlive its conversation grant.
+          if (this.modelPermission !== 'granted') throw new Error('Model permission withdrawn');
+          // A missing payload cannot be checked. Never turn it into a string
+          // that a content-based guardrail could mistake for valid input.
+          const payload = event.payload;
+          if (payload == null) throw new Error('Missing model payload');
+          const backend = await this.backendForHook(ctx.workspaceDir);
+          if (!backend || !this.pluginHostOutputsHealthy) throw new Error('Model checks unavailable');
+          // Permission can change while lazy initialization is pending.
+          if (this.modelPermission !== 'granted') throw new Error('Model permission withdrawn');
+          if (event.payload !== payload) throw new Error('Model payload replaced during startup');
+          this.modelChecks += 1;
+          const verifyInput = await backend.onBeforeModelRequest(payload, ctx);
+          if (backend !== this.backendValue || this.modelPermission !== 'granted' || event.payload !== payload) {
+            throw new Error('Model policy changed during check');
+          }
+          verifyInput();
+        } catch {
+          this.modelBlocks += 1;
+          // OpenClaw stops dispatch when this awaited hook rejects.
+          throw new Error('NeMo Relay model check unavailable or denied execution');
+        }
+      }, { priority: Number.MIN_SAFE_INTEGER });
+    }
 
     this.api.on('before_tool_call', async (event, ctx) => {
       try {

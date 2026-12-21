@@ -26,6 +26,7 @@ export type NemoRelayHealthSnapshot = {
   status: HookReplayBackendStatus;
   initializedPluginHost: boolean;
   state: HookReplayBackendStatus['state'];
+  modelChecks: { checks: number; blocked: number };
   outputs: {
     atif: OutputHealthState;
     otel: OutputHealthState;
@@ -41,6 +42,7 @@ export function createHealthSnapshot(params: {
   initializedPluginHost: boolean;
   pluginHostOutputsHealthy: boolean;
   config: NemoRelayHookBackendConfig;
+  modelChecks: NemoRelayHealthSnapshot['modelChecks'];
   counters?: HookReplayBackendState['counters'];
 }): NemoRelayHealthSnapshot {
   const lastError = 'reason' in params.status ? params.status.reason : undefined;
@@ -48,6 +50,7 @@ export function createHealthSnapshot(params: {
   const pluginHostFailed = params.status.state === 'degraded' && !params.pluginHostOutputsHealthy;
   return {
     id: 'nemo-relay',
+    modelChecks: params.modelChecks,
     backend: 'hooks',
     status: params.status,
     initializedPluginHost: params.initializedPluginHost,

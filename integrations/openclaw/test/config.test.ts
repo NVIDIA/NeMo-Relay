@@ -271,6 +271,17 @@ describe('nemo-relay OpenClaw plugin shell', () => {
     );
   });
 
+  it('requires explicit conversation access and honors prompt modification denial for model checks', () => {
+    for (const hooks of [
+      { allowModelRequest: true },
+      { allowModelRequest: true, allowConversationAccess: true, allowPromptModification: false },
+    ]) {
+      const api = createApi();
+      registerNemoRelayPlugin({ ...api, config: { plugins: { entries: { 'nemo-relay': { hooks } } } } });
+      assert.ok(!api.calls.hooks.some(h => h.hookName === 'before_model_request'));
+    }
+  });
+
   it('blocks on an unavailable binding only when tool checks are required', async () => {
     for (const requireToolChecks of [true, false]) {
       const api = createApi({ pluginConfig: { requireToolChecks } });
@@ -280,6 +291,90 @@ describe('nemo-relay OpenClaw plugin shell', () => {
         ? { block: true, blockReason: 'NeMo Relay guardrails unavailable' }
         : undefined);
     }
+  });
+
+  it('rejects model input that disappears during startup before calling the guardrail', async () => {
+    const api = createApi();
+    const modules = createModules();
+    const hooks = { allowConversationAccess: true, allowModelRequest: true };
+    const event: { payload?: string } = { payload: 'private' };
+    let calls = 0;
+    modules.nf.llmConditionalExecution = async () => { calls += 1; };
+    registerNemoRelayPlugin({ ...api, config: { plugins: { entries: { 'nemo-relay': { hooks } } } } },
+      async () => {
+        delete event.payload;
+        return modules;
+      });
+    const check = api.calls.hooks.find(h => h.hookName === 'before_model_request')!.handler;
+    await assert.rejects(async () => check(event, {}), /denied execution/);
+    assert.equal(calls, 0);
+    await api.calls.services[0]!.stop({ stateDir: '/tmp', config: {}, logger: api.logger });
+  });
+
+  it('rejects in-place model payload changes during the guardrail check', async () => {
+    const api = createApi();
+    const modules = createModules();
+    const hooks = { allowConversationAccess: true, allowModelRequest: true };
+    const payload = { messages: [{ role: 'user', content: 'original' }] };
+    modules.nf.llmConditionalExecution = async () => { payload.messages[0]!.content = 'changed'; };
+    registerNemoRelayPlugin({ ...api, config: { plugins: { entries: { 'nemo-relay': { hooks } } } } },
+      async () => modules);
+    const check = api.calls.hooks.find(h => h.hookName === 'before_model_request')!.handler;
+    await assert.rejects(async () => check({ payload }, {}), /denied execution/);
+    assert.equal(payload.messages[0]!.content, 'changed');
+    await api.calls.services[0]!.stop({ stateDir: '/tmp', config: {}, logger: api.logger });
+  });
+
+  it('does not read a model payload or start Relay after permission is withdrawn', async () => {
+    const api = createApi();
+    const hooks = { allowConversationAccess: true, allowModelRequest: true };
+    let loads = 0;
+    let reads = 0;
+    registerNemoRelayPlugin({ ...api, config: { plugins: { entries: { 'nemo-relay': { hooks } } } } },
+      async () => { loads += 1; return createModules(); });
+    hooks.allowConversationAccess = false;
+    const check = api.calls.hooks.find(h => h.hookName === 'before_model_request')!.handler;
+    const event = { get payload() { reads += 1; return {}; } };
+    await assert.rejects(async () => check(event, {}), /denied execution/);
+    assert.equal(reads, 0);
+    assert.equal(loads, 0);
+  });
+
+  it('does not forward a model payload after conversation access is withdrawn', async () => {
+    const api = createApi();
+    const modules = createModules();
+    const hooks = { allowConversationAccess: true, allowModelRequest: true };
+    let calls = 0;
+    modules.nf.llmConditionalExecution = async () => { calls += 1; };
+    registerNemoRelayPlugin({ ...api, config: { plugins: { entries: { 'nemo-relay': { hooks } } } } },
+      async () => {
+        hooks.allowConversationAccess = false;
+        return modules;
+      });
+    const check = api.calls.hooks.find(h => h.hookName === 'before_model_request')!.handler;
+    await assert.rejects(async () => check({ payload: 'private' }, {}), /denied execution/);
+    assert.equal(calls, 0);
+    await api.calls.services[0]!.stop({ stateDir: '/tmp', config: {}, logger: api.logger });
+  });
+
+  it('fails closed on missing model input and binding failure without exposing the payload', async () => {
+    const api = createApi();
+    const hooks = { allowConversationAccess: true, allowModelRequest: true };
+    let loads = 0;
+    registerNemoRelayPlugin({ ...api, config: { plugins: { entries: { 'nemo-relay': { hooks } } } } }, async () => {
+      loads += 1;
+      throw new Error('sensitive binding detail');
+    });
+    const check = api.calls.hooks.find((hook) => hook.hookName === 'before_model_request')!.handler;
+    const expected = { message: 'NeMo Relay model check unavailable or denied execution' };
+    await assert.rejects(async () => check({}, {}), expected);
+    assert.equal(loads, 0);
+    await assert.rejects(async () => check({ payload: { prompt: 'private input' } }, {}), expected);
+    assert.equal(loads, 1);
+    const status = await callGatewayStatus(api.calls.gatewayMethods[0]!.handler);
+    assert.equal(status.modelChecks.blocked, 2);
+    assert.equal(status.modelChecks.checks, 0);
+    assert.doesNotMatch(JSON.stringify([status, api.messages]), /private input|sensitive binding detail/);
   });
 
   it('blocks hidden serializers before they can replace a checked argument', async () => {
@@ -1052,6 +1147,7 @@ function createNemoRelayRuntime(): TestNemoRelayRuntime {
     llmCallEnd: () => {},
     toolCall: () => ({}) as unknown as ReturnType<NemoRelayRuntimeModule['toolCall']>,
     toolCallEnd: () => {},
+    llmConditionalExecution: async () => {},
     toolConditionalExecution: async (name, args) => {
       calls.toolConditionalExecution.push({ name, args });
     },

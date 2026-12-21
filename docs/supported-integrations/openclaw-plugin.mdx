@@ -14,12 +14,9 @@ Agent Trajectory Interchange Format (ATIF) JSON, typed OpenTelemetry spans
 including the OpenInference projection for Phoenix, and adaptive telemetry
 inputs.
 
-This public OpenClaw plugin uses OpenClaw public hooks. It can initialize
-generic NeMo Relay plugin components such as `observability` and `adaptive`, and
-it can run pre-tool conditional guardrails when OpenClaw invokes the before-tool
-hook. Hook-backed mode does not rewrite provider routing or model requests. For
-middleware-backed behavior that changes execution, OpenClaw must expose the
-relevant invocation through a public plugin hook.
+NeMo Relay can check tool calls and, with explicit permission, outgoing
+model requests against conditional guardrails. Enforcement depends on OpenClaw
+invoking the corresponding public hooks. Relay leaves routing and requests unchanged.
 
 Use this guide to install the plugin, enable it in OpenClaw, configure telemetry
 outputs, verify exported traces, and understand current LLM replay fidelity.
@@ -281,6 +278,47 @@ If startup fails, restore the binding or correct the plugin configuration,
 restart the gateway and verify a harmless tool call. Retrying the tool alone
 does not restart Relay. Blocked calls are never queued for later execution.
 
+### Enable model request checks
+
+On OpenClaw 2026.12.17, configure Relay conditional guardrails and add these
+permissions under `plugins.entries["nemo-relay"]`, alongside `config`.
+
+```json
+{
+  "hooks": {
+    "allowConversationAccess": true,
+    "allowPromptModification": true,
+    "allowModelRequest": true
+  }
+}
+```
+
+Restart the gateway. Send an allowed prompt and confirm it reaches the provider.
+Then send a synthetic prompt that a configured rule must reject. Confirm the
+rule ran and the provider received no request for that prompt. An increase in
+`modelChecks.checks` alone can reflect an empty chain. The `modelChecks.blocked` counter
+includes denials and unavailable checks. A rejection or hook timeout stops
+dispatch. Gateways that omit the hook or lack the required grants cannot
+enforce this policy. OpenClaw disables `allowModelRequest` by default.
+
+Model enforcement requires Relay to run last. OpenClaw runs higher priorities
+first. Relay registers `before_model_request` at `Number.MIN_SAFE_INTEGER`.
+Give every other model request handler a strictly higher priority (the default
+is zero). Do not enable enforcement on a gateway that changes the request
+after Relay checks it. Relay cannot inspect later changes.
+
+Model checks require successful activation of the entire Relay configuration.
+An initialization error in any configured component blocks intercepted model
+requests, even if that component only handles telemetry. Correct the failing
+component, restart the gateway and verify an allowed request.
+
+The check sees the outgoing provider payload or CLI prompt, including for
+incognito and compaction requests. Telemetry capture limits and redaction do
+not filter the guardrail input. The hook leaves the payload unchanged.
+Relay can publish guardrail rejection reasons and errors to subscribers before
+the hook returns a generic denial. Use fixed, non-sensitive messages in all
+guardrails. Never include request data in errors, logs or rejection reasons.
+
 ### Capture limits
 
 Capture settings apply before buffering. Stripped tool spans omit argument
@@ -340,7 +378,7 @@ values and intentionally disabled capture.
 ## Runtime Mapping
 
 The plugin maps supported OpenClaw hook events into NeMo Relay telemetry,
-adaptive inputs, and pre-tool conditional guardrail checks.
+adaptive inputs, and conditional guardrail checks for tools and opted-in model requests.
 
 It does not rewrite provider routing or provider request payloads. Hook-backed
 adaptive telemetry can learn from replayed events, while request-rewrite
@@ -355,6 +393,7 @@ features such as adaptive hints require a managed execution path.
 | `model_call_started` / `model_call_ended` | Records provider timing for later LLM span correlation. |
 | `llm_input` / `llm_output` | Replays direct LLM spans when request and response hooks can be paired safely. |
 | `before_message_write` | Records assistant turns for ordered LLM replay when provider timing can be paired later. |
+| `before_model_request` | Checks the outgoing payload when explicitly enabled. Rejects dispatch if the check fails. |
 | `before_tool_call` | Runs conditional execution checks and returns a block decision on denial. |
 | `after_tool_call` | Replays successful tool calls as tool spans; blocked tools emit marks. |
 | `agent_end` | Emits an agent lifecycle mark, finalizes recorded model attempts, and keeps the last answer across unrelated empty endings. A failed new request can replace the answer with error status. |

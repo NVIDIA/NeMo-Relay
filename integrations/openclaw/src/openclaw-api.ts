@@ -24,6 +24,12 @@ export type OpenClawPluginServiceContext = {
   config: unknown;
 };
 
+type HookPermissions = {
+  allowModelRequest?: boolean | undefined;
+  allowConversationAccess?: boolean | undefined;
+  allowPromptModification?: boolean | undefined;
+};
+
 type Service = {
   id: string;
   start(context: OpenClawPluginServiceContext): Promise<void>;
@@ -46,6 +52,11 @@ export type OpenClawPluginApi = {
   version?: string;
   registrationMode: string;
   pluginConfig?: Record<string, unknown>;
+  config?: {
+    plugins?: {
+      entries?: Record<string, { hooks?: HookPermissions | undefined }> | undefined;
+    };
+  };
   logger: PluginLogger;
   runtime: { state: { resolveStateDir(): string } };
   resolvePath(input: string): string;
@@ -60,6 +71,11 @@ export type OpenClawPluginApi = {
   on(name: 'llm_output', handler: Observe<Hooks.PluginHookLlmOutputEvent, Hooks.PluginHookAgentContext>): void;
   on(name: 'model_call_started', handler: Observe<Hooks.PluginHookModelCallStartedEvent, Hooks.PluginHookAgentContext>): void;
   on(name: 'model_call_ended', handler: Observe<Hooks.PluginHookModelCallEndedEvent, Hooks.PluginHookAgentContext>): void;
+  on(
+    name: 'before_model_request',
+    handler: (event: { payload: unknown }, context: Hooks.PluginHookAgentContext) => Promise<void>,
+    options?: { priority: number },
+  ): void;
   on(name: 'before_tool_call', handler: (
     event: Hooks.PluginHookBeforeToolCallEvent,
     context: Hooks.PluginHookToolContext,

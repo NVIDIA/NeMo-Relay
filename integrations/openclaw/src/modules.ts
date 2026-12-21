@@ -24,6 +24,7 @@ type NemoRelayRuntimeKeys =
   | 'llmCallEnd'
   | 'toolCall'
   | 'toolCallEnd'
+  | 'llmConditionalExecution'
   | 'toolConditionalExecution';
 
 type NemoRelayPluginHostKeys = 'defaultConfig' | 'validate' | 'initialize';

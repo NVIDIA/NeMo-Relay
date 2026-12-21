@@ -42,6 +42,19 @@ function policyInput(value: unknown, ancestors = new Set<object>()): JsonValue {
 export class ExecutionPolicy {
   constructor(private readonly nf: NemoRelayRuntimeModule) {}
 
+  async model(payload: unknown, stack?: Stack): Promise<() => void> {
+    const request = { headers: {}, content: policyInput(payload) };
+    await this.nf.withScopeStack(stack ?? this.nf.createScopeStack(), () =>
+      this.nf.llmConditionalExecution(request),
+    );
+    // Compare at the hook boundary, after the last asynchronous handoff.
+    return () => {
+      if (!isDeepStrictEqual(request.content, policyInput(payload))) {
+        throw new Error('Model input changed during check');
+      }
+    };
+  }
+
   async tool(event: PluginHookBeforeToolCallEvent, stack?: Stack): Promise<void> {
     const name = event.toolName;
     if (typeof name !== 'string' || !name.trim() || !event.params ||

@@ -124,6 +124,7 @@ const components = [
     },
   },
 ];
+const modelChecks = process.env.OPENCLAW_TEST_MODEL_CHECKS === '1';
 const config = {
   update: { checkOnStart: false },
   cron: { enabled: false },
@@ -148,7 +149,7 @@ const config = {
     entries: {
       'nemo-relay': {
         enabled: true,
-        hooks: { allowConversationAccess: true },
+        hooks: { allowConversationAccess: true, ...(modelChecks ? { allowModelRequest: true } : {}) },
         config: { requireToolChecks: true, plugins: { version: 1, components } },
       },
     },
@@ -218,6 +219,7 @@ try {
   });
   const status = JSON.parse((await call('nemoRelay.status', {})).stdout);
   assert.equal(status.state, 'ready');
+  assert.deepEqual(status.modelChecks, { checks: modelChecks ? 2 : 0, blocked: 0 });
   assert.equal(status.counters.toolSpansReplayed, 1);
   assert.equal(status.counters.llmSpansReplayed, 2);
   assert.equal(status.counters.replayErrors, 0);
