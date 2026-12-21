@@ -331,6 +331,19 @@ their supported token alphabets in the match, including `-` and bearer-token
 URL out of the match. Punctuation that ends a sentence or closes a Markdown
 link stays in the text.
 
+`credit_card` checks every sequence of whole digit groups totaling 13 to 19
+digits. Groups can be separated by a single space or dash. ASCII numbers must
+pass the Luhn checksum. Sequences containing non-ASCII decimal digits match
+without a checksum. The detector checks every group as a possible start, even
+inside an earlier match. Overlapping matches are treated as one span, so the
+default mask for ASCII cards keeps only the last four digits of the combined span.
+Separate matches are replaced independently. Separators outside a match stay
+in the text, as does the expiration date in `4111 1111 1111 1111 12/28`.
+
+If you set `unmasked_prefix` or `unmasked_suffix`, Relay counts characters in
+the matched span, including separators. If the two counts together cover the
+entire span, the full card number stays visible.
+
 `bearer_token` is heuristic rather than vendor-specific. It can still match
 benign bearer-style values, so prefer a narrower detector when you know the
 credential family.
