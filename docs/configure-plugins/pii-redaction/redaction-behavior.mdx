@@ -183,6 +183,51 @@ both LLM end and turn end wherever the projection includes it. The thinking
 text can still appear in those exports. Add `/**/thinking` to this policy to
 cover that provider field.
 
+## Troubleshoot Missing LLM Requests and Responses
+
+If Relay can't safely redact an LLM request or response, it leaves
+the body out of the recording. Your application still sends the
+original request and receives the original response.
+
+Enable [Relay diagnostics](/operate-and-troubleshoot/diagnostics)
+at startup. Look for the following events under
+`pii_redaction.publication`.
+
+| Event | Meaning |
+| --- | --- |
+| `pii_redaction.llm_request_omitted` | Relay couldn't safely record the request body. |
+| `pii_redaction.llm_response_omitted` | Relay couldn't safely record the response body. |
+
+Each event identifies the step that failed and the type of failure,
+such as `unsupported`, `invalid_input`, or `execution_failed`.
+For example, Relay can omit a response if the codec can't redact
+all of its outputs.
+
+Diagnostic messages exclude request and response data and the
+original codec error messages.
+
+### Interpret Selector Events
+
+The `pii_redaction.selector_evaluated` event indicates that Relay
+evaluated a selector. A later step can still fail. In that case,
+you can find both a selector event and an omission event for the
+same LLM call.
+
+### Understand Expected Omissions
+
+Relay doesn't report a failure when it removes a field as configured.
+It also doesn't report a failure when a codec lacks optional support
+for creating a sanitized trajectory body.
+
+### Understand Diagnostic Limits
+
+If Relay reaches its diagnostics capacity, it can miss an omission
+event. Relay retries registration when another omission occurs,
+at most once per second.
+
+The diagnostics reader reports registration failures. Relay doesn't
+recover missed events.
+
 ## Action Semantics
 
 ### How each action changes a selected value

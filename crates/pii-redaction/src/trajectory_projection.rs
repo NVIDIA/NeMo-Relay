@@ -8,26 +8,27 @@ use nemo_relay_types::{
     Json,
     api::llm::LlmRequest,
     codec::{request::AnnotatedLlmRequest, response::AnnotatedLlmResponse},
+    error::Result,
 };
 
 pub(super) fn render_request(
     surface: ProviderSurface,
     request: &AnnotatedLlmRequest,
-) -> Option<LlmRequest> {
-    request_codec(surface)
-        .redaction()?
-        .project_request(request)
-        .ok()?
+) -> Result<Option<LlmRequest>> {
+    match request_codec(surface).redaction() {
+        Some(capability) => capability.project_request(request),
+        None => Ok(None),
+    }
 }
 
 pub(super) fn render_response(
     surface: ProviderSurface,
     response: &AnnotatedLlmResponse,
-) -> Option<Json> {
-    response_codec(surface)
-        .redaction()?
-        .project_response(response)
-        .ok()?
+) -> Result<Option<Json>> {
+    match response_codec(surface).redaction() {
+        Some(capability) => capability.project_response(response),
+        None => Ok(None),
+    }
 }
 
 #[cfg(test)]
