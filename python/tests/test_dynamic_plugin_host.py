@@ -79,7 +79,7 @@ def native_dynamic_plugin(tmp_path_factory: pytest.TempPathFactory) -> _BuiltPlu
             kind = "rust_dynamic"
 
             [compat]
-            relay = ">=1.0.0,<2.0"
+            relay = ">=1.1.0,<2.0"
             native_api = "v1.0"
 
             [defaults]
@@ -118,7 +118,7 @@ def worker_dynamic_plugin(tmp_path_factory: pytest.TempPathFactory) -> _BuiltPlu
             kind = "worker"
 
             [compat]
-            relay = ">=1.0.0,<2.0"
+            relay = ">=1.1.0,<2.0"
             worker_protocol = "nvidia.nemo.relay.worker.v1"
 
             [defaults]
@@ -218,7 +218,7 @@ async def test_trust_failures_refuse_required_and_skip_optional_dynamic_plugins(
             kind = "worker"
 
             [compat]
-            relay = ">=1.0.0,<2.0"
+            relay = ">=1.1.0,<2.0"
             worker_protocol = "nvidia.nemo.relay.worker.v1"
 
             [defaults]

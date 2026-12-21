@@ -2350,6 +2350,7 @@ async fn retained_activation_registers_after_mcp_exit_and_serves_a_reconnected_r
         activation_id: bootstrap.activation_id,
         activation_token: bootstrap.activation_token,
         tls_root_certificate: None,
+        process: None,
     };
     let response = register_worker(State(Arc::clone(&state)), Json(request)).await;
     assert_eq!(response.status(), StatusCode::OK);
@@ -3071,6 +3072,7 @@ async fn worker_registration_and_recovery_fail_closed_at_each_authority_boundary
         activation_id: "missing".into(),
         activation_token: SensitiveString::new("missing-token").unwrap(),
         tls_root_certificate: None,
+        process: None,
     };
     assert_eq!(
         register_worker(State(Arc::clone(&state)), Json(unknown))
@@ -3110,6 +3112,7 @@ async fn worker_registration_and_recovery_fail_closed_at_each_authority_boundary
         activation_id: "wrong-secret".into(),
         activation_token: SensitiveString::new("incorrect-token").unwrap(),
         tls_root_certificate: None,
+        process: None,
     };
     assert_eq!(
         register_worker(State(Arc::clone(&state)), Json(wrong_secret))
@@ -3149,6 +3152,7 @@ async fn worker_registration_and_recovery_fail_closed_at_each_authority_boundary
         activation_id: "endpoint-mismatch".into(),
         activation_token: SensitiveString::new("activation-token").unwrap(),
         tls_root_certificate: None,
+        process: None,
     };
     assert_eq!(
         register_worker(State(Arc::clone(&state)), Json(mismatched))
@@ -3194,6 +3198,7 @@ async fn worker_registration_and_recovery_fail_closed_at_each_authority_boundary
             activation_id: "replay-activation".into(),
             activation_token: SensitiveString::new("replay-token").unwrap(),
             tls_root_certificate: None,
+            process: None,
         };
         assert!(
             register_worker(State(Arc::clone(&state)), Json(replay))
@@ -3221,6 +3226,7 @@ async fn worker_registration_and_recovery_fail_closed_at_each_authority_boundary
         activation_id: "replay-activation".into(),
         activation_token: SensitiveString::new("replay-token").unwrap(),
         tls_root_certificate: None,
+        process: None,
     };
     assert_eq!(
         register_worker(State(Arc::clone(&state)), Json(stolen))
@@ -3255,6 +3261,7 @@ async fn worker_registration_and_recovery_fail_closed_at_each_authority_boundary
         worker_id: "invalid-recovery".into(),
         endpoint: "http://127.0.0.1:41000".into(),
         tls_root_certificate: None,
+        process: None,
         generation_grant: invalid_grant,
     };
     assert_eq!(
@@ -3289,6 +3296,7 @@ async fn worker_registration_and_recovery_fail_closed_at_each_authority_boundary
         worker_id: "revoked-recovery".into(),
         endpoint: "http://127.0.0.1:41000".into(),
         tls_root_certificate: None,
+        process: None,
         generation_grant: revoked_grant,
     };
     assert_eq!(
@@ -3402,6 +3410,7 @@ async fn worker_readiness_probe_failure_removes_the_staged_session() {
         WorkerPublication::Activation {
             activation_id: "unreachable-activation".into(),
         },
+        None,
         None,
         daemon_proof,
     );
@@ -3689,6 +3698,7 @@ fn worker_staging_and_replay_are_bound_to_endpoint_and_publication() {
             None,
             publication.clone(),
             None,
+            None,
             proof.clone(),
         )
         .status(),
@@ -3704,6 +3714,7 @@ fn worker_staging_and_replay_are_bound_to_endpoint_and_publication() {
             None,
             None,
             publication.clone(),
+            None,
             None,
             proof.clone(),
         )
@@ -3748,6 +3759,7 @@ fn worker_staging_and_replay_are_bound_to_endpoint_and_publication() {
             None,
             None,
             publication,
+            None,
             None,
             proof,
         )
@@ -5017,6 +5029,7 @@ async fn recovering_worker_version_fixture(
             worker_id: "recovered-worker".into(),
             endpoint,
             tls_root_certificate: None,
+            process: None,
             generation_grant,
         },
         server,
@@ -5152,6 +5165,64 @@ async fn worker_recovery_replays_staging_and_publishes_only_after_readiness() {
         added[1]["fields"]["daemon_version"],
         env!("CARGO_PKG_VERSION")
     );
+}
+
+/// A restarted daemon learns the process from the recovering worker and the launch from its
+/// durable record. Without both, MCPs get no worker to watch and the reconnect grace applies.
+#[tokio::test]
+async fn a_recovered_worker_is_watchable_only_with_its_launch_and_process() {
+    use crate::daemon::common::protocol::{ReusedWorker, WorkerProcess};
+    let process = WorkerProcess {
+        pid: 4242,
+        start_identity: 7,
+        pid_namespace: 9,
+    };
+    for (launch, process, watchable) in [
+        (Some("launch-activation"), Some(process), true),
+        (None, Some(process), false),
+        (Some("launch-activation"), None, false),
+    ] {
+        let (state, _credential, mut request, server) = recovering_worker_fixture(None).await;
+        let fingerprint = request.proof.transcript.initiator_fingerprint;
+        state
+            .active_worker_generations
+            .publish(fingerprint, &request.generation_grant.generation_id, launch)
+            .unwrap();
+        request.process = process;
+        let response = recover_worker(State(Arc::clone(&state)), Json(request)).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let registration: WorkerRegisterResponse =
+            serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
+                .unwrap();
+        let ready = SessionRequest::new(
+            "recovered-worker".into(),
+            registration.session_token,
+            1,
+            WorkerReadyPayload {
+                worker_id: "recovered-worker".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            ready_worker(State(Arc::clone(&state)), Json(ready))
+                .await
+                .status(),
+            StatusCode::NO_CONTENT
+        );
+        let BrokerDirective::ReuseWorker { worker, .. } = state
+            .registry
+            .current_directive(fingerprint, &McpSessionId::new("recovery-owner").unwrap())
+            .unwrap()
+        else {
+            panic!("recovered worker was not published");
+        };
+        let expected = watchable.then(|| ReusedWorker {
+            activation_id: "launch-activation".into(),
+            process: process.unwrap(),
+        });
+        assert_eq!(worker, expected);
+        server.abort();
+    }
 }
 
 #[tokio::test]

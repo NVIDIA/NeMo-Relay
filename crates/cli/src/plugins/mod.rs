@@ -390,7 +390,7 @@ fn render_menu_for_size(
         .collect()
 }
 
-fn single_line_text(value: &str) -> String {
+pub(crate) fn single_line_text(value: &str) -> String {
     console::strip_ansi_codes(value)
         .chars()
         .map(|character| {

@@ -55,8 +55,9 @@ use tokio_stream::StreamExt;
 use uuid::Uuid;
 
 use crate::convert::{
-    flow_error_to_py_err, invalid_argument_to_py_err, json_to_py, opt_py_to_json,
-    opt_py_to_timestamp, py_application_execution_context, py_to_json, py_tool_arguments_to_json,
+    flow_error_to_py_err, flow_error_to_py_err_with_tool, invalid_argument_to_py_err, json_to_py,
+    opt_py_to_json, opt_py_to_timestamp, py_application_execution_context, py_to_json,
+    py_tool_arguments_to_json,
 };
 use crate::py_attach::{attach, ensure_native_delivery, try_attach};
 use crate::py_callable;
@@ -1089,7 +1090,7 @@ fn tool_call_end(
 /// execution intercepts → the supplied function → sanitize-response
 /// guardrails (for the emitted ``End`` event payload), then returns the final
 /// result. On rejection, only a standalone ``Mark`` event is emitted (no
-/// ``Start``/``End`` pair) and ``GuardrailRejected`` is raised.
+/// ``Start``/``End`` pair) and ``GuardrailRejectedError`` is raised.
 ///
 /// Args:
 ///     name: Tool name.
@@ -1205,6 +1206,8 @@ fn tool_call_execute_with_interruption<'py>(
     let exec_fn = py_callable::wrap_py_tool_exec_fn(func);
     let default_fn: ToolExecutionNextFn = Arc::new(move |args| exec_fn(args));
     let parent_handle = handle.map(|h| h.inner).unwrap_or_else(task_scope_top);
+    let rejected_tool_name = name.clone();
+    let rejected_tool_call_id = tool_call_id.clone();
 
     let scope_stack = current_scope_stack_handle();
     let publication_context = py_callable::capture_python_publication_context();
@@ -1231,7 +1234,13 @@ fn tool_call_execute_with_interruption<'py>(
                         is_interruption,
                     )
                     .await
-                    .map_err(flow_error_to_py_err)?;
+                    .map_err(|error| {
+                        flow_error_to_py_err_with_tool(
+                            error,
+                            Some(&rejected_tool_name),
+                            rejected_tool_call_id.as_deref(),
+                        )
+                    })?;
                     attach(|py| {
                         Py::new(py, PyToolExecutionResult::from_inner(py, result)?)
                             .map(Py::into_any)
@@ -1395,7 +1404,7 @@ fn llm_call_end(
 /// execution intercepts → the supplied function → sanitize-response
 /// guardrails (for the emitted ``End`` event payload), then returns the final
 /// response. On rejection, only a standalone ``Mark`` event is emitted (no
-/// ``Start``/``End`` pair) and ``GuardrailRejected`` is raised.
+/// ``Start``/``End`` pair) and ``GuardrailRejectedError`` is raised.
 ///
 /// Args:
 ///     name: Model/provider name.
@@ -2035,7 +2044,8 @@ fn tool_request_intercepts<'py>(
 
 /// Run the registered tool conditional execution guardrail chain.
 ///
-/// Raises ``RuntimeError`` with the rejection reason if any guardrail rejects.
+/// Raises ``GuardrailRejectedError`` (a ``RuntimeError`` subclass) with the
+/// rejection reason if any guardrail rejects.
 ///
 /// Args:
 ///     name: Tool name.
@@ -2085,7 +2095,8 @@ fn llm_request_intercepts<'py>(
 
 /// Run the registered LLM conditional execution guardrail chain.
 ///
-/// Raises ``RuntimeError`` with the rejection reason if any guardrail rejects.
+/// Raises ``GuardrailRejectedError`` (a ``RuntimeError`` subclass) with the
+/// rejection reason if any guardrail rejects.
 ///
 /// Args:
 ///     request: An ``LlmRequest`` object.

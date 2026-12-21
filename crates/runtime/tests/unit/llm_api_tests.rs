@@ -110,7 +110,18 @@ fn request_with_credential_headers() -> LlmRequest {
         ("API-KEY", "api-key-secret"),
         ("Anthropic-Api-Key", "anthropic-api-key-secret"),
         ("X-GoOg-Api-Key", "x-goog-api-key-secret"),
+        // Credential-like custom names, matched by segment.
+        ("X-Custom-Auth", "custom-auth-secret"),
+        ("X-Amz-Security-Token", "amz-session-token-secret"),
+        ("x_internal_secret", "underscore-secret"),
+        ("X-Service-ApiKey", "apikey-secret"),
+        ("X-Vendor-Api-Key-Id", "vendor-api-key-secret"),
+        ("X-Request-Signature", "signature-secret"),
         ("TraceParent", "user-provided-traceparent"),
+        // Look-alikes that are not credentials stay.
+        ("X-Author", "safe-author"),
+        ("X-Tokenizer", "safe-tokenizer"),
+        ("Anthropic-Version", "2023-06-01"),
     ] {
         headers.insert(name.to_string(), json!(value));
     }
@@ -122,7 +133,18 @@ fn request_with_credential_headers() -> LlmRequest {
 }
 
 fn assert_observable_credential_headers_are_removed(request: &LlmRequest) {
-    assert_eq!(request.headers.len(), 2);
+    for kept in ["X-Author", "X-Tokenizer", "Anthropic-Version"] {
+        assert!(request.headers.contains_key(kept), "{kept} should be kept");
+    }
+    assert!(
+        request
+            .headers
+            .values()
+            .all(|value| !value.as_str().unwrap_or_default().contains("secret")),
+        "a credential header was kept: {:?}",
+        request.headers.keys().collect::<Vec<_>>()
+    );
+    assert_eq!(request.headers.len(), 5);
     assert_eq!(
         request.headers.get("x-request-id"),
         Some(&json!("safe-request-id"))

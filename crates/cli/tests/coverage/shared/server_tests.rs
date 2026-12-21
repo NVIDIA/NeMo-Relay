@@ -364,6 +364,7 @@ fn test_config() -> GatewayConfig {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     }
 }
 
@@ -680,7 +681,7 @@ id = {plugin_id}
 kind = "rust_dynamic"
 
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 native_api = "v1.0"
 
 [defaults]
@@ -881,6 +882,325 @@ async fn healthz_returns_ok() {
             .as_str()
             .is_some_and(|value| !value.is_empty())
     );
+}
+
+#[tokio::test]
+async fn readiness_reports_worker_crash_until_replacement_recovers_gates() {
+    use nemo_relay_runtime::api::registry::{
+        RuntimeRegistrationKind, runtime_registration_is_enabled,
+    };
+    use nemo_relay_runtime::api::tool::tool_request_intercepts;
+
+    let gate_targets = ["fixture_runtime_gate_target", "fixture_retire_gate_target"];
+    let target_enabled =
+        |name| runtime_registration_is_enabled(RuntimeRegistrationKind::Subscriber, name);
+
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let _ = crate::test_support::plugin_host::test_close_plugin_host();
+    let fixture = std::env::var_os("NEMO_RELAY_TEST_WORKER_PLUGIN")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../target/test-plugin-fixtures/debug")
+                .join(format!(
+                    "nemo-relay-worker-plugin-fixture{}",
+                    std::env::consts::EXE_SUFFIX
+                ))
+        });
+    let directory = tempfile::tempdir().unwrap();
+    let manifest = directory.path().join("relay-plugin.toml");
+    std::fs::write(
+        &manifest,
+        format!(
+            r#"
+manifest_version = 1
+[plugin]
+id = "fixture_worker"
+kind = "worker"
+[compat]
+relay = ">=1.1.0,<2.0"
+worker_protocol = "nvidia.nemo.relay.worker.v1"
+[defaults]
+enabled = false
+[capabilities]
+items = ["plugin_worker"]
+[load]
+runtime = "rust"
+entrypoint = {}
+"#,
+            json!(fixture)
+        ),
+    )
+    .unwrap();
+    let rebound = directory.path().join("rebound-evaluated");
+    let release = directory.path().join("release");
+    let entered = directory.path().join("entered.json");
+    std::fs::write(&release, "").unwrap();
+
+    let activation = activate_server_plugins(
+        None,
+        vec![ActiveDynamicPluginComponent {
+            plugin_id: "fixture_worker".into(),
+            kind: DynamicPluginKind::Worker,
+            startup_class: DynamicPluginStartupClass::Required,
+            lifecycle_generation: 1,
+            manifest_ref: Some(manifest.to_string_lossy().into_owned()),
+            environment_ref: None,
+            config: Map::from_iter([
+                ("exit_in_tool_request".into(), json!(true)),
+                ("register_gate_directory".into(), json!(directory.path())),
+            ]),
+            activation_snapshot: None,
+        }],
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let key = BootstrapChallengeKey::from_bytes(b"worker recovery hook key");
+    let mut state =
+        AppState::new_with_bootstrap(test_config(), None, Some(key.clone()), true, None, None);
+    state.set_worker_health(Some(&activation));
+    let sessions = state.sessions.clone();
+    let app = router_with_state(state);
+    let observed = Arc::new(Mutex::new(Vec::new()));
+    let events = observed.clone();
+    let observer = "worker-recovery-hook-observer";
+    register_subscriber(
+        observer,
+        Arc::new(move |event| {
+            if matches!(
+                event.name(),
+                "Bash" | "RecoveryChildTool" | "subagent:recovery-child"
+            ) {
+                events.lock().unwrap().push(event.clone());
+            }
+        }),
+    )
+    .unwrap();
+    let _subscriber_cleanup = SubscriberCleanup(observer);
+
+    let post_hook = |path: &'static str, payload: Value, authenticated: bool| {
+        let mut request = Request::post(path).header(header::CONTENT_TYPE, "application/json");
+        if authenticated {
+            request = request.header(BOOTSTRAP_CLIENT_TOKEN_HEADER, key.client_token());
+        }
+        app.clone()
+            .oneshot(request.body(Body::from(payload.to_string())).unwrap())
+    };
+    let hook = |path, event, authenticated| {
+        post_hook(
+            path,
+            json!({
+                "session_id": path,
+                "hook_event_name": event,
+                "tool_use_id": "pending-tool",
+                "tool_name": "Bash",
+                "tool_input": {},
+            }),
+            authenticated,
+        )
+    };
+    let child_hook = |event, authenticated| {
+        post_hook(
+            "/hooks/codex",
+            json!({
+                "session_id": "/hooks/codex",
+                "hook_event_name": event,
+                "agent_id": "recovery-child",
+                "tool_use_id": "child-tool",
+                "tool_name": "RecoveryChildTool",
+                "tool_input": {},
+            }),
+            authenticated,
+        )
+    };
+    let probe = |path: &'static str| {
+        app.clone()
+            .oneshot(Request::get(path).body(Body::empty()).unwrap())
+    };
+    assert_eq!(probe("/readyz").await.unwrap().status(), StatusCode::OK);
+    for (path, begin) in [
+        ("/hooks/claude-code", "SessionStart"),
+        ("/hooks/codex", "SessionStart"),
+        ("/hooks/pi", "turn_start"),
+    ] {
+        assert_eq!(
+            hook(path, begin, true).await.unwrap().status(),
+            StatusCode::OK
+        );
+        assert!(sessions.test_contains_session(path).await);
+    }
+    assert_eq!(
+        hook("/hooks/claude-code", "PreToolUse", true)
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    tool_request_intercepts("install-runtime-gate", json!({}))
+        .await
+        .unwrap();
+    assert!(gate_targets.iter().all(|name| !target_enabled(name)));
+    std::fs::remove_file(&release).unwrap();
+    std::fs::remove_file(&entered).unwrap();
+
+    tool_request_intercepts("terminate-worker", json!({}))
+        .await
+        .expect_err("fixture worker should exit during callback");
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !entered.is_file() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("replacement should start and reach registration");
+    assert_eq!(probe("/healthz").await.unwrap().status(), StatusCode::OK);
+    let degraded = probe("/readyz").await.unwrap();
+    assert_eq!(degraded.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let body = degraded.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&body).unwrap()["status"],
+        "degraded"
+    );
+    assert!(
+        tool_request_intercepts("protected-tool", json!({}))
+            .await
+            .is_err()
+    );
+
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post("/v1/chat/completions")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(BOOTSTRAP_CLIENT_TOKEN_HEADER, key.client_token())
+                .body(Body::from("{}"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let pi_tool = hook("/hooks/pi", "tool_call", true).await.unwrap();
+    assert_eq!(pi_tool.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let body = pi_tool.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&body).unwrap()["error"]["type"],
+        crate::error::REQUIRED_WORKER_UNAVAILABLE_TYPE
+    );
+
+    assert_eq!(
+        hook("/hooks/claude-code", "PostToolUse", true)
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    flush_subscribers().unwrap();
+    {
+        let events = observed.lock().unwrap();
+        let tool_events: Vec<_> = events
+            .iter()
+            .filter(|event| event.name() == "Bash")
+            .collect();
+        assert_eq!(tool_events.len(), 2);
+        assert_eq!(tool_events[0].scope_category(), Some(ScopeCategory::Start));
+        assert_eq!(tool_events[1].scope_category(), Some(ScopeCategory::End));
+        assert_eq!(tool_events[0].uuid(), tool_events[1].uuid());
+    }
+    for (path, end) in [
+        ("/hooks/claude-code", "SessionEnd"),
+        ("/hooks/pi", "session_shutdown"),
+    ] {
+        if path == "/hooks/pi" {
+            assert!(sessions.has_open_sessions().await);
+            assert_eq!(
+                hook(path, "turn_end", true).await.unwrap().status(),
+                StatusCode::OK
+            );
+            assert!(!sessions.has_open_sessions().await);
+        }
+        assert_eq!(
+            hook(path, end, false).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert!(sessions.test_contains_session(path).await);
+        assert_eq!(
+            hook(path, end, true).await.unwrap().status(),
+            StatusCode::OK
+        );
+        assert!(!sessions.test_contains_session(path).await);
+    }
+
+    assert_eq!(
+        child_hook("SubagentStart", false).await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        child_hook("SubagentStart", true).await.unwrap().status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        child_hook("PreToolUse", true).await.unwrap().status(),
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+
+    assert!(
+        gate_targets.iter().all(|name| !target_enabled(name)),
+        "the last gate decisions apply during recovery"
+    );
+    std::fs::write(&release, "").unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while probe("/readyz").await.unwrap().status() != StatusCode::OK {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the replacement should resolve both gates without a request");
+    assert!(
+        !rebound.exists(),
+        "the replacement callback has not been queried yet"
+    );
+    assert!(!target_enabled(gate_targets[0]));
+    assert!(
+        rebound.is_file(),
+        "the rebound callback must return the denial"
+    );
+    assert!(target_enabled(gate_targets[1]));
+    assert_eq!(
+        child_hook("PreToolUse", true).await.unwrap().status(),
+        StatusCode::OK
+    );
+    flush_subscribers().unwrap();
+    {
+        let events = observed.lock().unwrap();
+        let child = events
+            .iter()
+            .find(|event| {
+                event.name() == "subagent:recovery-child"
+                    && event.scope_category() == Some(ScopeCategory::Start)
+            })
+            .expect("subagent scope created during recovery");
+        let tool = events
+            .iter()
+            .find(|event| {
+                event.name() == "RecoveryChildTool"
+                    && event.scope_category() == Some(ScopeCategory::Start)
+            })
+            .expect("child tool starts after recovery");
+        assert_eq!(tool.parent_uuid(), Some(child.uuid()));
+    }
+    assert_eq!(
+        hook("/hooks/codex", "SessionEnd", true)
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    let rewritten = tool_request_intercepts("protected-tool", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(rewritten["worker_plugin"], true);
+    activation.clear().expect("recovered host should close");
 }
 
 #[tokio::test]
@@ -2993,6 +3313,7 @@ fn dynamic_component_without_manifest(
     ActiveDynamicPluginComponent {
         plugin_id: plugin_id.into(),
         kind,
+        startup_class: nemo_relay_plugin_host::dynamic::DynamicPluginStartupClass::Required,
         lifecycle_generation: 1,
         manifest_ref: None,
         environment_ref: None,
@@ -3721,6 +4042,7 @@ async fn serve_listener_preflights_dynamic_load_before_static_activation() {
         vec![ActiveDynamicPluginComponent {
             plugin_id: "cli.missing-native".into(),
             kind: DynamicPluginKind::RustDynamic,
+            startup_class: nemo_relay_plugin_host::dynamic::DynamicPluginStartupClass::Required,
             lifecycle_generation: 0,
             manifest_ref: Some(manifest_ref.to_string_lossy().into_owned()),
             environment_ref: None,
@@ -4527,6 +4849,7 @@ async fn gateway_request_codec_rejects_malformed_bodies_before_upstream() {
     let mut config = test_config();
     config.openai_base_url = upstream.url();
     config.anthropic_base_url = upstream.url();
+    config.gemini_base_url = upstream.url();
     let app = router(config);
     for (body, message) in [
         (
@@ -4538,7 +4861,12 @@ async fn gateway_request_codec_rejects_malformed_bodies_before_upstream() {
             "invalid hook payload: invalid argument: request content is not an object",
         ),
     ] {
-        for path in ["/v1/chat/completions", "/v1/responses", "/v1/messages"] {
+        for path in [
+            "/v1/chat/completions",
+            "/v1/responses",
+            "/v1/messages",
+            "/v1beta/models/gemini-2.5-flash:generateContent",
+        ] {
             let response = app
                 .clone()
                 .oneshot(
@@ -6062,6 +6390,105 @@ async fn spawn_models_upstream() -> TestServer {
         url: format!("http://{address}"),
         handle,
     }
+}
+
+#[tokio::test]
+async fn gateway_acg_learns_across_claude_code_turns() {
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let _ = crate::test_support::plugin_host::test_close_plugin_host();
+    const SESSION: &str = "claude-acg";
+    // Simulate a provider that writes only explicitly marked prefixes and
+    // reports a read only when the same marked prefix arrives again.
+    let provider = Router::new().route(
+        "/v1/messages",
+        post({
+            let cache = Arc::new(Mutex::new(None::<Value>));
+            move |Json(body): Json<Value>| {
+                let cache = cache.clone();
+                async move {
+                    let prefix = &body["system"][0];
+                    let marked = prefix["cache_control"]["type"] == "ephemeral";
+                    let hit = marked
+                        && cache.lock().unwrap().replace(prefix.clone()).as_ref() == Some(prefix);
+                    Json(json!({
+                        "id": "msg_acg", "type": "message", "role": "assistant",
+                        "model": body["model"], "stop_reason": "end_turn",
+                        "content": [{"type": "text", "text": "ok"}],
+                        "usage": {"input_tokens": 10, "output_tokens": 1,
+                            "cache_creation_input_tokens": if marked && !hit {4096} else {0},
+                            "cache_read_input_tokens": if hit {4096} else {0}}
+                    }))
+                }
+            }
+        }),
+    );
+    let upstream = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut config = test_config();
+    config.anthropic_base_url = format!("http://{}", upstream.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(upstream, provider).await.unwrap() });
+    config.plugin_config = Some(json!({
+        "version": 1, "components": [{"kind": "adaptive", "enabled": true, "config": {
+            "version": 1, "agent_id": SESSION,
+            "state": {"backend": {"kind": "in_memory"}},
+            "telemetry": {"subscriber_name": "adaptive.telemetry", "learners": ["acg"]},
+            "acg": {"provider": "anthropic", "stability_thresholds": {
+                "stable_threshold": 0.95, "semi_stable_threshold": 0.5,
+                "min_observations_for_full_confidence": 2
+            }}
+        }}]
+    }));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let (shutdown, stop) = oneshot::channel();
+    let gateway = tokio::spawn(async move { serve_listener(listener, config, Some(stop)).await });
+    wait_for_gateway(&url).await;
+    let client = test_http_client();
+    let mut usage = Vec::new();
+    for turn in 0..8 {
+        let response: Value = client
+            .post(format!("{url}/v1/messages"))
+            .header("x-claude-code-session-id", SESSION)
+            .header("x-api-key", "fixture-key")
+            .json(&json!({
+                "model": "claude-opus-4-6", "max_tokens": 32,
+                "system": [{"type": "text", "text": "stable project instructions ".repeat(1000)}],
+                "messages": [{"role": "user", "content": format!("Inspect file {turn}")}]
+            }))
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        usage.push(response["usage"].clone());
+        client
+            .post(format!("{url}/hooks/claude-code"))
+            .json(&json!({"hook_event_name": "Stop", "session_id": SESSION}))
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap();
+        if response["usage"]["cache_read_input_tokens"] == 4096 {
+            break;
+        }
+    }
+    shutdown.send(()).unwrap();
+    gateway.await.unwrap().unwrap();
+    assert_eq!(usage[0]["cache_creation_input_tokens"], 0);
+    assert!(
+        usage
+            .iter()
+            .any(|u| u["cache_creation_input_tokens"] == 4096),
+        "{usage:?}"
+    );
+    assert_eq!(
+        usage.last().unwrap()["cache_read_input_tokens"],
+        4096,
+        "{usage:?}"
+    );
 }
 
 async fn spawn_anthropic_upstream() -> TestServer {
@@ -8899,4 +9326,397 @@ async fn http_model_hosts_router_forwards_content_without_any_credential_headers
             .any(|(_, _, body)| body.as_ref() == b"opaque-body")
     );
     server.abort();
+}
+
+async fn spawn_gemini_capture_upstream() -> (TestServer, Arc<Mutex<Vec<Value>>>) {
+    async fn generate(
+        State(captured): State<Arc<Mutex<Vec<Value>>>>,
+        request: Request<Body>,
+    ) -> impl IntoResponse {
+        let path = request.uri().path().to_string();
+        let query = request.uri().query().map(str::to_owned);
+        let cookie = request
+            .headers()
+            .get("cookie")
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
+        let authorization = request
+            .headers()
+            .get("authorization")
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
+        let goog_key = request
+            .headers()
+            .get("x-goog-api-key")
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
+        let body = request.into_body().collect().await.unwrap().to_bytes();
+        let payload: Value = serde_json::from_slice(&body).unwrap();
+        captured
+            .lock()
+            .unwrap()
+            .push(json!({"path": path, "goog_key": goog_key, "query": query, "cookie": cookie, "authorization": authorization, "body": payload}));
+        Json(json!({
+            "candidates": [{
+                "content": {"role": "model", "parts": [{"text": "ok"}]},
+                "finishReason": "STOP",
+                "index": 0
+            }],
+            "usageMetadata": {"promptTokenCount": 1, "candidatesTokenCount": 1, "totalTokenCount": 2},
+            "modelVersion": "gemini-2.5-flash"
+        }))
+    }
+
+    let captured = Arc::new(Mutex::new(Vec::new()));
+    let app = Router::new()
+        .fallback(generate)
+        .with_state(captured.clone());
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let handle = tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+    (
+        TestServer {
+            url: format!("http://{address}"),
+            handle,
+        },
+        captured,
+    )
+}
+
+#[tokio::test]
+async fn gateway_exposes_the_gemini_path_model_and_rejects_model_edits() {
+    let intercept_name = "server-gateway-gemini-path-model";
+    let _ = deregister_llm_request_intercept(intercept_name);
+    let _cleanup = RequestInterceptCleanup(intercept_name);
+    let observed = Arc::new(Mutex::new(Vec::new()));
+    let seen = observed.clone();
+    register_llm_request_intercept(
+        intercept_name,
+        1,
+        false,
+        Arc::new(move |_name, request, annotated| {
+            let seen = seen.clone();
+            Box::pin(async move {
+                let Some(mode) = request
+                    .headers
+                    .get("x-gemini-model-test")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+                else {
+                    return Ok(LlmRequestInterceptOutcome::new(request, annotated));
+                };
+                let mut annotated = annotated.expect("the Gemini route has a codec");
+                seen.lock().unwrap().push(annotated.model.clone());
+                if mode == "edit-model" {
+                    annotated.model = Some("gemini-2.5-pro".into());
+                }
+                Ok(LlmRequestInterceptOutcome::new(request, Some(annotated)))
+            })
+        }),
+    )
+    .unwrap();
+
+    let (upstream, captured) = spawn_gemini_capture_upstream().await;
+    let mut config = test_config();
+    config.gemini_base_url = upstream.url();
+    let app = router(config);
+    let send = |mode: &'static str| {
+        app.clone().oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v1beta/models/gemini-2.5-flash:generateContent")
+                .header("content-type", "application/json")
+                .header("x-goog-api-key", "caller-key")
+                .header("x-gemini-model-test", mode)
+                .body(Body::from(
+                    json!({"contents": [{"role": "user", "parts": [{"text": "hello"}]}]})
+                        .to_string(),
+                ))
+                .unwrap(),
+        )
+    };
+
+    let unchanged = send("observe").await.unwrap();
+    assert_eq!(unchanged.status(), StatusCode::OK);
+    let edited = send("edit-model").await.unwrap();
+    assert_eq!(edited.status(), StatusCode::BAD_REQUEST);
+
+    assert_eq!(
+        observed.lock().unwrap().clone(),
+        vec![
+            Some("gemini-2.5-flash".to_string()),
+            Some("gemini-2.5-flash".to_string())
+        ]
+    );
+    let requests = captured.lock().unwrap().clone();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(
+        requests[0]["path"],
+        "/v1beta/models/gemini-2.5-flash:generateContent"
+    );
+    assert!(requests[0]["body"].get("model").is_none());
+}
+
+#[tokio::test]
+async fn gateway_sends_intercept_credentials_only_to_a_recognized_gemini_target() {
+    let intercept_name = "server-gateway-gemini-explicit-target";
+    let _ = deregister_llm_request_intercept(intercept_name);
+    let _cleanup = RequestInterceptCleanup(intercept_name);
+    let (target, target_requests) = spawn_gemini_capture_upstream().await;
+    let target_url = format!(
+        "{}/v1beta/models/gemini-2.5-flash:generateContent",
+        target.url()
+    );
+    register_llm_request_intercept(
+        intercept_name,
+        1,
+        false,
+        Arc::new(move |_name, mut request, annotated| {
+            let target_url = target_url.clone();
+            Box::pin(async move {
+                let Some(label) = request
+                    .headers
+                    .get("x-gemini-target-route")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+                else {
+                    return Ok(LlmRequestInterceptOutcome::new(request, annotated));
+                };
+                let label: Value = serde_json::from_str(&label).unwrap();
+                request.headers.insert(
+                    "x-nemo-relay-internal-dispatch-url".into(),
+                    json!(target_url),
+                );
+                request
+                    .headers
+                    .insert("x-nemo-relay-internal-dispatch-route".into(), label);
+                request
+                    .headers
+                    .insert("x-goog-api-key".into(), json!("replacement-key"));
+                Ok(LlmRequestInterceptOutcome::new(request, annotated))
+            })
+        }),
+    )
+    .unwrap();
+
+    let (source, source_requests) = spawn_gemini_capture_upstream().await;
+    let mut config = test_config();
+    config.gemini_base_url = source.url();
+    let app = router(config);
+    let send = |label: &'static str| {
+        app.clone().oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v1beta/models/gemini-2.5-flash:generateContent")
+                .header("content-type", "application/json")
+                .header("x-goog-api-key", "caller-key")
+                .header("cookie", "session=source")
+                .header("x-gemini-target-route", label)
+                .body(Body::from(
+                    json!({"contents": [{"role": "user", "parts": [{"text": "hello"}]}]})
+                        .to_string(),
+                ))
+                .unwrap(),
+        )
+    };
+
+    assert_eq!(
+        send(r#""gemini.generate_content""#).await.unwrap().status(),
+        StatusCode::OK
+    );
+    for label in [
+        r#""not-a-route""#,
+        r#"" ""#,
+        "null",
+        r#"["gemini.generate_content"]"#,
+    ] {
+        assert_eq!(
+            send(label).await.unwrap().status(),
+            StatusCode::BAD_REQUEST,
+            "{label}"
+        );
+    }
+
+    assert!(source_requests.lock().unwrap().is_empty());
+    let delivered = target_requests.lock().unwrap().clone();
+    assert_eq!(delivered.len(), 1);
+    assert_eq!(delivered[0]["goog_key"], "replacement-key");
+    assert!(delivered[0]["cookie"].is_null());
+}
+
+#[tokio::test]
+async fn gateway_normalizes_gemini_snake_case_fields_for_intercepts_and_upstream() {
+    let intercept_name = "server-gateway-gemini-snake-case";
+    let _ = deregister_llm_request_intercept(intercept_name);
+    let _cleanup = RequestInterceptCleanup(intercept_name);
+    let observed = Arc::new(Mutex::new(Vec::new()));
+    let seen = observed.clone();
+    register_llm_request_intercept(
+        intercept_name,
+        1,
+        false,
+        Arc::new(move |_name, request, annotated| {
+            let seen = seen.clone();
+            Box::pin(async move {
+                if request.headers.get("x-gemini-snake-test").is_none() {
+                    return Ok(LlmRequestInterceptOutcome::new(request, annotated));
+                }
+                let annotated = annotated.expect("the Gemini route has a codec");
+                seen.lock().unwrap().push((
+                    serde_json::to_string(&annotated.messages).unwrap(),
+                    format!(
+                        "{:?}",
+                        annotated
+                            .params
+                            .as_ref()
+                            .and_then(|params| params.max_tokens)
+                    ),
+                ));
+                Ok(LlmRequestInterceptOutcome::new(request, Some(annotated)))
+            })
+        }),
+    )
+    .unwrap();
+
+    let (upstream, captured) = spawn_gemini_capture_upstream().await;
+    let mut config = test_config();
+    config.gemini_base_url = upstream.url();
+    let response = router(config)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v1beta/models/gemini-2.5-flash:generateContent")
+                .header("content-type", "application/json")
+                .header("x-goog-api-key", "caller-key")
+                .header("x-gemini-snake-test", "1")
+                .body(Body::from(
+                    json!({
+                        "system_instruction": {"parts": [{"text": "be brief"}]},
+                        "contents": [{"role": "user", "parts": [{"text": "hello"}]}],
+                        "generation_config": {"max_output_tokens": 64}
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let (messages, max_output_tokens) = observed.lock().unwrap()[0].clone();
+    assert!(messages.contains("be brief"), "{messages}");
+    assert_eq!(max_output_tokens, "Some(64)");
+    let requests = captured.lock().unwrap().clone();
+    assert_eq!(requests.len(), 1);
+    let body = &requests[0]["body"];
+    assert_eq!(body["systemInstruction"]["parts"][0]["text"], "be brief");
+    assert_eq!(body["generationConfig"]["maxOutputTokens"], 64);
+    assert!(body.get("system_instruction").is_none());
+    assert!(body.get("generation_config").is_none());
+}
+
+#[tokio::test]
+async fn gateway_drops_the_inherited_query_key_when_an_intercept_replaces_credentials() {
+    let intercept_name = "server-gateway-gemini-inherited-query-key";
+    let _ = deregister_llm_request_intercept(intercept_name);
+    let _cleanup = RequestInterceptCleanup(intercept_name);
+    register_llm_request_intercept(
+        intercept_name,
+        1,
+        false,
+        Arc::new(|_name, mut request, annotated| {
+            Box::pin(async move {
+                if request.headers.get("x-gemini-replace-key").is_none() {
+                    return Ok(LlmRequestInterceptOutcome::new(request, annotated));
+                }
+                request.headers.insert(
+                    "x-nemo-relay-internal-dispatch-route".into(),
+                    json!("gemini.generate_content"),
+                );
+                request
+                    .headers
+                    .insert("x-goog-api-key".into(), json!("replacement-key"));
+                Ok(LlmRequestInterceptOutcome::new(request, annotated))
+            })
+        }),
+    )
+    .unwrap();
+
+    let (upstream, captured) = spawn_gemini_capture_upstream().await;
+    let mut config = test_config();
+    config.gemini_base_url = upstream.url();
+    let response = router(config)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v1beta/models/gemini-2.5-flash:generateContent?key=source-key&alt=json")
+                .header("content-type", "application/json")
+                .header("x-gemini-replace-key", "1")
+                .body(Body::from(
+                    json!({"contents": [{"role": "user", "parts": [{"text": "hello"}]}]})
+                        .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let requests = captured.lock().unwrap().clone();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0]["goog_key"], "replacement-key");
+    assert_eq!(requests[0]["query"], "alt=json");
+}
+
+#[tokio::test]
+async fn gateway_drops_the_inherited_query_key_when_an_intercept_replaces_only_the_key_header() {
+    let intercept_name = "server-gateway-gemini-replaced-key-header";
+    let _ = deregister_llm_request_intercept(intercept_name);
+    let _cleanup = RequestInterceptCleanup(intercept_name);
+    register_llm_request_intercept(
+        intercept_name,
+        1,
+        false,
+        Arc::new(|_name, mut request, annotated| {
+            Box::pin(async move {
+                if request.headers.get("x-gemini-replace-header").is_none() {
+                    return Ok(LlmRequestInterceptOutcome::new(request, annotated));
+                }
+                request
+                    .headers
+                    .insert("x-goog-api-key".into(), json!("replacement-key"));
+                Ok(LlmRequestInterceptOutcome::new(request, annotated))
+            })
+        }),
+    )
+    .unwrap();
+
+    let (upstream, captured) = spawn_gemini_capture_upstream().await;
+    let mut config = test_config();
+    config.gemini_base_url = upstream.url();
+    let response = router(config)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v1beta/models/gemini-2.5-flash:generateContent?key=source-key&alt=json")
+                .header("content-type", "application/json")
+                .header("x-gemini-replace-header", "1")
+                .header("authorization", "Bearer source")
+                .body(Body::from(
+                    json!({"contents": [{"role": "user", "parts": [{"text": "hello"}]}]})
+                        .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let requests = captured.lock().unwrap().clone();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0]["goog_key"], "replacement-key");
+    assert_eq!(requests[0]["query"], "alt=json");
+    assert!(requests[0]["authorization"].is_null());
 }

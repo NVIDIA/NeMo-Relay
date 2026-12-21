@@ -17,8 +17,6 @@ use crate::configuration::GatewayConfig;
 use crate::error::CliError;
 
 const MAX_TOKEN_BYTES: u64 = 16 * 1024;
-const CREDENTIAL_HEADERS: [&str; 4] =
-    ["authorization", "x-api-key", "api-key", "anthropic-api-key"];
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -226,11 +224,13 @@ pub(crate) fn prepare_http_model_request(
             "remote HTTP model upstreams do not support HTTP Upgrade".into(),
         ));
     }
-    let configured = [&config.openai_base_url, &config.anthropic_base_url]
-        .iter()
-        .any(|base| {
-            reqwest::Url::parse(base).is_ok_and(|base| base.origin() == destination.origin())
-        });
+    let configured = [
+        &config.openai_base_url,
+        &config.anthropic_base_url,
+        &config.gemini_base_url,
+    ]
+    .iter()
+    .any(|base| reqwest::Url::parse(base).is_ok_and(|base| base.origin() == destination.origin()));
     if !configured
         || !config.insecure_http_model_hosts.allows(destination)
         || !destination.username().is_empty()
@@ -247,6 +247,34 @@ pub(crate) fn prepare_http_model_request(
         .map_err(CliError::UpstreamTransport)?;
     retain_http_model_forward_headers(headers);
     Ok(true)
+}
+
+/// Remove a credential sent as a query parameter, such as Gemini's `key`, from a credential-free
+/// HTTP model request. Other query parameters are kept.
+// Query-string credentials the Gemini API accepts: an API key as `key` or `$key`, and an OAuth token
+// as `access_token` or `oauth_token` (the API's discovery document and Google system parameters).
+pub(crate) const QUERY_CREDENTIALS: [&str; 4] = ["key", "$key", "access_token", "oauth_token"];
+
+pub(crate) fn has_query_credential(url: &reqwest::Url) -> bool {
+    url.query_pairs()
+        .any(|(name, _)| QUERY_CREDENTIALS.contains(&name.as_ref()))
+}
+
+// Removes every query-string API key. Names are compared after decoding, so `%24key` is `$key`.
+pub(crate) fn remove_query_credentials(url: &mut reqwest::Url) {
+    if !has_query_credential(url) {
+        return;
+    }
+    let retained: Vec<(String, String)> = url
+        .query_pairs()
+        .filter(|(name, _)| !QUERY_CREDENTIALS.contains(&name.as_ref()))
+        .map(|(name, value)| (name.into_owned(), value.into_owned()))
+        .collect();
+    if retained.is_empty() {
+        url.set_query(None);
+    } else {
+        url.query_pairs_mut().clear().extend_pairs(retained);
+    }
 }
 
 /// Retain only content/protocol headers on credential-free HTTP model requests.
@@ -371,9 +399,7 @@ pub(crate) async fn apply(
             return Ok(());
         }
     };
-    for name in CREDENTIAL_HEADERS {
-        headers.remove(name);
-    }
+    crate::provider_auth::remove_provider_credentials(headers);
     value.set_sensitive(true);
     headers.insert(name, value);
     Ok(())

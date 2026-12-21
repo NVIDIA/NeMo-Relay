@@ -83,6 +83,107 @@ fn dispatch_event_returns_while_subscriber_is_blocked() {
 }
 
 #[test]
+fn flush_waits_for_cancelled_tool_end_subscriber() {
+    use nemo_relay_runtime::api::event::ScopeCategory;
+    use nemo_relay_runtime::api::runtime::subscriber_dispatcher::flush_subscribers_with_started_signal;
+    use nemo_relay_runtime::api::tool::{ToolCallExecuteParams, tool_call_execute};
+
+    let _lock = TEST_MUTEX.lock().unwrap();
+    flush_subscribers().unwrap();
+    reset_global();
+    setup_isolated_thread();
+
+    let (end_started, end_seen) = mpsc::channel();
+    let (release_end, released) = mpsc::channel::<()>();
+    let released = Mutex::new(released);
+    register_subscriber(
+        "hold-tool-end",
+        Arc::new(move |event| {
+            if event.name() == "cancelled-tool"
+                && event.scope_category() == Some(ScopeCategory::End)
+            {
+                end_started.send(()).unwrap();
+                let _ = released
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(Duration::from_secs(5));
+            }
+        }),
+    )
+    .unwrap();
+    let (probe_done, probe_seen) = mpsc::channel();
+    register_subscriber(
+        "watch-dispatch-progress",
+        Arc::new(move |event| {
+            if event.name() == "flush-probe" {
+                probe_done.send(()).unwrap();
+            }
+        }),
+    )
+    .unwrap();
+
+    let (tool_started, started) = tokio::sync::oneshot::channel();
+    let tool_started = Mutex::new(Some(tool_started));
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
+    let tool = runtime.spawn(tool_call_execute(
+        ToolCallExecuteParams::builder()
+            .name("cancelled-tool")
+            .args(json!({}))
+            .func(Arc::new(move |_| {
+                tool_started
+                    .lock()
+                    .unwrap()
+                    .take()
+                    .unwrap()
+                    .send(())
+                    .unwrap();
+                Box::pin(std::future::pending())
+            }))
+            .build(),
+    ));
+    runtime.block_on(async {
+        tokio::time::timeout(Duration::from_secs(2), started)
+            .await
+            .unwrap()
+            .unwrap();
+    });
+
+    let (flush_started, flush_queued) = mpsc::channel();
+    let (flush_done, flushed) = mpsc::channel();
+    let waiter = std::thread::spawn(move || {
+        flush_done
+            .send(flush_subscribers_with_started_signal(flush_started))
+            .unwrap();
+    });
+    flush_queued.recv_timeout(Duration::from_secs(2)).unwrap();
+
+    tool.abort();
+    assert!(runtime.block_on(tool).unwrap_err().is_cancelled());
+    end_seen.recv_timeout(Duration::from_secs(2)).unwrap();
+    // This probe shows that the dispatcher has processed the pending completion
+    // while the tool's end callback is still running.
+    emit_mark("flush-probe");
+    probe_seen.recv_timeout(Duration::from_secs(2)).unwrap();
+    let result_before_release = flushed.recv_timeout(Duration::from_millis(50));
+    release_end.send(()).unwrap();
+
+    assert!(matches!(
+        result_before_release,
+        Err(mpsc::RecvTimeoutError::Timeout)
+    ));
+    flushed
+        .recv_timeout(Duration::from_secs(2))
+        .unwrap()
+        .unwrap();
+    waiter.join().unwrap();
+    deregister_subscriber("hold-tool-end").unwrap();
+    deregister_subscriber("watch-dispatch-progress").unwrap();
+}
+
+#[test]
 fn dispatcher_preserves_event_order() {
     let _lock = TEST_MUTEX.lock().unwrap();
     flush_subscribers().unwrap();

@@ -730,6 +730,7 @@ impl PreparedAgentLaunch {
             resolved.gateway.anthropic_base_url
         );
         println!("anthropic_auth = {}", upstream_auth.anthropic.as_str());
+        println!("gemini_base_url = {}", resolved.gateway.gemini_base_url);
         println!(
             "max_hook_payload_bytes = {}",
             resolved.gateway.max_hook_payload_bytes

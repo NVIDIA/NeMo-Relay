@@ -33,7 +33,7 @@ Use this skill for `plugin.kind = "rust_dynamic"`, `plugin.kind = "worker"`,
   components. Enabled records can create internal component specs. Disabled records remain
   available for inspection but do not load.
 - Require worker manifests to declare the protocol identity and a `compat.relay`
-  range. The worker SDK uses `>=1.0.0,<2.0`.
+  range. The worker SDK uses `>=1.1.0,<2.0`.
 - Treat `compat.relay` as the plugin author's supported release range. Verify
   binary layouts or worker handshake independently.
 - The worker protocol is `nvidia.nemo.relay.worker.v1`, contract version `1.0.0`.

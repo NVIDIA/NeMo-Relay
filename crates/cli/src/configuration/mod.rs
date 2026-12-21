@@ -28,6 +28,11 @@ use std::time::{Duration, Instant};
 
 use axum::http::{HeaderMap, HeaderValue};
 use nemo_relay_logging::LoggingConfig;
+#[cfg(test)]
+use nemo_relay_plugin_host::managed_environment::verify_python_environment_attestation_for_environment;
+use nemo_relay_plugin_host::managed_environment::{
+    load_python_environment_hmac_key, python_environment_attestation_message,
+};
 use ring::rand::{SecureRandom, SystemRandom};
 use ring::{digest, hmac};
 use serde::Deserialize;
@@ -154,6 +159,7 @@ struct FileUpstreamConfig {
     openai_api_key_helper: Option<crate::upstream_auth::ApiKeyHelper>,
     openai_oidc: Option<crate::oidc::OidcSource>,
     anthropic_base_url: Option<String>,
+    gemini_base_url: Option<String>,
     anthropic_auth_header: Option<String>,
     anthropic_api_key: Option<String>,
     anthropic_api_key_helper: Option<crate::upstream_auth::ApiKeyHelper>,
@@ -519,6 +525,7 @@ fn persistent_bootstrap_fingerprint_until(
         "openai_api_key_helper": gateway.openai_api_key_helper,
         "openai_oidc": gateway.openai_oidc,
         "anthropic_base_url": gateway.anthropic_base_url,
+        "gemini_base_url": gateway.gemini_base_url,
         "anthropic_auth_header": gateway.anthropic_auth_header,
         "anthropic_api_key": gateway.anthropic_api_key,
         "anthropic_api_key_helper": gateway.anthropic_api_key_helper,
@@ -776,8 +783,6 @@ const BOOTSTRAP_CHALLENGE_DOMAIN: &[u8] = b"nemo-relay/bootstrap-health/v2\0";
 const BOOTSTRAP_CLIENT_TOKEN_DOMAIN: &[u8] = b"nemo-relay/bootstrap-client/v1\0";
 const HOOK_CLIENT_TOKEN_DOMAIN: &[u8] = b"nemo-relay/hook-client/v1\0";
 const TRANSPARENT_GATEWAY_DOMAIN: &[u8] = b"nemo-relay/transparent-gateway/v1\0";
-const PYTHON_ENVIRONMENT_ATTESTATION_DOMAIN: &[u8] =
-    b"nemo-relay/python-environment-attestation/v1\0";
 
 /// Private proof installed into supported coding-agent provider configuration.
 pub(crate) const BOOTSTRAP_CLIENT_TOKEN_HEADER: &str = "x-nemo-relay-client-token";
@@ -991,45 +996,12 @@ pub(crate) fn ensure_python_environment_attestation_key(
     load_or_create_python_environment_hmac_key(environment).map(|_| ())
 }
 
-pub(crate) fn verify_python_environment_attestation_for_environment(
-    environment: &Path,
-    source_artifact_sha256: &str,
-    environment_sha256: &str,
-    authentication: &str,
-) -> Result<bool, CliError> {
-    let Some(encoded) = authentication.strip_prefix("hmac-sha256:") else {
-        return Ok(false);
-    };
-    let Some(tag) = decode_fixed_hex::<32>(encoded) else {
-        return Ok(false);
-    };
-    let path = environment.join(".nemo-relay-environment.key");
-    let key = match load_python_environment_hmac_key(&path)? {
-        Some(key) => key,
-        None => {
-            // Legacy attestations require the installing user's original bootstrap key.
-            // Verification must not create a replacement key or trust an unsigned digest.
-            let Some(key) = load_existing_bootstrap_hmac_key()? else {
-                return Ok(false);
-            };
-            key
-        }
-    };
-    let key = hmac::Key::new(hmac::HMAC_SHA256, &key);
-    Ok(hmac::verify(
-        &key,
-        &python_environment_attestation_message(source_artifact_sha256, environment_sha256),
-        &tag,
-    )
-    .is_ok())
-}
-
 fn load_or_create_python_environment_hmac_key(
     environment: &Path,
 ) -> Result<[u8; BOOTSTRAP_HMAC_KEY_BYTES], CliError> {
     const KEY_FILENAME: &str = ".nemo-relay-environment.key";
     let path = environment.join(KEY_FILENAME);
-    if let Some(key) = load_python_environment_hmac_key(&path)? {
+    if let Some(key) = load_python_environment_hmac_key(&path).map_err(CliError::Config)? {
         return Ok(key);
     }
 
@@ -1054,12 +1026,14 @@ fn load_or_create_python_environment_hmac_key(
     match publish_result {
         Ok(()) => Ok(key),
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-            load_python_environment_hmac_key(&path)?.ok_or_else(|| {
-                CliError::Config(format!(
-                    "Python environment attestation key {} disappeared",
-                    path.display()
-                ))
-            })
+            load_python_environment_hmac_key(&path)
+                .map_err(CliError::Config)?
+                .ok_or_else(|| {
+                    CliError::Config(format!(
+                        "Python environment attestation key {} disappeared",
+                        path.display()
+                    ))
+                })
         }
         Err(error) => Err(CliError::Config(format!(
             "failed to publish Python environment attestation key {}: {error}",
@@ -1104,54 +1078,6 @@ fn create_python_environment_hmac_key_temp_file(
         "failed to allocate a unique temporary Python environment attestation key in {}",
         environment.display()
     )))
-}
-
-fn load_python_environment_hmac_key(
-    path: &Path,
-) -> Result<Option<[u8; BOOTSTRAP_HMAC_KEY_BYTES]>, CliError> {
-    let mut file = match OpenOptions::new().read(true).open(path) {
-        Ok(file) => file,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => {
-            return Err(CliError::Config(format!(
-                "failed to open Python environment attestation key {}: {error}",
-                path.display()
-            )));
-        }
-    };
-    let mut key = [0_u8; BOOTSTRAP_HMAC_KEY_BYTES];
-    file.read_exact(&mut key).map_err(|error| {
-        CliError::Config(format!(
-            "failed to read Python environment attestation key {}: {error}",
-            path.display()
-        ))
-    })?;
-    if file.metadata().map(|metadata| metadata.len()).unwrap_or(0)
-        != BOOTSTRAP_HMAC_KEY_BYTES as u64
-    {
-        return Err(CliError::Config(format!(
-            "Python environment attestation key {} has invalid length",
-            path.display()
-        )));
-    }
-    Ok(Some(key))
-}
-
-fn python_environment_attestation_message(
-    source_artifact_sha256: &str,
-    environment_sha256: &str,
-) -> Vec<u8> {
-    let mut message = Vec::with_capacity(
-        PYTHON_ENVIRONMENT_ATTESTATION_DOMAIN.len()
-            + source_artifact_sha256.len()
-            + environment_sha256.len()
-            + 1,
-    );
-    message.extend_from_slice(PYTHON_ENVIRONMENT_ATTESTATION_DOMAIN);
-    message.extend_from_slice(source_artifact_sha256.trim().as_bytes());
-    message.push(0);
-    message.extend_from_slice(environment_sha256.as_bytes());
-    message
 }
 
 #[cfg(test)]
@@ -1506,17 +1432,34 @@ pub(crate) fn resolve_plugin_config_from_paths(
 pub(crate) fn resolve_dynamic_plugin_policy_from_paths(
     paths: impl IntoIterator<Item = PathBuf>,
 ) -> Result<DynamicPluginHostPolicy, CliError> {
+    resolve_dynamic_plugin_policy_with_replacement(paths, None)
+}
+
+/// Resolve policy with one proposed document in place of the corresponding file.
+pub(crate) fn resolve_dynamic_plugin_policy_with_replacement(
+    paths: impl IntoIterator<Item = PathBuf>,
+    replacement: Option<(&Path, &toml::Value)>,
+) -> Result<DynamicPluginHostPolicy, CliError> {
     let mut policy = DynamicPluginHostPolicy::default();
     for path in deduplicate_plugin_config_paths(paths) {
-        let Some(raw) = read_config_file(&path, false, "plugin configuration")? else {
-            continue;
+        let parsed = if let Some((replaced_path, value)) = replacement
+            && path == replaced_path
+        {
+            value
+                .as_table()
+                .expect("plugin TOML root is a table")
+                .clone()
+        } else {
+            let Some(raw) = read_config_file(&path, false, "plugin configuration")? else {
+                continue;
+            };
+            raw.parse::<toml::Table>().map_err(|error| {
+                CliError::Config(format!(
+                    "invalid plugin TOML in {}: {error}",
+                    path.display()
+                ))
+            })?
         };
-        let parsed = raw.parse::<toml::Table>().map_err(|error| {
-            CliError::Config(format!(
-                "invalid plugin TOML in {}: {error}",
-                path.display()
-            ))
-        })?;
         let Some(plugins) = parsed.get("plugins") else {
             continue;
         };
@@ -1648,6 +1591,15 @@ fn apply_run_url_overrides(
             )?,
         );
     }
+    if let Some(value) = &command.gemini_base_url
+        && config.accepts_override("upstream.gemini_base_url")
+    {
+        config.gemini_base_url = validate_upstream_base_url_with_hosts(
+            "--gemini-base-url",
+            value.clone(),
+            &config.insecure_http_model_hosts,
+        )?;
+    }
     if let Some(value) = &command.chatgpt_codex_base_url
         && !config
             .system_settings
@@ -1720,6 +1672,15 @@ fn apply_server_overrides(
                 &config.insecure_http_model_hosts,
             )?,
         );
+    }
+    if let Some(value) = &args.gemini_base_url
+        && config.accepts_override("upstream.gemini_base_url")
+    {
+        config.gemini_base_url = validate_upstream_base_url_with_hosts(
+            "--gemini-base-url",
+            value.clone(),
+            &config.insecure_http_model_hosts,
+        )?;
     }
     if let Some(value) = &args.chatgpt_codex_base_url
         && !config
@@ -2235,6 +2196,7 @@ fn apply_file_upstream_config(
         openai_api_key_helper,
         openai_oidc,
         anthropic_base_url,
+        gemini_base_url,
         anthropic_auth_header,
         anthropic_api_key,
         anthropic_api_key_helper,
@@ -2281,6 +2243,13 @@ fn apply_file_upstream_config(
         if anthropic_auth_header.is_none() {
             gateway.anthropic_auth_header = None;
         }
+    }
+    if let Some(value) = gemini_base_url {
+        gateway.gemini_base_url = validate_upstream_base_url_with_hosts(
+            "upstream.gemini_base_url",
+            value,
+            &gateway.insecure_http_model_hosts,
+        )?;
     }
     if let Some(value) = anthropic_auth_header {
         gateway.anthropic_auth_header = Some(validate_auth_header(
@@ -2342,6 +2311,8 @@ struct PluginTomlPluginsSection {
 #[serde(deny_unknown_fields)]
 struct FileDynamicPluginConfig {
     manifest: String,
+    #[serde(default, rename = "managed")]
+    _managed: bool,
     #[serde(default)]
     config: Option<Map<String, Value>>,
 }
@@ -2640,6 +2611,15 @@ fn apply_env_config(config: &mut GatewayConfig) -> Result<(), CliError> {
                 &config.insecure_http_model_hosts,
             )?,
         );
+    }
+    if config.accepts_override("upstream.gemini_base_url")
+        && let Ok(value) = std::env::var("NEMO_RELAY_GEMINI_BASE_URL")
+    {
+        config.gemini_base_url = validate_upstream_base_url_with_hosts(
+            "NEMO_RELAY_GEMINI_BASE_URL",
+            value,
+            &config.insecure_http_model_hosts,
+        )?;
     }
     let allow_header = config.accepts_environment_header(true);
     apply_environment_auth_header(

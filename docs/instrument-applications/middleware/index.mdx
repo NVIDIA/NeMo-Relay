@@ -101,7 +101,9 @@ mark search
 scope agent-run
 ```
 
-The Execute call also reports `search.query is required`. The `mark search`
+The Execute call also reports `search.query is required`. In Python, it raises
+`nemo_relay.guardrails.GuardrailRejectedError`, a `RuntimeError` subclass with
+`reason`, `tool_name`, and `tool_call_id` attributes. The `mark search`
 line is the rejection checkpoint; it is not a tool start or end event. The two
 `scope search.require_query` lines record the guardrail's own execution. There
 is no `scope search` start/end pair for the rejected tool call.
@@ -369,7 +371,7 @@ requires continued validity.
 
 **Application package requirements**
 
-Use compliant Relay 1.0 components built from the matching package set. For
+Use compliant Relay 1.x components built from the matching package set. For
 Node.js this includes both the JavaScript/TypeScript wrapper and its compiled
 native binding; do not mix them with earlier development snapshots. Execution
 context is part of the required API contract, not an optionally detected feature.
@@ -400,7 +402,8 @@ diagnostic contracts are unchanged.
 Native plugins use native contract **v1.0**, including optional execution context
 on tool invocations. The SDK exposes the checked envelope through
 `context.execution_context()`. The native contract is separate from the Relay
-package version and worker protocol identity, even though all target 1.0 here.
+package version and worker protocol identity. Relay 1.1.0 still uses native
+contract v1.0 and worker contract 1.0.0.
 
 The host checks the declared native contract and complete ABI schema before
 creating the plugin. A binary built against an incompatible invocation layout is

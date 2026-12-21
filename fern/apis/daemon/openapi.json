@@ -3,7 +3,7 @@
   "info": {
     "title": "NeMo Relay Daemon",
     "description": "Relay-owned HTTP routes served by `nemo-relay daemon`.",
-    "version": "1.0.0"
+    "version": "1.1.0"
   },
   "servers": [
     {
@@ -32,7 +32,7 @@
                 "example": {
                   "status": "ok",
                   "service": "nemo-relay-daemon",
-                  "version": "1.0.0",
+                  "version": "1.1.0",
                   "instance_id": "01a0caf5-7b26-7e82-a808-8f29eaf15db1",
                   "deployment_mode": "managed"
                 }

@@ -1245,7 +1245,7 @@ fn native_loader_rejects_missing_library() {
     let manifest_ref = write_manifest_text(ManifestOptions {
         manifest_dir: manifest_dir.path(),
         plugin_id: "fixture_native",
-        relay: ">=1.0.0,<2.0",
+        relay: ">=1.1.0,<2.0",
         library: &missing_library.to_string_lossy(),
 
         integrity: None,
@@ -1299,7 +1299,7 @@ fn native_loader_resolves_manifest_directory_and_relative_library_paths() {
     write_manifest_text(ManifestOptions {
         manifest_dir: fixture.manifest_dir.path(),
         plugin_id: "fixture_native",
-        relay: ">=1.0.0,<2.0",
+        relay: ">=1.1.0,<2.0",
         library: &relative_library.to_string_lossy(),
 
         integrity: None,
@@ -1325,7 +1325,7 @@ fn native_loader_rolls_back_partially_loaded_plugins() {
     let missing_manifest = write_manifest_text(ManifestOptions {
         manifest_dir: missing_manifest_dir.path(),
         plugin_id: "fixture_native_missing",
-        relay: ">=1.0.0,<2.0",
+        relay: ">=1.1.0,<2.0",
         library: &missing_library.to_string_lossy(),
 
         integrity: None,
@@ -1379,7 +1379,7 @@ fn native_manifest_writer_escapes_toml_strings() {
     let manifest_ref = write_manifest_text(ManifestOptions {
         manifest_dir: manifest_dir.path(),
         plugin_id: "fixture_native",
-        relay: ">=1.0.0,<2.0",
+        relay: ">=1.1.0,<2.0",
         library: windows_style_library,
 
         integrity: Some(r"sha256:abc\def"),
@@ -2282,7 +2282,7 @@ fn write_manifest(fixture: &BuiltFixture) -> PathBuf {
     write_manifest_text(ManifestOptions {
         manifest_dir: fixture.manifest_dir.path(),
         plugin_id: "fixture_native",
-        relay: ">=1.0.0,<2.0",
+        relay: ">=1.1.0,<2.0",
         library: &fixture.library_path.to_string_lossy(),
 
         integrity: None,
@@ -2293,7 +2293,7 @@ fn write_manifest_for_kind(fixture: &BuiltFixture, plugin_id: &str) -> PathBuf {
     write_manifest_text(ManifestOptions {
         manifest_dir: fixture.manifest_dir.path(),
         plugin_id,
-        relay: ">=1.0.0,<2.0",
+        relay: ">=1.1.0,<2.0",
         library: &fixture.library_path.to_string_lossy(),
 
         integrity: None,
@@ -2304,7 +2304,7 @@ fn write_manifest_with_integrity(fixture: &BuiltFixture, integrity: &str) -> Pat
     write_manifest_text(ManifestOptions {
         manifest_dir: fixture.manifest_dir.path(),
         plugin_id: "fixture_native",
-        relay: ">=1.0.0,<2.0",
+        relay: ">=1.1.0,<2.0",
         library: &fixture.library_path.to_string_lossy(),
 
         integrity: Some(integrity),

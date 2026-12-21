@@ -11,7 +11,7 @@ use super::super::common::control::{
     WorkerRecoverRequest, WorkerRegisterRequest, WorkerRegisterResponse,
 };
 use super::super::common::identity::{MachineIdentity, TokenDigest};
-use super::super::common::protocol::{ComponentRole, SensitiveString};
+use super::super::common::protocol::{ComponentRole, SensitiveString, WorkerProcess};
 use crate::error::CliError;
 
 pub(super) struct Registration {
@@ -168,6 +168,7 @@ async fn register_once(
         activation_id: bootstrap.activation_id,
         activation_token: bootstrap.activation_token,
         tls_root_certificate,
+        process: WorkerProcess::current(),
     };
     let response: WorkerRegisterResponse = client.request(Command::RegisterWorker(request)).await?;
     handshake.authenticate_daemon(&response.daemon_proof)?;
@@ -218,6 +219,7 @@ async fn recover_once(
         endpoint: endpoint.to_owned(),
         tls_root_certificate: tls_root_certificate.map(ToOwned::to_owned),
         generation_grant,
+        process: WorkerProcess::current(),
     };
     let response: WorkerRegisterResponse = client.request(Command::RecoverWorker(request)).await?;
     handshake.authenticate_daemon(&response.daemon_proof)?;

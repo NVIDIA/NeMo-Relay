@@ -20,7 +20,6 @@ use nemo_relay_runtime::api::runtime::{
     set_thread_scope_stack,
 };
 use nemo_relay_runtime::api::scope::{PopScopeParams, PushScopeParams};
-use nemo_relay_runtime::api::subscriber::scope_deregister_subscriber;
 use nemo_relay_runtime::config_editor::EditorFieldKind;
 use serde_json::json;
 use std::ffi::OsString;
@@ -3037,12 +3036,7 @@ fn atif_routes_global_descendant_events_by_parent_uuid() {
         manager
             .lock()
             .unwrap()
-            .observe_global(
-                &start_event,
-                "__test__",
-                Arc::clone(&manager),
-                Arc::clone(&empty_storage),
-            )
+            .observe_global(&start_event)
             .is_none()
     );
 
@@ -3063,12 +3057,7 @@ fn atif_routes_global_descendant_events_by_parent_uuid() {
         manager
             .lock()
             .unwrap()
-            .observe_global(
-                &session_start_mark,
-                "__test__",
-                Arc::clone(&manager),
-                Arc::clone(&empty_storage),
-            )
+            .observe_global(&session_start_mark)
             .is_none()
     );
 
@@ -3088,12 +3077,7 @@ fn atif_routes_global_descendant_events_by_parent_uuid() {
         manager
             .lock()
             .unwrap()
-            .observe_global(
-                &child_start_event,
-                "__test__",
-                Arc::clone(&manager),
-                Arc::clone(&empty_storage),
-            )
+            .observe_global(&child_start_event)
             .is_none()
     );
 
@@ -3112,12 +3096,23 @@ fn atif_routes_global_descendant_events_by_parent_uuid() {
         manager
             .lock()
             .unwrap()
-            .observe_global(
-                &child_end_event,
-                "__test__",
-                Arc::clone(&manager),
-                Arc::clone(&empty_storage),
-            )
+            .observe_global(&child_end_event)
+            .is_none()
+    );
+
+    let late_child_mark = Event::Mark(MarkEvent::new(
+        BaseEvent::builder()
+            .parent_uuid(child_uuid)
+            .name("after-child-end")
+            .build(),
+        None,
+        None,
+    ));
+    assert!(
+        manager
+            .lock()
+            .unwrap()
+            .observe_global(&late_child_mark)
             .is_none()
     );
 
@@ -3133,28 +3128,16 @@ fn atif_routes_global_descendant_events_by_parent_uuid() {
         None,
     ));
     end_event.set_propagation_root_uuid(Some(root_uuid));
-    let (pending_write, targets) = manager
-        .lock()
-        .unwrap()
-        .observe_global(
-            &end_event,
-            "__test__",
-            Arc::clone(&manager),
-            Arc::clone(&empty_storage),
-        )
-        .unwrap();
+    let (pending_write, targets) = manager.lock().unwrap().observe_global(&end_event).unwrap();
     let path = dir.join(format!("nemo-relay-atif-{agent_uuid}.json"));
     let results = write_atif(&pending_write, empty_storage.as_slice(), &targets);
     for (label, result) in &results {
         assert!(result.is_ok(), "{label:?}: {result:?}");
     }
-    let scope_subscriber = manager
+    manager
         .lock()
         .unwrap()
         .complete_scope_write(agent_uuid, results);
-    if let Some((scope_uuid, name)) = scope_subscriber {
-        let _ = scope_deregister_subscriber(&scope_uuid, &name);
-    }
 
     let value: Json = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
     assert_eq!(value["trajectory_id"], agent_uuid.to_string());
@@ -3165,14 +3148,22 @@ fn atif_routes_global_descendant_events_by_parent_uuid() {
         root_uuid.to_string()
     );
     assert_eq!(value["extra"]["nemo_relay"]["user_id"], "alice");
+    let observed: Vec<_> = value["extra"]["observed_events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|event| event["name"].as_str().unwrap())
+        .collect();
     assert_eq!(
-        value["extra"]["observed_events"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|event| event["name"] == "session.start")
-            .count(),
-        1
+        observed,
+        [
+            "root-agent",
+            "session.start",
+            "child-agent",
+            "child-agent",
+            "after-child-end",
+            "root-agent"
+        ]
     );
     assert!(
         value["steps"]
@@ -3236,12 +3227,7 @@ fn atif_writes_openclaw_child_only_fallback_without_mark_steps() {
         manager
             .lock()
             .unwrap()
-            .observe_global(
-                &child_start_event,
-                "__test__",
-                Arc::clone(&manager),
-                Arc::clone(&empty_storage),
-            )
+            .observe_global(&child_start_event)
             .is_none()
     );
 
@@ -3259,12 +3245,7 @@ fn atif_writes_openclaw_child_only_fallback_without_mark_steps() {
         manager
             .lock()
             .unwrap()
-            .observe_global(
-                &child_mark_event,
-                "__test__",
-                Arc::clone(&manager),
-                Arc::clone(&empty_storage),
-            )
+            .observe_global(&child_mark_event)
             .is_none()
     );
 
@@ -3282,25 +3263,17 @@ fn atif_writes_openclaw_child_only_fallback_without_mark_steps() {
     let (pending_write, targets) = manager
         .lock()
         .unwrap()
-        .observe_global(
-            &child_end_event,
-            "__test__",
-            Arc::clone(&manager),
-            Arc::clone(&empty_storage),
-        )
+        .observe_global(&child_end_event)
         .unwrap();
     let path = dir.join(format!("nemo-relay-atif-{child_uuid}.json"));
     let results = write_atif(&pending_write, empty_storage.as_slice(), &targets);
     for (label, result) in &results {
         assert!(result.is_ok(), "{label:?}: {result:?}");
     }
-    let scope_subscriber = manager
+    manager
         .lock()
         .unwrap()
         .complete_scope_write(child_uuid, results);
-    if let Some((scope_uuid, name)) = scope_subscriber {
-        let _ = scope_deregister_subscriber(&scope_uuid, &name);
-    }
 
     let value: Json = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
     assert_eq!(value["trajectory_id"], child_uuid.to_string());
@@ -3312,88 +3285,98 @@ fn atif_writes_openclaw_child_only_fallback_without_mark_steps() {
 }
 
 #[test]
-fn atif_completed_top_level_agent_is_evicted_after_write() {
+fn atif_dispatcher_routes_captured_stack_events_and_evicts_completed_trajectory() {
+    use nemo_relay_runtime::api::runtime::{
+        create_scope_stack, current_scope_stack, fork_scope_stack, with_scope_stack,
+    };
+    use nemo_relay_runtime::api::scope::{EmitMarkEventParams, ScopeHandle, event, push_scope};
+
     let _guard = crate::observability_test_support::test_mutex()
         .lock()
         .unwrap();
     reset_runtime();
     let dir = temp_dir("observability-atif-evict");
-    let root_uuid = nemo_relay_runtime::api::runtime::current_scope_stack()
-        .read()
-        .unwrap()
-        .root_uuid();
-    let agent = push_agent("evicted-agent");
+    let root = current_scope_stack().read().unwrap().top().clone();
+    let host = crate::observability_runtime::runtime_host();
     let manager = Arc::new(Mutex::new(AtifDispatcher::new(
         AtifSectionConfig {
             enabled: true,
             output_directory: Some(dir.clone()),
             ..AtifSectionConfig::default()
         },
-        crate::observability_runtime::runtime_host(),
+        Arc::clone(&host),
     )));
+    host.register_subscriber(
+        "atif-stack-routing",
+        atif_dispatcher_subscriber(Arc::clone(&manager), Arc::default(), Arc::clone(&host)),
+    )
+    .unwrap();
 
-    let start_event = Event::Scope(ScopeEvent::new(
-        BaseEvent::builder()
-            .uuid(agent.uuid)
-            .parent_uuid(root_uuid)
-            .name("evicted-agent")
-            .build(),
-        ScopeCategory::Start,
-        vec![],
-        EventCategory::agent(),
-        None,
-    ));
-    let empty_storage: Arc<Vec<Arc<AtifRemoteStorage>>> = Arc::new(Vec::new());
-    manager.lock().unwrap().observe_global(
-        &start_event,
-        "__test__",
-        Arc::clone(&manager),
-        Arc::clone(&empty_storage),
-    );
-    {
-        let dispatcher = manager.lock().unwrap();
-        assert!(dispatcher.agents.contains_key(&agent.uuid));
-        assert!(dispatcher.scope_subscribers.contains_key(&agent.uuid));
-    }
-
-    let end_event = Event::Scope(ScopeEvent::new(
-        BaseEvent::builder()
-            .uuid(agent.uuid)
-            .parent_uuid(root_uuid)
-            .name("evicted-agent")
-            .build(),
-        ScopeCategory::End,
-        vec![],
-        EventCategory::agent(),
-        None,
-    ));
-    let (pending_write, targets) = manager
-        .lock()
-        .unwrap()
-        .observe_scope(&end_event, agent.uuid)
+    let agent = push_agent("evicted-agent");
+    let mark = |name: &str, parent: &ScopeHandle| {
+        event(
+            EmitMarkEventParams::builder()
+                .name(name)
+                .parent(parent)
+                .build(),
+        )
         .unwrap();
-    let path = dir.join(format!("nemo-relay-atif-{}.json", agent.uuid));
-    assert!(!path.exists());
-    let results = write_atif(&pending_write, empty_storage.as_slice(), &targets);
-    for (label, result) in &results {
-        assert!(result.is_ok(), "{label:?}: {result:?}");
-    }
-    let scope_subscriber = manager
-        .lock()
-        .unwrap()
-        .complete_scope_write(agent.uuid, results);
-    if let Some((scope_uuid, name)) = scope_subscriber {
-        let _ = scope_deregister_subscriber(&scope_uuid, &name);
-    }
+    };
+    mark("explicit-root-mark", &root);
+    let custom = push_scope(
+        PushScopeParams::builder()
+            .name("explicit-root-scope")
+            .scope_type(ScopeType::Custom)
+            .parent(&root)
+            .build(),
+    )
+    .unwrap();
+    let fork = fork_scope_stack().unwrap();
+    pop(&custom);
+    mark("same-stack-after-close", &custom);
+    with_scope_stack(create_scope_stack(), || {
+        mark("other-stack-after-close", &custom)
+    });
+    with_scope_stack(fork, || {
+        mark("fork-explicit-root", &root);
+        mark("fork-explicit-agent", &agent);
+    });
+    pop(&agent);
+    host.flush_subscribers().unwrap();
+    host.deregister_subscriber("atif-stack-routing").unwrap();
 
     let dispatcher = manager.lock().unwrap();
     assert!(dispatcher.fatal_error.is_none());
     assert!(dispatcher.runtime_failures.is_empty());
     assert!(!dispatcher.agents.contains_key(&agent.uuid));
-    assert!(!dispatcher.scope_subscribers.contains_key(&agent.uuid));
-    assert!(path.exists());
-    drop(dispatcher);
-    pop(&agent);
+    let path = dir.join(format!("nemo-relay-atif-{}.json", agent.uuid));
+    let value: Json = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    assert_atif_explicitly_parented_events(&value, root.uuid, custom.uuid);
+}
+
+fn assert_atif_explicitly_parented_events(value: &Json, root_uuid: Uuid, custom_scope: Uuid) {
+    let observed = value["extra"]["observed_events"].as_array().unwrap();
+    assert_eq!(observed[1]["name"], "explicit-root-mark");
+    assert_eq!(observed[1]["parent_uuid"], root_uuid.to_string());
+    let start = &observed[2];
+    let end = &observed[3];
+    assert_eq!(start["name"], "explicit-root-scope");
+    assert_eq!(end["name"], start["name"]);
+    assert_eq!(start["uuid"], custom_scope.to_string());
+    assert_eq!(end["uuid"], start["uuid"]);
+    assert_eq!(start["parent_uuid"], root_uuid.to_string());
+    assert_eq!(end["parent_uuid"], start["parent_uuid"]);
+    assert_eq!(start["scope_category"], "start");
+    assert_eq!(end["scope_category"], "end");
+    assert_eq!(observed[4]["name"], "same-stack-after-close");
+    assert_eq!(observed[4]["parent_uuid"], custom_scope.to_string());
+    assert_eq!(observed[5]["name"], "fork-explicit-agent");
+    assert!(
+        observed
+            .iter()
+            .all(|event| event["name"] != "other-stack-after-close"
+                && event["name"] != "fork-explicit-root")
+    );
 }
 
 #[test]
@@ -3428,19 +3411,14 @@ fn atif_dispatcher_records_failed_agent_writes() {
         EventCategory::agent(),
         None,
     ));
-    dispatcher.lock().unwrap().observe_global(
-        &start_event,
-        "__test__",
-        Arc::clone(&dispatcher),
-        Arc::new(Vec::new()),
-    );
+    dispatcher.lock().unwrap().observe_global(&start_event);
 
     let mut dispatcher = dispatcher.lock().unwrap();
-    let scope_subscriber = dispatcher.complete_scope_write(
+    dispatcher.complete_scope_write(
         agent.uuid,
         vec![(SinkLabel::Local, Err(std::io::Error::other("disk full")))],
     );
-    assert!(scope_subscriber.is_some());
+    assert!(!dispatcher.agents.contains_key(&agent.uuid));
     assert_eq!(dispatcher.runtime_failures.len(), 1);
     assert_eq!(
         dispatcher.runtime_failures[0].code,

@@ -435,12 +435,17 @@ impl DynamicPluginManifest {
         )?;
         if let Some(integrity) = &self.integrity {
             for (path, evidence) in &integrity.dependencies {
-                if self.plugin.kind != DynamicPluginKind::RustDynamic
+                let executable_worker = matches!(
+                    &self.load,
+                    DynamicPluginManifestLoad::Worker(load)
+                        if matches!(load.runtime, Some(WorkerRuntime::Rust | WorkerRuntime::Command))
+                );
+                if (self.plugin.kind != DynamicPluginKind::RustDynamic && !executable_worker)
                     || path.contains(['\\', ':'])
                     || path.split('/').any(|part| matches!(part, "" | "." | ".."))
                 {
                     return Err(PluginError::InvalidConfig(
-                        "integrity.dependencies requires native package-relative file paths".into(),
+                        "integrity.dependencies requires package-relative file paths for native plugins or executable workers".into(),
                     ));
                 }
                 ensure_optional_string_non_empty(Some(&evidence.sha256), "dependency.sha256")?;

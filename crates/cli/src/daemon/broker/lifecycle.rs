@@ -10,7 +10,9 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::daemon::common::identity::Fingerprint;
-use crate::daemon::common::protocol::{SensitiveString, WorkerLaunch};
+use crate::daemon::common::protocol::{
+    BrokerDirective, ReusedWorker, SensitiveString, WorkerLaunch,
+};
 use crate::daemon::common::transport::PooledClient;
 #[cfg(test)]
 use crate::daemon::common::transport::pooled_client;
@@ -41,6 +43,7 @@ pub(crate) struct WorkerTarget {
     worker_id: Arc<str>,
     endpoint: String,
     binary_version: Option<String>,
+    watch: Option<ReusedWorker>,
     origin: Uri,
     authentication: HeaderValue,
     session_token: SensitiveString,
@@ -100,6 +103,7 @@ impl WorkerTarget {
             endpoint,
             origin,
             binary_version: None,
+            watch: None,
             authentication,
             session_token,
             hook_client: Arc::clone(&client),
@@ -117,6 +121,20 @@ impl WorkerTarget {
 
     pub(crate) fn binary_version(&self) -> Option<&str> {
         self.binary_version.as_deref()
+    }
+
+    /// Sets what MCPs that did not launch this worker need to watch its process.
+    pub(crate) fn with_watch(mut self, watch: Option<ReusedWorker>) -> Self {
+        self.watch = watch;
+        self
+    }
+
+    /// Directs an MCP to this worker.
+    pub(crate) fn reuse_directive(&self) -> BrokerDirective {
+        BrokerDirective::ReuseWorker {
+            endpoint: self.endpoint.clone(),
+            worker: self.watch.clone(),
+        }
     }
 
     pub(crate) fn with_websocket_client(mut self, client: PooledClient) -> Self {

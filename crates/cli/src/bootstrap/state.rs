@@ -5,6 +5,7 @@
 
 use std::env;
 use std::fs::{self, OpenOptions};
+use std::io::{Read, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::thread;
@@ -13,7 +14,9 @@ use std::time::{Duration, Instant};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 
-use crate::filesystem::{LockAttempt, atomic_write, try_lock_exclusive, try_lock_shared};
+use crate::filesystem::{
+    LockAttempt, atomic_write, try_lock_exclusive, try_lock_shared, unlock_file,
+};
 
 use super::{BOOTSTRAP_LOCK_TIMEOUT, BOOTSTRAP_PROTOCOL_VERSION};
 use crate::gateway::client::{RelayHealth, probe, request_shutdown};
@@ -145,39 +148,127 @@ pub(super) fn write_recovery(
 }
 
 // Unlike the endpoint lock (also held during shutdown), this lock is held only
-// while a launcher is spawning and verifying a new gateway. Keep its inode stable.
-fn startup_path(state: &Path, bind: SocketAddr) -> PathBuf {
+// while a gateway is starting. Keep its inode stable.
+pub(super) fn startup_path(state: &Path, bind: SocketAddr) -> PathBuf {
     state.join(format!(
         "gateway-{}.starting",
         lock_name(&format!("http://{bind}"))
     ))
 }
 
-pub(super) fn mark_starting(state: &Path, bind: SocketAddr) -> Result<fs::File, String> {
-    lock_exclusive_for(&startup_path(state, bind), BOOTSTRAP_LOCK_TIMEOUT)
+pub(super) struct StartupLock {
+    pub(super) file: fs::File,
+    pub(super) path: PathBuf,
 }
 
-/// Return immediately when no launcher holds the lock. False means the wait budget expired.
-pub(crate) fn wait_for_active_startup(bind: SocketAddr, deadline: Instant) -> Result<bool, String> {
-    let path = startup_path(&state_dir()?, bind);
-    let file = match fs::File::open(&path) {
-        Ok(file) => file,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(Instant::now() < deadline);
-        }
-        Err(error) => return Err(format!("failed to open {}: {error}", path.display())),
+impl StartupLock {
+    pub(super) fn write(mut self, record: &[u8]) -> Result<(), String> {
+        self.file
+            .write_all(record)
+            .map_err(|error| format!("failed to write {}: {error}", self.path.display()))
+    }
+}
+
+pub(super) fn mark_starting(state: &Path, bind: SocketAddr) -> Result<StartupLock, String> {
+    let path = startup_path(state, bind);
+    let file = lock_exclusive_for(&path, BOOTSTRAP_LOCK_TIMEOUT)?;
+    truncate_startup(&file, &path)?;
+    Ok(StartupLock { file, path })
+}
+
+/// Reads the lock file when no writer holds it. `None` means the wait budget expired.
+pub(super) fn wait_for_active_startup(
+    path: &Path,
+    deadline: Instant,
+) -> Result<Option<Vec<u8>>, String> {
+    let Some(mut file) = open_startup(path, OpenOptions::new().read(true))? else {
+        return Ok((Instant::now() < deadline).then(Vec::new));
     };
     while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
-        match try_lock_shared(&file)
-            .map_err(|error| format!("failed to inspect {}: {error}", path.display()))?
-        {
-            LockAttempt::Acquired => return Ok(true),
-            LockAttempt::Contended => {
-                thread::sleep(remaining.min(Duration::from_millis(50)));
-            }
+        if let Some(record) = try_read_startup(&mut file, path)? {
+            return Ok(Some(record));
         }
+        thread::sleep(remaining.min(Duration::from_millis(50)));
     }
-    Ok(false)
+    Ok(None)
+}
+
+pub(super) fn startup_record(path: &Path) -> Result<Vec<u8>, String> {
+    let Some(mut file) = open_startup(path, OpenOptions::new().read(true))? else {
+        return Ok(Vec::new());
+    };
+    Ok(try_read_startup(&mut file, path)?.unwrap_or_default())
+}
+
+pub(super) fn clear_startup_record(state: &Path, bind: SocketAddr) -> Result<(), String> {
+    let path = startup_path(state, bind);
+    let Some(file) = open_startup(&path, OpenOptions::new().read(true).write(true))? else {
+        return Ok(());
+    };
+    match lock_unless_starting(&file, BOOTSTRAP_LOCK_TIMEOUT)
+        .map_err(|error| format!("failed to lock {}: {error}", path.display()))?
+    {
+        LockAttempt::Acquired => truncate_startup(&file, &path),
+        LockAttempt::Contended => Ok(()),
+    }
+}
+
+fn lock_unless_starting(file: &fs::File, timeout: Duration) -> std::io::Result<LockAttempt> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if try_lock_exclusive(file)? == LockAttempt::Acquired {
+            return Ok(LockAttempt::Acquired);
+        }
+        if try_lock_shared(file)? == LockAttempt::Contended {
+            return Ok(LockAttempt::Contended);
+        }
+        unlock_file(file)?;
+        if Instant::now() >= deadline {
+            return Err(std::io::ErrorKind::TimedOut.into());
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+}
+
+fn truncate_startup(file: &fs::File, path: &Path) -> Result<(), String> {
+    file.set_len(0)
+        .map_err(|error| format!("failed to truncate {}: {error}", path.display()))
+}
+
+fn open_startup(path: &Path, options: &OpenOptions) -> Result<Option<fs::File>, String> {
+    match options.open(path) {
+        Ok(file) => Ok(Some(file)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("failed to open {}: {error}", path.display())),
+    }
+}
+
+fn try_read_startup(file: &mut fs::File, path: &Path) -> Result<Option<Vec<u8>>, String> {
+    match try_lock_shared(file)
+        .map_err(|error| format!("failed to inspect {}: {error}", path.display()))?
+    {
+        LockAttempt::Acquired => {
+            let mut record = Vec::new();
+            file.read_to_end(&mut record)
+                .map_err(|error| format!("failed to read {}: {error}", path.display()))?;
+            Ok(Some(record))
+        }
+        LockAttempt::Contended => Ok(None),
+    }
+}
+
+/// Binds and automatic stops share one lock across XDG configuration roots.
+/// The MCP parent holds its separate endpoint lock while the child binds.
+pub(crate) fn lock_gateway_lifecycle() -> Result<fs::File, String> {
+    let home = env::home_dir()
+        .filter(|path| path.is_absolute())
+        .ok_or("cannot determine home directory for the gateway lifecycle lock")?;
+    let locks = home.join(".nemo-relay/locks");
+    create_private_dir(&locks)?;
+    lock_exclusive_for(
+        &locks.join("gateway-lifecycle.lock"),
+        BOOTSTRAP_LOCK_TIMEOUT,
+    )
 }
 
 pub(crate) fn lock_endpoint(state: &Path, url: &str) -> Result<fs::File, String> {
@@ -206,6 +297,11 @@ fn lock_exclusive_for(path: &Path, timeout: Duration) -> Result<fs::File, String
         match try_lock_exclusive(&lock) {
             Ok(LockAttempt::Acquired) => return Ok(lock),
             Ok(LockAttempt::Contended) if Instant::now() < deadline => {
+                // Let the CLI contention test observe a real wait without guessing startup time.
+                #[cfg(feature = "__test-cli-port-override")]
+                if let Some(marker) = env::var_os("NEMO_RELAY_TEST_GATEWAY_LOCK_WAITING") {
+                    let _ = fs::File::create_new(marker);
+                }
                 thread::sleep(Duration::from_millis(50));
             }
             Ok(LockAttempt::Contended) => {
@@ -356,7 +452,7 @@ fn stop_owned_gateway_locked(path: &Path, owner: &OwnerRecord, url: &str) -> Res
     loop {
         match probe(url, owner.bootstrap_fingerprint.as_deref()) {
             RelayHealth::Unavailable => break,
-            RelayHealth::Compatible if Instant::now() < deadline => {
+            RelayHealth::Compatible | RelayHealth::Foreign if Instant::now() < deadline => {
                 thread::sleep(Duration::from_millis(50));
             }
             RelayHealth::Compatible => {
@@ -400,7 +496,7 @@ fn terminate_owned_gateway_process(pid: u32) -> Result<bool, String> {
 }
 
 #[cfg(target_os = "linux")]
-fn process_identity(pid: u32) -> Option<u64> {
+pub(crate) fn process_identity(pid: u32) -> Option<u64> {
     let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
     // `comm` is parenthesized and may contain spaces, so process fields only
     // after the final `)` character.
@@ -415,7 +511,7 @@ fn process_identity(pid: u32) -> Option<u64> {
 }
 
 #[cfg(target_os = "macos")]
-fn process_identity(pid: u32) -> Option<u64> {
+pub(crate) fn process_identity(pid: u32) -> Option<u64> {
     let pid = i32::try_from(pid).ok()?;
     // SAFETY: `info` is initialized and passed with its exact size for the
     // documented PROC_PIDTBSDINFO query.
@@ -439,7 +535,7 @@ fn process_identity(pid: u32) -> Option<u64> {
 }
 
 #[cfg(windows)]
-fn process_identity(pid: u32) -> Option<u64> {
+pub(crate) fn process_identity(pid: u32) -> Option<u64> {
     use windows_sys::Win32::Foundation::{CloseHandle, FILETIME};
     use windows_sys::Win32::System::Threading::{
         GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
@@ -463,7 +559,7 @@ fn process_identity(pid: u32) -> Option<u64> {
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-fn process_identity(_pid: u32) -> Option<u64> {
+pub(crate) fn process_identity(_pid: u32) -> Option<u64> {
     None
 }
 

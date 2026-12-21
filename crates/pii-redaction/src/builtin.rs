@@ -3,7 +3,8 @@
 
 use std::collections::BTreeSet;
 use std::num::NonZeroU64;
-use std::sync::Arc;
+use std::ops::Range;
+use std::sync::{Arc, LazyLock};
 
 use regex::Regex;
 use serde::Serialize;
@@ -33,7 +34,7 @@ use super::component::{
     BuiltinBackendConfig, DEFAULT_CUSTOM_MARK_PAYLOAD_POLICY,
     validate_metric_string_attribute_allowlist,
 };
-use super::detectors::BuiltinDetector;
+use super::detectors::{BuiltinDetector, phone_timestamp_spans, url_match_len};
 use super::trajectory::{CustomMarkPayloadPolicy, TrajectorySanitizer, is_relay_metric_mark};
 
 #[derive(Clone)]
@@ -347,34 +348,80 @@ enum BuiltinAction {
 #[derive(Clone)]
 struct BuiltinMatcher {
     regex: Arc<Regex>,
+    /// The detector the pattern came from. It selects the phone and URL boundary handling.
+    detector: Option<BuiltinDetector>,
 }
 
+/// Matches a whole string, so `$0` can be expanded from a resolved match boundary.
+static WHOLE_MATCH: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?s)\A.*\z").expect("whole-match pattern must compile"));
+
 impl BuiltinMatcher {
-    fn replace_all(&self, text: &str, mut replacement: impl FnMut(&str) -> String) -> String {
-        let mut output = String::with_capacity(text.len());
-        let mut cursor = 0;
-        for matched in self.regex.find_iter(text) {
-            let matched_text = matched.as_str();
-            output.push_str(&text[cursor..matched.start()]);
-            output.push_str(&replacement(matched_text));
-            cursor = matched.end();
+    /// Resolves the span of `matched` that an action applies to.
+    ///
+    /// A `url` match leaves out a trailing `)` without a matching `(`.
+    fn match_range(&self, matched: &regex::Match<'_>) -> Range<usize> {
+        match self.detector {
+            Some(BuiltinDetector::Url) if matched.as_str().ends_with(')') => {
+                matched.start()..matched.start() + url_match_len(matched.as_str())
+            }
+            _ => matched.range(),
         }
-        output.push_str(&text[cursor..]);
-        output
+    }
+
+    fn replace_all(&self, text: &str, mut replacement: impl FnMut(&str) -> String) -> String {
+        self.replace_unprotected(text, |segment, output| {
+            let mut cursor = 0;
+            for matched in self.regex.find_iter(segment) {
+                let range = self.match_range(&matched);
+                output.push_str(&segment[cursor..range.start]);
+                output.push_str(&replacement(&segment[range.clone()]));
+                cursor = range.end;
+            }
+            output.push_str(&segment[cursor..]);
+        })
     }
 
     fn replace_all_expanded(&self, text: &str, replacement: &str) -> String {
+        self.replace_unprotected(text, |segment, output| {
+            let mut cursor = 0;
+            for captures in self.regex.captures_iter(segment) {
+                let matched = captures
+                    .get(0)
+                    .expect("regular-expression captures always include the full match");
+                let range = self.match_range(&matched);
+                output.push_str(&segment[cursor..range.start]);
+                if range == matched.range() {
+                    captures.expand(replacement, output);
+                } else {
+                    // Only a `url` match is shortened, and its pattern has no capture groups,
+                    // so `$0` is the one group to expand.
+                    WHOLE_MATCH
+                        .captures(&segment[range.clone()])
+                        .expect("the whole-match pattern matches any string")
+                        .expand(replacement, output);
+                }
+                cursor = range.end;
+            }
+            output.push_str(&segment[cursor..]);
+        })
+    }
+
+    fn replace_unprotected(
+        &self,
+        text: &str,
+        mut replace_segment: impl FnMut(&str, &mut String),
+    ) -> String {
         let mut output = String::with_capacity(text.len());
         let mut cursor = 0;
-        for captures in self.regex.captures_iter(text) {
-            let matched = captures
-                .get(0)
-                .expect("regular-expression captures always include the full match");
-            output.push_str(&text[cursor..matched.start()]);
-            captures.expand(replacement, &mut output);
-            cursor = matched.end();
+        if self.detector == Some(BuiltinDetector::Phone) {
+            for span in phone_timestamp_spans(text, &self.regex) {
+                replace_segment(&text[cursor..span.start], &mut output);
+                output.push_str(&text[span.clone()]);
+                cursor = span.end;
+            }
         }
-        output.push_str(&text[cursor..]);
+        replace_segment(&text[cursor..], &mut output);
         output
     }
 }
@@ -988,6 +1035,19 @@ impl CompiledBuiltinBackend {
                             && message
                                 .pointer("/value/content")
                                 .is_some_and(Json::is_string)
+                    }
+                    // Responses wraps message items that carry `id`, `status`
+                    // or other extensions, such as output items echoed back
+                    // into `input`.
+                    LlmCodecIdentity::BuiltIn(BuiltinLlmCodec::OpenAiResponses) => {
+                        message["provider"] == "openai_responses"
+                            && kind == Some("message")
+                            && message
+                                .pointer("/value/role")
+                                .and_then(Json::as_str)
+                                .is_some_and(|role| {
+                                    matches!(role, "system" | "developer" | "user" | "assistant")
+                                })
                     }
                     _ => false,
                 };
@@ -1979,6 +2039,7 @@ fn compile_builtin_matcher(
     })?;
     Ok(Some(Arc::new(BuiltinMatcher {
         regex: Arc::new(pattern),
+        detector,
     })))
 }
 

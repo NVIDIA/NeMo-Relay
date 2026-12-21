@@ -27,7 +27,8 @@ use crate::error::{FlowError, Result};
 /// # Notes
 /// Global subscribers remain active across scopes until explicitly removed.
 /// Native event-producing APIs enqueue subscriber work and return without
-/// waiting for callbacks.
+/// waiting for callbacks. Each callback runs in event order. Different
+/// subscriber callbacks can run at the same time.
 /// During tool scope start/end delivery, derived marks inherit the observed
 /// tool scope as their parent, including after the tool closes. An explicit
 /// mark parent takes precedence over this callback context.
@@ -82,10 +83,8 @@ pub fn deregister_subscriber(name: &str) -> Result<bool> {
 /// `tokio::spawn`, `tokio::task::spawn_blocking`, or another unmarked task or
 /// thread because the publication cannot complete while awaiting that flush.
 ///
-/// Native targets deliver subscriber callbacks on a background dispatcher so
-/// event-producing APIs do not wait for observer work. Call this helper from
-/// tests, shutdown paths, or exporter lifecycle code when callers need a
-/// deterministic observation barrier.
+/// Native targets run subscriber callbacks on background workers. Use this
+/// helper in tests, during shutdown, or before checking callback results.
 pub fn flush_subscribers() -> Result<()> {
     ensure_runtime_owner()?;
     flush_runtime_subscribers()

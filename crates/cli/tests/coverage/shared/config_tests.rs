@@ -184,7 +184,7 @@ id = "acme.coverage-worker"
 kind = "worker"
 
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 worker_protocol = "nvidia.nemo.relay.worker.v1"
 
 [defaults]
@@ -663,6 +663,7 @@ async fn managed_worker_dynamic_plugin_loading_reads_user_lifecycle_state() {
         let manifest_path = write_dynamic_manifest(&plugin_directory, id);
         let (manifest, manifest_ref) =
             DynamicPluginManifest::load_from_path(&manifest_path).unwrap();
+        let digest = manifest.integrity.as_ref().unwrap().sha256.clone().unwrap();
         let mut record = manifest.into_record(Some(manifest_ref)).unwrap();
         record.spec.enabled = true;
         let environment = directory.join(".dynamic-plugin-environments").join(
@@ -680,7 +681,7 @@ async fn managed_worker_dynamic_plugin_loading_reads_user_lifecycle_state() {
         )
         .unwrap();
         std::fs::write(directory.join(PLUGINS_TOML), format!(
-            "version = 1\ncomponents = []\n\n[[plugins.dynamic]]\nmanifest = \"plugins/worker/relay-plugin.toml\"\n\n[plugins.policy.overrides.\"{id}\"]\nattestation = \"integrity_only\"\n",
+            "version = 1\ncomponents = []\n\n[[plugins.dynamic]]\nmanifest = \"plugins/worker/relay-plugin.toml\"\n\n[plugins.policy.overrides.\"{id}\"]\nattestation = \"integrity_only\"\nartifact_sha256 = {digest:?}\n",
         )).unwrap();
     }
     let system_config = system_directory.join("config.toml");
@@ -789,6 +790,7 @@ fn config() -> GatewayConfig {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     }
 }
 
@@ -948,7 +950,7 @@ id = "{plugin_id}"
 kind = "worker"
 
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 worker_protocol = "nvidia.nemo.relay.worker.v1"
 
 [defaults]
@@ -1127,6 +1129,7 @@ command = "codex --approval-mode never"
         config: Some(path),
         openai_base_url: None,
         anthropic_base_url: None,
+        gemini_base_url: None,
         session_metadata: None,
         plugin_config_path: None,
         dry_run: false,
@@ -1431,6 +1434,7 @@ fn explicit_config_must_exist() {
         config: Some(path.clone()),
         openai_base_url: None,
         anthropic_base_url: None,
+        gemini_base_url: None,
         session_metadata: None,
         plugin_config_path: None,
         dry_run: true,
@@ -1514,6 +1518,7 @@ fn unreadable_config_errors_include_the_source_path() {
         config: Some(config_path.clone()),
         openai_base_url: None,
         anthropic_base_url: None,
+        gemini_base_url: None,
         session_metadata: None,
         plugin_config_path: None,
         dry_run: true,
@@ -1573,6 +1578,7 @@ fn legacy_observability_config_sections_fail_clearly() {
             config: Some(path),
             openai_base_url: None,
             anthropic_base_url: None,
+            gemini_base_url: None,
             session_metadata: None,
             plugin_config_path: None,
             dry_run: false,
@@ -1628,6 +1634,7 @@ mode = "overwrite"
         config: Some(config_path),
         openai_base_url: None,
         anthropic_base_url: None,
+        gemini_base_url: None,
         session_metadata: None,
         plugin_config_path: None,
         dry_run: false,
@@ -2314,6 +2321,7 @@ fn dynamic_plugin_host_policy_evaluator_applies_rules_before_plugin_overrides() 
             allowed: Some(true),
             startup: Some(DynamicPluginStartupClass::Optional),
             attestation: Some(DynamicPluginAttestationMode::IntegrityOnly),
+            artifact_sha256: None,
             trusted_public_keys: None,
         },
         rules: vec![DynamicPluginHostPolicyRule {
@@ -2324,6 +2332,7 @@ fn dynamic_plugin_host_policy_evaluator_applies_rules_before_plugin_overrides() 
                 allowed: None,
                 startup: Some(DynamicPluginStartupClass::Required),
                 attestation: None,
+                artifact_sha256: None,
                 trusted_public_keys: None,
             },
         }],
@@ -2334,6 +2343,7 @@ fn dynamic_plugin_host_policy_evaluator_applies_rules_before_plugin_overrides() 
                 allowed: Some(false),
                 startup: None,
                 attestation: Some(DynamicPluginAttestationMode::SignatureRequired),
+                artifact_sha256: None,
                 trusted_public_keys: None,
             },
         ))
@@ -2686,6 +2696,7 @@ fn plugin_config_path_overrides_sibling_plugin_file() {
         config: Some(config_path),
         openai_base_url: None,
         anthropic_base_url: None,
+        gemini_base_url: None,
         session_metadata: None,
         plugin_config_path: Some(override_path),
         dry_run: true,
@@ -2724,6 +2735,7 @@ openai_auth_header = "Bearer file-openai"
         config: Some(path),
         openai_base_url: Some("https://cli-openai".into()),
         anthropic_base_url: None,
+        gemini_base_url: None,
         session_metadata: Some(r#"{"team":"cli"}"#.into()),
         plugin_config_path: None,
         dry_run: false,
@@ -2763,6 +2775,7 @@ openai_auth_header = "Bearer file-openai"
         config: None,
         openai_base_url: None,
         anthropic_base_url: None,
+        gemini_base_url: None,
         session_metadata: None,
         plugin_config_path: None,
         dry_run: false,
@@ -2799,6 +2812,7 @@ anthropic_auth_header = "Basic file-anthropic"
         bind: Some("127.0.0.1:0".parse().unwrap()),
         openai_base_url: Some("https://cli-openai".into()),
         anthropic_base_url: Some("https://cli-anthropic".into()),
+        gemini_base_url: None,
         chatgpt_codex_base_url: None,
         plugin_config_path: None,
         ready_file: None,
@@ -3171,6 +3185,22 @@ fn python_environment_attestation_without_environment_key_authenticates_legacy_s
         )
         .unwrap()
     );
+    #[cfg(unix)]
+    {
+        let key = legacy_environment.join(".nemo-relay-environment.key");
+        std::os::unix::fs::symlink("missing", &key).unwrap();
+        assert!(
+            verify_python_environment_attestation_for_environment(
+                &legacy_environment,
+                source_digest,
+                environment_digest,
+                &authentication,
+            )
+            .is_err(),
+            "a broken key link must not allow legacy authentication"
+        );
+        std::fs::remove_file(key).unwrap();
+    }
     for (source, environment, authentication) in [
         (
             "sha256:changed-source",
@@ -3623,6 +3653,7 @@ fn persistent_fingerprint_tracks_active_dynamic_plugin_and_file_identity() {
     let active = ActiveDynamicPluginComponent {
         plugin_id: "acme.bootstrap-identity".into(),
         kind: DynamicPluginKind::Worker,
+        startup_class: nemo_relay_plugin_host::dynamic::DynamicPluginStartupClass::Required,
         lifecycle_generation: 7,
         manifest_ref: Some(manifest_path.to_string_lossy().into_owned()),
         environment_ref: Some(environment_a.to_string_lossy().into_owned()),
@@ -3777,6 +3808,7 @@ fn managed_server_rejects_config_and_artifact_changes_after_parent_resolution() 
     let active = ActiveDynamicPluginComponent {
         plugin_id: "acme.bootstrap-race".into(),
         kind: DynamicPluginKind::Worker,
+        startup_class: nemo_relay_plugin_host::dynamic::DynamicPluginStartupClass::Required,
         lifecycle_generation: 3,
         manifest_ref: Some(manifest_path.to_string_lossy().into_owned()),
         environment_ref: Some(environment.to_string_lossy().into_owned()),
@@ -4224,6 +4256,7 @@ fn run_resolution_applies_all_run_overrides() {
         config: Some(config_path),
         openai_base_url: Some("https://run-openai".into()),
         anthropic_base_url: Some("https://run-anthropic".into()),
+        gemini_base_url: None,
         session_metadata: Some(r#"{"team":"run"}"#.into()),
         plugin_config_path: None,
         dry_run: false,
@@ -4267,6 +4300,7 @@ allowed = false
         config: Some(config_path),
         openai_base_url: None,
         anthropic_base_url: None,
+        gemini_base_url: None,
         session_metadata: None,
         plugin_config_path: None,
         dry_run: false,
@@ -5174,6 +5208,7 @@ fn dynamic_plugin_identity_allows_worker_without_manifest() {
     let component = ActiveDynamicPluginComponent {
         plugin_id: "acme.manual-worker".into(),
         kind: DynamicPluginKind::Worker,
+        startup_class: nemo_relay_plugin_host::dynamic::DynamicPluginStartupClass::Required,
         lifecycle_generation: 7,
         manifest_ref: None,
         environment_ref: None,
@@ -5236,6 +5271,7 @@ fn chatgpt_codex_base_url_rejects_unsafe_values_from_every_source() {
             config: None,
             openai_base_url: None,
             anthropic_base_url: None,
+            gemini_base_url: None,
             session_metadata: None,
             plugin_config_path: None,
             dry_run: true,
@@ -5318,6 +5354,7 @@ fn chatgpt_codex_base_url_overrides_preserve_precedence_and_managed_policy() {
         config: None,
         openai_base_url: None,
         anthropic_base_url: None,
+        gemini_base_url: None,
         session_metadata: None,
         plugin_config_path: None,
         dry_run: true,
@@ -5559,14 +5596,14 @@ fn provider_base_urls_are_validated_for_every_configuration_source() {
     let _env = crate::test_support::EnvScope::set(&[
         ("NEMO_RELAY_OPENAI_BASE_URL", None),
         ("NEMO_RELAY_ANTHROPIC_BASE_URL", None),
+        ("NEMO_RELAY_GEMINI_BASE_URL", None),
         ("NEMO_RELAY_CHATGPT_CODEX_BASE_URL", None),
     ]);
-    for anthropic in [false, true] {
-        let env_name = if anthropic {
-            "NEMO_RELAY_ANTHROPIC_BASE_URL"
-        } else {
-            "NEMO_RELAY_OPENAI_BASE_URL"
-        };
+    for (provider, env_name) in [
+        ("openai", "NEMO_RELAY_OPENAI_BASE_URL"),
+        ("anthropic", "NEMO_RELAY_ANTHROPIC_BASE_URL"),
+        ("gemini", "NEMO_RELAY_GEMINI_BASE_URL"),
+    ] {
         for (value, allowed) in [
             ("", false),
             ("not a URL", false),
@@ -5583,14 +5620,16 @@ fn provider_base_urls_are_validated_for_every_configuration_source() {
             ("http://127.0.0.1:8080/v1", true),
             ("http://[::1]:8080", true),
         ] {
-            let openai_base_url = (!anthropic).then(|| value.to_string());
-            let anthropic_base_url = anthropic.then(|| value.to_string());
+            let openai_base_url = (provider == "openai").then(|| value.to_string());
+            let anthropic_base_url = (provider == "anthropic").then(|| value.to_string());
+            let gemini_base_url = (provider == "gemini").then(|| value.to_string());
             let mut gateway = GatewayConfig::default();
             let file_result = apply_file_upstream_config(
                 &mut gateway,
                 Some(FileUpstreamConfig {
                     openai_base_url: openai_base_url.clone(),
                     anthropic_base_url: anthropic_base_url.clone(),
+                    gemini_base_url: gemini_base_url.clone(),
                     ..Default::default()
                 }),
             );
@@ -5609,6 +5648,7 @@ fn provider_base_urls_are_validated_for_every_configuration_source() {
                     &GatewayOverrides {
                         openai_base_url: openai_base_url.clone(),
                         anthropic_base_url: anthropic_base_url.clone(),
+                        gemini_base_url: gemini_base_url.clone(),
                         ..Default::default()
                     }
                 )
@@ -5622,6 +5662,7 @@ fn provider_base_urls_are_validated_for_every_configuration_source() {
                     &RunOverrides {
                         openai_base_url,
                         anthropic_base_url,
+                        gemini_base_url,
                         agent: None,
                         config: None,
                         chatgpt_codex_base_url: None,
@@ -5775,6 +5816,7 @@ fn http_model_hosts_validate_exact_hosts_and_configuration_sources() {
                 config: None,
                 openai_base_url: overrides.openai_base_url.clone(),
                 anthropic_base_url: overrides.anthropic_base_url.clone(),
+                gemini_base_url: None,
                 chatgpt_codex_base_url: None,
                 session_metadata: None,
                 plugin_config_path: None,
@@ -5987,4 +6029,33 @@ fn a_higher_layer_oidc_section_replaces_the_lower_one_as_a_whole() {
     );
     assert!(section.get("issuer").is_none(), "{section:?}");
     assert!(section.get("scope").is_none(), "{section:?}");
+}
+
+#[test]
+fn gemini_http_model_host_is_accepted_and_sent_without_credentials() {
+    let parsed: FileConfig = toml::from_str(
+        "[upstream]\ninsecure_http_model_hosts = ['model.test']\ngemini_base_url = 'http://model.test:9000'",
+    )
+    .unwrap();
+    let mut config = GatewayConfig::default();
+    apply_file_upstream_config(&mut config, parsed.upstream).unwrap();
+    let mut headers = http::HeaderMap::new();
+    headers.insert(
+        "content-type",
+        http::HeaderValue::from_static("application/json"),
+    );
+    headers.insert(
+        "x-goog-api-key",
+        http::HeaderValue::from_static("caller-key"),
+    );
+    let destination = reqwest::Url::parse(
+        "http://model.test:9000/v1beta/models/gemini-2.5-flash:generateContent",
+    )
+    .unwrap();
+    assert!(
+        crate::upstream_auth::prepare_http_model_request(&mut headers, &destination, &config)
+            .unwrap()
+    );
+    assert!(headers.get("x-goog-api-key").is_none());
+    assert_eq!(headers["content-type"], "application/json");
 }

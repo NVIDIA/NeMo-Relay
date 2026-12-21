@@ -1906,6 +1906,7 @@ async fn nests_agent_subagent_and_tool_lifecycle() {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let manager = SessionManager::new(config);
     let headers = HeaderMap::new();
@@ -4426,6 +4427,206 @@ async fn terminal_subscriber_wait_releases_session_manager_locks() {
 }
 
 #[tokio::test]
+async fn agent_end_waits_for_turn_local_subscriber_after_agent_delivery() {
+    use nemo_relay_runtime::api::runtime::with_scope_stack;
+    use nemo_relay_runtime::api::subscriber::scope_register_subscriber;
+    use std::time::Duration;
+
+    const SESSION: &str = "multi-scope-terminal-receipts";
+    const GLOBAL: &str = "multi-scope-terminal-receipts-global";
+    let manager = SessionManager::new(session_test_config());
+    let event = |name| SessionEvent {
+        agent_kind: AgentKind::Pi,
+        ..session_event(SESSION, name)
+    };
+    manager
+        .apply_events(
+            &HeaderMap::new(),
+            vec![
+                NormalizedEvent::AgentStarted(event("SessionStart")),
+                NormalizedEvent::TurnStarted(event("turn_start")),
+            ],
+        )
+        .await
+        .unwrap();
+
+    let (stack, turn, agent) = {
+        let sessions = manager.inner.lock().await;
+        let session = &sessions[SESSION];
+        (
+            session.scope_stack.clone(),
+            session.root_turn.handle().unwrap().uuid,
+            session.agent_scope.as_ref().unwrap().uuid,
+        )
+    };
+    let (turn_started, turn_seen) = tokio::sync::oneshot::channel();
+    let turn_started = StdMutex::new(Some(turn_started));
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let released = StdMutex::new(released);
+    with_scope_stack(stack, || {
+        scope_register_subscriber(
+            &turn,
+            "blocked-turn",
+            Arc::new(move |event| {
+                if event.uuid() == turn && event.scope_category() == Some(ScopeCategory::End) {
+                    if let Some(done) = turn_started.lock().unwrap().take() {
+                        let _ = done.send(());
+                    }
+                    let _ = released
+                        .lock()
+                        .unwrap()
+                        .recv_timeout(Duration::from_secs(5));
+                }
+            }),
+        )
+    })
+    .unwrap();
+
+    let (agent_delivered, agent_seen) = tokio::sync::oneshot::channel();
+    let agent_delivered = StdMutex::new(Some(agent_delivered));
+    let _cleanup = SessionSubscriberCleanup(GLOBAL);
+    register_subscriber(
+        GLOBAL,
+        Arc::new(move |event| {
+            if event.uuid() == agent
+                && event.scope_category() == Some(ScopeCategory::End)
+                && let Some(done) = agent_delivered.lock().unwrap().take()
+            {
+                let _ = done.send(());
+            }
+        }),
+    )
+    .unwrap();
+
+    let mut terminal = tokio::spawn(async move {
+        manager
+            .apply_events(
+                &HeaderMap::new(),
+                vec![NormalizedEvent::AgentEnded(event("SessionEnd"))],
+            )
+            .await
+    });
+    tokio::time::timeout(Duration::from_secs(2), turn_seen)
+        .await
+        .unwrap()
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(2), agent_seen)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), &mut terminal)
+            .await
+            .is_err()
+    );
+    release.send(()).unwrap();
+    tokio::time::timeout(Duration::from_secs(2), terminal)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test]
+async fn stop_waits_for_a_mark_from_synthetic_tool_end() {
+    use nemo_relay_runtime::api::registry::{
+        deregister_tool_sanitize_response_guardrail, register_tool_sanitize_response_guardrail,
+    };
+    use nemo_relay_runtime::api::runtime::{create_scope_stack, with_scope_stack};
+    use nemo_relay_runtime::api::scope::{EmitMarkEventParams, event};
+    use nemo_relay_runtime::api::subscriber::scope_register_subscriber;
+    use std::time::Duration;
+
+    const SESSION: &str = "synthetic-tool-end-receipt";
+    const MARK: &str = "synthetic-tool-end-mark";
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    // The tool end has no subscriber. Only the mark's separate stack has one.
+    let stack = create_scope_stack();
+    let root = stack.read().unwrap().root_uuid();
+    let (mark_seen_tx, mark_seen_rx) = tokio::sync::oneshot::channel();
+    let mark_seen_tx = StdMutex::new(Some(mark_seen_tx));
+    let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+    let release_rx = StdMutex::new(release_rx);
+    with_scope_stack(stack.clone(), || {
+        scope_register_subscriber(
+            &root,
+            SESSION,
+            Arc::new(move |event| {
+                if event.name() == MARK
+                    && let Some(done) = mark_seen_tx.lock().unwrap().take()
+                {
+                    let _ = done.send(());
+                    let _ = release_rx
+                        .lock()
+                        .unwrap()
+                        .recv_timeout(Duration::from_secs(5));
+                }
+            }),
+        )
+    })
+    .unwrap();
+    register_tool_sanitize_response_guardrail(
+        SESSION,
+        1,
+        Arc::new(move |name, result| {
+            let stack = stack.clone();
+            Box::pin(async move {
+                if name == SESSION {
+                    with_scope_stack(stack, || {
+                        event(EmitMarkEventParams::builder().name(MARK).build())
+                    })?;
+                }
+                Ok(result)
+            })
+        }),
+    )
+    .unwrap();
+
+    let manager = SessionManager::new(session_test_config());
+    let hook = |name| codex_session_event(SESSION, name, json!({"session_id": SESSION}));
+    manager
+        .apply_events(
+            &HeaderMap::new(),
+            vec![
+                NormalizedEvent::AgentStarted(hook("SessionStart")),
+                NormalizedEvent::PromptSubmitted(hook("UserPromptSubmit")),
+                NormalizedEvent::ToolStarted(ToolEvent {
+                    tool_name: SESSION.into(),
+                    event_name: "PreToolUse".into(),
+                    ..orphan_tool(SESSION, "call-1")
+                }),
+            ],
+        )
+        .await
+        .unwrap();
+
+    let mut stop = tokio::spawn(async move {
+        manager
+            .apply_events(
+                &HeaderMap::new(),
+                vec![NormalizedEvent::TurnEnded(hook("Stop"))],
+            )
+            .await
+    });
+    tokio::time::timeout(Duration::from_secs(2), mark_seen_rx)
+        .await
+        .unwrap()
+        .unwrap();
+    let early = tokio::time::timeout(Duration::from_millis(50), &mut stop).await;
+    release_tx.send(()).unwrap();
+    deregister_tool_sanitize_response_guardrail(SESSION).unwrap();
+    assert!(
+        early.is_err(),
+        "Stop must wait for the sanitizer's mark delivery"
+    );
+    tokio::time::timeout(Duration::from_secs(2), stop)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test]
 async fn slow_tool_guardrail_does_not_block_another_session() {
     let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
     const GUARDRAIL: &str = "cli-session-isolation-slow-tool";
@@ -6545,6 +6746,7 @@ async fn writes_atif_on_session_end_from_plugin_config() {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let manager = SessionManager::new(config);
     let mut headers = HeaderMap::new();
@@ -6691,7 +6893,7 @@ async fn codex_stop_snapshots_atif_without_session_end() {
     );
     assert_eq!(
         steps[1]["observation"]["results"][0]["content"],
-        json!(null)
+        json!(r#"{"content":"hello"}"#)
     );
     assert_eq!(
         steps[1]["observation"]["results"][0]["extra"]["tool_result"],
@@ -7884,6 +8086,7 @@ async fn duplicate_agent_end_does_not_overwrite_atif_with_empty_session() {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let manager = SessionManager::new(config);
     let headers = HeaderMap::new();
@@ -8222,6 +8425,7 @@ async fn handles_out_of_order_subagent_and_tool_end_events() {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let manager = SessionManager::new(config);
     let headers = HeaderMap::new();
@@ -8313,6 +8517,7 @@ async fn out_of_order_started_subagent_end_does_not_leak_scope() {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let manager = SessionManager::new(config);
     let headers = HeaderMap::new();
@@ -8400,6 +8605,7 @@ async fn agent_end_closes_nested_active_subagents_lifo() {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let manager = SessionManager::new(config);
     let headers = HeaderMap::new();
@@ -8471,6 +8677,7 @@ async fn llm_lifecycle_starts_implicit_gateway_session() {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let manager = SessionManager::new(config);
     let active = manager
@@ -9314,6 +9521,7 @@ async fn llm_lifecycle_uses_single_active_hook_session_when_header_is_missing() 
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let manager = SessionManager::new(config);
     manager
@@ -9456,6 +9664,7 @@ async fn single_pending_llm_hint_claims_next_gateway_llm() {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let manager = SessionManager::new(config);
     manager
@@ -9569,6 +9778,7 @@ async fn multiple_llm_hints_resolve_by_generation_id() {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let manager = SessionManager::new(config);
     manager
@@ -9726,6 +9936,7 @@ async fn ambiguous_llm_hints_fall_back_to_agent_scope() {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let manager = SessionManager::new(config);
     manager
@@ -9834,6 +10045,7 @@ async fn unhinted_llm_after_consumed_hint_uses_sole_subagent() {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let manager = SessionManager::new(config);
     manager
@@ -12395,6 +12607,7 @@ fn session_test_config() -> GatewayConfig {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     }
 }
 
@@ -12597,6 +12810,7 @@ async fn turn_ended_is_noop_without_active_turn_scope() {
         anthropic_oidc: None,
         openai_oidc_ignored: false,
         anthropic_oidc_ignored: false,
+        gemini_base_url: "https://generativelanguage.googleapis.com".into(),
     };
     let manager = SessionManager::new(config);
     manager
