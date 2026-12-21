@@ -15,6 +15,21 @@ If this repo-local guidance conflicts with generic GitHub publishing, connector,
 or plugin guidance, this skill wins for PR body format, validation language, and
 review handoff details.
 
+## Verify the Issue Before Opening a PR
+
+Every PR requires a pre-existing issue covering the proposed change.
+Check the supplied reference or search for a matching issue. Verify it in
+GitHub or, for NVIDIA contributors, internal Linear.
+
+- If no matching issue exists, stop and ask the author to create one manually
+  and provide the reference. If the issue or contributor status is unclear,
+  ask for clarification before opening the PR.
+- For external contributors, verify that the PR author's GitHub login appears
+  among the issue's assignees. Otherwise, ask the author to request assignment
+  and wait until you can confirm it before opening the PR.
+- Include the verified reference in Related Issues. Never use a placeholder
+  or a no-issue fallback.
+
 ## Checklist
 
 - [ ] Branch scope is coherent and reviewable
@@ -70,9 +85,11 @@ available in the existing session. Do not start another session to query usage.
 - In [OpenClaw](https://docs.openclaw.ai/concepts/usage-tracking), select the
   active session in the Usage view or Gateway `sessions.usage` report. Use
   its token and cost totals and `usage.modelUsage` for the model breakdown.
+  Refresh partial reports. If still incomplete, label or omit those figures.
   Exclude other sessions and last-response counters from `/status`.
 - In [Hermes Agent](https://hermes-agent.nousresearch.com/docs/reference/slash-commands/),
-  use `/status` for the active model and `/usage` for session tokens and cost.
+  use `/usage` for session tokens and cost. List all models used when known.
+  If only `/status` identifies the model, label it as the current model.
   Skip the Account limits block. Never invoke `/usage reset`.
 - In [Google Antigravity](https://antigravity.google/docs/sdk/observability/),
   use the active SDK agent's `agent.conversation.total_usage` for session
@@ -83,8 +100,10 @@ available in the existing session. Do not start another session to query usage.
 Apply these rules across tools:
 
 - Use session totals when the session covers only this PR. For mixed work,
-  use attributable usage deltas or omit unrelated metrics. Refresh the
-  snapshot on each edit. Never add cumulative snapshots together.
+  use attributable usage deltas or omit unrelated metrics. Refresh only the
+  current session's snapshot. Preserve earlier sessions separately by time.
+  If unsure which snapshot to update, label the new one as current-session
+  usage. Never add overlapping snapshots together.
 - Use reported session cost with currency. Only estimate from verified
   applicable rates and usage, and label the estimate. If cost is unavailable,
   say so alongside known usage. Never substitute account-wide spending.
@@ -100,8 +119,8 @@ checkboxes, comments' intent, and related-issue guidance.
 
 When creating or editing a PR, use only the template headings in order.
 Keep each section brief and prefer short bullets to paragraphs.
-Put deeper implementation context in a separate plan or design document
-on the Linear issue.
+Keep deeper implementation context in a plan or design document linked
+from the related GitHub or Linear issue.
 
 When using GitHub CLI, prefer:
 
@@ -126,8 +145,8 @@ bot-generated summaries when editing.
   snapshot matches the figures collected above.
 - `#### Where should the reviewer start?` with the most useful file, test, or
   design decision. Include dependencies and review order for stacked PRs.
-- `#### Related Issues` with a template action keyword and GitHub issue or
-  Linear ticket, or `Relates to: none` when there is no related issue
+- `#### Related Issues` with a template action keyword and the verified
+  GitHub issue or internal Linear ticket
 
 Only check the contribution confirmation boxes when they are true. If either
 confirmation cannot be made, stop before opening the PR and surface the blocker.

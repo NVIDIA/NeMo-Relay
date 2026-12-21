@@ -37,7 +37,9 @@ Include dependencies and review order for stacked PRs. -->
 
 #### Related Issues
 
-<!-- Use Closes, Fixes, Resolves, or Relates to.
-Reference a GitHub issue or Linear ticket. -->
+<!-- Every PR must reference an existing issue. If none exists, create one first.
+External contributors must be assigned to the GitHub issue before opening a PR.
+NVIDIA contributors may reference a GitHub issue or internal Linear ticket.
+Use Closes, Fixes, Resolves, or Relates to. -->
 
 - Closes #
