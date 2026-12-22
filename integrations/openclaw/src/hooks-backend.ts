@@ -21,11 +21,16 @@ import {
   replayAgentEndMessages,
   replayPendingLlmOutputsForSession,
 } from './hook-replay/llm.js';
-import { guardBeforeToolCall, replayAfterToolCall } from './hook-replay/tool.js';
+import { replayAfterToolCall } from './hook-replay/tool.js';
 import {
+  acceptsReplay,
   createHookReplayState,
   drainSession,
   closeSessionRoot,
+  cleanupOwner,
+  retireSession,
+  retiringOwner,
+  retryOwner,
   deleteSession,
   ensureSession,
   materializeSessionRoot,
@@ -43,7 +48,6 @@ import type {
   PluginHookBeforeAgentFinalizeEvent,
   PluginHookBeforeMessageWriteContext,
   PluginHookBeforeMessageWriteEvent,
-  PluginHookBeforeToolCallEvent,
   PluginHookGatewayContext,
   PluginHookGatewayStartEvent,
   PluginHookLlmInputEvent,
@@ -58,7 +62,7 @@ import type {
   PluginHookSubagentSpawnedEvent,
   PluginHookToolContext,
 } from './openclaw-hook-types.js';
-import type { PluginLogger } from 'openclaw/plugin-sdk/plugin-entry';
+import type { PluginLogger } from './openclaw-api.js';
 import type { JsonObject as JsonRecord } from 'nemo-relay-node/typed';
 
 export type HookReplayBackendOptions = {
@@ -70,7 +74,7 @@ export type HookReplayBackendOptions = {
 
 type PendingSubagentLineage = {
   childSessionKey: string;
-  requesterSessionKey: string;
+  requesterSessionKey?: string;
   runId?: string;
   agentId?: string;
   observedAtMs: number;
@@ -84,8 +88,11 @@ export class HookReplayBackend {
   private readonly agentVersion: string;
   private readonly stateValue = createHookReplayState();
   private readonly warningCounts = new Map<string, number>();
+  private incompleteLineageUntil = 0;
+  // A failed close retires the public child alias. Keep retry identity
+  // private to that child without retaining a closed requester or its stack.
+  private readonly retryParents = new WeakMap<SessionState, { parent: WeakRef<SessionState>; lineage: PendingSubagentLineage }>();
   private readonly pendingSubagentLineageByChildSessionKey = new Map<string, PendingSubagentLineage>();
-  private readonly pendingSubagentChildKeyByRunId = new Map<string, string>();
 
   constructor(options: HookReplayBackendOptions) {
     this.nf = options.nf;
@@ -115,15 +122,21 @@ export class HookReplayBackend {
       source: 'session_start',
       resumedFrom: event.resumedFrom,
       timestamp: observedAtMicros,
+      observedAtMs: observedAtMicros / 1000,
     });
 
-    this.promoteDeferredSubagentSessionsForRequester(session?.sessionKey ?? event.sessionKey ?? ctx.sessionKey);
+    if (session?.rootHandle) this.promoteDeferredSubagentSessionsForRequester(session);
 
     // ensureSession opens the root scope and emits openclaw.session_start for both explicit and lazy sessions.
   }
 
   /** Close one explicit OpenClaw session and export its ATIF artifact. */
   async onSessionEnd(event: PluginHookSessionEndEvent, ctx: PluginHookSessionContext): Promise<void> {
+    const owner = cleanupOwner(this.stateValue, { sessionId: event.sessionId, sessionKey: event.sessionKey ?? ctx.sessionKey });
+    const closing = owner === undefined ? undefined : this.stateValue.sessions.get(owner);
+    if (closing?.closePromise) return closing.closePromise;
+    // A failed pop leaves the handle available only for a close retry.
+    if (closing?.cleanup) return this.closeSession(closing, sessionEndSummary(event));
     const session = this.ensureSession({
       sessionId: event.sessionId,
       sessionKey: event.sessionKey ?? ctx.sessionKey,
@@ -150,11 +163,13 @@ export class HookReplayBackend {
 
   /** Buffer an LLM request snapshot until a matching response or trajectory replay arrives. */
   onLlmInput(event: PluginHookLlmInputEvent, ctx: PluginHookAgentContext): void {
+    if (!this.config.capture.includePrompts) this.stateValue.counters.captureSuppressed += 1;
     recordLlmInput(this.sessionManager(), event, ctx);
   }
 
   /** Replay an LLM output immediately or keep it briefly for a late input snapshot. */
   onLlmOutput(event: PluginHookLlmOutputEvent, ctx: PluginHookAgentContext): void {
+    if (!this.config.capture.includeResponses) this.stateValue.counters.captureSuppressed += 1;
     recordLlmOutput(this.sessionManager(), event, ctx);
   }
 
@@ -173,9 +188,23 @@ export class HookReplayBackend {
     replayAfterToolCall(this.sessionManager(), event, ctx);
   }
 
-  /** Run conditional-execution guardrails before OpenClaw invokes a tool. */
-  async onBeforeToolCall(event: PluginHookBeforeToolCallEvent, ctx: PluginHookToolContext): Promise<void> {
-    await guardBeforeToolCall(this.sessionManager(), event, ctx);
+  /** Look up an existing scope without creating a session for a policy hook. */
+  trackedStack(input: SessionLookupInput) {
+    const owner = resolveSessionOwnerKey(this.stateValue, input);
+    const session = owner === undefined ? undefined : this.stateValue.sessions.get(owner);
+    // A fresh stack is safe only for an untracked request. Conflicting
+    // identifiers and reused keys can conceal a live session's local rules.
+    if ((!owner && (input.sessionId || input.sessionKey || input.runId)) ||
+        (input.sessionKey && !input.sessionId && session?.cleanup &&
+          this.stateValue.sessionAliases.has(input.sessionKey))) {
+      throw new Error('NeMo Relay session ownership is ambiguous');
+    }
+    // A failed pop still owns a native scope. An isolated check would
+    // silently omit its local rules, so let the policy hook deny dispatch.
+    if (session?.rootHandle && !acceptsReplay(session)) {
+      throw new Error('NeMo Relay session cleanup is incomplete');
+    }
+    return session?.closePromise || session?.rootClosed ? undefined : session?.stack;
   }
 
   /** Capture assistant message writes that may contain the clearest provider output. */
@@ -193,16 +222,18 @@ export class HookReplayBackend {
       agentId: ctx.agentId,
       source: 'lazy_session',
       timestamp: observedAtMicros,
+      observedAtMs: observedAtMicros / 1000,
     });
 
     if (!session) {
       return;
     }
 
-    const finalOutput = replayAgentEndMessages(this.sessionManager(), event, ctx, session);
-    if (finalOutput && (!session.finalOutput || 'content' in finalOutput)) {
-      session.finalOutput = finalOutput;
-    }
+    const runId = event.runId ?? ctx.runId;
+    const key = runId ?? null;
+    if (!session.replay.beginEnd(key)) return;
+    const result = replayAgentEndMessages(this.sessionManager(), event, ctx, session);
+    session.replay.replies.end(key, result);
 
     this.emitSessionMark(
       'openclaw.agent_end',
@@ -210,7 +241,7 @@ export class HookReplayBackend {
       toJsonRecord({
         runId: event.runId ?? ctx.runId,
         success: event.success,
-        error: event.error,
+        hasError: event.error ? true : undefined,
         durationMs: event.durationMs,
         messageCount: event.messages.length,
       }),
@@ -228,18 +259,29 @@ export class HookReplayBackend {
       agentId: ctx.agentId,
       source: 'lazy_session',
       timestamp: observedAtMicros,
+      observedAtMs: observedAtMicros / 1000,
     });
 
     if (!session) {
       return;
     }
 
-    if (typeof event.lastAssistantMessage === 'string' && event.lastAssistantMessage.length > 0) {
-      session.finalOutput = toJsonRecord({
-        content: event.lastAssistantMessage,
-        source: 'openclaw.before_agent_finalize',
-        runId: event.runId ?? ctx.runId,
-      });
+    const runId = event.runId ?? ctx.runId;
+    const key = runId ?? null;
+    if (!session.replay.canFinalize(key)) return;
+    const text = event.lastAssistantMessage;
+    if (this.config.capture.includeResponses && text?.trim()) {
+      if (text.length > 65536) {
+        session.replay.replies.reject(key);
+        this.stateValue.counters.oversizedPayloads += 1;
+        this.stateValue.counters.skippedEvents += 1;
+      } else {
+        session.replay.captureReply(key, toJsonRecord({
+          content: text,
+          source: 'openclaw.before_agent_finalize',
+          runId,
+        }));
+      }
     }
 
     this.emitSessionMark(
@@ -250,8 +292,6 @@ export class HookReplayBackend {
         turnId: event.turnId,
         provider: event.provider,
         model: event.model,
-        cwd: event.cwd,
-        transcriptPath: event.transcriptPath,
         stopHookActive: event.stopHookActive,
         messageCount: event.messages?.length,
       }),
@@ -262,6 +302,13 @@ export class HookReplayBackend {
   /** Attach subagent spawn metadata to the requester session when possible. */
   onSubagentSpawned(event: PluginHookSubagentSpawnedEvent, ctx: PluginHookSubagentContext): void {
     const observedAtMicros = nowMicros();
+    const childKey = (ctx.childSessionKey ?? event.childSessionKey)?.trim();
+    if (this.stateValue.draining || retiringOwner(this.stateValue, {
+      childSessionKey: childKey, requesterSessionKey: ctx.requesterSessionKey?.trim(),
+    }) !== undefined) {
+      this.stateValue.counters.skippedEvents += 1;
+      return;
+    }
     this.trackPendingSubagentLineage(event, ctx, Math.trunc(observedAtMicros / 1000));
     const requesterSession = this.ensureRequesterSessionAnchor(ctx.requesterSessionKey, observedAtMicros);
     const childSessionKey = ctx.childSessionKey ?? event.childSessionKey;
@@ -273,6 +320,7 @@ export class HookReplayBackend {
         agentId: event.agentId,
         source: 'lazy_session',
         timestamp: observedAtMicros,
+        observedAtMs: observedAtMicros / 1000,
       });
 
     if (!session) {
@@ -306,12 +354,14 @@ export class HookReplayBackend {
         requesterSessionKey: ctx.requesterSessionKey,
         source: 'lazy_session',
         timestamp: observedAtMicros,
+        observedAtMs: observedAtMicros / 1000,
       }) ??
       this.ensureSession({
         childSessionKey: ctx.childSessionKey ?? event.targetSessionKey,
         runId: ctx.runId ?? event.runId,
         source: 'lazy_session',
         timestamp: observedAtMicros,
+        observedAtMs: observedAtMicros / 1000,
       });
 
     if (!session) {
@@ -329,7 +379,7 @@ export class HookReplayBackend {
         targetKind: event.targetKind,
         reason: event.reason,
         outcome: event.outcome,
-        error: event.error,
+        hasError: event.error ? true : undefined,
         endedAt: event.endedAt,
         sendFarewell: event.sendFarewell,
         accountId: event.accountId,
@@ -345,8 +395,14 @@ export class HookReplayBackend {
 
   /** Close one session selected by a runtime lifecycle cleanup hook. */
   async cleanupSession(input: SessionLookupInput & { reason: string }): Promise<void> {
-    const ownerKey = resolveSessionOwnerKey(this.stateValue, input);
+    const ownerKey = cleanupOwner(this.stateValue, input);
     if (!ownerKey) {
+      if (input.runId || input.sessionKey) {
+        this.stateValue.counters.skippedEvents += 1;
+        this.logBoundedWarn('ambiguous-cleanup',
+          'nemo-relay skipped ambiguous cleanup. Use a session key and, for reused keys, a fresh unique run. ' +
+          'An explicit session_end or gateway shutdown can close the session.');
+      }
       return;
     }
 
@@ -367,11 +423,11 @@ export class HookReplayBackend {
   safeReplay(label: string, session: SessionState | undefined, emit: () => void): void {
     try {
       emit();
-    } catch (error) {
+    } catch {
       this.stateValue.counters.replayErrors += 1;
       this.logBoundedWarn(
         `safe-replay:${label}`,
-        `nemo-relay replay failed: label=${label} session=${session?.sessionId ?? 'unknown'} error=${toMessage(error)}`,
+        `nemo-relay replay failed: label=${label}`,
       );
     }
   }
@@ -380,18 +436,23 @@ export class HookReplayBackend {
   async safeReplayAsync(label: string, session: SessionState | undefined, emit: () => Promise<void>): Promise<void> {
     try {
       await emit();
-    } catch (error) {
+    } catch {
       this.stateValue.counters.replayErrors += 1;
       this.logBoundedWarn(
         `safe-replay:${label}`,
-        `nemo-relay async replay failed: label=${label} session=${session?.sessionId ?? 'unknown'} error=${toMessage(error)}`,
+        `nemo-relay async replay failed: label=${label}`,
       );
     }
   }
 
   /** Emit spans/marks under the stored session scope stack and ATIF capture window. */
   emitCapturedUnderSession(label: string, session: SessionState, emit: () => void): void {
-    if (queueCapturedEmit(session, label, emit)) {
+    // A denial is an audit boundary. Open with the lineage already known
+    // instead of retaining the decision in an expiring, lossy replay queue.
+    if (label === 'openclaw.tool_blocked' && session.pendingRootOpen) {
+      this.materializeDeferredSessionRoot(session);
+    }
+    if (queueCapturedEmit(this.sessionManager(), session, label, emit)) {
       return;
     }
 
@@ -434,11 +495,17 @@ export class HookReplayBackend {
       rejectClose = reject;
     });
     void (async () => {
-      this.materializeDeferredSessionRoot(session);
+      try {
+        this.materializeDeferredSessionRoot(session);
+      } finally {
+        if (!session.cleanup) {
+          this.forgetPendingSubagentLineage(session);
+          retireSession(this.stateValue, session);
+        }
+      }
       drainSession(this.sessionManager(), session);
-      closeSessionRoot(this.sessionManager(), session, summary, session.finalOutput ?? summary, metadata);
+      closeSessionRoot(this.sessionManager(), session, summary, session.replay.replies.close() ?? summary, metadata);
       await this.flushSubscriberDelivery('session_close');
-      this.forgetPendingSubagentLineage(session);
       deleteSession(this.stateValue, session);
     })().then(resolveClose, (error: unknown) => {
       // Preserve partial root state, but let the next cleanup retry unfinished work.
@@ -477,6 +544,8 @@ export class HookReplayBackend {
 
   /** Attempt every active session close before reporting any drain failures. */
   private async closeAllSessions(summary: JsonRecord): Promise<void> {
+    // Seal admission before the first await. A drain owns its entire snapshot.
+    this.stateValue.draining = true;
     const errors: unknown[] = [];
     for (const session of [...this.stateValue.sessions.values()]) {
       try {
@@ -494,10 +563,11 @@ export class HookReplayBackend {
   private async flushSubscriberDelivery(label: string): Promise<void> {
     try {
       await this.nf.flushSubscribers?.();
-    } catch (error) {
+    } catch {
+      this.stateValue.counters.flushFailures += 1;
       this.logBoundedWarn(
         `flush-subscribers:${label}`,
-        `nemo-relay subscriber flush failed: label=${label} error=${toMessage(error)}`,
+        `nemo-relay subscriber flush failed: label=${label}`,
       );
     }
   }
@@ -522,17 +592,23 @@ export class HookReplayBackend {
 
   /** Prefer nested child scopes only when the hook surface provides real subagent lineage. */
   private resolveSessionRootContext(input: Parameters<typeof ensureSession>[1]): Partial<Parameters<typeof ensureSession>[1]> | undefined {
-    this.pruneExpiredPendingSubagentLineage(microsToMs(input.timestamp) ?? Date.now());
+    this.pruneExpiredPendingSubagentLineage(input.observedAtMs ?? microsToMs(input.timestamp) ?? nowMicros() / 1000);
     const lineage = this.resolvePendingSubagentLineage(input);
     if (lineage) {
-      const parentSession = this.resolveTrackedSession({ requesterSessionKey: lineage.requesterSessionKey });
+      // The spawn may have arrived at capacity. Give its requester the
+      // first free slot, without recursively following requester chains.
+      const requesterSessionKey = lineage.requesterSessionKey;
+      const parentSession = !requesterSessionKey ? undefined
+        : input.requesterSessionKey || this.stateValue.draining
+          ? this.replaySession({ requesterSessionKey })
+          : this.ensureRequesterSessionAnchor(requesterSessionKey, input.timestamp);
       return {
         childSessionKey: input.childSessionKey ?? lineage.childSessionKey,
         runId: input.runId ?? lineage.runId,
         agentId: input.agentId ?? lineage.agentId,
         scopeRole: 'subagent',
         parentHandle: parentSession?.rootHandle,
-        deferRootOpen: input.deferRootOpen ?? (parentSession?.rootHandle ? false : true),
+        deferRootOpen: input.deferRootOpen ?? Boolean(lineage.requesterSessionKey && !parentSession?.rootHandle),
       };
     }
 
@@ -559,6 +635,15 @@ export class HookReplayBackend {
       return;
     }
 
+    // Preserve accepted spawns until expiry, even before the first child
+    // hook. Refusing a new key also makes run-only inference uncertain.
+    if (!this.pendingSubagentLineageByChildSessionKey.has(childSessionKey) &&
+        this.pendingSubagentLineageByChildSessionKey.size >= 512) {
+      this.stateValue.counters.capacityDrops += 1;
+      this.incompleteLineageUntil = Math.max(this.incompleteLineageUntil,
+        observedAtMs + this.config.correlation.recordTtlMs);
+      return;
+    }
     this.pendingSubagentLineageByChildSessionKey.set(childSessionKey, {
       childSessionKey,
       requesterSessionKey,
@@ -566,9 +651,6 @@ export class HookReplayBackend {
       agentId: event.agentId,
       observedAtMs,
     });
-    if (ctx.runId ?? event.runId) {
-      this.pendingSubagentChildKeyByRunId.set(ctx.runId ?? event.runId, childSessionKey);
-    }
   }
 
   /** Resolve the requester session if it exists, or seed a deferred lazy root placeholder for later promotion. */
@@ -579,61 +661,68 @@ export class HookReplayBackend {
     }
 
     return (
-      this.resolveTrackedSession({ requesterSessionKey: trimmedRequesterSessionKey }) ??
+      this.replaySession({ requesterSessionKey: trimmedRequesterSessionKey }) ??
       this.ensureSession({
         sessionKey: trimmedRequesterSessionKey,
         requesterSessionKey: trimmedRequesterSessionKey,
         source: 'lazy_session',
         timestamp: timestampMicros,
+        observedAtMs: (timestampMicros ?? nowMicros()) / 1000,
         deferRootOpen: true,
       })
     );
   }
 
   /** Open a deferred child session root once the requester scope is known. */
-  private promoteDeferredSubagentSession(childSessionKey: string): void {
-    const session = this.resolveTrackedSession({ sessionKey: childSessionKey, childSessionKey });
+  private promoteDeferredSubagentSession(childSessionKey: string, requester?: SessionState): void {
+    const session = this.replaySession({ sessionKey: childSessionKey, childSessionKey });
     if (!session) {
       return;
     }
 
-    this.materializeDeferredSessionRoot(session);
+    this.materializeDeferredSessionRoot(session, requester);
   }
 
   /** Promote any deferred child sessions waiting on a requester root once it exists. */
-  private promoteDeferredSubagentSessionsForRequester(requesterSessionKey: string | undefined): void {
-    const trimmedRequesterSessionKey = requesterSessionKey?.trim();
-    if (!trimmedRequesterSessionKey) {
-      return;
-    }
-
-    const requesterSession = this.resolveTrackedSession({ requesterSessionKey: trimmedRequesterSessionKey });
-    if (!requesterSession?.rootHandle) {
-      return;
-    }
-
+  private promoteDeferredSubagentSessionsForRequester(requester: SessionState): void {
+    // session_start already resolved the explicit owner. Looking it up by
+    // key again would lose that evidence during an overlapping retirement.
+    const trimmedRequesterSessionKey = requester.sessionKey?.trim();
+    if (!trimmedRequesterSessionKey) return;
     for (const lineage of this.pendingSubagentLineageByChildSessionKey.values()) {
       if (lineage.requesterSessionKey === trimmedRequesterSessionKey) {
-        this.promoteDeferredSubagentSession(lineage.childSessionKey);
+        this.promoteDeferredSubagentSession(lineage.childSessionKey, requester);
       }
     }
   }
 
   /** Materialize one deferred session root with nested lineage when available. */
-  private materializeDeferredSessionRoot(session: SessionState): void {
-    if (session.rootHandle || session.rootClosed) {
+  private materializeDeferredSessionRoot(session: SessionState, requester?: SessionState): void {
+    if ((session.rootHandle && !session.pendingRootOpen) || session.rootClosed) {
       return;
     }
 
-    this.pruneExpiredPendingSubagentLineage(Date.now());
-    const lineage = this.resolvePendingSubagentLineage({
-      sessionId: session.sessionId,
-      sessionKey: session.sessionKey,
-    });
-    const parentSession =
-      lineage === undefined
-        ? undefined
-        : this.ensureRequesterSessionAnchor(lineage.requesterSessionKey, session.pendingRootTimestampMicros);
+    const now = nowMicros() / 1000;
+    this.pruneExpiredPendingSubagentLineage(now);
+    let lineage: PendingSubagentLineage | undefined;
+    let parentSession: SessionState | undefined;
+    if (session.cleanup) {
+      const retry = this.retryParents.get(session);
+      const parent = retry?.parent.deref();
+      if (retry && parent && now - retry.lineage.observedAtMs <= this.config.correlation.recordTtlMs &&
+          this.stateValue.sessions.get(parent.ownerKey) === parent && acceptsReplay(parent)) {
+        lineage = retry.lineage;
+        parentSession = parent;
+      }
+    } else {
+      lineage = this.resolvePendingSubagentLineage({ sessionId: session.sessionId, sessionKey: session.sessionKey });
+      if (lineage?.requesterSessionKey) {
+        parentSession = requester ?? this.ensureRequesterSessionAnchor(lineage.requesterSessionKey, session.pendingRootTimestampMicros);
+        if (session.closePromise && parentSession) {
+          this.retryParents.set(session, { parent: new WeakRef(parentSession), lineage });
+        }
+      }
+    }
     if (parentSession && !parentSession.rootHandle) {
       materializeSessionRoot(this.sessionManager(), parentSession, {
         sessionId: parentSession.sessionId,
@@ -659,16 +748,26 @@ export class HookReplayBackend {
 
   /** Resolve stable subagent lineage from child session key first, then run id as a fallback. */
   private resolvePendingSubagentLineage(input: SessionLookupInput): PendingSubagentLineage | undefined {
-    const childSessionKey = [input.sessionKey, input.childSessionKey]
-      .find((value): value is string => this.isDocumentedSubagentSessionKey(value))
-      ?.trim();
+    // An explicit session key takes precedence over a reused child run ID.
+    const childSessionKey = (input.sessionKey ?? input.childSessionKey)?.trim();
     if (childSessionKey) {
       return this.pendingSubagentLineageByChildSessionKey.get(childSessionKey);
     }
 
-    const runChildSessionKey =
-      typeof input.runId === 'string' && input.runId.length > 0 ? this.pendingSubagentChildKeyByRunId.get(input.runId) : undefined;
-    return runChildSessionKey === undefined ? undefined : this.pendingSubagentLineageByChildSessionKey.get(runChildSessionKey);
+    // A surviving match is not unique until evicted records have expired.
+    if (!input.runId || (this.incompleteLineageUntil > 0 && nowMicros() / 1000 <= this.incompleteLineageUntil)) return undefined;
+    // Removing one child's lineage cannot make a shared run unique.
+    if (typeof this.stateValue.runOwners.get(input.runId) === 'object' ||
+        retryOwner(this.stateValue, input.runId) !== undefined) return undefined;
+    // Consult current child records only. A key can be reassigned to a
+    // new run, and two live children can share a run ID.
+    let match: PendingSubagentLineage | undefined;
+    for (const lineage of this.pendingSubagentLineageByChildSessionKey.values()) {
+      if (lineage.runId !== input.runId) continue;
+      if (match) return undefined;
+      match = lineage;
+    }
+    return match;
   }
 
   /** Drop stale pending lineage entries so abandoned subagent spawns do not accumulate indefinitely. */
@@ -679,12 +778,11 @@ export class HookReplayBackend {
         this.pendingSubagentLineageByChildSessionKey.delete(childSessionKey);
       }
     }
+  }
 
-    for (const [runId, childSessionKey] of this.pendingSubagentChildKeyByRunId) {
-      if (!this.pendingSubagentLineageByChildSessionKey.has(childSessionKey)) {
-        this.pendingSubagentChildKeyByRunId.delete(runId);
-      }
-    }
+  private replaySession(input: SessionLookupInput): SessionState | undefined {
+    const session = this.resolveTrackedSession(input);
+    return session && acceptsReplay(session) && !session.closePromise ? session : undefined;
   }
 
   /** Resolve one session through the same alias map used by the replay state. */
@@ -693,16 +791,15 @@ export class HookReplayBackend {
     return ownerKey === undefined ? undefined : this.stateValue.sessions.get(ownerKey);
   }
 
-  /** Free lineage bookkeeping once the child session is closed. */
+  /** A new requester with the same key must not inherit unpromoted children. */
   private forgetPendingSubagentLineage(session: SessionState): void {
-    const childSessionKey = session.sessionKey;
-    if (childSessionKey) {
-      this.pendingSubagentLineageByChildSessionKey.delete(childSessionKey);
-    }
-
-    for (const [runId, trackedChildSessionKey] of this.pendingSubagentChildKeyByRunId) {
-      if (trackedChildSessionKey === childSessionKey) {
-        this.pendingSubagentChildKeyByRunId.delete(runId);
+    for (const [child, lineage] of this.pendingSubagentLineageByChildSessionKey) {
+      if (this.stateValue.sessionAliases.get(child) === session.ownerKey) {
+        this.pendingSubagentLineageByChildSessionKey.delete(child);
+      } else if (lineage.requesterSessionKey &&
+          this.stateValue.sessionAliases.get(lineage.requesterSessionKey) === session.ownerKey) {
+        // Preserve the child's identity without allowing a successor to adopt it.
+        delete lineage.requesterSessionKey;
       }
     }
   }
@@ -744,14 +841,8 @@ function sessionEndSummary(event: PluginHookSessionEndEvent): JsonRecord {
     messageCount: event.messageCount,
     durationMs: event.durationMs,
     reason: event.reason,
-    sessionFile: event.sessionFile,
     transcriptArchived: event.transcriptArchived,
     nextSessionId: event.nextSessionId,
     nextSessionKey: event.nextSessionKey,
   });
-}
-
-/** Convert thrown values into stable log strings. */
-function toMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

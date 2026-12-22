@@ -40,9 +40,10 @@ const TRANSPARENT_GATEWAY_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(3);
 pub(crate) async fn run(
     command: RunOverrides,
     inherited: Option<&GatewayOverrides>,
+    warning: Option<&str>,
 ) -> Result<ExitCode, CliError> {
     let run = TransparentRun::new(command, inherited).await?;
-    run.print_if_requested();
+    run.print_if_requested(warning);
     run.execute().await
 }
 
@@ -124,10 +125,13 @@ impl TransparentRun {
 
     // Emits the resolved run plan when requested. Dry runs always print because inspection is their
     // primary behavior; live runs print only when `--print` was passed.
-    fn print_if_requested(&self) {
+    fn print_if_requested(&self, warning: Option<&str>) {
         if self.print || self.dry_run {
             self.prepared
                 .print(self.agent, &self.gateway_url, &self.resolved);
+            if let Some(warning) = warning {
+                println!("warning = {warning}");
+            }
         }
     }
 

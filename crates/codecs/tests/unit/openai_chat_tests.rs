@@ -135,6 +135,22 @@ fn test_decode_full_response() {
 }
 
 #[test]
+fn chat_cache_writes_are_part_of_prompt_tokens() {
+    let mut response = full_chat_response();
+    response["usage"]["cache_write_tokens"] = json!(3);
+    for (reads, expected) in [(json!(5), Some(1)), (Json::Null, Some(6)), (json!(7), None)] {
+        response["usage"]["prompt_tokens_details"]["cached_tokens"] = reads;
+        let usage = OpenAIChatCodec
+            .decode_response(&response)
+            .unwrap()
+            .usage
+            .unwrap();
+        assert_eq!(usage.cache_write_total(), Some(3));
+        assert_eq!(usage.uncached_input_tokens, expected);
+    }
+}
+
+#[test]
 fn test_decode_response_cached_tokens() {
     let codec = OpenAIChatCodec;
     let response = json!({
@@ -393,6 +409,31 @@ fn test_decode_response_tool_call_arguments_parsed() {
 }
 
 #[test]
+fn test_decode_response_custom_tool_call_preserves_string_input() {
+    let input = r#"{"query":"weather"}"#;
+    let response = json!({
+        "choices": [{
+            "message": {
+                "role": "assistant",
+                "content": null,
+                "tool_calls": [{
+                    "id": "call_custom",
+                    "type": "custom",
+                    "custom": {"name": "code_exec", "input": input}
+                }]
+            },
+            "finish_reason": "tool_calls"
+        }]
+    });
+    let resp = OpenAIChatCodec.decode_response(&response).unwrap();
+    let calls = resp.tool_calls.unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].id, "call_custom");
+    assert_eq!(calls[0].name, "code_exec");
+    assert_eq!(calls[0].arguments, json!(input));
+}
+
+#[test]
 fn test_decode_response_api_specific_fields() {
     let codec = OpenAIChatCodec;
     let resp = codec.decode_response(&full_chat_response()).unwrap();
@@ -601,11 +642,15 @@ fn test_decode_response_mixed_valid_and_partial_tool_calls() {
                 "tool_calls": [
                     {
                         "id": "call_good",
-                        "type": "function",
+                        "type": 42,
                         "function": {
                             "name": "get_weather",
                             "arguments": "{\"city\":\"NYC\"}"
                         }
+                    },
+                    {
+                        "type": "custom",
+                        "custom": {"name": "invalid", "input": {}}
                     },
                     {
                         "id": "call_partial",

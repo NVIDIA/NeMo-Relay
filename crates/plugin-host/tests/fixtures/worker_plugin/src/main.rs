@@ -94,6 +94,13 @@ impl WorkerPlugin for FixtureWorkerPlugin {
         Box::pin(async move {
             let config = &Json::Object(config.clone());
             let result: nemo_relay_worker::Result<()> = async move {
+                if let Some(expected) = config.get("expected_worker_path").and_then(Json::as_str)
+                    && std::env::var_os("PATH").as_deref() != Some(std::ffi::OsStr::new(expected))
+                {
+                    return Err(WorkerSdkError::Callback(
+                        "worker PATH differs from the configured search path".into(),
+                    ));
+                }
                 tokio::task::block_in_place(|| wait_for_registration_gate(config))
                     .map_err(WorkerSdkError::Callback)?;
                 if fixture_flag(config, "emit_internal_diagnostics") {

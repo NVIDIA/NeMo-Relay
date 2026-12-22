@@ -1560,22 +1560,28 @@ async fn activate_server_plugins(
         .map(|plugin| plugin.plugin_id.clone())
         .collect::<std::collections::HashSet<_>>();
     let mut snapshots = Vec::new();
-    let mut worker_verifiers = std::collections::HashMap::new();
+    let mut worker_snapshots = std::collections::HashMap::new();
     let specs = dynamic_plugins
         .into_iter()
         .map(|plugin| {
             if let Some(snapshot) = plugin.activation_snapshot.as_ref() {
                 if plugin.kind == nemo_relay_plugin_host::dynamic::DynamicPluginKind::Worker {
-                    let snapshot = snapshot.clone();
+                    let snapshot_to_verify = snapshot.clone();
                     let verify: nemo_relay_plugin_host::WorkerSnapshotVerifier =
                         Arc::new(move || {
-                            snapshot.verify_current().map_err(|error| {
+                            snapshot_to_verify.verify_current().map_err(|error| {
                                 nemo_relay_plugin_host::PluginError::InvalidConfig(
                                     error.to_string(),
                                 )
                             })
                         });
-                    worker_verifiers.insert(plugin.plugin_id.clone(), verify);
+                    worker_snapshots.insert(
+                        plugin.plugin_id.clone(),
+                        nemo_relay_plugin_host::VerifiedWorkerSnapshot {
+                            verify,
+                            worker_path: snapshot.worker_path(),
+                        },
+                    );
                 } else {
                     snapshot.verify_current()?;
                 }
@@ -1609,10 +1615,10 @@ async fn activate_server_plugins(
             })
         })
         .collect::<Result<Vec<_>, CliError>>()?;
-    let (host, _) = nemo_relay_plugin_host::initialize_with_worker_snapshot_verifiers(
+    let (host, _) = nemo_relay_plugin_host::initialize_with_worker_snapshots(
         plugin_config,
         specs,
-        worker_verifiers,
+        worker_snapshots,
     )
     .await
     .map_err(|error| CliError::Config(format!("plugin activation failed: {error}")))?;

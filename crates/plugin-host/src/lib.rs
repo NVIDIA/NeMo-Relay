@@ -73,8 +73,9 @@ mod builtins;
 pub use builtins::initialize_runtime;
 mod initialization;
 pub use initialization::{
-    WorkerSnapshotVerifier, initialize_exact, initialize_with_verified_specs,
-    initialize_with_worker_snapshot_verifiers,
+    VerifiedWorkerSnapshot, WorkerSnapshotVerifier, initialize_exact,
+    initialize_with_verified_specs, initialize_with_worker_snapshot_verifiers,
+    initialize_with_worker_snapshots,
 };
 pub mod composition;
 pub mod dynamic;
@@ -2376,6 +2377,10 @@ pub(crate) struct PluginHostClearOutcome {
 }
 
 fn clear_plugin_configuration_inner() -> PluginHostClearOutcome {
+    #[cfg(test)]
+    if let Some(started) = test_support::TEARDOWN_FLUSH_STARTED.take() {
+        let _ = started.send(());
+    }
     let flush_error =
         nemo_relay_runtime::api::runtime::subscriber_dispatcher::flush_queued_subscribers()
             .err()

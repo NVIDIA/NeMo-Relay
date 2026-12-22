@@ -16,6 +16,7 @@ type NemoRelayRuntimeKeys =
   | 'createScopeStack'
   | 'currentScopeStack'
   | 'setThreadScopeStack'
+  | 'withScopeStack'
   | 'pushScope'
   | 'popScope'
   | 'event'
@@ -23,6 +24,7 @@ type NemoRelayRuntimeKeys =
   | 'llmCallEnd'
   | 'toolCall'
   | 'toolCallEnd'
+  | 'llmConditionalExecution'
   | 'toolConditionalExecution';
 
 type NemoRelayPluginHostKeys = 'defaultConfig' | 'validate' | 'initialize';

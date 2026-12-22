@@ -15,7 +15,7 @@ use serde_json::{Map, Value};
 use strum::{Display, IntoStaticStr};
 
 use crate::events::AgentKind;
-use crate::plugins::policy::DynamicPluginHostPolicy;
+use crate::plugins::policy::{DynamicPluginHostPolicy, WorkerPathPolicy};
 
 use super::{
     DEFAULT_MAX_HOOK_PAYLOAD_BYTES, DEFAULT_MAX_PASSTHROUGH_BODY_BYTES, header_json, header_string,
@@ -192,6 +192,7 @@ pub(crate) struct ResolvedConfig {
     pub(crate) unknown_config_keys: Vec<String>,
     pub(crate) dynamic_plugins: Vec<ResolvedDynamicPluginConfig>,
     pub(crate) dynamic_plugin_policy: DynamicPluginHostPolicy,
+    pub(crate) worker_paths: WorkerPathPolicy,
     pub(crate) bootstrap_fingerprint: Option<String>,
 }
 

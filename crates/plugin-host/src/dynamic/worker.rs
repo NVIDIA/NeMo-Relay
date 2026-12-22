@@ -9,6 +9,7 @@ use crate::managed_environment::{
     MANAGED_ENVIRONMENTS_DIR, environment_python_path, managed_environment_name,
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::ffi::{OsStr, OsString};
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
@@ -119,6 +120,7 @@ use nemo_relay_types::codec::response::AnnotatedLlmResponse;
 use nemo_relay_types::codec::traits::{LlmCodec, LlmResponseCodec};
 use nemo_relay_types::error::{FlowError, Result as FlowResult};
 
+use super::policy::join_worker_path;
 use super::trust::DynamicPluginLoadTrust;
 use super::{
     DynamicPluginKind, DynamicPluginManifest, DynamicPluginManifestLoad,
@@ -264,7 +266,7 @@ where
 pub(super) fn prepare_worker_plugins_with_trust<I>(
     specs: I,
     trust: &HashMap<String, DynamicPluginLoadTrust>,
-    verifiers: &HashMap<String, crate::WorkerSnapshotVerifier>,
+    snapshots: &HashMap<String, crate::VerifiedWorkerSnapshot>,
     load_reports: &mut Vec<super::DynamicPluginValidationReport>,
     diagnostics: &nemo_relay_diagnostics::Diagnostics,
     allow_verified_snapshots: bool,
@@ -276,7 +278,7 @@ where
         specs,
         true,
         trust,
-        verifiers,
+        snapshots,
         load_reports,
         diagnostics,
         allow_verified_snapshots,
@@ -287,7 +289,7 @@ fn load_worker_plugins_inner<I>(
     specs: I,
     defer_registration: bool,
     trust: &HashMap<String, DynamicPluginLoadTrust>,
-    verifiers: &HashMap<String, crate::WorkerSnapshotVerifier>,
+    snapshots: &HashMap<String, crate::VerifiedWorkerSnapshot>,
     load_reports: &mut Vec<super::DynamicPluginValidationReport>,
     diagnostics: &nemo_relay_diagnostics::Diagnostics,
     allow_verified_snapshots: bool,
@@ -302,9 +304,19 @@ where
     for mut spec in specs {
         use super::trust::ApprovedArtifact;
         let load_trust = trust.get(&spec.plugin_id);
+        let snapshot = snapshots.get(&spec.plugin_id);
+        let worker_path = match snapshot {
+            Some(snapshot) => snapshot.worker_path.as_deref(),
+            None => load_trust.and_then(|trust| trust.worker_path.as_deref()),
+        }
+        .map(join_worker_path)
+        .transpose()
+        .map_err(|message| {
+            PluginError::InvalidConfig(format!("dynamic plugin '{}': {message}", spec.plugin_id))
+        })?;
         let mut source_trust = WorkerSourceTrust {
             policy: load_trust.cloned(),
-            snapshot_verifier: verifiers.get(&spec.plugin_id).cloned(),
+            snapshot_verifier: snapshot.map(|snapshot| snapshot.verify.clone()),
             allow_verified_snapshots,
         };
         let (manifest, command) = match load_trust {
@@ -357,6 +369,7 @@ where
             manifest,
             command,
             source_trust,
+            worker_path,
             diagnostics,
         )?;
         let plugin_kind = instance.plugin_kind.clone();
@@ -463,6 +476,7 @@ impl Plugin for WorkerPluginAdapter {
 struct WorkerSource {
     spec: WorkerPluginLoadSpec,
     trust: WorkerSourceTrust,
+    worker_path: Option<OsString>,
     manifest: DynamicPluginManifest,
     command: Option<Arc<StagedWorkerCommand>>,
     diagnostics: nemo_relay_diagnostics::Diagnostics,
@@ -663,6 +677,7 @@ impl WorkerPluginInstance {
             Some(source.manifest.clone()),
             source.command.clone(),
             source.trust.clone(),
+            source.worker_path.clone(),
             &source.diagnostics,
         )
     }
@@ -1057,6 +1072,7 @@ fn load_one_worker_plugin(
     verified_manifest: Option<DynamicPluginManifest>,
     verified_command: Option<Arc<StagedWorkerCommand>>,
     trust: WorkerSourceTrust,
+    worker_path: Option<OsString>,
     diagnostics: &nemo_relay_diagnostics::Diagnostics,
 ) -> crate::Result<Arc<WorkerPluginInstance>> {
     let (manifest, manifest_ref) = match verified_manifest {
@@ -1083,6 +1099,7 @@ fn load_one_worker_plugin(
         manifest,
         command: verified_command,
         trust,
+        worker_path,
         diagnostics: diagnostics.clone(),
     };
     let dispatch = Arc::new(WorkerDispatch::default());
@@ -1260,6 +1277,7 @@ fn launch_worker_process(
     let mut child = ChildGuard::new(
         spawn_after_snapshot_verification(source.trust.snapshot_verifier.as_ref(), stop, || {
             spawn_worker_process(WorkerProcessLaunch {
+                worker_path: source.worker_path.as_deref(),
                 runtime,
                 manifest_path: &manifest_path,
                 environment_ref: spec.environment_ref.as_deref(),
@@ -1783,6 +1801,7 @@ async fn connect_worker(
 
 struct WorkerProcessLaunch<'a> {
     forward_env: &'a [String],
+    worker_path: Option<&'a OsStr>,
     runtime: WorkerRuntime,
     manifest_path: &'a Path,
     environment_ref: Option<&'a str>,
@@ -1868,6 +1887,9 @@ fn spawn_worker_process(spec: WorkerProcessLaunch<'_>) -> crate::Result<Child> {
         }
     };
     minimize_worker_environment(&mut command, spec.forward_env);
+    if let Some(worker_path) = spec.worker_path {
+        command.env("PATH", worker_path);
+    }
     command
         .current_dir(manifest_dir)
         .env_remove("NEMO_RELAY_WORKER_ENDPOINT_FILE")

@@ -27,8 +27,8 @@ use super::request::{
 };
 use super::resolve::{ProviderSurface, ProviderSurfaceDescriptor};
 use super::response::{
-    AnnotatedLlmResponse, ApiSpecificResponse, FinishReason, RawProviderUsageCost,
-    ResponseToolCall, Usage, provider_reported_cost,
+    AnnotatedLlmResponse, ApiSpecificResponse, CacheWriteTokenCounts, FinishReason,
+    RawProviderUsageCost, ResponseToolCall, Usage, provider_reported_cost,
 };
 use super::traits::{LlmCodec, LlmResponseCodec};
 
@@ -107,7 +107,17 @@ impl RawMessage {
 #[derive(Deserialize)]
 struct RawToolCall {
     id: Option<String>,
+    #[serde(default, rename = "type")]
+    kind: Json,
     function: Option<RawFunction>,
+    custom: Option<Json>,
+}
+
+pub(crate) fn custom_tool_fields(custom: &Json) -> Option<(&str, &str)> {
+    Some((
+        custom.get("name")?.as_str()?,
+        custom.get("input")?.as_str()?,
+    ))
 }
 
 #[derive(Deserialize)]
@@ -122,6 +132,9 @@ struct RawChatUsage {
     completion_tokens: Option<u64>,
     total_tokens: Option<u64>,
     prompt_tokens_details: Option<RawPromptTokensDetails>,
+    // Compatible providers may include a flat write count in the prompt total.
+    // Ignore other vendor-specific representations of this extension.
+    cache_write_tokens: Option<Json>,
     #[serde(rename = "cost_usd")]
     provider_cost: Option<f64>,
     cost: Option<RawProviderUsageCost>,
@@ -150,7 +163,7 @@ fn map_chat_finish_reason(reason: &str) -> FinishReason {
 /// Parse OpenAI tool call arguments from JSON string to [`Json`] value.
 ///
 /// Falls back to [`Json::String`] if parsing fails (malformed model output).
-fn parse_arguments(arguments: &str) -> Json {
+pub(crate) fn parse_arguments(arguments: &str) -> Json {
     serde_json::from_str(arguments).unwrap_or_else(|_| Json::String(arguments.to_string()))
 }
 
@@ -1179,9 +1192,7 @@ impl LlmResponseCodec for OpenAIChatCodec {
             .and_then(|c| c.message.as_mut())
             .and_then(RawMessage::take_content);
 
-        // Map tool calls, skipping entries that lack a usable function body.
-        // Some providers (proxies, vLLM, NIM) may return partial tool_calls
-        // entries where `function` or `function.name` is absent or null.
+        // Skip partial calls without discarding other calls in the same message.
         let tool_calls = choice
             .as_mut()
             .and_then(|c| c.message.as_mut())
@@ -1189,11 +1200,18 @@ impl LlmResponseCodec for OpenAIChatCodec {
             .map(|tcs| {
                 tcs.into_iter()
                     .filter_map(|tc| {
+                        if tc.function.is_none() && tc.kind == "custom" {
+                            let (name, input) = custom_tool_fields(tc.custom.as_ref()?)?;
+                            return Some(ResponseToolCall {
+                                id: tc.id.unwrap_or_default(),
+                                name: name.to_owned(),
+                                arguments: Json::String(input.to_owned()),
+                            });
+                        }
                         let func = tc.function?;
-                        let name = func.name?;
                         Some(ResponseToolCall {
                             id: tc.id.unwrap_or_default(),
-                            name,
+                            name: func.name?,
                             arguments: func
                                 .arguments
                                 .as_deref()
@@ -1216,16 +1234,24 @@ impl LlmResponseCodec for OpenAIChatCodec {
                 .prompt_tokens_details
                 .as_ref()
                 .and_then(|details| details.cached_tokens);
+            let writes = u.cache_write_tokens.as_ref().and_then(Json::as_u64);
+            let uncached_input_tokens = match (cache_read_tokens, writes) {
+                (None, None) => None,
+                (reads, writes) => u.prompt_tokens.and_then(|total| {
+                    total
+                        .checked_sub(reads.unwrap_or(0))?
+                        .checked_sub(writes.unwrap_or(0))
+                }),
+            };
             Usage {
                 prompt_tokens: u.prompt_tokens,
                 completion_tokens: u.completion_tokens,
                 total_tokens: u.total_tokens,
                 cache_read_tokens,
-                cache_write_tokens: None,
-                uncached_input_tokens: u
-                    .prompt_tokens
-                    .zip(cache_read_tokens)
-                    .and_then(|(total, cached)| total.checked_sub(cached)),
+                cache_write_tokens: CacheWriteTokenCounts::from_total_and_one_hour(
+                    writes, None, None,
+                ),
+                uncached_input_tokens,
                 cost: provider_reported_cost(u.provider_cost, u.cost),
             }
         });
