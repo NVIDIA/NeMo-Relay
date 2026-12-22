@@ -140,7 +140,7 @@ map to settings as follows:
 | `/alpha/search`, `/v1/alpha/search` | `openai_base_url` |
 | `/models`, `/v1/models` | `anthropic_base_url` with `anthropic-version` or `anthropic-beta`; otherwise `openai_base_url`. With the default OpenAI base, recognized ChatGPT credentials and no replacement credential select the ChatGPT backend. |
 | `/v1/messages`, `/v1/messages/count_tokens` | `anthropic_base_url` |
-| `/v1beta/models/{model}:generateContent` | `gemini_base_url`. Relay forwards the caller's `x-goog-api-key` and does not add configured or environment credentials. |
+| `/v1beta/models/{model}:generateContent`, `/v1beta/models/{model}:streamGenerateContent` | `gemini_base_url`. Relay forwards the caller's `x-goog-api-key` and does not add configured or environment credentials. |
 
 For credential-dependent routing of `/backend-api/codex/responses`,
 `/backend-api/codex/responses/compact`, and
