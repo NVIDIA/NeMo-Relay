@@ -451,7 +451,8 @@ fn openai_tool_calls(calls: &[ResponseToolCall]) -> Vec<Json> {
         .map(|call| {
             json!({
                 "id": call.id,
-                "type": "function",
+                // Sanitized calls retain no wire kind. Keep the decoder-compatible
+                // envelope without claiming the provider sent a function tag.
                 "function": {"name": call.name, "arguments": "{}"},
             })
         })
