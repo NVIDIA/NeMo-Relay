@@ -331,6 +331,7 @@ function createNemoRelayRuntime(): TestNemoRelayRuntime {
     toolCallEnd: (handle, result, data, metadata) => {
       calls.toolCallEnd.push({ handle, result, data, metadata });
     },
+    llmConditionalExecution: async () => {},
     toolConditionalExecution: async (name, args) => {
       calls.toolConditionalExecution.push({ name, args });
     },

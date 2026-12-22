@@ -180,6 +180,12 @@ export class HookReplayBackend {
     replayAfterToolCall(this.sessionManager(), event, ctx);
   }
 
+  /** Check the outgoing payload without creating telemetry for policy-only calls. */
+  async onBeforeModelRequest(payload: unknown, ctx: PluginHookAgentContext): Promise<() => void> {
+    const session = this.resolveTrackedSession(ctx);
+    return new ExecutionPolicy(this.nf).model(payload, session?.closePromise ? undefined : session?.stack);
+  }
+
   /** Run conditional-execution guardrails before OpenClaw invokes a tool. */
   async onBeforeToolCall(event: PluginHookBeforeToolCallEvent, ctx: PluginHookToolContext): Promise<void> {
     const session = this.resolveTrackedSession({ ...ctx, runId: event.runId ?? ctx.runId });

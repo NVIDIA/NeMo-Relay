@@ -599,6 +599,40 @@ it('isolates overlapping async tool checks', { skip: !liveSmokeEnabled }, async 
   assert.deepEqual(currentScopeStackSnapshot(), outside);
 });
 
+it('checks model dispatch without capturing or replacing the request', { skip: !liveSmokeEnabled }, async () => {
+  const { registerLlmConditionalExecutionGuardrail, deregisterLlmConditionalExecutionGuardrail } =
+    await import('nemo-relay-node');
+  const api = createApi({ pluginConfig: { capture: { includePrompts: false } } });
+  const hooks = { allowModelRequest: true, allowConversationAccess: true };
+  registerNemoRelayPlugin({ ...api, config: { plugins: { entries: { 'nemo-relay': { hooks } } } } });
+  const service = api.calls.services[0]!;
+  const ctx = { stateDir: os.tmpdir(), config: {}, logger: api.logger };
+  const check = api.calls.hooks.find(({ hookName }) => hookName === 'before_model_request')!.handler;
+  const name = 'openclaw-model-test';
+  await service.start(ctx);
+  try {
+    const seen: unknown[] = [];
+    registerLlmConditionalExecutionGuardrail(name, 10, (request) => {
+      seen.push(request.content);
+      return seen.length === 1 ? null : 'sensitive policy details';
+    });
+    const payload = { messages: [{ role: 'user', content: 'synthetic prompt' }] };
+    assert.equal(await check({ payload }, {}), undefined);
+    await assert.rejects(async () => check({ payload }, {}), {
+      message: 'NeMo Relay model check unavailable or denied execution',
+    });
+    assert.deepEqual(seen, [payload, payload]);
+    const status = await callGatewayStatus(api.calls.gatewayMethods[0]!.handler);
+    assert.deepEqual(status.modelChecks, { checks: 2, blocked: 1 });
+    assert.equal(status.counters.llmSpansReplayed, 0);
+    assert.equal(status.counters.marksEmitted, 0);
+    assert.doesNotMatch(JSON.stringify(status), /sensitive|synthetic/);
+  } finally {
+    deregisterLlmConditionalExecutionGuardrail(name);
+    await service.stop(ctx);
+  }
+});
+
 it('prices cache reads and writes through Chat and OpenInference without a provider cost', { skip: !liveSmokeEnabled }, async (t) => {
   const support = new URL('../../../../scripts/test-support/otel_test_utils.mjs', import.meta.url);
   const { startCollector } = await import(support.href);

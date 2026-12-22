@@ -1517,6 +1517,7 @@ function createNemoRelayRuntime(): TestNemoRelayRuntime {
     },
     toolCall: () => ({}) as unknown as ReturnType<NemoRelayRuntimeModule['toolCall']>,
     toolCallEnd: () => {},
+    llmConditionalExecution: async () => {},
     toolConditionalExecution: async (name, args) => {
       calls.toolConditionalExecution.push({ name, args });
     },

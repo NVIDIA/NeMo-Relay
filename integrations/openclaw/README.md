@@ -12,11 +12,9 @@ observability component can export as ATIF JSON and typed OpenTelemetry spans,
 including the OpenInference projection for Phoenix. The same generic plugin config path can initialize
 Adaptive components for hook-backed telemetry learning.
 
-This public OpenClaw plugin package uses OpenClaw public hooks. It can run
-pre-tool conditional guardrails when OpenClaw invokes the before-tool hook, but
-it does not rewrite provider routing or model requests. For middleware-backed
-behavior that changes execution, OpenClaw must expose the relevant invocation
-through a public plugin hook.
+NeMo Relay can check tool calls and, with explicit permission, outgoing
+model requests against conditional guardrails. Enforcement depends on OpenClaw
+invoking the corresponding public hooks. Relay leaves routing and requests unchanged.
 
 ## Why Use It?
 
@@ -240,6 +238,47 @@ If startup fails, restore the binding or correct the plugin configuration,
 restart the gateway and verify a harmless tool call. Retrying the tool alone
 does not restart Relay. Blocked calls are never queued for later execution.
 
+### Enable model request checks
+
+On OpenClaw 2026.12.17, configure Relay conditional guardrails and add these
+permissions under `plugins.entries["nemo-relay"]`, alongside `config`.
+
+```json
+{
+  "hooks": {
+    "allowConversationAccess": true,
+    "allowPromptModification": true,
+    "allowModelRequest": true
+  }
+}
+```
+
+Restart the gateway. Send an allowed prompt and confirm it reaches the provider.
+Then send a synthetic prompt that a configured rule must reject. Confirm the
+rule ran and the provider received no request for that prompt. An increase in
+`modelChecks.checks` alone can reflect an empty chain. The `modelChecks.blocked` counter
+includes denials and unavailable checks. A rejection or hook timeout stops
+dispatch. Gateways that omit the hook or lack the required grants cannot
+enforce this policy. OpenClaw disables `allowModelRequest` by default.
+
+Model enforcement requires Relay to run last. OpenClaw runs higher priorities
+first. Relay registers `before_model_request` at `Number.MIN_SAFE_INTEGER`.
+Give every other model request handler a strictly higher priority (the default
+is zero). Do not enable enforcement on a gateway that changes the request
+after Relay checks it. Relay cannot inspect later changes.
+
+Model checks require successful activation of the entire Relay configuration.
+An initialization error in any configured component blocks intercepted model
+requests, even if that component only handles telemetry. Correct the failing
+component, restart the gateway and verify an allowed request.
+
+The check sees the outgoing provider payload or CLI prompt, including for
+incognito and compaction requests. Telemetry capture limits and redaction do
+not filter the guardrail input. The hook leaves the payload unchanged.
+Relay can publish guardrail rejection reasons and errors to subscribers before
+the hook returns a generic denial. Use fixed, non-sensitive messages in all
+guardrails. Never include request data in errors, logs or rejection reasons.
+
 ### Capture limits
 
 Capture settings apply before buffering. Stripped tool spans omit argument
@@ -313,7 +352,7 @@ for the field mapping and verification steps.
 ## Current Limits
 
 The plugin maps supported OpenClaw hook events into NeMo Relay telemetry and can
-run pre-tool conditional guardrail checks.
+run conditional guardrail checks for tools and opted-in model requests.
 
 It does not rewrite provider routing or provider request payloads.
 
@@ -393,10 +432,11 @@ in a temporary directory outside the npm workspace.
 ```bash
 gateway_dir="$(mktemp -d)"
 npm install --prefix "$gateway_dir" --ignore-scripts openclaw@2026.12.17
-OPENCLAW_CLI="$gateway_dir/node_modules/openclaw/openclaw.mjs" \
+OPENCLAW_TEST_MODEL_CHECKS=1 OPENCLAW_CLI="$gateway_dir/node_modules/openclaw/openclaw.mjs" \
   npm run test:gateway --workspace=nemo-relay-openclaw
 ```
 
+Omit `OPENCLAW_TEST_MODEL_CHECKS=1` for older hosts without this hook.
 The test uses a temporary home and a loopback model provider. It verifies
 a tool loop with two model call IDs, stripped file contents, redaction,
 status counters and gateway shutdown. No provider credentials are required.
