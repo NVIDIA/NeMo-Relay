@@ -426,6 +426,33 @@ fn each_capability_operation_defaults_to_unsupported() {
 }
 
 #[test]
+fn chat_custom_tool_input_edits_preserve_neighboring_function_calls() {
+    let codec = crate::resolve::response_codec(ProviderSurface::OpenAIChat);
+    let original = json!({"choices": [{"message": {"tool_calls": [
+        {"id":"a","type":"custom","custom":{"name":"exec","input":"private"}},
+        {"id":"b","type":"function","function":{"name":"lookup","arguments":"{  }"}}
+    ]}}]});
+    let baseline = serde_json::to_value(codec.decode_response(&original).unwrap()).unwrap();
+    let mut sanitized = baseline.clone();
+    sanitized["tool_calls"][0]["arguments"] = json!("approved");
+    let result = codec
+        .redaction()
+        .unwrap()
+        .edit_response(
+            &original,
+            NormalizedEdits {
+                baseline: &baseline,
+                sanitized: &sanitized,
+                require_complete_output: true,
+            },
+        )
+        .unwrap();
+    let mut expected = original;
+    expected["choices"][0]["message"]["tool_calls"][0]["custom"]["input"] = json!("approved");
+    assert_eq!(result, Some(expected));
+}
+
+#[test]
 fn metadata_only_edits_preserve_provider_blocks_exactly() {
     for (surface, original) in [
         (
