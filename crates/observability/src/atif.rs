@@ -48,7 +48,7 @@ pub(crate) use nemo_relay_types::codec::normalization::{
     raw_response_message_field, tool_call_array,
 };
 use nemo_relay_types::codec::request::{AnnotatedLlmRequest, ContentPart, Message, MessageContent};
-use nemo_relay_types::codec::response::{AnnotatedLlmResponse, ReasoningPart};
+use nemo_relay_types::codec::response::{AnnotatedLlmResponse, ApiSpecificResponse, ReasoningPart};
 use nemo_relay_types::error::Result;
 
 use super::{
@@ -1014,14 +1014,53 @@ pub(crate) fn extract_reasoning_content(output: &Json) -> Option<String> {
     None
 }
 
-/// Join the reasoning the response codec found in the provider body (Chat
-/// `reasoning_content`, Anthropic `thinking` blocks, Responses reasoning items,
-/// Gemini thought parts), in provider order. Full reasoning text is preferred;
-/// summaries are used only when the provider returned no full text.
-fn annotated_reasoning_content(response: &AnnotatedLlmResponse) -> Option<String> {
+/// Responses annotations flatten item boundaries in `reasoning_parts`. Use the
+/// original items so each summary can stand in for its own missing full text.
+fn responses_reasoning_content(items: &[Json]) -> Option<String> {
+    let mut texts = Vec::new();
+    for item in items.iter().filter(|item| item["type"] == "reasoning") {
+        let start = texts.len();
+        if let Some(text) = item["text"].as_str().filter(|text| !text.is_empty()) {
+            texts.push(text);
+        }
+        for field in ["content", "summary"] {
+            if let Some(parts) = item[field].as_array() {
+                texts.extend(
+                    parts
+                        .iter()
+                        .filter_map(|part| part["text"].as_str())
+                        .filter(|text| !text.is_empty()),
+                );
+            }
+            if texts.len() > start {
+                break;
+            }
+        }
+    }
+    (!texts.is_empty()).then(|| texts.join("\n\n"))
+}
+
+fn annotated_reasoning_content(response: &AnnotatedLlmResponse, output: &Json) -> Option<String> {
+    if let Some(ApiSpecificResponse::OpenAIResponses {
+        output_items: Some(items),
+        ..
+    }) = &response.api_specific
+    {
+        return responses_reasoning_content(items);
+    }
+
+    // The codec appends the legacy field last. Leave it to the raw fallback
+    // without collapsing repeated provider blocks.
+    let parts = match response.reasoning_parts.as_slice() {
+        [parts @ .., ReasoningPart::Text(last)]
+            if output["reasoning"].as_str() == Some(last.as_str()) =>
+        {
+            parts
+        }
+        parts => parts,
+    };
     let join = |summary: bool| {
-        let texts: Vec<&str> = response
-            .reasoning_parts
+        let texts: Vec<&str> = parts
             .iter()
             .filter_map(|part| match part {
                 ReasoningPart::Text(text) if !summary => Some(text.as_str()),
@@ -3261,7 +3300,7 @@ impl StepConversionState {
         let tool_calls = tool_calls.map(atif_tool_calls_with_object_arguments);
         let reasoning_content = event
             .annotated_response()
-            .and_then(|response| annotated_reasoning_content(response))
+            .and_then(|response| annotated_reasoning_content(response, output))
             .or_else(|| extract_reasoning_content(output));
         let start_ts = lookups.start_ts_map.get(&event.uuid()).cloned();
         let paired_start_model = lookups

@@ -9404,13 +9404,20 @@ fn test_deduplicated_inner_span_does_not_suppress_outer_prompt() {
 }
 
 #[test]
+fn test_reasoning_content_falls_back_with_empty_annotation() {
+    let raw = json!({"content": "Done.", "reasoning": "Legacy only."});
+    let trajectory = export_annotated_response(AnnotatedLlmResponse::default(), raw);
+    assert_eq!(
+        trajectory.steps[0].reasoning_content.as_deref(),
+        Some("Legacy only.")
+    );
+}
+
+#[test]
 fn test_reasoning_content_from_annotated_provider_response() {
-    // Gateway LLM End events carry the raw provider body plus the codec annotation.
-    // Disclosed reasoning (here OpenAI-compatible Chat `reasoning_content`) has to reach
-    // the ATIF step even though the raw body has no top-level `reasoning` key.
-    let exporter = AtifExporter::new("session-1".to_string(), make_agent_info())
-        .with_host(crate::test_support::detached_host());
+    // The codec also appends the legacy field to the annotated reasoning parts.
     let raw = json!({
+        "reasoning": "Six times seven is 42.",
         "choices": [{
             "message": {
                 "role": "assistant",
@@ -9421,16 +9428,7 @@ fn test_reasoning_content_from_annotated_provider_response() {
         }]
     });
     let annotated = OpenAIChatCodec.decode_response(&raw).unwrap();
-
-    let end = event_builder(Uuid::now_v7(), EventType::End)
-        .name("gpt-oss")
-        .scope_type(ScopeType::Llm)
-        .output(raw)
-        .annotated_response(annotated)
-        .build();
-    exporter.state.lock().unwrap().events.push(end);
-
-    let trajectory = exporter.export().unwrap();
+    let trajectory = export_annotated_response(annotated, raw);
     let step = &trajectory.steps[0];
     assert_eq!(step.message, json!("The answer is 42."));
     assert_eq!(
@@ -9441,92 +9439,59 @@ fn test_reasoning_content_from_annotated_provider_response() {
 
 #[test]
 fn test_reasoning_content_from_annotated_anthropic_thinking() {
-    let exporter = AtifExporter::new("session-1".to_string(), make_agent_info())
-        .with_host(crate::test_support::detached_host());
     let raw = json!({
+        "reasoning": "Ignore this fallback.",
         "id": "msg_1",
         "type": "message",
         "role": "assistant",
         "model": "claude-sonnet-4-5",
         "content": [
             {"type": "thinking", "thinking": "Check the units first.", "signature": "sig"},
+            {"type": "thinking", "thinking": "", "signature": "sig2"},
+            {"type": "thinking", "thinking": "Check the units first.", "signature": "sig3"},
             {"type": "text", "text": "It is 3 meters."}
         ],
         "stop_reason": "end_turn",
         "usage": {"input_tokens": 10, "output_tokens": 20}
     });
     let annotated = AnthropicMessagesCodec.decode_response(&raw).unwrap();
-
-    let end = event_builder(Uuid::now_v7(), EventType::End)
-        .name("claude-sonnet-4-5")
-        .scope_type(ScopeType::Llm)
-        .output(raw)
-        .annotated_response(annotated)
-        .build();
-    exporter.state.lock().unwrap().events.push(end);
-
-    let trajectory = exporter.export().unwrap();
+    let trajectory = export_annotated_response(annotated, raw);
     assert_eq!(
         trajectory.steps[0].reasoning_content.as_deref(),
-        Some("Check the units first.")
+        Some("Check the units first.\n\nCheck the units first.")
     );
 }
 
 #[test]
-fn test_reasoning_content_prefers_responses_text_over_summary() {
-    // A Responses reasoning item can carry both the full text and its summary.
-    // The step records the full text once; a summary-only item still records the summary.
-    let cases = [
-        (
-            json!([
-                {"type": "reasoning_text", "text": "Full chain."}
-            ]),
-            json!([
-                {"type": "summary_text", "text": "Short summary."}
-            ]),
-            "Full chain.",
-        ),
-        (
-            json!([]),
-            json!([
-                {"type": "summary_text", "text": "Short summary."}
-            ]),
-            "Short summary.",
-        ),
-    ];
-    for (content, summary, expected) in cases {
-        let exporter = AtifExporter::new("session-1".to_string(), make_agent_info())
-            .with_host(crate::test_support::detached_host());
-        let raw = json!({
-            "id": "resp_1",
-            "object": "response",
-            "status": "completed",
-            "model": "gpt-5",
-            "output": [
-                {"type": "reasoning", "id": "rs_1", "content": content, "summary": summary},
-                {
-                    "type": "message",
-                    "id": "msg_1",
-                    "role": "assistant",
-                    "status": "completed",
-                    "content": [{"type": "output_text", "text": "Done.", "annotations": []}]
-                }
-            ]
-        });
-        let annotated = OpenAIResponsesCodec.decode_response(&raw).unwrap();
-
-        let end = event_builder(Uuid::now_v7(), EventType::End)
-            .name("gpt-5")
-            .scope_type(ScopeType::Llm)
-            .output(raw)
-            .annotated_response(annotated)
-            .build();
-        exporter.state.lock().unwrap().events.push(end);
-
-        let trajectory = exporter.export().unwrap();
-        assert_eq!(
-            trajectory.steps[0].reasoning_content.as_deref(),
-            Some(expected)
-        );
-    }
+fn test_reasoning_content_prefers_full_text_per_responses_item() {
+    let raw = json!({
+        "id": "resp_1",
+        "object": "response",
+        "status": "completed",
+        "model": "gpt-5",
+        "output": [
+            {
+                "type": "reasoning", "id": "rs_1",
+                "summary": [{"type": "summary_text", "text": "Earlier."}]
+            },
+            {
+                "type": "reasoning", "id": "rs_2",
+                "content": [{"type": "reasoning_text", "text": "Full chain."}],
+                "summary": [{"type": "summary_text", "text": "Short summary."}]
+            },
+            {
+                "type": "message",
+                "id": "msg_1",
+                "role": "assistant",
+                "status": "completed",
+                "content": [{"type": "output_text", "text": "Done.", "annotations": []}]
+            }
+        ]
+    });
+    let annotated = OpenAIResponsesCodec.decode_response(&raw).unwrap();
+    let trajectory = export_annotated_response(annotated, raw);
+    assert_eq!(
+        trajectory.steps[0].reasoning_content.as_deref(),
+        Some("Earlier.\n\nFull chain.")
+    );
 }
