@@ -865,6 +865,29 @@ fn phone_detector_sanitizes_ambiguous_phone_runs_with_each_match_action() {
 }
 
 #[test]
+fn credit_card_default_mask_preserves_only_the_last_four_unicode_digits() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "mask".into(),
+            detector: Some("credit_card".into()),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+
+    for (input, expected) in [
+        ("٤١١١١١١١١١١١١١١١", "************١١١١"),
+        ("4111-１１１１ ١١١١-1１١1", "****-**** ****-1１١1"),
+    ] {
+        assert_eq!(
+            backend.sanitize_json_with_change(Json::from(input)),
+            (Json::from(expected), true)
+        );
+    }
+}
+
+#[test]
 fn api_key_detector_supports_full_masking_and_replacement() {
     for (action, unmasked, expected) in [
         ("mask", None, "sk-***********5678"),
