@@ -1434,7 +1434,7 @@ fn http_metric_export_reports_collector_partial_success_as_runtime_diagnostic() 
     let endpoint = format!("http://{}", listener.local_addr().unwrap());
     let body = ExportMetricsServiceResponse {
         partial_success: Some(ExportMetricsPartialSuccess {
-            rejected_data_points: 1,
+            rejected_data_points: 2,
             error_message: "data point rejected by collector policy".into(),
         }),
     }
@@ -1475,17 +1475,23 @@ fn http_metric_export_reports_collector_partial_success_as_runtime_diagnostic() 
         OpenTelemetryMetricConfig::new(endpoint).with_instrumentation_scope("partial-success-test"),
     )
     .unwrap();
-    subscriber.subscriber()(&metric_event(
-        METRIC_DATA_SCHEMA_VERSION,
-        serde_json::to_value(MetricEnvelope {
-            measurements: vec![measurement(
+    // Two attribute sets on one instrument produce two rejectable data points.
+    let measurements = ["a", "b"]
+        .into_iter()
+        .map(|model| {
+            let mut counter = measurement(
                 "example.rejected",
                 MetricKind::Counter,
                 MetricValueType::U64,
                 json!(1),
-            )],
+            );
+            counter.attributes = Some(json!({"model": model}));
+            counter
         })
-        .unwrap(),
+        .collect();
+    subscriber.subscriber()(&metric_event(
+        METRIC_DATA_SCHEMA_VERSION,
+        serde_json::to_value(MetricEnvelope { measurements }).unwrap(),
     ));
     subscriber.force_flush().unwrap();
     receiver.recv_timeout(Duration::from_secs(5)).unwrap();
@@ -1496,10 +1502,10 @@ fn http_metric_export_reports_collector_partial_success_as_runtime_diagnostic() 
         .iter()
         .find(|diagnostic| diagnostic.code == "otel.partial_success")
         .unwrap_or_else(|| panic!("no otel.partial_success in {snapshot:?}"));
-    assert_eq!(rejected.count, 1);
+    assert_eq!(rejected.count, 2);
     assert!(!rejected.message.contains("collector policy"));
     assert!(
-        rejected.message.contains("rejected 1 metric data points"),
+        rejected.message.contains("rejected 2 metric data points"),
         "{}",
         rejected.message
     );
