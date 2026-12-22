@@ -6977,6 +6977,95 @@ command = "codex exec"
 }
 
 #[test]
+fn invocation_diagnostic_cli_warns_with_default_logging() {
+    for command in [
+        vec!["run", "--agent", "claude", "--dry-run"],
+        vec!["claude", "--dry-run"],
+        vec!["run", "--agent", "claude", "--dry-run", "--print"],
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let output = Command::new(gateway_bin())
+            .current_dir(temp.path())
+            .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+            .env("HOME", temp.path())
+            .env(
+                "NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR",
+                temp.path().join("system"),
+            )
+            .env_remove("NEMO_RELAY_LOG")
+            .env_remove("NEMO_RELAY_LOG_CONFIG_PATH")
+            .env_remove("NEMO_RELAY_LOG_STDERR")
+            .env_remove("NEMO_RELAY_LOG_STDERR_FORMAT")
+            .args(&command)
+            .args(["--", "/opt/bin/claude-code.exe", "-p", "synthetic prompt"])
+            .output()
+            .unwrap();
+
+        assert!(output.status.success(), "{command:?}: {output:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(!stderr.contains("/opt/bin/claude-code.exe"), "{stderr}");
+        assert!(!stderr.contains("synthetic prompt"), "{stderr}");
+
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let warnings: Vec<_> = stdout
+            .lines()
+            .filter(|line| line.starts_with("warning = "))
+            .collect();
+        assert_eq!(
+            warnings,
+            [
+                "warning = Possible duplicate agent executable after `--`; remove the repeated executable"
+            ],
+            "{command:?}: {stdout}"
+        );
+        let argv = stdout
+            .lines()
+            .find(|line| line.starts_with("argv = "))
+            .expect("dry run should print the resolved argv");
+        assert!(
+            argv.contains("/opt/bin/claude-code.exe -p synthetic prompt"),
+            "{argv}"
+        );
+        assert!(!temp.path().join("xdg/nemo-relay/config.toml").exists());
+    }
+}
+
+#[test]
+fn invocation_diagnostic_cli_keeps_stdout_empty_when_dry_run_cannot_build_plan() {
+    let temp = tempfile::tempdir().unwrap();
+    let output = Command::new(gateway_bin())
+        .current_dir(temp.path())
+        .env("HOME", temp.path())
+        .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+        .env(
+            "NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR",
+            temp.path().join("system"),
+        )
+        .env("PI_CODING_AGENT_DIR", temp.path().join("pi"))
+        .env_remove("NEMO_RELAY_PI_EXTENSION")
+        .env_remove("NEMO_RELAY_LOG_CONFIG_PATH")
+        .args(["--log-level", "warn", "pi", "--dry-run", "--", "pi"])
+        .output()
+        .unwrap();
+
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("could not locate the NeMo Relay pi extension"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("possible_duplicate_agent_executable"),
+        "{stderr}"
+    );
+    assert!(
+        output.stdout.is_empty(),
+        "{:?}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+}
+
+#[test]
 fn invocation_diagnostic_cli_warns_during_dry_run_without_rewriting_the_plan() {
     let temp = tempfile::tempdir().unwrap();
     let (logging_config, log_path) = write_jsonl_logging_config(temp.path());
@@ -7020,6 +7109,10 @@ anthropic_base_url = "http://127.0.0.1:1"
     );
     assert!(!stderr.contains("/opt/bin/claude-code.exe"));
     assert!(!stderr.contains("synthetic prompt"));
+    for line in stderr.lines() {
+        serde_json::from_str::<serde_json::Value>(line)
+            .expect("stderr logging should remain valid JSONL");
+    }
 
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(
@@ -7205,10 +7298,11 @@ command = "nemo-relay-test-agent-that-does-not-exist"
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        !stderr.contains("possible_duplicate_agent_executable"),
+        !stderr.contains("Possible duplicate agent executable"),
         "{stderr}"
     );
     assert!(stderr.contains("error_kind=io"), "{stderr}");
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("warning = "));
 }
 
 #[test]
@@ -7246,9 +7340,10 @@ anthropic_base_url = "http://127.0.0.1:1"
     assert!(output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        !stderr.contains("possible_duplicate_agent_executable"),
+        !stderr.contains("Possible duplicate agent executable"),
         "{stderr}"
     );
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("warning = "));
 }
 
 #[test]
