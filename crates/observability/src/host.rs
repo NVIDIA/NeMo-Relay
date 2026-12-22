@@ -55,6 +55,10 @@ pub trait ObservabilityHost: LlmNormalizer {
     fn try_scope_deregister_subscriber(&self, scope: &uuid::Uuid, name: &str) -> Result<bool>;
     /// Remove a scoped subscriber with ordinary runtime lookup behavior.
     fn scope_deregister_subscriber(&self, scope: &uuid::Uuid, name: &str) -> Result<bool>;
+    /// Find the nearest matching scope on the event's captured stack.
+    fn nearest_active_scope(&self, _matches: &dyn Fn(uuid::Uuid) -> bool) -> Option<uuid::Uuid> {
+        None
+    }
     /// Whether a scope's parent is the active root or a propagated parent.
     fn is_trajectory_parent(&self, parent: uuid::Uuid) -> bool;
     /// Return whether the scope is the runtime-created implicit root.

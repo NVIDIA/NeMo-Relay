@@ -19,7 +19,7 @@ use nemo_relay_types::api::llm::LlmRequest;
 use nemo_relay_types::codec::content::ContentKind;
 use nemo_relay_types::codec::request::AnnotatedLlmRequest;
 use nemo_relay_types::codec::response::{
-    AnnotatedLlmResponse, FinishReason, ResponseToolCall, Usage,
+    AnnotatedLlmResponse, ApiSpecificResponse, FinishReason, ResponseToolCall, Usage,
 };
 
 /// Render a sanitized request through a fresh, provider-specific empty template.
@@ -278,10 +278,7 @@ fn render_anthropic_response(response: &AnnotatedLlmResponse) -> Json {
     insert_string(
         &mut root,
         "stop_reason",
-        response
-            .finish_reason
-            .as_ref()
-            .and_then(anthropic_stop_reason),
+        anthropic_response_stop_reason(response),
     );
 
     let mut content = Vec::new();
@@ -454,7 +451,8 @@ fn openai_tool_calls(calls: &[ResponseToolCall]) -> Vec<Json> {
         .map(|call| {
             json!({
                 "id": call.id,
-                "type": "function",
+                // Sanitized calls retain no wire kind. Keep the decoder-compatible
+                // envelope without claiming the provider sent a function tag.
                 "function": {"name": call.name, "arguments": "{}"},
             })
         })
@@ -483,6 +481,25 @@ fn openai_responses_status(reason: &FinishReason) -> Option<&'static str> {
         FinishReason::Length | FinishReason::ContentFilter => Some("incomplete"),
         FinishReason::Unknown(_) => None,
     }
+}
+
+/// Render the response's Anthropic `stop_reason`.
+///
+/// Several stop reasons share one [`FinishReason`], such as `max_tokens` and
+/// `model_context_window_exceeded` for [`FinishReason::Length`]. Keep the sanitized
+/// raw value when it maps to the same finish reason, so the projection does not turn
+/// one into the other.
+fn anthropic_response_stop_reason(response: &AnnotatedLlmResponse) -> Option<&str> {
+    let finish_reason = response.finish_reason.as_ref()?;
+    if let Some(ApiSpecificResponse::AnthropicMessages {
+        stop_reason: Some(raw),
+        ..
+    }) = response.api_specific.as_ref()
+        && crate::anthropic::map_anthropic_stop_reason(raw) == *finish_reason
+    {
+        return Some(raw);
+    }
+    anthropic_stop_reason(finish_reason)
 }
 
 fn anthropic_stop_reason(reason: &FinishReason) -> Option<&'static str> {

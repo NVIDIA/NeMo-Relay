@@ -27,7 +27,7 @@ manifest_version = 1
 id = "dependency.trust"
 kind = "rust_dynamic"
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 native_api = "v1.0"
 [defaults]
 enabled = false

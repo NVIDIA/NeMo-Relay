@@ -42,6 +42,50 @@ fn strict_response_text_preserves_absence_whitespace_and_empty_parts() {
 }
 
 #[test]
+fn anthropic_response_projection_keeps_the_raw_stop_reason_for_its_finish_reason() {
+    let response = |finish_reason: &str, stop_reason: Option<&str>| -> AnnotatedLlmResponse {
+        let mut value = json!({"finish_reason": finish_reason});
+        if let Some(stop_reason) = stop_reason {
+            value["api_specific"] = json!({
+                "api": "anthropic_messages",
+                "stop_reason": stop_reason,
+                "content_blocks": []
+            });
+        }
+        serde_json::from_value(value).unwrap()
+    };
+    for (finish_reason, raw, rendered) in [
+        (
+            "length",
+            Some("model_context_window_exceeded"),
+            "model_context_window_exceeded",
+        ),
+        ("length", Some("max_tokens"), "max_tokens"),
+        ("length", None, "max_tokens"),
+        // A raw value that disagrees with the finish reason is not copied.
+        ("length", Some("end_turn"), "max_tokens"),
+        ("complete", Some("[REDACTED]"), "end_turn"),
+    ] {
+        let projected = render_response(
+            ProviderSurface::AnthropicMessages,
+            &response(finish_reason, raw),
+        )
+        .unwrap();
+        assert_eq!(
+            projected["stop_reason"], rendered,
+            "{finish_reason} {raw:?}"
+        );
+        let decoded = response_codec(ProviderSurface::AnthropicMessages)
+            .decode_response(&projected)
+            .unwrap();
+        assert_eq!(
+            serde_json::to_value(decoded.finish_reason).unwrap(),
+            finish_reason
+        );
+    }
+}
+
+#[test]
 fn response_projections_exclude_native_media_metadata_and_tool_payloads() {
     let excluded = json!([
         {"type": "provider_native", "provider": "custom", "kind": "output_text", "value": {"text": "SECRET"}},

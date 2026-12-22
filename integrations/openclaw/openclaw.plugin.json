@@ -5,9 +5,6 @@
   "activation": {
     "onStartup": true
   },
-  "contracts": {
-    "agentToolCallMiddleware": ["pi"]
-  },
   "configSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -16,6 +13,11 @@
         "type": "boolean",
         "default": true,
         "description": "Enables the NeMo Relay OpenClaw hook replay plugin."
+      },
+      "requireToolChecks": {
+        "type": "boolean",
+        "default": false,
+        "description": "Block intercepted tools when NeMo Relay cannot run conditional execution checks."
       },
       "backend": {
         "type": "string",
@@ -61,17 +63,20 @@
           "llmOutputGraceMs": {
             "type": "integer",
             "minimum": 0,
+            "maximum": 2147483647,
             "default": 250,
             "description": "Milliseconds to wait for a matching llm_input before replaying an llm_output with a placeholder request."
           },
           "recordTtlMs": {
             "type": "integer",
+            "maximum": 9007199254740991,
             "minimum": 0,
             "default": 600000,
             "description": "Maximum age in milliseconds for buffered correlation records."
           },
           "maxRecordsPerKey": {
             "type": "integer",
+            "maximum": 9007199254740991,
             "minimum": 1,
             "default": 32,
             "description": "Maximum buffered records per correlation key."

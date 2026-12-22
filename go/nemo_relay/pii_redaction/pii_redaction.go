@@ -14,6 +14,9 @@ type BuiltinConfig = nemo_relay.PiiRedactionBuiltinConfig
 // LocalModelConfig configures the future local-model redaction backend.
 type LocalModelConfig = nemo_relay.PiiRedactionLocalModelConfig
 
+// Profile is one ordered redaction policy in Config.Profiles.
+type Profile = nemo_relay.PiiRedactionProfile
+
 // ComponentSpec wraps PII redaction config as a top-level plugin component.
 type ComponentSpec = nemo_relay.PiiRedactionComponentSpec
 

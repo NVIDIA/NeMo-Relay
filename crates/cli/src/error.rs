@@ -9,6 +9,10 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 use strum::Display;
 
+use crate::bootstrap::startup_failure::StartupFailure;
+
+pub(crate) const REQUIRED_WORKER_UNAVAILABLE_TYPE: &str = "nemo_relay_required_worker_unavailable";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Display)]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
@@ -99,10 +103,26 @@ impl McpFailureReason {
     }
 }
 
+#[derive(Debug)]
+pub(crate) struct RequiredPluginStartupFailure {
+    pub(crate) plugin_id: String,
+    pub(crate) message: String,
+}
+
+fn required_plugin_startup_lines(failures: &[RequiredPluginStartupFailure]) -> String {
+    failures
+        .iter()
+        .map(|failure| format!("- {}: {}", failure.plugin_id, failure.message))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum CliError {
     #[error("guardrail rejected: {0}")]
     GuardrailRejected(String),
+    #[error("required plugin worker is unavailable")]
+    RequiredWorkerUnavailable,
     #[error("invalid hook payload: {0}")]
     InvalidPayload(String),
     #[error("payload too large: {0}")]
@@ -119,7 +139,7 @@ pub(crate) enum CliError {
     #[error("route credential rejected: {0}")]
     RouteCredentialRejected(String),
     #[error("gateway upstream error: {0}")]
-    Upstream(#[from] reqwest::Error),
+    Upstream(reqwest::Error),
     #[error("upstream forwarding error: {0}")]
     UpstreamTransport(#[from] crate::daemon::common::transport::TransportError),
     #[error("{0}")]
@@ -134,8 +154,18 @@ pub(crate) enum CliError {
     Install(String),
     #[error("configuration error: {0}")]
     Config(String),
+    #[error(
+        "configuration error: required dynamic plugin startup preflight failed:\n{}",
+        required_plugin_startup_lines(.0)
+    )]
+    RequiredPluginStartup(Vec<RequiredPluginStartupFailure>),
     #[error("launcher error: {0}")]
     Launch(String),
+    #[error("Relay gateway startup failed: {failure}; {remediation}")]
+    GatewayStartup {
+        failure: StartupFailure,
+        remediation: &'static str,
+    },
     /// The daemon is at a capacity limit and suggested how long to wait before retrying.
     #[error("launcher error: {message}")]
     ControlBusy {
@@ -186,6 +216,7 @@ impl CliError {
     pub(crate) fn log_kind(&self) -> &'static str {
         match self {
             Self::GuardrailRejected(_) => "guardrail_rejected",
+            Self::RequiredWorkerUnavailable => "required_worker_unavailable",
             Self::InvalidPayload(_) => "invalid_payload",
             Self::PayloadTooLarge(_) => "payload_too_large",
             Self::Unauthorized(_) => "unauthorized",
@@ -198,8 +229,8 @@ impl CliError {
             Self::Http(_) => "http",
             Self::Io(_) => "io",
             Self::Install(_) => "install",
-            Self::Config(_) => "configuration",
-            Self::Launch(_) | Self::ControlBusy { .. } => "launch",
+            Self::Config(_) | Self::RequiredPluginStartup(_) => "configuration",
+            Self::Launch(_) | Self::GatewayStartup { .. } | Self::ControlBusy { .. } => "launch",
             Self::McpFailure { source, .. } => source.log_kind(),
             Self::HookDelivery { source } => source.log_kind(),
             Self::PluginLifecycle { .. } => "plugin_lifecycle",
@@ -250,6 +281,8 @@ impl IntoResponse for CliError {
         };
         let error_type = if guardrail_reason.is_some() {
             "nemo_relay_guardrail_rejected"
+        } else if matches!(self, Self::RequiredWorkerUnavailable) {
+            REQUIRED_WORKER_UNAVAILABLE_TYPE
         } else {
             "nemo_relay_gateway_error"
         };
@@ -274,6 +307,7 @@ fn response_status(error: &CliError) -> StatusCode {
         | CliError::RouteCredentialRejected(_)
         | CliError::SignInRequired(_) => StatusCode::UNAUTHORIZED,
         CliError::InvalidPayload(_) => StatusCode::BAD_REQUEST,
+        CliError::RequiredWorkerUnavailable => StatusCode::SERVICE_UNAVAILABLE,
         CliError::HookHttpFailure { status, .. } => *status,
         CliError::SignIn(crate::oidc::SignInError::DiscoveryFailed { .. }) => {
             StatusCode::BAD_GATEWAY
@@ -296,6 +330,14 @@ fn response_status(error: &CliError) -> StatusCode {
             response_status(source)
         }
         _ => StatusCode::INTERNAL_SERVER_ERROR,
+    }
+}
+
+impl From<reqwest::Error> for CliError {
+    fn from(error: reqwest::Error) -> Self {
+        // A transport error's URL can carry credentials, such as Gemini's `key` query parameter,
+        // and the rendered message reaches clients and logs.
+        Self::Upstream(error.without_url())
     }
 }
 

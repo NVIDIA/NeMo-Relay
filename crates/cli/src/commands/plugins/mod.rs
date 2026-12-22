@@ -43,6 +43,8 @@ pub(super) fn execute(command: PluginsCommand, server: &ServerArgs) -> Result<Ex
                 command.source,
                 command.scope.into(),
                 command.no_enable,
+                command.approve_sha256.as_deref(),
+                command.print_sha256,
                 &server,
             )
         }

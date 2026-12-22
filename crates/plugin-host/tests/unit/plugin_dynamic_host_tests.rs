@@ -8,6 +8,17 @@ use crate::{
 };
 use serde_json::{Map, Value as Json};
 
+fn dispatch_context() -> Diagnostics {
+    Diagnostics::from_settings(
+        Diagnostics::default().source().clone(),
+        nemo_relay_diagnostics::DiagnosticsSettings {
+            enabled: true,
+            ..Default::default()
+        },
+    )
+    .unwrap()
+}
+
 struct PoisonedRegistryCleanup;
 
 impl Drop for PoisonedRegistryCleanup {
@@ -20,6 +31,56 @@ impl Drop for PoisonedRegistryCleanup {
 }
 
 #[test]
+fn subscriber_cannot_close_plugin_host() {
+    use nemo_relay_runtime::api::scope::{EmitMarkEventParams, event};
+    use nemo_relay_runtime::api::subscriber::{
+        deregister_subscriber, flush_subscribers, register_subscriber,
+    };
+    use std::sync::{Arc, Mutex, mpsc};
+    use std::time::Duration;
+
+    let _guard = crate::test_support::runtime_owner_test_mutex()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let context = dispatch_context();
+    let activation = Arc::new(Mutex::new(PluginHostActivation {
+        active: true,
+        report: PluginHostReport::default(),
+        native: None,
+        worker: None,
+        dispatch_diagnostics: attach_dispatch_diagnostics(&context).unwrap(),
+        claim: Some(acquire_plugin_host_lease().unwrap()),
+    }));
+    let callback_activation = Arc::clone(&activation);
+    let (closed, result) = mpsc::channel();
+    register_subscriber(
+        "test-close-host",
+        Arc::new(move |_| {
+            let _ = closed.send(callback_activation.lock().unwrap().close());
+        }),
+    )
+    .unwrap();
+    event(EmitMarkEventParams::builder().name("close-host").build()).unwrap();
+    let close_result = result.recv_timeout(Duration::from_secs(2)).unwrap();
+    deregister_subscriber("test-close-host").unwrap();
+    flush_subscribers().unwrap();
+
+    let error = close_result.unwrap_err().to_string();
+    assert!(
+        error.contains("close the plugin host outside the subscriber callback"),
+        "{error}"
+    );
+    let mut activation = activation.lock().unwrap();
+    assert!(activation.is_active());
+    assert!(matches!(
+        attach_dispatch_diagnostics(&context),
+        Err(nemo_relay_runtime::error::FlowError::AlreadyExists(_))
+    ));
+    activation.close().unwrap();
+    assert!(attach_dispatch_diagnostics(&context).unwrap().is_some());
+}
+
+#[test]
 fn unsafe_kind_deregistration_keeps_activation_retryable() {
     let _guard = crate::test_support::runtime_owner_test_mutex()
         .lock()
@@ -27,6 +88,7 @@ fn unsafe_kind_deregistration_keeps_activation_retryable() {
     let _cleanup = PoisonedRegistryCleanup;
     let claim = acquire_plugin_host_lease().expect("fixture host should acquire the owner");
     let owner_id = claim.owner_id();
+    let context = dispatch_context();
     let mut activation = PluginHostActivation {
         active: true,
         report: PluginHostReport::default(),
@@ -34,6 +96,7 @@ fn unsafe_kind_deregistration_keeps_activation_retryable() {
             "fixture.poisoned",
         )),
         worker: None,
+        dispatch_diagnostics: attach_dispatch_diagnostics(&context).unwrap(),
         claim: Some(claim),
     };
 
@@ -51,6 +114,10 @@ fn unsafe_kind_deregistration_keeps_activation_retryable() {
     assert!(error.contains("plugin registry lock poisoned"), "{error}");
     assert!(error.contains("activation owner were retained"), "{error}");
     assert!(activation.is_active());
+    assert!(matches!(
+        attach_dispatch_diagnostics(&context),
+        Err(nemo_relay_runtime::error::FlowError::AlreadyExists(_))
+    ));
     assert_eq!(
         *PLUGIN_MUTATION_OWNER.lock().unwrap(),
         PluginMutationOwner::Host(owner_id)
@@ -67,6 +134,7 @@ fn unsafe_kind_deregistration_keeps_activation_retryable() {
         .to_string();
     assert!(retry_error.contains("was not registered"), "{retry_error}");
     assert!(!activation.is_active());
+    assert!(attach_dispatch_diagnostics(&context).unwrap().is_some());
     assert_eq!(
         *PLUGIN_MUTATION_OWNER.lock().unwrap(),
         PluginMutationOwner::Idle
@@ -245,7 +313,7 @@ manifest_version = 1
 id = "fixture_native"
 kind = "rust_dynamic"
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 native_api = "v1.0"
 [defaults]
 enabled = false
@@ -335,6 +403,7 @@ manifest = {manifest_ref:?}
             resolved.diagnostics,
             resolved.load_trust,
             resolved.native_artifacts,
+            WorkerSnapshots::default(),
             nemo_relay_diagnostics::Diagnostics::process_default().clone(),
         )
         .await
@@ -379,7 +448,7 @@ manifest_version = 1
 id = "fixture.skipped"
 kind = "{kind}"
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 {compat}
 [defaults]
 enabled = false
@@ -398,6 +467,7 @@ sha256 = "sha256:000000000000000000000000000000000000000000000000000000000000000
         policy.defaults.startup = Some(DynamicPluginStartupClass::Optional);
         policy.defaults.attestation = Some(DynamicPluginAttestationMode::IntegrityOnly);
         let context = DynamicPluginLoadTrust {
+            worker_path: None,
             policy: evaluate_dynamic_plugin_host_policy(&policy, &manifest),
             manifest,
         };
@@ -419,6 +489,7 @@ sha256 = "sha256:000000000000000000000000000000000000000000000000000000000000000
             Vec::new(),
             HashMap::from([("fixture.skipped".into(), context)]),
             Vec::new(),
+            WorkerSnapshots::default(),
             nemo_relay_diagnostics::Diagnostics::process_default().clone(),
         )
         .await
@@ -440,4 +511,133 @@ sha256 = "sha256:000000000000000000000000000000000000000000000000000000000000000
         );
         activation.close().unwrap();
     }
+}
+
+#[cfg(feature = "__skip-implicit-config")]
+#[test]
+fn static_host_selects_and_closes_dispatch_diagnostics() {
+    use nemo_relay_diagnostics::DiagnosticQuery;
+    use nemo_relay_runtime::api::scope::{EmitMarkEventParams, event};
+    use nemo_relay_runtime::api::subscriber::{
+        deregister_subscriber, flush_subscribers, register_subscriber,
+    };
+    use std::sync::{Arc, Mutex, mpsc};
+    use std::time::Duration;
+
+    const TIMEOUT: Duration = Duration::from_secs(5);
+
+    let _guard = crate::test_support::runtime_owner_test_mutex()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let context = dispatch_context();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let activate = |context: &Diagnostics| {
+        runtime
+            .block_on(initialize_with_diagnostics(
+                PluginConfig::default(),
+                None,
+                context,
+            ))
+            .unwrap()
+    };
+    let incumbent = attach_dispatch_diagnostics(&Diagnostics::default())
+        .unwrap()
+        .expect("incumbent lease");
+    assert!(matches!(
+        runtime.block_on(initialize_with_diagnostics(
+            PluginConfig::default(),
+            None,
+            &context
+        )),
+        Err(crate::PluginError::Conflict(_))
+    ));
+    drop(incumbent);
+    let mut activation = activate(&context);
+    let (started, callback_started) = mpsc::channel();
+    let (release, callback_release) = mpsc::channel();
+    let callback_release = Mutex::new(callback_release);
+    register_subscriber(
+        "dispatch-diagnostics-host-fixture",
+        Arc::new(move |event| {
+            if event.name() == "dispatch-during-close" {
+                started.send(()).unwrap();
+                callback_release
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(TIMEOUT)
+                    .unwrap();
+                panic!("subscriber panic during teardown");
+            }
+            if event.name() == "dispatch-host-diagnostic" {
+                panic!("test panic in dispatch subscriber");
+            }
+        }),
+    )
+    .unwrap();
+    let emit = || {
+        event(
+            EmitMarkEventParams::builder()
+                .name("dispatch-host-diagnostic")
+                .build(),
+        )
+        .unwrap();
+        flush_subscribers().unwrap();
+    };
+    let snapshot = |context: &Diagnostics| {
+        context
+            .snapshot(&DiagnosticQuery {
+                component_key: Some("runtime.event_dispatch".into()),
+                ..Default::default()
+            })
+            .unwrap()
+            .to_snapshot()
+            .unwrap()
+    };
+    emit();
+    assert_eq!(snapshot(&context).events.len(), 1);
+    assert!(snapshot(&context).components[0].closed_at.is_none());
+
+    event(
+        EmitMarkEventParams::builder()
+            .name("dispatch-during-close")
+            .build(),
+    )
+    .unwrap();
+    callback_started.recv_timeout(TIMEOUT).unwrap();
+    let (closing, close_started) = mpsc::channel();
+    let (closed, close_result) = mpsc::channel();
+    let closer = std::thread::spawn(move || {
+        crate::test_support::TEARDOWN_FLUSH_STARTED.set(Some(closing));
+        closed.send(activation.close()).unwrap();
+    });
+    close_started.recv_timeout(TIMEOUT).unwrap();
+    assert!(matches!(
+        close_result.recv_timeout(Duration::from_millis(100)),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    ));
+    release.send(()).unwrap();
+    close_result.recv_timeout(TIMEOUT).unwrap().unwrap();
+    closer.join().unwrap();
+
+    let closed = snapshot(&context);
+    assert_eq!(closed.events.len(), 2);
+    assert!(
+        closed
+            .events
+            .iter()
+            .all(|event| event.code() == "event_dispatch.subscriber_callback_failed")
+    );
+    assert!(closed.components[0].closed_at.is_some());
+
+    let replacement = dispatch_context();
+    let mut next_host = activate(&replacement);
+    assert!(snapshot(&replacement).events.is_empty());
+    emit();
+    deregister_subscriber("dispatch-diagnostics-host-fixture").unwrap();
+    assert_eq!(snapshot(&replacement).events.len(), 1);
+    assert_eq!(snapshot(&context).events.len(), 2);
+    next_host.close().unwrap();
 }

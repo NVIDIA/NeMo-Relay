@@ -8,8 +8,10 @@
 //! `plugins.toml` layers.
 
 use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::path::Path;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, de};
 
 use super::{
     DynamicPluginAttestationMode, DynamicPluginCheckState, DynamicPluginFailure,
@@ -71,6 +73,8 @@ pub struct DynamicPluginHostPolicyEffect {
     pub startup: Option<DynamicPluginStartupClass>,
     /// Required artifact attestation mode.
     pub attestation: Option<DynamicPluginAttestationMode>,
+    /// Host-approved digest of the artifact.
+    pub artifact_sha256: Option<String>,
     /// Trusted Ed25519 public keys using the `ed25519:<base64>` encoding.
     pub trusted_public_keys: Option<Vec<String>>,
 }
@@ -88,6 +92,10 @@ impl DynamicPluginHostPolicyEffect {
         }
         if other.attestation.is_some() {
             self.attestation = other.attestation;
+        }
+        // A new attestation setting cannot inherit a previous approval.
+        if other.attestation.is_some() || other.artifact_sha256.is_some() {
+            self.artifact_sha256 = other.artifact_sha256;
         }
         if other.trusted_public_keys.is_some() {
             self.trusted_public_keys = other.trusted_public_keys;
@@ -129,7 +137,19 @@ pub struct FileDynamicPluginHostPolicyEffect {
     native_diagnostics_read_context: Option<bool>,
     startup: Option<DynamicPluginStartupClass>,
     attestation: Option<DynamicPluginAttestationMode>,
+    #[serde(
+        default,
+        deserialize_with = "deserialize_artifact_sha256",
+        skip_serializing_if = "Option::is_none"
+    )]
+    artifact_sha256: Option<String>,
     trusted_public_keys: Option<Vec<String>>,
+    #[serde(
+        default,
+        deserialize_with = "deserialize_worker_path",
+        skip_serializing_if = "Option::is_none"
+    )]
+    worker_path: Option<Vec<String>>,
 }
 
 /// File-level ordered policy rule.
@@ -142,20 +162,177 @@ pub struct FileDynamicPluginHostPolicyRule {
     native_diagnostics_read_context: Option<bool>,
     startup: Option<DynamicPluginStartupClass>,
     attestation: Option<DynamicPluginAttestationMode>,
+    #[serde(
+        default,
+        deserialize_with = "deserialize_artifact_sha256",
+        skip_serializing_if = "Option::is_none"
+    )]
+    artifact_sha256: Option<String>,
     trusted_public_keys: Option<Vec<String>>,
+    #[serde(
+        default,
+        deserialize_with = "deserialize_worker_path",
+        skip_serializing_if = "Option::is_none"
+    )]
+    worker_path: Option<Vec<String>>,
+}
+
+fn deserialize_artifact_sha256<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = String::deserialize(deserializer)?;
+    let value = value.trim();
+    if !value
+        .strip_prefix("sha256:")
+        .is_some_and(|hex| hex.len() == 64 && hex.bytes().all(|byte| byte.is_ascii_hexdigit()))
+    {
+        return Err(de::Error::custom(
+            "artifact_sha256 must use sha256: followed by 64 hexadecimal digits",
+        ));
+    }
+    Ok(Some(value.to_ascii_lowercase()))
+}
+
+fn deserialize_worker_path<'de, D>(deserializer: D) -> Result<Option<Vec<String>>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let directories = Vec::<String>::deserialize(deserializer)?;
+    join_worker_path(&directories).map_err(de::Error::custom)?;
+    Ok(Some(directories))
+}
+
+pub(super) fn join_worker_path(directories: &[String]) -> Result<OsString, &'static str> {
+    if directories.is_empty() {
+        return Err("worker_path must contain at least one directory");
+    }
+    if directories
+        .iter()
+        .any(|directory| !Path::new(directory).is_absolute() || directory.contains('\0'))
+    {
+        return Err("worker_path entries must be absolute directories without NUL characters");
+    }
+    #[cfg(windows)]
+    if directories.iter().any(|directory| directory.contains(';')) {
+        // Some consumers split PATH on semicolons even inside quoted entries.
+        return Err("worker_path entries must not contain the PATH separator ';'");
+    }
+    std::env::join_paths(directories)
+        .map_err(|_| "worker_path entries must each fit in one PATH entry")
+}
+
+/// Worker launch policy parsed alongside the public trust policy.
+#[doc(hidden)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WorkerPathPolicy {
+    defaults: Option<Vec<String>>,
+    rules: Vec<WorkerPathRule>,
+    overrides: BTreeMap<String, Vec<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct WorkerPathRule {
+    match_kind: Option<DynamicPluginKind>,
+    match_plugin_id: Option<String>,
+    path: Vec<String>,
+}
+
+impl FileDynamicPluginHostPolicy {
+    /// Splits one file layer into trust and worker launch policies.
+    #[doc(hidden)]
+    pub fn into_policies(mut self) -> (DynamicPluginHostPolicy, WorkerPathPolicy) {
+        self.normalize_override_ids();
+        let worker_paths = WorkerPathPolicy {
+            defaults: self.defaults.worker_path.take(),
+            rules: self
+                .rules
+                .iter_mut()
+                .filter_map(|rule| {
+                    Some(WorkerPathRule {
+                        path: rule.worker_path.take()?,
+                        match_kind: rule.match_kind,
+                        match_plugin_id: rule
+                            .match_plugin_id
+                            .as_ref()
+                            .map(|id| id.trim().to_owned()),
+                    })
+                })
+                .collect(),
+            overrides: self
+                .overrides
+                .iter_mut()
+                .filter_map(|(id, effect)| Some((id.clone(), effect.worker_path.take()?)))
+                .collect(),
+        };
+        (self.into_trust_policy(), worker_paths)
+    }
+
+    fn normalize_override_ids(&mut self) {
+        // Within one file, the last sorted spelling of an ID replaces the entire override.
+        self.overrides = std::mem::take(&mut self.overrides)
+            .into_iter()
+            .map(|(id, effect)| (id.trim().to_owned(), effect))
+            .collect();
+    }
+
+    fn into_trust_policy(self) -> DynamicPluginHostPolicy {
+        DynamicPluginHostPolicy {
+            defaults: self.defaults.into(),
+            rules: self.rules.into_iter().map(Into::into).collect(),
+            overrides: self
+                .overrides
+                .into_iter()
+                .map(|(id, effect)| (id, effect.into()))
+                .collect(),
+        }
+    }
+}
+
+impl WorkerPathPolicy {
+    /// Adds a higher-precedence file layer.
+    pub fn merge_from(&mut self, other: Self) {
+        if other.defaults.is_some() {
+            self.defaults = other.defaults;
+        }
+        self.rules.extend(other.rules);
+        self.overrides.extend(other.overrides);
+    }
+
+    /// Resolves the search path for one worker using the host policy's precedence.
+    pub fn for_manifest(&self, manifest: &DynamicPluginManifest) -> Option<&[String]> {
+        if manifest.plugin.kind != DynamicPluginKind::Worker {
+            return None;
+        }
+        self.overrides
+            .get(manifest.plugin.id.trim())
+            .map(Vec::as_slice)
+            .or_else(|| {
+                self.rules
+                    .iter()
+                    .rev()
+                    .find(|rule| {
+                        rule_matches(rule.match_kind, rule.match_plugin_id.as_deref(), manifest)
+                    })
+                    .map(|rule| rule.path.as_slice())
+            })
+            .or(self.defaults.as_deref())
+    }
+}
+
+fn rule_matches(
+    kind: Option<DynamicPluginKind>,
+    plugin_id: Option<&str>,
+    manifest: &DynamicPluginManifest,
+) -> bool {
+    kind.is_none_or(|kind| kind == manifest.plugin.kind)
+        && plugin_id.is_none_or(|id| id == manifest.plugin.id.trim())
 }
 
 impl From<FileDynamicPluginHostPolicy> for DynamicPluginHostPolicy {
-    fn from(value: FileDynamicPluginHostPolicy) -> Self {
-        Self {
-            defaults: value.defaults.into(),
-            rules: value.rules.into_iter().map(Into::into).collect(),
-            overrides: value
-                .overrides
-                .into_iter()
-                .map(|(id, effect)| (id.trim().to_owned(), effect.into()))
-                .collect(),
-        }
+    fn from(mut value: FileDynamicPluginHostPolicy) -> Self {
+        value.normalize_override_ids();
+        value.into_trust_policy()
     }
 }
 
@@ -166,6 +343,7 @@ impl From<FileDynamicPluginHostPolicyEffect> for DynamicPluginHostPolicyEffect {
             native_diagnostics_read_context: value.native_diagnostics_read_context,
             startup: value.startup,
             attestation: value.attestation,
+            artifact_sha256: value.artifact_sha256,
             trusted_public_keys: value
                 .trusted_public_keys
                 .map(|keys| keys.into_iter().map(|key| key.trim().to_owned()).collect()),
@@ -183,6 +361,7 @@ impl From<FileDynamicPluginHostPolicyRule> for DynamicPluginHostPolicyRule {
                 native_diagnostics_read_context: value.native_diagnostics_read_context,
                 startup: value.startup,
                 attestation: value.attestation,
+                artifact_sha256: value.artifact_sha256,
                 trusted_public_keys: value
                     .trusted_public_keys
                     .map(|keys| keys.into_iter().map(|key| key.trim().to_owned()).collect()),
@@ -202,6 +381,10 @@ pub struct EvaluatedDynamicPluginHostPolicy {
     pub startup_class: DynamicPluginStartupClass,
     /// Effective artifact-attestation mode.
     pub attestation_mode: DynamicPluginAttestationMode,
+    /// Effective host-approved artifact digest.
+    pub artifact_sha256: Option<String>,
+    /// Whether an ID-specific exception lacks an artifact approval.
+    pub unpinned_id_exception: bool,
     /// Effective trusted signing keys.
     pub trusted_public_keys: Vec<String>,
     /// Policy failure, if denied.
@@ -259,27 +442,31 @@ pub fn evaluate_dynamic_plugin_host_policy(
         allowed: Some(true),
         native_diagnostics_read_context: Some(false),
         startup: Some(DynamicPluginStartupClass::Optional),
-        attestation: Some(DynamicPluginAttestationMode::IntegrityOnly),
-        trusted_public_keys: None,
+        attestation: Some(DynamicPluginAttestationMode::SignatureRequired),
+        ..Default::default()
     };
     effect.merge_from(policy.defaults.clone());
+    let mut id_attestation = false;
     for rule in &policy.rules {
-        if rule
-            .match_kind
-            .is_some_and(|kind| kind != manifest.plugin.kind)
-            || rule
-                .match_plugin_id
-                .as_deref()
-                .is_some_and(|id| id != plugin_id)
-        {
+        if !rule_matches(rule.match_kind, rule.match_plugin_id.as_deref(), manifest) {
             continue;
+        }
+        if rule.effect.attestation.is_some() {
+            id_attestation = rule.match_plugin_id.is_some();
         }
         effect.merge_from(rule.effect.clone());
     }
     if let Some(effect_override) = policy.overrides.get(plugin_id) {
+        id_attestation |= effect_override.attestation.is_some();
         effect.merge_from(effect_override.clone());
     }
 
+    let attestation_mode = effect
+        .attestation
+        .unwrap_or(DynamicPluginAttestationMode::SignatureRequired);
+    let unpinned_id_exception = id_attestation
+        && attestation_mode != DynamicPluginAttestationMode::SignatureRequired
+        && effect.artifact_sha256.is_none();
     let failure =
         (effect.allowed == Some(false)).then_some(DynamicPluginHostPolicyFailure::Blocked);
     EvaluatedDynamicPluginHostPolicy {
@@ -289,9 +476,13 @@ pub fn evaluate_dynamic_plugin_host_policy(
         startup_class: effect
             .startup
             .unwrap_or(DynamicPluginStartupClass::Optional),
-        attestation_mode: effect
-            .attestation
-            .unwrap_or(DynamicPluginAttestationMode::IntegrityOnly),
+        attestation_mode: if unpinned_id_exception {
+            DynamicPluginAttestationMode::SignatureRequired
+        } else {
+            attestation_mode
+        },
+        artifact_sha256: effect.artifact_sha256,
+        unpinned_id_exception,
         trusted_public_keys: effect.trusted_public_keys.unwrap_or_else(|| {
             if manifest.plugin.kind == DynamicPluginKind::RustDynamic
                 && NVIDIA_RELEASE_PLUGIN_IDS.contains(&plugin_id)

@@ -1981,7 +1981,7 @@ dependencies = [
 
 [[package]]
 name = "nemo-relay"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "nemo-relay-builtins",
  "nemo-relay-diagnostics",
@@ -1994,6 +1994,7 @@ dependencies = [
  "nemo-relay-types",
  "opentelemetry_sdk",
  "serde_json",
+ "sha2",
  "tempfile",
  "tokio",
  "tokio-stream",
@@ -2001,7 +2002,7 @@ dependencies = [
 
 [[package]]
 name = "nemo-relay-adaptive"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "chrono",
  "log",
@@ -2027,7 +2028,7 @@ dependencies = [
 
 [[package]]
 name = "nemo-relay-builtins"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "nemo-relay-adaptive",
  "nemo-relay-diagnostics",
@@ -2042,7 +2043,7 @@ dependencies = [
 
 [[package]]
 name = "nemo-relay-cli"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "async-stream",
  "axum",
@@ -2115,7 +2116,7 @@ dependencies = [
 
 [[package]]
 name = "nemo-relay-codecs"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "futures",
  "futures-util",
@@ -2129,7 +2130,7 @@ dependencies = [
 
 [[package]]
 name = "nemo-relay-daemon-transport-benchmark"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "async-stream",
@@ -2156,7 +2157,7 @@ dependencies = [
 
 [[package]]
 name = "nemo-relay-diagnostics"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "arrayvec",
  "chrono",
@@ -2174,7 +2175,7 @@ dependencies = [
 
 [[package]]
 name = "nemo-relay-ffi"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "cbindgen",
  "chrono",
@@ -2200,7 +2201,7 @@ dependencies = [
 
 [[package]]
 name = "nemo-relay-language-binding-plugin-example"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "futures",
  "nemo-relay-plugin-host",
@@ -2213,7 +2214,7 @@ dependencies = [
 
 [[package]]
 name = "nemo-relay-logging"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "chrono",
  "log",
@@ -2235,7 +2236,7 @@ dependencies = [
 
 [[package]]
 name = "nemo-relay-model-pricing"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "log",
  "nemo-relay-plugin",
@@ -2249,7 +2250,7 @@ dependencies = [
 
 [[package]]
 name = "nemo-relay-node"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "chrono",
  "log",
@@ -2277,7 +2278,7 @@ dependencies = [
 
 [[package]]
 name = "nemo-relay-observability"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "async-trait",
  "base64",
@@ -2323,8 +2324,9 @@ dependencies = [
 
 [[package]]
 name = "nemo-relay-pii-redaction"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
+ "chrono",
  "futures",
  "log",
  "nemo-relay-codecs",
@@ -2349,7 +2351,7 @@ dependencies = [
 
 [[package]]
 name = "nemo-relay-plugin"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "futures",
  "nemo-relay-plugin-abi",
@@ -2363,7 +2365,7 @@ dependencies = [
 
 [[package]]
 name = "nemo-relay-plugin-abi"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "async-ffi",
  "quote",
@@ -2373,7 +2375,7 @@ dependencies = [
 
 [[package]]
 name = "nemo-relay-plugin-fixture"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "futures",
  "nemo-relay-plugin",
@@ -2383,7 +2385,7 @@ dependencies = [
 
 [[package]]
 name = "nemo-relay-plugin-host"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "async-trait",
  "base64",
@@ -2444,7 +2446,7 @@ dependencies = [
 
 [[package]]
 name = "nemo-relay-python"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "chrono",
  "libc",
@@ -2471,7 +2473,7 @@ dependencies = [
 
 [[package]]
 name = "nemo-relay-resource-metrics"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "chrono",
  "libloading 0.8.9",
@@ -2491,7 +2493,7 @@ dependencies = [
 
 [[package]]
 name = "nemo-relay-runtime"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "bitflags",
  "chrono",
@@ -2517,7 +2519,7 @@ dependencies = [
 
 [[package]]
 name = "nemo-relay-rust-grpc-worker-plugin-example"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "futures-util",
  "nemo-relay-plugin-host",
@@ -2535,7 +2537,7 @@ dependencies = [
 
 [[package]]
 name = "nemo-relay-rust-native-plugin-example"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "futures",
  "nemo-relay-plugin",
@@ -2551,7 +2553,7 @@ dependencies = [
 
 [[package]]
 name = "nemo-relay-types"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "bitflags",
  "chrono",
@@ -2571,7 +2573,7 @@ dependencies = [
 
 [[package]]
 name = "nemo-relay-worker"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "futures-util",
  "hyper-util",
@@ -2594,7 +2596,7 @@ dependencies = [
 
 [[package]]
 name = "nemo-relay-worker-plugin-fixture"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "nemo-relay-worker",
  "serde_json",
@@ -2604,7 +2606,7 @@ dependencies = [
 
 [[package]]
 name = "nemo-relay-worker-proto"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "chrono",
  "nemo-relay-types",

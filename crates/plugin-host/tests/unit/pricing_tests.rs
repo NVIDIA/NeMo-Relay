@@ -81,6 +81,58 @@ fn test_pricing_plugin_configures_process_resolver_and_clears_to_default() {
 }
 
 #[test]
+fn test_overlapping_pricing_tiers_stop_host_activation() {
+    let _runtime_guard = crate::test_support::runtime_owner_test_mutex()
+        .lock()
+        .unwrap();
+    let _pricing_guard = pricing_test_mutex().lock().unwrap();
+    let _clear_guard = ClearPluginConfigurationGuard;
+    let rates = json!({ "input_per_million": 1.0, "output_per_million": 2.0 });
+    let mut component = PluginComponentSpec::new("pricing");
+    component.config = serde_json::from_value(json!({
+        "sources": [
+            {
+                "type": "inline",
+                "catalog": {
+                    "version": 1,
+                    "entries": [
+                        {
+                            "provider": "test",
+                            "model_id": "plugin-model",
+                            "pricing_as_of": "2026-06-04",
+                            "pricing_source": "test",
+                            "rate_schedule": {
+                                "type": "prompt_token_threshold",
+                                "tiers": [
+                                    { "max_prompt_tokens": 200, "rates": rates },
+                                    { "min_prompt_tokens": 100, "rates": rates }
+                                ]
+                            },
+                            "prompt_cache": { "read_accounting": "separate" }
+                        }
+                    ]
+                }
+            }
+        ]
+    }))
+    .unwrap();
+
+    let error = tokio::runtime::Runtime::new()
+        .unwrap()
+        .block_on(test_initialize_plugin_host_exact(PluginConfig {
+            components: vec![component],
+            ..PluginConfig::default()
+        }))
+        .unwrap_err()
+        .to_string();
+
+    assert!(
+        error.contains("rate_schedule.tiers[1].min_prompt_tokens (overlaps rate_schedule.tiers[0]"),
+        "unexpected error: {error}"
+    );
+}
+
+#[test]
 fn test_pricing_plugin_validation_reports_invalid_json_and_catalog_errors() {
     let _runtime_guard = crate::test_support::runtime_owner_test_mutex()
         .lock()

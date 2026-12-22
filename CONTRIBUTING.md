@@ -80,6 +80,13 @@ cd ../..
 
 Verify everything works by running the test suites (see [Testing Requirements](#testing-requirements) below).
 
+## Target Branches
+
+All bug fixes compatible with the latest release must target its `release/X`
+branch. For example, while `main` is developing the 1.1 release, bug fixes should
+target `release/1.0` whenever possible. Target `main` for fixes that cannot apply
+to that release, new features, and other development changes.
+
 ## Branch Naming Conventions
 
 Use the following prefixes for branch names:
@@ -230,6 +237,25 @@ them. Documentation, comments, mechanical metadata, and other reversible
 low-impact changes do not need language suites or implementation-mirroring
 tests. When adding behavior, place meaningful tests in each affected surface.
 
+### Where to put tests
+
+Keep test cases out of `src/`. Place Rust unit tests under the crate's
+`tests/unit/` directory, Rust integration tests under the crate's `tests/`
+directory, and Python SDK tests under `python/tests/`.
+
+When Rust unit tests need access to private items, declare a child module
+in the source file and point it at the external test file. For example,
+[`crates/resource-metrics/src/manager.rs`](crates/resource-metrics/src/manager.rs)
+loads its unit tests with the following declaration.
+
+```rust
+#[cfg(test)]
+#[path = "../tests/unit/resource_metrics/manager_tests.rs"]
+mod tests;
+```
+
+Use `super::` in the test file to access items in the parent module.
+
 ## Documentation Checklist
 
 If your change affects public behavior, bindings, examples, or workspace
@@ -280,16 +306,18 @@ This section describes how to prepare and submit changes for review.
 
 Complete these checks before opening or updating a pull request.
 
-1. Open or identify an issue describing the proposed enhancement or bug fix and
-   follow the [PR etiquette](#pr-etiquette) requirements before creating a pull
-   request. External contributors should use a GitHub issue; NVIDIA contributors
-   may use a GitHub or Linear issue.
+1. Every PR must reference an existing issue covering the change. If none
+   exists, create one first. External contributors must be assigned to the
+   GitHub issue before opening a PR. NVIDIA contributors may use a GitHub
+   issue or internal Linear ticket. Follow the [PR etiquette](#pr-etiquette)
+   requirements.
 2. Run `uv run pre-commit run` against the staged changes.
 3. Run focused tests and the canonical suites for directly affected surfaces.
 4. Run a build-only recipe when packaging, generated artifacts, or a surface
    not built by its tests changed.
 5. Update the relevant documentation entry points and references.
-6. Rebase your branch on the latest `main` to avoid merge conflicts.
+6. Rebase your branch on the latest version of the PR's target branch to avoid
+   merge conflicts.
 
 ### PR Description
 

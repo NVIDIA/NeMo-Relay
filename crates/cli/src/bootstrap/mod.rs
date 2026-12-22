@@ -3,6 +3,7 @@
 
 //! Thin bootstrap coordinator for the existing Relay gateway server.
 
+pub(crate) mod startup_failure;
 pub(crate) mod state;
 
 use crate::runtime_diagnostics::{self as diag, Operation};
@@ -13,7 +14,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -34,6 +35,7 @@ pub(crate) use detached::{
     WINDOWS_JOB_OBJECT_LIMIT_BREAKAWAY_OK, WINDOWS_JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK,
     windows_creation_flags as windows_detached_creation_flags,
 };
+use startup_failure::StartupFailure;
 #[cfg(test)]
 pub(crate) use state::lock_name as bootstrap_lock_name;
 use state::{BOOTSTRAP_STATE_DIR_ENV, state_dir as bootstrap_state_dir};
@@ -464,7 +466,36 @@ fn recovery_failure_kind(error: &GatewayRecoveryError) -> &'static str {
     }
 }
 
+#[derive(Debug)]
+struct GatewayStartError {
+    message: String,
+    failure: StartupFailure,
+}
+
+impl GatewayStartError {
+    fn record(self, starting: state::StartupLock) -> String {
+        match startup_failure::record(starting, &self.failure) {
+            Ok(()) => self.message,
+            Err(record_error) => format!("{}; {record_error}", self.message),
+        }
+    }
+}
+
+impl From<String> for GatewayStartError {
+    fn from(message: String) -> Self {
+        Self {
+            failure: StartupFailure::gateway(&message),
+            message,
+        }
+    }
+}
+
 fn start_gateway(spec: &GatewaySpec, state: &Path) -> Result<GatewayEndpoint, String> {
+    let starting = state::mark_starting(state, spec.bind)?;
+    launch_gateway(spec, state).map_err(|error| error.record(starting))
+}
+
+fn launch_gateway(spec: &GatewaySpec, state: &Path) -> Result<GatewayEndpoint, GatewayStartError> {
     log::info!(
         target: "nemo_relay.bootstrap",
         event = "gateway_spawn_started",
@@ -478,6 +509,7 @@ fn start_gateway(spec: &GatewaySpec, state: &Path) -> Result<GatewayEndpoint, St
         uuid::Uuid::now_v7()
     ));
     let _ = fs::remove_file(&ready_path);
+    let _ = fs::remove_file(startup_failure::report_path(&ready_path));
     let shutdown_token = uuid::Uuid::now_v7().to_string();
     let mut command = Command::new(relay);
     command
@@ -502,30 +534,47 @@ fn start_gateway(spec: &GatewaySpec, state: &Path) -> Result<GatewayEndpoint, St
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     detached::configure_detached(&mut command);
-    let _starting = state::mark_starting(state, spec.bind)?;
     let child = detached::spawn_detached(&mut command)
         .map_err(|error| format!("failed to spawn nemo-relay gateway: {error}"))?;
-    let mut child = ArmedChild::new(child);
+    let child = ArmedChild::new(child);
     let deadline = Instant::now() + BOOTSTRAP_START_TIMEOUT;
-    let mut attempts = 0_u64;
     log::warn!(
         target: "nemo_relay.bootstrap",
         event = "gateway_readiness_pending";
         "Waiting for the spawned gateway to become ready"
     );
+    wait_until_ready(
+        spec,
+        &ready_path,
+        deadline,
+        child,
+        ArmedChild::try_wait,
+        |child| hand_off_to_reaper(child.disarm()),
+    )
+}
+
+fn wait_until_ready<C>(
+    spec: &GatewaySpec,
+    ready_path: &Path,
+    deadline: Instant,
+    mut child: C,
+    mut try_wait: impl FnMut(&mut C) -> std::io::Result<Option<ExitStatus>>,
+    hand_off: impl FnOnce(C) -> Result<(), String>,
+) -> Result<GatewayEndpoint, GatewayStartError> {
+    let mut attempts = 0_u64;
     while Instant::now() < deadline {
         attempts += 1;
-        if let Some(endpoint) = read_ready_file(&ready_path)?
+        if let Some(endpoint) = read_ready_file(ready_path)?
             && (endpoint.address == spec.bind
                 || (spec.bind.port() == 0 && endpoint.address.ip() == spec.bind.ip()))
             && spec.healthy_instance(&endpoint.url).as_deref()
                 == Some(endpoint.instance_id.as_str())
         {
-            if let Err(error) = hand_off_to_reaper(child.disarm()) {
-                let _ = fs::remove_file(&ready_path);
-                return Err(error);
+            if let Err(error) = hand_off(child) {
+                let _ = fs::remove_file(ready_path);
+                return Err(error.into());
             }
-            let _ = fs::remove_file(&ready_path);
+            let _ = fs::remove_file(ready_path);
             log::info!(
                 target: "nemo_relay.bootstrap",
                 event = "gateway_ready",
@@ -535,29 +584,38 @@ fn start_gateway(spec: &GatewaySpec, state: &Path) -> Result<GatewayEndpoint, St
             );
             return Ok(endpoint);
         }
-        match child.try_wait() {
+        match try_wait(&mut child) {
             Ok(Some(status)) => {
-                let _ = fs::remove_file(&ready_path);
-                return Err(format!(
+                let _ = fs::remove_file(ready_path);
+                let exited = format!(
                     "nemo-relay gateway exited before becoming ready at http://{}: {status}",
                     spec.bind
-                ));
+                );
+                return Err(match startup_failure::take_report(ready_path) {
+                    Ok(Some(failure)) => GatewayStartError {
+                        message: format!("{exited}; gateway error: {failure}"),
+                        failure,
+                    },
+                    Ok(None) => exited.into(),
+                    Err(error) => format!("{exited}; {error}").into(),
+                });
             }
             Ok(None) => {}
             Err(error) => {
-                let _ = fs::remove_file(&ready_path);
-                return Err(format!(
-                    "failed to inspect nemo-relay gateway process: {error}"
-                ));
+                let _ = fs::remove_file(ready_path);
+                return Err(
+                    format!("failed to inspect nemo-relay gateway process: {error}").into(),
+                );
             }
         }
         thread::sleep(Duration::from_millis(50));
     }
-    let _ = fs::remove_file(&ready_path);
+    let _ = fs::remove_file(ready_path);
     Err(format!(
         "nemo-relay gateway did not become ready at http://{}",
         spec.bind
-    ))
+    )
+    .into())
 }
 
 fn hand_off_to_reaper(child: detached::DetachedChild) -> Result<(), String> {
@@ -606,7 +664,7 @@ impl ArmedChild {
         Self(Some(child))
     }
 
-    fn try_wait(&mut self) -> std::io::Result<Option<std::process::ExitStatus>> {
+    fn try_wait(&mut self) -> std::io::Result<Option<ExitStatus>> {
         self.0
             .as_mut()
             .expect("armed gateway child is present")
@@ -707,6 +765,7 @@ pub(crate) fn resolve_plugin_gateway(
     let launch_args = [
         ("--openai-base-url", resolved.gateway.openai_base_url),
         ("--anthropic-base-url", resolved.gateway.anthropic_base_url),
+        ("--gemini-base-url", resolved.gateway.gemini_base_url),
         (
             "--max-hook-payload-bytes",
             resolved.gateway.max_hook_payload_bytes.to_string(),

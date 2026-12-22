@@ -83,7 +83,7 @@ import tempfile
 import threading
 import time
 import tomllib
-from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Generator, Iterable, Mapping
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Generator, Iterable, Mapping, Set
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
@@ -238,6 +238,16 @@ class ConditionalMiddlewareGuardrailHandle:
 
     _value: str = field(repr=False)
     _callback_name: str = field(repr=False)
+
+
+@dataclass(frozen=True)
+class RestoredMiddlewareGate:
+    """A callback gate inherited from the previous worker process."""
+
+    name: str
+    kinds: frozenset[RuntimeRegistrationKind]
+    registration_name: str
+    handle: ConditionalMiddlewareGuardrailHandle
 
 
 @dataclass(frozen=True)
@@ -1503,6 +1513,12 @@ class PluginContext:
     def __init__(self, runtime: PluginRuntime | None = None) -> None:
         self._runtime = runtime
         self._handlers = _Handlers.empty()
+        self._restored_middleware_gates: tuple[RestoredMiddlewareGate, ...] = ()
+
+    @property
+    def restored_middleware_gates(self) -> tuple[RestoredMiddlewareGate, ...]:
+        """Return inherited gates that need a callback or removal during recovery."""
+        return self._restored_middleware_gates
 
     @property
     def runtime(self) -> PluginRuntime:
@@ -2086,7 +2102,7 @@ class PluginRuntime:
     async def register_conditional_middleware_guardrail(
         self,
         name: str,
-        kinds: set[RuntimeRegistrationKind],
+        kinds: Set[RuntimeRegistrationKind],
         registration_name: str,
         callback: ConditionalMiddlewareCallback,
     ) -> ConditionalMiddlewareGuardrailHandle:
@@ -3038,6 +3054,15 @@ class _WorkerService(worker_grpc.PluginWorkerServiceServicer):
             try:
                 registered_config = copy.deepcopy(config)
                 ctx = PluginContext(runtime=self._runtime)
+                ctx._restored_middleware_gates = tuple(
+                    RestoredMiddlewareGate(
+                        name=entry.registration.name,
+                        kinds=frozenset(_runtime_registration_kind(kind) for kind in entry.registration.kinds),
+                        registration_name=entry.registration.registration_name,
+                        handle=ConditionalMiddlewareGuardrailHandle(entry.handle, entry.registration.name),
+                    )
+                    for entry in request.restored_gates
+                )
                 await _maybe_await(self._plugin.register(ctx, config))
             except Exception as exc:  # noqa: BLE001 - callback failure is protocol data.
                 return worker_pb.RegisterResponse(error=_sdk_error_to_worker(exc))

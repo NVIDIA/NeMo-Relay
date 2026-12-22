@@ -285,6 +285,7 @@ fn daemon_router_with_staged_worker(
             activation_id: "test-activation".into(),
         },
         None,
+        None,
         HandshakeProof {
             signer: ComponentRole::Daemon,
             signature: state.identity.sign(b"test-readiness"),

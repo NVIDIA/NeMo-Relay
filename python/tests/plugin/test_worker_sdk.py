@@ -772,6 +772,35 @@ async def test_register_returns_initial_conditional_middleware_guardrail(service
     assert gate.callback
 
 
+async def test_register_exposes_restored_gate_to_the_plugin() -> None:
+    class RecoveryPlugin(WorkerPlugin):
+        plugin_id = "tests.restore_gate"
+
+        def register(self, ctx: PluginContext, config: Json) -> None:
+            self.gates = ctx.restored_middleware_gates
+
+    plugin = RecoveryPlugin()
+    request = _register_request(plugin_id=plugin.plugin_id)
+    request.restored_gates.add(
+        handle="restored-handle",
+        registration=runtime_pb.ConditionalMiddlewareGuardrailRegistration(
+            name="request-gate",
+            kinds=[common_pb.REGISTRATION_SURFACE_SUBSCRIBER],
+            registration_name="subscriber-target",
+            callback=True,
+        ),
+    )
+    response = await _service(plugin, RecordingHostStub()).Register(request, AbortContext())
+
+    assert response.HasField("plan")
+    assert len(plugin.gates) == 1
+    gate = plugin.gates[0]
+    assert gate.name == "request-gate"
+    assert gate.kinds == {plugin_api.RuntimeRegistrationKind.SUBSCRIBER}
+    assert gate.registration_name == "subscriber-target"
+    assert gate.handle._value == "restored-handle"
+
+
 async def test_register_rejects_initial_callback_name_owned_by_runtime(service: _WorkerService) -> None:
     service._runtime._conditional_middleware_callbacks["initial_gate"] = lambda _kinds, _name: "existing runtime gate"
 

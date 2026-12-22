@@ -417,6 +417,45 @@ fn test_accumulator_collects_calls() {
 }
 
 #[test]
+fn gateway_turns_do_not_split_an_existing_run_or_promote_unrelated_scopes() {
+    let mut acc = RunAccumulator::new("agent-1".into());
+    let turn = |parent, kind, role| {
+        Event::Scope(ScopeEvent::new(
+            BaseEvent::builder()
+                .name("claude-code-turn")
+                .parent_uuid_opt(parent)
+                .metadata(json!({"agent_kind": kind, "nemo_relay_scope_role": role}))
+                .build(),
+            ScopeCategory::Start,
+            Vec::new(),
+            EventCategory::from(ScopeType::Custom),
+            None,
+        ))
+    };
+    acc.process_event(&turn(None, "codex", "turn"));
+    acc.process_event(&turn(None, "claude-code", "other"));
+    assert_eq!(acc.open_run_count(), 0);
+
+    let agent = make_agent_start();
+    acc.process_event(&agent);
+    let nested = turn(Some(agent.uuid()), "claude-code", "turn");
+    acc.process_event(&nested);
+    assert_eq!(acc.event_roots[&nested.uuid()], agent.uuid());
+    assert!(
+        acc.process_event(&make_event(
+            EventType::End,
+            Some(ScopeType::Custom),
+            None,
+            nested.uuid(),
+            Some(agent.uuid()),
+        ))
+        .is_none()
+    );
+    assert!(acc.process_event(&make_agent_end(agent.uuid())).is_some());
+    assert_eq!(acc.open_run_count(), 0);
+}
+
+#[test]
 fn test_accumulator_tracks_non_agent_scope_roots_and_cleans_them_up() {
     let mut acc = RunAccumulator::new("agent-1".to_string());
 

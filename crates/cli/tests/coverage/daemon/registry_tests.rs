@@ -640,7 +640,8 @@ fn ready_worker_is_reused_and_request_guard_counts_in_flight() {
             .register_connected_mcp(registration(fingerprint, token, "mcp-b"), launch("unused"))
             .expect("reuse"),
         BrokerDirective::ReuseWorker {
-            endpoint: "http://127.0.0.1:41000".to_owned()
+            endpoint: "http://127.0.0.1:41000".to_owned(),
+            worker: None,
         }
     );
     let request = match registry.resolve_target(&token).expect("resolved") {
@@ -1335,7 +1336,8 @@ fn recovered_worker_becomes_ready_when_an_mcp_reconnects() {
             .register_connected_mcp(registration(fingerprint, token, "mcp-a"), launch("unused"))
             .expect("reconnecting MCP"),
         BrokerDirective::ReuseWorker {
-            endpoint: "http://127.0.0.1:41000".to_owned()
+            endpoint: "http://127.0.0.1:41000".to_owned(),
+            worker: None,
         }
     );
     registry
@@ -1541,6 +1543,7 @@ fn recovered_worker_supersedes_restart_activation_without_a_second_worker() {
             .expect("reuse recovered worker"),
         BrokerDirective::ReuseWorker {
             endpoint: "http://127.0.0.1:41000".to_owned(),
+            worker: None,
         }
     );
 }
@@ -1785,6 +1788,7 @@ fn current_directive_promotes_a_recovered_target_before_reusing_it() {
         registry.current_directive(fingerprint, &mcp).unwrap(),
         BrokerDirective::ReuseWorker {
             endpoint: "http://127.0.0.1:41000".to_owned(),
+            worker: None,
         }
     );
     assert_eq!(

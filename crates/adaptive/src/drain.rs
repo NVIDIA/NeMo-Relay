@@ -67,7 +67,7 @@ impl RunAccumulator {
     }
 
     fn process_run_boundary(&mut self, event: &Event) -> Option<Option<RunRecord>> {
-        if !is_run_boundary(event) {
+        if !is_run_boundary(event) && !self.is_gateway_turn_boundary(event) {
             return None;
         }
 
@@ -77,6 +77,25 @@ impl RunAccumulator {
         }
 
         Some(self.finish_run(event))
+    }
+
+    // Claude Code roots its trace at a Custom turn. Keep turns under an
+    // existing run with their owner, and pair ends by UUID even when the
+    // closing hook supplies different metadata.
+    fn is_gateway_turn_boundary(&self, event: &Event) -> bool {
+        if event.scope_type() != Some(ScopeType::Custom) {
+            return false;
+        }
+        match event.scope_category() {
+            Some(ScopeCategory::Start) => {
+                event.metadata().is_some_and(|metadata| {
+                    metadata["nemo_relay_scope_role"] == "turn"
+                        && metadata["agent_kind"] == "claude-code"
+                }) && self.infer_root_uuid(event).is_none()
+            }
+            Some(ScopeCategory::End) => self.open_runs.contains_key(&event.uuid()),
+            _ => false,
+        }
     }
 
     fn start_run(&mut self, event: &Event) {

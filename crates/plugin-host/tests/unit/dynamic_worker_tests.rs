@@ -15,7 +15,7 @@ use nemo_relay_runtime::api::optimization::{
 use nemo_relay_runtime::api::runtime::{
     BuiltinLlmCodec, LlmCodecIdentity, LlmExecutionContext, LlmExecutionNextFn,
     LlmSanitizeRequestContext, LlmSanitizeResponseContext, MiddlewareContinuationLease,
-    NemoRelayContextState,
+    NemoRelayContextState, create_scope_stack,
 };
 use nemo_relay_runtime::api::tool::ToolExecutionResult;
 use nemo_relay_types::codec::optimization::LlmOptimizationContribution;
@@ -44,6 +44,46 @@ use tonic::Request;
 use tonic::transport::Server;
 
 use super::*;
+
+#[test]
+#[cfg(unix)]
+fn launches_verified_worker_with_its_relative_companion_file() {
+    let artifact = crate::dynamic::native_library::NativeLibraryArtifact::new(
+        "bin/probe.sh".into(),
+        [
+            (
+                "bin/probe.sh".into(),
+                b"#!/bin/sh\nread -r value < \"${0%/*}/../lib/value\"\n[ \"$value\" = verified ]\n"
+                    .to_vec(),
+            ),
+            ("lib/value".into(), b"verified\n".to_vec()),
+        ],
+    )
+    .unwrap();
+    let command = StagedWorkerCommand::stage(artifact).unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let mut child = spawn_worker_process(WorkerProcessLaunch {
+        forward_env: &[],
+        worker_path: None,
+        runtime: WorkerRuntime::Command,
+        manifest_path: &temp.path().join("relay-plugin.toml"),
+        environment_ref: None,
+        allow_verified_snapshots: false,
+        isolate_python: false,
+        plugin_id: "tests.verified_worker",
+        entrypoint: "bin/probe.sh",
+        verified_command: Some(&command.executable),
+        activation_id: "activation",
+        auth_token: "token",
+        host_endpoint: "http://127.0.0.1:1",
+        worker_endpoint: "http://127.0.0.1:2",
+        worker_endpoint_file: None,
+        max_message_bytes: &WorkerCallbackMessageLimits::default(),
+        stop: None,
+    })
+    .unwrap();
+    assert!(child.wait().unwrap().success());
+}
 
 const ACTIVATION_ID: &str = "activation-test";
 const AUTH_TOKEN: &str = "auth-test";
@@ -532,9 +572,19 @@ fn worker_gate_cleanup_recovers_a_poisoned_ownership_lock() {
         .expect("gate ownership lock")
         .insert(
             "gate-handle".into(),
-            WorkerOwnedGate {
-                local_name: "owned-gate".into(),
-                qualified_name: "missing-global-gate".into(),
+            OwnedWorkerGate {
+                restored: false,
+                last_decision: Arc::default(),
+                registration: Arc::new(WorkerGateRegistration {
+                    spec: WorkerGateSpec {
+                        name: "owned-gate".into(),
+                        kinds: BTreeSet::new(),
+                        registration_name: String::new(),
+                        reason: String::new(),
+                        callback: false,
+                    },
+                    qualified_name: "missing-global-gate".into(),
+                }),
             },
         );
     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -601,37 +651,11 @@ fn python_environment_resolution_requires_lifecycle_managed_path() {
         .collect::<String>();
     let temp = tempfile::tempdir().unwrap();
     let managed = temp.path().join(MANAGED_ENVIRONMENTS_DIR).join(digest);
-    let python = resolve_python_executable(plugin_id, managed.to_str()).unwrap();
+    let python = resolve_python_executable(plugin_id, managed.to_str(), None).unwrap();
     assert!(python.starts_with(&managed));
 
-    #[cfg(windows)]
-    {
-        use base64::Engine;
-        let compact_name = base64::engine::general_purpose::URL_SAFE_NO_PAD
-            .encode(Sha256::digest(plugin_id.as_bytes()));
-        let compact = temp.path().join("e").join(compact_name);
-        assert!(
-            resolve_python_executable(
-                plugin_id,
-                temp.path()
-                    .join("e")
-                    .join(managed.file_name().unwrap())
-                    .to_str()
-            )
-            .is_err()
-        );
-        assert_eq!(
-            resolve_python_executable(plugin_id, compact.to_str()).unwrap(),
-            compact.join("Scripts/python.exe")
-        );
-        assert!(resolve_python_executable("another.plugin", compact.to_str()).is_err());
-        assert!(
-            resolve_python_executable(plugin_id, compact.with_file_name("abcd").to_str()).is_err()
-        );
-    }
-
     let outside = std::env::temp_dir().join("unmanaged-python-environment");
-    let error = resolve_python_executable(plugin_id, outside.to_str())
+    let error = resolve_python_executable(plugin_id, outside.to_str(), None)
         .expect_err("an arbitrary environment path should be rejected");
     assert!(
         error
@@ -649,9 +673,78 @@ fn python_environment_resolution_requires_lifecycle_managed_path() {
         symlink(&target, &managed).unwrap();
 
         assert_eq!(
-            resolve_python_executable(plugin_id, managed.to_str()).unwrap(),
+            resolve_python_executable(plugin_id, managed.to_str(), None).unwrap(),
             python
         );
+    }
+}
+
+#[test]
+fn python_worker_launch_requires_authorization_for_the_same_windows_snapshot() {
+    use base64::Engine;
+
+    let temp = tempfile::tempdir().unwrap();
+    let snapshot = temp.path().join("snapshot");
+    let manifest = snapshot.join("runtime").join("relay-plugin.toml");
+    let environment = snapshot.join("e");
+    let other_environment = temp.path().join("other-snapshot").join("e");
+    std::fs::create_dir_all(&environment).unwrap();
+    std::fs::create_dir_all(&other_environment).unwrap();
+    let plugin_id = "acme.python";
+    let encoding = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    let legacy_name = encoding.encode(Sha256::digest(plugin_id.as_bytes()));
+    let legacy_environment = environment.join(&legacy_name);
+    let other_legacy_environment = other_environment.join(&legacy_name);
+    let wrong_legacy_hash = environment.join(encoding.encode(Sha256::digest(b"another.plugin")));
+    let limits = WorkerCallbackMessageLimits::default();
+
+    for (environment, allow_verified_snapshots, expect_missing_interpreter) in [
+        (&environment, true, cfg!(windows)),
+        (&environment, false, false),
+        (&other_environment, true, false),
+        (&legacy_environment, true, cfg!(windows)),
+        (&legacy_environment, false, false),
+        (&other_legacy_environment, true, false),
+        (&wrong_legacy_hash, true, false),
+    ] {
+        let error = spawn_worker_process(WorkerProcessLaunch {
+            forward_env: &[],
+            worker_path: None,
+            runtime: WorkerRuntime::Python,
+            manifest_path: &manifest,
+            environment_ref: Some(environment.to_str().unwrap()),
+            allow_verified_snapshots,
+            isolate_python: false,
+            plugin_id,
+            entrypoint: "acme_worker:create_plugin",
+            verified_command: None,
+            activation_id: "activation",
+            auth_token: "token",
+            host_endpoint: "http://127.0.0.1:1",
+            worker_endpoint: "http://127.0.0.1:2",
+            worker_endpoint_file: None,
+            max_message_bytes: &limits,
+            stop: None,
+        })
+        .expect_err("the snapshot has no Python interpreter");
+
+        if expect_missing_interpreter {
+            let interpreter = environment.join("Scripts").join("python.exe");
+            let expected = format!(
+                "configured Python worker environment interpreter '{}' does not exist",
+                interpreter.display()
+            );
+            assert!(
+                matches!(&error, PluginError::RegistrationFailed(message) if message == &expected),
+                "{error}"
+            );
+        } else {
+            assert!(
+                matches!(&error, PluginError::InvalidConfig(message)
+                    if message.contains("is not the lifecycle-managed path")),
+                "{error}"
+            );
+        }
     }
 }
 
@@ -713,11 +806,15 @@ fn python_worker_process_launch_uses_the_managed_interpreter_and_endpoint_file()
     for endpoint in [Some(endpoint_file.as_path()), None] {
         let mut child = spawn_worker_process(WorkerProcessLaunch {
             forward_env: &["NEMO_RELAY_*".into(), "RELAY_FORWARD_LAUNCH".into()],
+            worker_path: None,
             runtime: WorkerRuntime::Python,
             manifest_path: &temp.path().join("plugin.toml"),
             environment_ref: managed.to_str(),
+            allow_verified_snapshots: false,
+            isolate_python: false,
             plugin_id,
             entrypoint: "acme_worker:create_plugin",
+            verified_command: None,
             activation_id: "activation",
             auth_token: "token",
             host_endpoint: "http://127.0.0.1:1",
@@ -727,6 +824,7 @@ fn python_worker_process_launch_uses_the_managed_interpreter_and_endpoint_file()
                 default_bytes: 16 * 1024 * 1024,
                 ..Default::default()
             },
+            stop: None,
         })
         .unwrap();
         assert!(child.wait().unwrap().success());
@@ -4218,7 +4316,9 @@ async fn host_runtime_service_reports_poisoned_internal_locks() {
 #[test]
 fn owned_worker_runtime_drop_is_idempotent_when_runtime_already_taken() {
     enable_operational_logs();
-    drop(OwnedWorkerRuntime { runtime: None });
+    let runtime = OwnedWorkerRuntime::new(RuntimeBuilder::new_current_thread().build().unwrap());
+    runtime.stop();
+    drop(runtime);
 }
 
 #[tokio::test]
@@ -4954,6 +5054,263 @@ fn callback_for_client(
     )
 }
 
+#[test]
+fn worker_recovery_retries_unsafe_cleanup_before_restarting() {
+    let (_stop, stopped) = watch::channel(false);
+    let (_wake, wakeup) = std::sync::mpsc::channel();
+    let mut attempts = 0;
+    assert!(supervision::retry_cleanup(
+        "fixture_worker",
+        &stopped,
+        &wakeup,
+        || {
+            attempts += 1;
+            let mut outcome = DynamicPluginTeardownOutcome::success();
+            if attempts == 1 {
+                outcome.record_error("scope cleanup timed out", false);
+            }
+            outcome
+        }
+    ));
+    assert_eq!(attempts, 2);
+}
+
+#[test]
+fn snapshot_verification_controls_whether_spawn_is_called() {
+    let verifier: crate::WorkerSnapshotVerifier =
+        Arc::new(|| Err(PluginError::InvalidConfig("changed snapshot".into())));
+    let mut launches = 0;
+    let mut spawn = || {
+        launches += 1;
+        Ok(())
+    };
+    let error = spawn_after_snapshot_verification(Some(&verifier), None, &mut spawn).unwrap_err();
+    assert!(error.to_string().contains("changed snapshot"));
+    let verifier: crate::WorkerSnapshotVerifier = Arc::new(|| Ok(()));
+    spawn_after_snapshot_verification(Some(&verifier), None, &mut spawn).unwrap();
+    let (close, stopped) = watch::channel(false);
+    let verifier: crate::WorkerSnapshotVerifier = Arc::new(move || {
+        close.send_replace(true);
+        Ok(())
+    });
+    let error =
+        spawn_after_snapshot_verification(Some(&verifier), Some(&stopped), spawn).unwrap_err();
+    assert!(error.to_string().contains("activation is closing"));
+    assert_eq!(launches, 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn superseded_worker_cannot_overwrite_a_gate_decision() {
+    let (previous, _previous_server) = fake_worker_instance(Vec::new()).await;
+    let (replacement, _replacement_server) = fake_worker_instance(Vec::new()).await;
+    let dispatch = &previous.dispatch;
+    let spec = WorkerGateSpec {
+        name: "recovery_cache_gate".into(),
+        kinds: BTreeSet::from([RuntimeRegistrationKind::Subscriber]),
+        registration_name: "recovery_cache_target".into(),
+        reason: String::new(),
+        callback: true,
+    };
+    previous
+        .host_state
+        .register_owned_gate(spec.clone())
+        .unwrap();
+    dispatch.publish(&previous.initial).unwrap();
+    let (_, old_gate) = dispatch.selected_gate(&spec).unwrap();
+    *old_gate.last_decision.lock().unwrap() = Some("previous".into());
+
+    replacement
+        .host_state
+        .restore_gates_from(&previous.host_state)
+        .unwrap();
+    let declarative = WorkerGateSpec {
+        name: "recovery_declarative_gate".into(),
+        reason: "published declarative policy".into(),
+        callback: false,
+        ..spec.clone()
+    };
+    previous
+        .host_state
+        .register_owned_gate(declarative.clone())
+        .unwrap();
+    assert!(
+        previous
+            .host_state
+            .startup_gates
+            .set(HashSet::from([declarative.clone()]))
+            .is_ok()
+    );
+    dispatch.prepare_replacement_gates(&replacement.initial);
+    let discovery = RegistrationPhase::enter(&replacement.host_state.registration_in_progress);
+    let (declarative_owner, _) = replacement.host_state.with_registration_origin(|| {
+        dispatch
+            .selected_gate(&declarative)
+            .expect("published declarative gate applies during Register")
+    });
+    assert!(Arc::ptr_eq(&declarative_owner, &previous.initial));
+    replacement
+        .host_state
+        .register_owned_gate(declarative.clone())
+        .unwrap();
+    let (declarative_owner, _) = replacement.host_state.with_registration_origin(|| {
+        dispatch
+            .selected_gate(&declarative)
+            .expect("an unvalidated replacement must not shadow a declarative gate")
+    });
+    assert!(Arc::ptr_eq(&declarative_owner, &previous.initial));
+    let (_, staged_gate) = replacement
+        .host_state
+        .with_registration_origin(|| dispatch.selected_gate(&spec).unwrap());
+    assert_eq!(
+        staged_gate.last_decision.lock().unwrap().as_deref(),
+        Some("previous")
+    );
+    *staged_gate.last_decision.lock().unwrap() = Some("replacement".into());
+    drop(discovery);
+    let (published, gate) = dispatch.selected_gate(&spec).unwrap();
+    assert!(Arc::ptr_eq(&published, &previous.initial));
+    assert_eq!(
+        gate.last_decision.lock().unwrap().as_deref(),
+        Some("previous")
+    );
+
+    dispatch.publish(&replacement.initial).unwrap();
+    *old_gate.last_decision.lock().unwrap() = None;
+    let (_, gate) = dispatch.selected_gate(&spec).unwrap();
+    assert_eq!(
+        gate.last_decision.lock().unwrap().as_deref(),
+        Some("replacement")
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn published_worker_is_degraded_until_it_resolves_an_inherited_gate() {
+    use std::os::unix::process::CommandExt;
+
+    let (previous, _previous_server) = fake_worker_instance(Vec::new()).await;
+    let (replacement, _replacement_server) = fake_worker_instance(Vec::new()).await;
+    let child = Command::new("sh")
+        .args(["-c", "read -r line"])
+        .stdin(Stdio::piped())
+        .process_group(0)
+        .spawn()
+        .unwrap();
+    *replacement.process.lock().unwrap() = Some(child);
+    let spec = WorkerGateSpec {
+        name: "fixture_inherited_gate_readiness".into(),
+        kinds: BTreeSet::from([RuntimeRegistrationKind::Subscriber]),
+        registration_name: "fixture_inherited_gate_target".into(),
+        reason: String::new(),
+        callback: true,
+    };
+    previous
+        .host_state
+        .register_owned_gate(spec.clone())
+        .unwrap();
+    replacement
+        .host_state
+        .restore_gates_from(&previous.host_state)
+        .unwrap();
+    let dispatch = &previous.dispatch;
+    dispatch.publish(&previous.initial).unwrap();
+    dispatch
+        .publish_replacement(&previous.initial, &replacement.initial)
+        .unwrap();
+    assert!(
+        dispatch
+            .current()
+            .is_some_and(|worker| Arc::ptr_eq(&worker, &replacement.initial))
+    );
+    assert!(!dispatch.is_ready());
+    assert!(dispatch.callback().is_err());
+    replacement.host_state.register_owned_gate(spec).unwrap();
+    assert!(dispatch.is_ready());
+    assert!(dispatch.callback().is_ok());
+}
+
+#[tokio::test]
+async fn owned_scope_cleanup_can_retry_after_a_blocking_scope_closes() {
+    for bound in [false, true] {
+        let state = Arc::new(WorkerHostRuntimeState::new(
+            ACTIVATION_ID.into(),
+            AUTH_TOKEN.into(),
+        ));
+        let scope_stack_id = if bound {
+            state
+                .insert_invocation_scope_stack(create_scope_stack(), None)
+                .unwrap()
+        } else {
+            String::new()
+        };
+        let stack = create_scope_stack();
+        let (owned, blocking) = with_scope_stack(stack.clone(), || {
+            let push = |name| {
+                push_scope(
+                    PushScopeParams::builder()
+                        .name(name)
+                        .scope_type(ScopeType::Function)
+                        .build(),
+                )
+                .unwrap()
+            };
+            (push("worker-owned"), push("blocking"))
+        });
+        state.scope_handles.lock().unwrap().insert(
+            format!("scope-{}", owned.uuid),
+            StoredScopeHandle {
+                handle: owned.clone(),
+                scope_stack_id,
+                context: StoredInvocationContext {
+                    scope_stack: stack.clone(),
+                    publication_buffer: None,
+                    continuation_context: None,
+                },
+                pop_active: Arc::new(AtomicBool::new(false)),
+            },
+        );
+        state.close_scope_admission().unwrap();
+        assert!(state.drain_owned_scopes().await.is_err());
+        assert_eq!(state.scope_handles.lock().unwrap().len(), 1);
+        with_scope_stack(stack.clone(), || {
+            pop_scope(
+                PopScopeParams::builder()
+                    .handle_uuid(&blocking.uuid)
+                    .build(),
+            )
+            .unwrap();
+        });
+        state.drain_owned_scopes().await.unwrap();
+        assert!(state.scope_handles.lock().unwrap().is_empty());
+        assert!(stack.read().unwrap().find(&owned.uuid).is_none());
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn mismatched_worker_plan_never_becomes_the_dispatch_target() {
+    let (previous, _previous_server) = fake_worker_instance(vec![registration(
+        RegistrationSurface::ToolConditionalExecutionGuardrail,
+        "original-policy",
+    )])
+    .await;
+    let (candidate, _candidate_server) = fake_worker_instance(vec![registration(
+        RegistrationSurface::ToolConditionalExecutionGuardrail,
+        "different-policy",
+    )])
+    .await;
+    let dispatch = &previous.dispatch;
+    dispatch.publish(&previous.initial).unwrap();
+
+    let error = dispatch
+        .publish_replacement(&previous.initial, &candidate.initial)
+        .unwrap_err();
+    assert!(
+        error.to_string().contains("different registrations"),
+        "{error}"
+    );
+    assert!(Arc::ptr_eq(&dispatch.current().unwrap(), &previous.initial));
+}
+
 /// Builds a worker instance with the registrations needed by a test.
 async fn fake_worker_instance(
     registrations: Vec<Registration>,
@@ -4969,28 +5326,33 @@ async fn fake_worker_instance(
         WorkerPluginInstance {
             source: None,
             component_workers: Mutex::new(Vec::new()),
-            callback_timeouts: Default::default(),
-            plugin_kind: "fixture_worker".into(),
-            allows_multiple_components: false,
-            config: serde_json::Map::new(),
-            validation_diagnostics: Vec::new(),
-            relay_compat: ">=1.0.0,<2.0".into(),
-            registrations: tokio::sync::OnceCell::new_with(Some(registrations)),
-            runtime: OwnedWorkerRuntime::new(
-                RuntimeBuilder::new_multi_thread()
-                    .enable_all()
-                    .build()
-                    .expect("worker runtime should build"),
-            ),
-            client,
-            host_state: Arc::new(WorkerHostRuntimeState::new(
-                ACTIVATION_ID.into(),
-                AUTH_TOKEN.into(),
-            )),
-            shutdown: Mutex::new(None),
-            process: Mutex::new(None),
-            activation_dir,
-            teardown_started: AtomicBool::new(false),
+            dispatch: Arc::new(WorkerDispatch::default()),
+            supervisor: Mutex::new(None),
+            closing: AtomicBool::new(false),
+            initial: Arc::new(WorkerProcess {
+                callback_timeouts: Default::default(),
+                plugin_kind: "fixture_worker".into(),
+                allows_multiple_components: false,
+                config: serde_json::Map::new(),
+                validation_diagnostics: Vec::new(),
+                relay_compat: ">=1.1.0,<2.0".into(),
+                registrations: tokio::sync::OnceCell::new_with(Some(registrations)),
+                runtime: OwnedWorkerRuntime::new(
+                    RuntimeBuilder::new_multi_thread()
+                        .enable_all()
+                        .build()
+                        .expect("worker runtime should build"),
+                ),
+                client,
+                host_state: Arc::new(WorkerHostRuntimeState::new(
+                    ACTIVATION_ID.into(),
+                    AUTH_TOKEN.into(),
+                )),
+                shutdown: Mutex::new(None),
+                process: Mutex::new(None),
+                activation_dir,
+                teardown_started: AtomicBool::new(false),
+            }),
         },
         shutdown_tx,
     )
@@ -7276,6 +7638,50 @@ async fn host_continuation_stream_closes_once_on_eof_drop_and_cancellation() {
     }
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn crash_retirement_closes_active_and_revoked_provider_streams() {
+    for revoke_first in [false, true] {
+        let close_calls = Arc::new(AtomicUsize::new(0));
+        let (mut worker, _server) = fake_worker_instance(Vec::new()).await;
+        let (state, id, _stream) = block_on_handle(
+            &worker.runtime.handle(),
+            open_closeable_host_continuation_stream(CloseableHostContinuationStream {
+                ending: HostContinuationStreamEnding::Pending,
+                cleanup: HostContinuationStreamClose::Success,
+                polls: Arc::new(AtomicUsize::new(0)),
+                close_calls: close_calls.clone(),
+                closed: Arc::new(tokio::sync::Notify::new()),
+            }),
+        );
+        Arc::get_mut(&mut worker.initial).unwrap().host_state = state.clone();
+
+        // Keep cleanup active across revocation, including when the callback
+        // has already revoked the continuation before the host starts draining.
+        let (_, _, work) = state.continuation(&id).unwrap();
+        if revoke_first {
+            state.remove_continuation(&id);
+        }
+        let close = tokio::task::spawn_blocking(move || {
+            worker.initial.shutdown_checked(WorkerShutdown::Crashed)
+        });
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while state.scope_accepting.load(Ordering::Acquire) {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        assert!(!close.is_finished());
+        drop(work);
+        let result = tokio::time::timeout(Duration::from_secs(5), close)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(result.safe_to_unload, "{:?}", result.errors);
+        assert_eq!(close_calls.load(Ordering::SeqCst), 1);
+    }
+}
+
 #[tokio::test]
 async fn host_continuation_stream_errors_are_terminal_and_wait_for_cleanup() {
     for ending in [
@@ -7958,6 +8364,90 @@ async fn llm_application_context_reaches_unary_and_streaming_worker_wire() {
         let records = seen.lock().unwrap();
         assert_eq!(&records[records.len() - 2..], &[value.clone(), value]);
     }
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn worker_exit_probe_leaves_group_leader_waitable_until_cleanup() {
+    use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process, waitid};
+    use std::{io::Write, os::unix::process::CommandExt};
+
+    let (worker, _shutdown) = fake_worker_instance(Vec::new()).await;
+    let mut child = std::process::Command::new("sh")
+        .args(["-c", "read -r line; kill -STOP $$; exit 0"])
+        .stdin(Stdio::piped())
+        .process_group(0)
+        .spawn()
+        .unwrap();
+    let pid = Pid::from_child(&child);
+    let mut release = child.stdin.take().unwrap();
+    *worker.process.lock().unwrap() = Some(child);
+
+    let probe = worker.initial.clone();
+    let mut live_probe = tokio::task::spawn_blocking(move || probe.is_running());
+    let running = tokio::time::timeout(Duration::from_secs(2), &mut live_probe).await;
+    writeln!(release, "stop").unwrap();
+    let stopped = WaitIdOptions::STOPPED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let status = rustix::io::retry_on_intr(|| waitid(WaitId::Pid(pid), stopped)).unwrap();
+            if status.is_some_and(|status| status.stopped()) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the worker should stop within five seconds");
+    let probe = worker.initial.clone();
+    let mut probe = tokio::task::spawn_blocking(move || probe.is_running());
+    let running_while_stopped = tokio::time::timeout(Duration::from_secs(2), &mut probe).await;
+    kill_process(pid, Signal::CONT).unwrap();
+    if running.is_err() {
+        let _ = live_probe.await;
+    }
+    if running_while_stopped.is_err() {
+        let _ = probe.await;
+    }
+    assert!(
+        running
+            .expect("the probe must return while the worker waits for input")
+            .unwrap()
+            .unwrap()
+    );
+    assert!(
+        running_while_stopped
+            .expect("the exit probe must not wait for worker exit")
+            .unwrap()
+            .unwrap(),
+        "a stopped worker has not exited"
+    );
+
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while worker.is_running().unwrap() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the worker should exit within five seconds");
+
+    let options = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
+    let peek_exit = || rustix::io::retry_on_intr(|| waitid(WaitId::Pid(pid), options));
+    let status = peek_exit();
+    if status.is_err() {
+        // A regression that already reaped the child leaves no group for the test to signal.
+        worker.process.lock().unwrap().take();
+    }
+    assert!(
+        status.unwrap().is_some(),
+        "the exited leader must remain waitable"
+    );
+
+    let mut outcome = DynamicPluginTeardownOutcome::success();
+    worker.stop_process_checked(&mut outcome);
+    assert!(outcome.errors.is_empty(), "{:?}", outcome.errors);
+    assert!(worker.process.lock().unwrap().is_none());
+    assert!(matches!(peek_exit(), Err(rustix::io::Errno::CHILD)));
 }
 
 #[cfg(target_vendor = "apple")]

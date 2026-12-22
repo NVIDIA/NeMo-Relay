@@ -108,6 +108,7 @@ run.
 | `--config PATH` | Select an explicit base configuration and its sibling `plugins.toml`; system configuration still applies. |
 | `--openai-base-url URL` | Override the OpenAI-compatible upstream. |
 | `--anthropic-base-url URL` | Override the Anthropic-compatible upstream. |
+| `--gemini-base-url URL` | Override the Gemini upstream. |
 | `--chatgpt-codex-base-url URL` | Override the ChatGPT Codex backend. This backend receives the caller's ChatGPT credential. |
 | `--session-metadata JSON` | Attach structured metadata to the session. |
 | `--dry-run` | Validate and print the launch plan without setup, gateway startup, or agent execution. |
@@ -122,8 +123,9 @@ precedence, custom commands, and session metadata, refer to
 
 Add `--dry-run` before `--` to validate and inspect the resolved launch plan
 without running setup, starting the gateway, or launching the agent. During
-dry-run validation, Relay logs a warning when the selected executable is
-repeated after `--`:
+dry-run validation, Relay includes a warning in the printed plan when the selected
+executable is repeated after `--`. The warning appears regardless of the
+operational log level:
 
 ```bash
 nemo-relay run --agent claude --dry-run -- claude
@@ -170,30 +172,46 @@ deliver events.
 
 ## Gateway Lifecycle
 
-Start a standalone gateway at the default `127.0.0.1:4040` endpoint:
+Run this command to start a standalone gateway at `127.0.0.1:4040`.
 
 ```bash
 nemo-relay gateway start
 ```
 
-Stop that gateway with:
+Claude Code and Codex use a shared gateway at `127.0.0.1:47632`.
+Before you stop the shared gateway, close any MCP clients that use it.
+An open client can restart the gateway.
+
+Run this command to stop a gateway.
 
 ```bash
 nemo-relay gateway stop
 ```
 
-Pass the same top-level `--bind` value to both commands for a custom endpoint.
-On Unix, `gateway stop --force` terminates the process immediately instead of
-requesting graceful shutdown. Windows always terminates the gateway process
-tree. The command stops only a verified Relay process at a local loopback
-endpoint.
+By default, Relay checks both local addresses. It uses `/healthz` to identify
+each Relay process, even when you pass `--force`. Relay excludes daemon
+brokers from the list of gateways.
 
-The persistent shared gateway uses `127.0.0.1:47632` by default. See
-[Shared Gateway Lifecycle](/nemo-relay-cli/plugin-installation#shared-gateway-lifecycle)
-to stop it, or
-[Refresh Installed Integrations](/nemo-relay-cli/plugin-installation#refresh-installed-integrations)
-to update its installation. For a multi-user deployment, use the
-separate [Daemon](/daemon/about) commands.
+- If only the standalone or shared gateway is running, Relay stops it and prints its process ID and address.
+- If both are running, Relay stops neither. It prints a stop command for each gateway.
+- If Relay finds a transparent gateway from `nemo-relay run`, it reports the gateway and leaves all processes running.
+- If Relay can't verify the gateway type, it stops nothing. This can happen with older versions of Relay.
+- If neither address has a Relay listener, Relay lists both addresses and exits successfully.
+
+Use `--bind` before `gateway stop` to select a specific address.
+You can also set `NEMO_RELAY_GATEWAY_BIND`. In either case, Relay checks
+only that local address. It checks the process name and skips the health
+check. If you started a gateway on a custom port, use the same address and
+port to stop it.
+
+On Unix, add `--force` to stop the process immediately.
+Windows always stops the gateway and its child processes immediately.
+
+For more details, refer to
+[Shared Gateway Lifecycle](/nemo-relay-cli/plugin-installation#shared-gateway-lifecycle).
+To update the installation, refer to
+[Refresh Installed Integrations](/nemo-relay-cli/plugin-installation#refresh-installed-integrations).
+For a multi-user deployment, use the [Daemon](/daemon/about) commands.
 
 ## Shell Completions
 

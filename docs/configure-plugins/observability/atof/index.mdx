@@ -107,6 +107,9 @@ event, the corresponding record can still be lost.
 
 </Note>
 
+For example file sizes and a retention estimate, refer to
+[Disk Consumption at Default Settings](/configure-plugins/observability/configuration#disk-consumption-at-default-settings).
+
 ## Stream Sinks
 
 Each stream sink receives the same canonical ATOF event that file sinks write.
@@ -114,6 +117,11 @@ Before sending it, NeMo Relay applies the configured field-name policy and then
 uses the transport-specific encoding. WebSocket sends a JSON text message,
 while the HTTP transports send a JSONL record. Each stream runs independently,
 so a failed connection does not block file output or other streams.
+
+An NDJSON sink keeps one upload open. When that upload ends, for example because
+the collector restarted, the next event opens a new one. Events sent while the
+collector is unavailable are lost. When an upload fails, Relay counts every
+event sent on it as undelivered, because the collector never confirmed them.
 
 The following table describes each stream sink:
 
@@ -125,7 +133,7 @@ The following table describes each stream sink:
 | `transport` | `http_post` | `http_post`, `websocket`, or `ndjson`. |
 | `headers` | `{}` | String-to-string headers for requests or handshakes. |
 | `header_env` | `{}` | Maps each header name to an environment variable that contains the full header value. Each variable must be set and nonblank, and the same header cannot also appear in `headers`. |
-| `header_file` | `{}` | Maps each header name to a regular file that holds its full value. Files must exist at activation. HTTP POST reads it for each event. WebSocket reads it when it connects or reconnects. NDJSON reads it when its stream starts. |
+| `header_file` | `{}` | Maps each header name to a regular file that holds its full value. Files must exist at activation. HTTP POST reads it for each event. WebSocket reads it when it connects or reconnects. NDJSON reads it each time it opens an upload. |
 | `timeout_millis` | `3000` | Per-sink timeout for stream I/O and flush or close acknowledgement. Must be greater than `0`. |
 | `field_name_policy` | `preserve` | Field-name handling before Relay sends stream events. Accepted values are `preserve` and `replace_dots`. |
 
@@ -162,8 +170,8 @@ The following transports are supported:
   success.
 - `websocket` opens one connection and sends each event as one JSON text
   message.
-- `ndjson` opens one long-lived HTTP upload and writes each event as one
-  newline-delimited JSON record.
+- `ndjson` keeps one long-lived HTTP upload open and writes each event as one
+  newline-delimited JSON record. It opens a new upload after the last one ends.
 
 For a file sink, the shared subscriber flush completes the synchronous file
 callback. For a stream sink, it only confirms that the ATOF callback queued the

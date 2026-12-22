@@ -11,7 +11,7 @@ manifest_version = 1
 id = "fixture.policy"
 kind = "worker"
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 worker_protocol = "nvidia.nemo.relay.worker.v1"
 [defaults]
 enabled = false
@@ -54,6 +54,88 @@ fn matching_rules_and_id_overrides_apply_in_order() {
     let evaluated = evaluate_dynamic_plugin_host_policy(&policy, &manifest());
     assert!(evaluated.policy_satisfied);
     assert_eq!(evaluated.startup_class, DynamicPluginStartupClass::Required);
+}
+
+#[test]
+fn worker_path_follows_policy_precedence_and_does_not_apply_to_native_plugins() {
+    let root = if cfg!(windows) { "C:/relay" } else { "/relay" };
+    let fallback = format!("{root}/default");
+    let extra = format!("{root}/extra");
+    let worker = format!("{root}/worker with spaces");
+    let overridden = format!("{root}/override");
+    let lower: FileDynamicPluginHostPolicy = toml::from_str(&format!(
+        "[defaults]\nworker_path = [{fallback:?}, {extra:?}]\n"
+    ))
+    .unwrap();
+    let upper: FileDynamicPluginHostPolicy = toml::from_str(&format!(
+        "[[rules]]\nmatch_plugin_id = 'fixture.policy'\nworker_path = [{worker:?}]\n\
+         [overrides.'fixture.policy']\nworker_path = [{overridden:?}]\n"
+    ))
+    .unwrap();
+    let (_, mut policy) = lower.into_policies();
+    policy.merge_from(upper.into_policies().1);
+
+    let mut plugin = manifest();
+    assert_eq!(policy.for_manifest(&plugin), Some([overridden].as_slice()));
+    policy.overrides.clear();
+    assert_eq!(policy.for_manifest(&plugin), Some([worker].as_slice()));
+    plugin.plugin.id = "fixture.sibling".into();
+    assert_eq!(
+        policy.for_manifest(&plugin),
+        Some([fallback, extra].as_slice())
+    );
+    plugin.plugin.kind = DynamicPluginKind::RustDynamic;
+    assert_eq!(policy.for_manifest(&plugin), None);
+}
+
+#[test]
+fn worker_path_ignores_a_shadowed_override_in_the_same_file() {
+    let root = if cfg!(windows) { "C:/relay" } else { "/relay" };
+    let fallback = format!("{root}/default");
+    let shadowed = format!("{root}/shadowed");
+    let file: FileDynamicPluginHostPolicy = toml::from_str(&format!(
+        r#"
+[defaults]
+allowed = false
+worker_path = [{fallback:?}]
+[overrides." fixture.policy"]
+worker_path = [{shadowed:?}]
+[overrides."fixture.policy"]
+allowed = true
+"#
+    ))
+    .unwrap();
+    let (trust, worker_paths) = file.into_policies();
+    let manifest = manifest();
+
+    assert!(evaluate_dynamic_plugin_host_policy(&trust, &manifest).policy_satisfied);
+    assert_eq!(
+        worker_paths.for_manifest(&manifest),
+        Some([fallback].as_slice())
+    );
+}
+
+#[test]
+fn worker_path_rejects_invalid_search_lists_during_config_parsing() {
+    let invalid_entries: &[&str] = if cfg!(windows) {
+        &[
+            r#"["C:/one\"two"]"#,
+            r#"["C:/one;two"]"#,
+            r#"["C:/a\u0000b"]"#,
+        ]
+    } else {
+        &[r#"["/one:/two"]"#, r#"["/a\u0000b"]"#]
+    };
+    for raw in ["[]", "['']", "['relative']"]
+        .into_iter()
+        .chain(invalid_entries.iter().copied())
+    {
+        let error = toml::from_str::<FileDynamicPluginHostPolicy>(&format!(
+            "[defaults]\nworker_path = {raw}\n"
+        ))
+        .unwrap_err();
+        assert!(error.message().contains("worker_path"), "{error}");
+    }
 }
 
 #[test]
@@ -114,6 +196,55 @@ fn native_diagnostic_read_grant_preserves_explicit_denials_across_file_layers() 
             "explicit denial must survive merging {table}"
         );
     }
+}
+
+#[test]
+fn higher_attestation_policy_does_not_inherit_a_lower_artifact_pin() {
+    let digest = format!("sha256:{}", "f".repeat(64));
+    let lower: FileDynamicPluginHostPolicy = toml::from_str(&format!(
+        "[overrides.\"fixture.policy\"]\nattestation = \"integrity_only\"\nartifact_sha256 = {digest:?}\n"
+    ))
+    .unwrap();
+    let mut policy: DynamicPluginHostPolicy = lower.into();
+    let evaluated = evaluate_dynamic_plugin_host_policy(&policy, &manifest());
+    assert_eq!(evaluated.artifact_sha256.as_deref(), Some(digest.as_str()));
+    assert_eq!(
+        evaluated.attestation_mode,
+        DynamicPluginAttestationMode::IntegrityOnly
+    );
+
+    let upper: FileDynamicPluginHostPolicy =
+        toml::from_str("[overrides.\"fixture.policy\"]\nattestation = \"signature_if_present\"\n")
+            .unwrap();
+    policy.merge_from(upper.into());
+    let evaluated = evaluate_dynamic_plugin_host_policy(&policy, &manifest());
+    assert_eq!(evaluated.artifact_sha256, None);
+    assert!(evaluated.unpinned_id_exception);
+    assert_eq!(
+        evaluated.attestation_mode,
+        DynamicPluginAttestationMode::SignatureRequired
+    );
+}
+
+#[test]
+fn artifact_sha256_requires_a_sha256_digest_and_normalizes_hex() {
+    let valid = "A5".repeat(32);
+    for invalid in [
+        valid.clone(),
+        format!("sha256:{}", "a".repeat(63)),
+        format!("sha256:{}", "g".repeat(64)),
+    ] {
+        let input = format!("[overrides.'fixture.policy']\nartifact_sha256 = {invalid:?}\n");
+        assert!(toml::from_str::<FileDynamicPluginHostPolicy>(&input).is_err());
+    }
+    let input = format!("[overrides.'fixture.policy']\nartifact_sha256 = ' sha256:{valid} '\n");
+    let policy: DynamicPluginHostPolicy = toml::from_str::<FileDynamicPluginHostPolicy>(&input)
+        .unwrap()
+        .into();
+    assert_eq!(
+        policy.overrides["fixture.policy"].artifact_sha256,
+        Some(format!("sha256:{}", valid.to_lowercase()))
+    );
 }
 
 #[test]

@@ -12,7 +12,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 # First-party crates.
-nemo-relay-plugin = { version = "1.0.0", path = "../../crates/plugin" }
+nemo-relay-plugin = { version = "1.1.0", path = "../../crates/plugin" }
 
 # Third-party dependencies.
 futures = "0.3"

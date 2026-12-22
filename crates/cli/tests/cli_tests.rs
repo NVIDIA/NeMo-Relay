@@ -36,6 +36,7 @@ const ACTIVE_GENERATION_TOKEN: &str = "active-generation";
 const BOOTSTRAP_PROTOCOL_VERSION: u64 = 4;
 const CHILD_PROCESS_TIMEOUT_SECONDS: u64 = 5;
 const SIDECAR_PUBLICATION_TIMEOUT: Duration = Duration::from_secs(5);
+const GATEWAY_READINESS_TIMEOUT: Duration = Duration::from_secs(15);
 
 struct ImplicitConfigEnvScope(Option<std::ffi::OsString>);
 
@@ -137,8 +138,8 @@ fn read_jsonl_event(path: &Path, event: &str) -> serde_json::Value {
         .unwrap_or_else(|| panic!("missing {event} record in {}", path.display()))
 }
 
-fn wait_for_jsonl_event(path: &Path, event: &str) -> serde_json::Value {
-    let deadline = Instant::now() + SIDECAR_PUBLICATION_TIMEOUT;
+fn wait_for_jsonl_event(path: &Path, event: &str, timeout: Duration) -> serde_json::Value {
+    let deadline = Instant::now() + timeout;
     loop {
         if let Ok(contents) = std::fs::read_to_string(path)
             && let Some(record) = contents
@@ -157,6 +158,33 @@ fn wait_for_jsonl_event(path: &Path, event: &str) -> serde_json::Value {
 
 fn write_dynamic_plugin_manifest(dir: &std::path::Path, plugin_id: &str) {
     write_dynamic_plugin_manifest_with_options(dir, plugin_id, &["plugin_worker"], None);
+}
+
+fn approve_plugin_fixture(root: &Path, dir: &Path, id: &str) {
+    let manifest: toml::Table = std::fs::read_to_string(dir.join("relay-plugin.toml"))
+        .unwrap()
+        .parse()
+        .unwrap();
+    let digest = manifest["integrity"]["sha256"].as_str().unwrap();
+    let config = root.join("xdg/nemo-relay");
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::write(
+        config.join("plugins.toml"),
+        format!("[plugins.policy.overrides.{id:?}]\nattestation = \"integrity_only\"\nartifact_sha256 = {digest:?}\n"),
+    )
+    .unwrap();
+}
+
+fn clear_fixture_plugin_approval(root: &Path) {
+    let path = root.join("xdg/nemo-relay/plugins.toml");
+    let mut config: toml::Table = std::fs::read_to_string(&path).unwrap().parse().unwrap();
+    config
+        .get_mut("plugins")
+        .unwrap()
+        .as_table_mut()
+        .unwrap()
+        .remove("policy");
+    std::fs::write(path, toml::to_string(&config).unwrap()).unwrap();
 }
 
 fn write_dynamic_plugin_manifest_with_options(
@@ -193,7 +221,7 @@ id = {plugin_id}
 kind = "worker"
 
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 worker_protocol = "nvidia.nemo.relay.worker.v1"
 
 [defaults]
@@ -234,7 +262,7 @@ fn write_native_dynamic_plugin_manifest(dir: &Path, plugin_id: &str, api: &str) 
 id = {plugin_id:?}
 kind = "rust_dynamic"
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 native_api = {api:?}
 [defaults]
 enabled = false
@@ -284,7 +312,7 @@ id = {plugin_id}
 kind = "worker"
 
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 worker_protocol = "nvidia.nemo.relay.worker.v1"
 
 [defaults]
@@ -625,7 +653,7 @@ fn cli_gateway_start_and_stop_control_the_same_process() {
         let address = probe.local_addr().unwrap();
         drop(probe);
 
-        let gateway = ChildGuard::new(
+        let mut gateway = ChildGuard::new(
             Command::new(gateway_bin())
                 .args(["--bind", &address.to_string(), "gateway", "start"])
                 .env("HOME", temp.path())
@@ -654,10 +682,374 @@ fn cli_gateway_start_and_stop_control_the_same_process() {
             "{}",
             String::from_utf8_lossy(&output.stderr)
         );
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim_end(),
+            format!(
+                "Gateway process {} stopped listening at {address}.",
+                gateway.child_mut().id()
+            ),
+            "force={force}"
+        );
 
         let _ = gateway.wait();
         assert!(TcpStream::connect(address).is_err());
     }
+}
+
+#[test]
+fn cli_gateway_stop_succeeds_when_its_output_streams_are_closed() {
+    for stderr_closed in [false, true] {
+        let temp = tempfile::tempdir().unwrap();
+        let probe = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = probe.local_addr().unwrap();
+        drop(probe);
+        let relay = |subcommand: &str| {
+            let mut command = Command::new(gateway_bin());
+            command
+                .args(["--bind", &address.to_string(), "gateway", subcommand])
+                .env("HOME", temp.path())
+                .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+                .env("TMPDIR", temp.path())
+                .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1");
+            command
+        };
+
+        let gateway = ChildGuard::new(
+            relay("start")
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap(),
+        );
+        wait_for_port_open(address);
+
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        let mut stop = relay("stop");
+        stop.stdout(writer.try_clone().unwrap());
+        if stderr_closed {
+            stop.stderr(writer);
+        }
+        let output = stop.output().unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            output.status.success(),
+            "stderr_closed={stderr_closed}: {stderr}"
+        );
+        if !stderr_closed {
+            assert!(
+                stderr.contains("failed to write the gateway stop result to stdout"),
+                "{stderr}"
+            );
+        }
+
+        let _ = gateway.wait();
+        assert!(TcpStream::connect(address).is_err());
+    }
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+fn gateway_stop_commands(
+    home: &Path,
+) -> (SocketAddr, SocketAddr, impl Fn(&[&str]) -> Command + '_) {
+    let default = TcpListener::bind("127.0.0.1:0").unwrap();
+    let managed = TcpListener::bind("127.0.0.1:0").unwrap();
+    let default = default.local_addr().unwrap();
+    let managed = managed.local_addr().unwrap();
+    let relay = move |arguments: &[&str]| {
+        let mut command = Command::new(gateway_bin());
+        command
+            .args(arguments)
+            .env_remove("NEMO_RELAY_GATEWAY_BIND")
+            .env(
+                "NEMO_RELAY_TEST_GATEWAY_STOP_DEFAULT_BIND",
+                default.to_string(),
+            )
+            .env("NEMO_RELAY_TEST_GATEWAY_BIND", managed.to_string())
+            .env("HOME", home)
+            .env("USERPROFILE", home)
+            .env("XDG_CONFIG_HOME", home.join("xdg"))
+            .env("TMPDIR", home)
+            .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1");
+        command
+    };
+    (default, managed, relay)
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+fn start_listener(mut command: Command, bind: SocketAddr) -> ChildGuard {
+    let child = ChildGuard::new(
+        command
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    wait_for_port_open(bind);
+    child
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+fn spawn_until_marker(command: &mut Command, marker: &Path) -> ChildGuard {
+    let mut child = ChildGuard::new(
+        command
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while !marker.exists() {
+        assert!(
+            child.child_mut().try_wait().unwrap().is_none(),
+            "{command:?} exited early"
+        );
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for {marker:?}"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(child.child_mut().try_wait().unwrap().is_none());
+    child
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_gateway_stop_refuses_a_daemon_at_the_managed_address() {
+    let temp = tempfile::tempdir().unwrap();
+    let (default, managed, relay) = gateway_stop_commands(temp.path());
+    let _daemon = start_listener(
+        relay(&[
+            "daemon",
+            "--port",
+            &managed.port().to_string(),
+            "--pass-through",
+        ]),
+        managed,
+    );
+    assert_eq!(relay_health(managed)["service"], "nemo-relay-daemon");
+
+    let output = relay(&["gateway", "stop", "--force"]).output().unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "{output:?}");
+    assert!(stderr.contains(&managed.to_string()), "{stderr}");
+    assert!(!stderr.contains("gateway stop"));
+    assert_eq!(relay_health(managed)["service"], "nemo-relay-daemon");
+
+    let gateway = start_listener(
+        relay(&["--bind", &default.to_string(), "gateway", "start"]),
+        default,
+    );
+    let output = relay(&["gateway", "stop"]).output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stdout).contains(&default.to_string()));
+    assert!(!String::from_utf8_lossy(&output.stderr).contains("gateway stop"));
+    let _ = gateway.wait();
+    assert_eq!(relay_health(managed)["service"], "nemo-relay-daemon");
+}
+
+#[cfg(all(unix, feature = "__test-cli-port-override"))]
+#[test]
+fn cli_gateway_stop_reports_a_transparent_gateway_without_interrupting_the_agent() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let temp = tempfile::tempdir().unwrap();
+    let (_, _, relay) = gateway_stop_commands(temp.path());
+    let agent = temp.path().join("claude");
+    let address = temp.path().join("address");
+    std::fs::write(
+        &agent,
+        r#"#!/bin/sh
+if [ "$1" = "--version" ]; then echo '2.1.121 (Claude Code)'; exit 0; fi
+echo "$ANTHROPIC_BASE_URL" > "$ADDRESS.tmp"
+mv "$ADDRESS.tmp" "$ADDRESS"
+read -r line
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&agent, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut wrapper = spawn_until_marker(
+        relay(&["run", "--"])
+            .arg(agent)
+            .env("ADDRESS", &address)
+            .stdin(Stdio::piped()),
+        &address,
+    );
+    let url = std::fs::read_to_string(address).unwrap();
+    let bind = url.trim().strip_prefix("http://").unwrap();
+    // Simulate the OS assigning the managed port to the wrapper's ephemeral listener.
+    let output = relay(&["gateway", "stop", "--force"])
+        .env("NEMO_RELAY_TEST_GATEWAY_BIND", bind)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("transparent gateway") && stdout.contains(bind),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("gateway stop"));
+    assert!(wrapper.child_mut().try_wait().unwrap().is_none());
+    assert_eq!(relay_health(bind.parse().unwrap())["transparent"], true);
+    writeln!(wrapper.child_mut().stdin.take().unwrap(), "finish").unwrap();
+    assert!(wrapper.wait().success());
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_gateway_stop_and_start_wait_for_the_lifecycle_lock() {
+    let temp = tempfile::tempdir().unwrap();
+    let (default, _, relay) = gateway_stop_commands(temp.path());
+    let locks = temp.path().join(".nemo-relay/locks");
+    std::fs::create_dir_all(&locks).unwrap();
+    let lock = std::fs::File::create(locks.join("gateway-lifecycle.lock")).unwrap();
+
+    // Both commands must wait on the same lock even with different config roots.
+    let wait_for_contention = |args: &[&str], root: &str| {
+        fs2::FileExt::lock_exclusive(&lock).unwrap();
+        let marker = temp.path().join(format!("{root}.waiting"));
+        spawn_until_marker(
+            relay(args)
+                .env("XDG_CONFIG_HOME", temp.path().join(root))
+                .env("NEMO_RELAY_TEST_GATEWAY_LOCK_WAITING", &marker),
+            &marker,
+        )
+    };
+    let mut gateway = wait_for_contention(
+        &["--bind", &default.to_string(), "gateway", "start"],
+        "start",
+    );
+    assert!(TcpStream::connect(default).is_err());
+    fs2::FileExt::unlock(&lock).unwrap();
+    wait_for_port_open(default);
+    assert_eq!(relay_health(default)["service"], "nemo-relay");
+
+    let stop = wait_for_contention(&["gateway", "stop"], "stop");
+    assert!(gateway.child_mut().try_wait().unwrap().is_none());
+    assert_eq!(relay_health(default)["service"], "nemo-relay");
+    fs2::FileExt::unlock(&lock).unwrap();
+    assert!(stop.wait().success());
+    let _ = gateway.wait();
+    assert!(TcpStream::connect(default).is_err());
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_gateway_stop_selects_only_a_unique_default_or_persistent_gateway() {
+    let temp = tempfile::tempdir().unwrap();
+    let (default_address, persistent_address, relay) = gateway_stop_commands(temp.path());
+    let start = |address: SocketAddr| {
+        start_listener(
+            relay(&["--bind", &address.to_string(), "gateway", "start"]),
+            address,
+        )
+    };
+    let stop = |arguments: &[&str]| {
+        let output = relay(arguments).output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .trim_end()
+            .to_owned()
+    };
+    let assert_stopped = |args: &[&str], mut gateway: ChildGuard, bind: SocketAddr| {
+        let pid = gateway.child_mut().id();
+        assert_eq!(
+            stop(args),
+            format!("Gateway process {pid} stopped listening at {bind}.")
+        );
+        let _ = gateway.wait();
+        assert!(TcpStream::connect(bind).is_err());
+    };
+
+    assert_eq!(
+        stop(&["gateway", "stop"]),
+        format!(
+            "No gateway is listening at {default_address} or {persistent_address}. No process was stopped."
+        )
+    );
+
+    let persistent = start(persistent_address);
+
+    // Neither a competing start nor an automatic stop can proceed without the same lock.
+    let lock = temp.path().join(".nemo-relay/locks/gateway-lifecycle.lock");
+    std::fs::remove_file(&lock).unwrap();
+    std::fs::create_dir(&lock).unwrap();
+    let default_bind = default_address.to_string();
+    for args in [
+        &["gateway", "stop"][..],
+        &["--bind", &default_bind, "gateway", "start"],
+    ] {
+        let child = relay(args).stderr(Stdio::piped()).spawn().unwrap();
+        let output = wait_child_with_output_timeout(child, Duration::from_secs(10));
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !output.status.success() && stderr.contains("gateway-lifecycle.lock"),
+            "{stderr}"
+        );
+    }
+    assert_eq!(
+        stop(&["--bind", &default_address.to_string(), "gateway", "stop"]),
+        format!("No gateway is listening at {default_address}. No process was stopped.")
+    );
+    assert!(TcpStream::connect(persistent_address).is_ok());
+    std::fs::remove_dir(&lock).unwrap();
+    assert_stopped(&["gateway", "stop"], persistent, persistent_address);
+
+    let default = start(default_address);
+    let persistent = start(persistent_address);
+    let ambiguous = relay(&["gateway", "stop", "--force"]).output().unwrap();
+    assert!(!ambiguous.status.success());
+    let stderr = String::from_utf8_lossy(&ambiguous.stderr);
+    for address in [default_address, persistent_address] {
+        assert!(
+            stderr.contains(&format!("nemo-relay --bind {address} gateway stop")),
+            "{stderr}"
+        );
+        assert!(TcpStream::connect(address).is_ok());
+    }
+    assert_stopped(
+        &["--bind", &persistent_address.to_string(), "gateway", "stop"],
+        persistent,
+        persistent_address,
+    );
+    assert_stopped(&["gateway", "stop"], default, default_address);
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_gateway_stop_rejects_an_invalid_default_endpoint_only_without_an_explicit_bind() {
+    let temp = tempfile::tempdir().unwrap();
+    let foreign = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = foreign.local_addr().unwrap();
+
+    let (_, _, relay) = gateway_stop_commands(temp.path());
+    for value in ["invalid", "0.0.0.0:4040", "127.0.0.1:0"] {
+        let stop = |arguments: &[&str]| {
+            let output = relay(arguments)
+                .env("NEMO_RELAY_TEST_GATEWAY_STOP_DEFAULT_BIND", value)
+                .output()
+                .unwrap();
+            assert!(!output.status.success(), "override={value}");
+            String::from_utf8_lossy(&output.stderr).into_owned()
+        };
+
+        let rejected = stop(&["gateway", "stop"]);
+        assert!(
+            rejected.contains("NEMO_RELAY_TEST_GATEWAY_STOP_DEFAULT_BIND"),
+            "override={value}: {rejected}"
+        );
+
+        let explicit = stop(&["--bind", &address.to_string(), "gateway", "stop"]);
+        assert!(
+            explicit.contains("refusing to stop non-Relay process")
+                && explicit.contains(&address.to_string()),
+            "override={value}: {explicit}"
+        );
+    }
+
+    assert_eq!(foreign.local_addr().unwrap(), address);
 }
 
 #[test]
@@ -1071,6 +1463,10 @@ fn start_mcp_client_with_generation_and_logging(
             .env("NEMO_RELAY_MCP_GENERATION_FILE", generation)
             .env("NEMO_RELAY_MCP_GENERATION", token.trim());
     }
+    initialize_mcp_client(command)
+}
+
+fn initialize_mcp_client(mut command: Command) -> (Child, ChildStdin) {
     let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -2022,11 +2418,45 @@ fn run_persistent_hook_with_token(
     generation_token: &str,
     fail_closed: bool,
 ) -> Output {
+    run_persistent_hook_event(
+        temp,
+        address,
+        generation,
+        generation_token,
+        "codex",
+        "SessionStart",
+        fail_closed.then_some("--fail-closed"),
+    )
+}
+
+fn run_persistent_hook_event(
+    temp: &std::path::Path,
+    address: SocketAddr,
+    generation: &std::path::Path,
+    generation_token: &str,
+    agent: &str,
+    event: &str,
+    policy: Option<&str>,
+) -> Output {
+    run_hook_event(
+        &mut persistent_hook_command(temp, address, generation, generation_token, agent, policy),
+        event,
+    )
+}
+
+fn persistent_hook_command(
+    temp: &std::path::Path,
+    address: SocketAddr,
+    generation: &std::path::Path,
+    generation_token: &str,
+    agent: &str,
+    policy: Option<&str>,
+) -> Command {
     let mut command = Command::new(gateway_bin());
     command
         .args([
             "hook-forward",
-            "codex",
+            agent,
             "--gateway-url",
             &format!("http://{address}"),
             "--generation-file",
@@ -2034,6 +2464,7 @@ fn run_persistent_hook_with_token(
         .arg(generation)
         .arg("--generation-token")
         .arg(generation_token)
+        .args(policy)
         .env("HOME", temp)
         .env("XDG_CONFIG_HOME", temp.join("xdg"))
         .env("XDG_RUNTIME_DIR", temp.join("runtime"))
@@ -2042,15 +2473,19 @@ fn run_persistent_hook_with_token(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    if fail_closed {
-        command.arg("--fail-closed");
-    }
+    command
+}
+
+fn run_hook_event(command: &mut Command, event: &str) -> Output {
     let mut child = command.spawn().unwrap();
     child
         .stdin
         .take()
         .unwrap()
-        .write_all(b"{\"session_id\":\"hook-session\",\"hook_event_name\":\"SessionStart\"}")
+        .write_all(
+            format!("{{\"session_id\":\"hook-session\",\"hook_event_name\":\"{event}\"}}")
+                .as_bytes(),
+        )
         .unwrap();
     wait_child_with_output(child)
 }
@@ -2073,7 +2508,7 @@ fn wait_for_port_open(address: SocketAddr) {
     // Coverage-instrumented Windows and macOS binaries can spend several seconds flushing or
     // merging profiles while sibling process tests start. Keep the readiness bound deterministic
     // without treating that CI-only startup cost as a daemon failure.
-    let deadline = Instant::now() + Duration::from_secs(15);
+    let deadline = Instant::now() + GATEWAY_READINESS_TIMEOUT;
     loop {
         if TcpStream::connect_timeout(&address, Duration::from_millis(100)).is_ok() {
             return;
@@ -2195,7 +2630,7 @@ fn cli_mcp_restarts_one_stopped_gateway_then_fails_after_the_second_stop() {
     stop_owned_sidecar(&first);
     let second = wait_for_owned_sidecar(temp.path(), Some(first_pid));
     assert_ne!(second["pid"], first["pid"]);
-    wait_for_jsonl_event(&log_path, "gateway_recovered");
+    wait_for_jsonl_event(&log_path, "gateway_recovered", SIDECAR_PUBLICATION_TIMEOUT);
 
     stop_owned_sidecar(&second);
     let status = wait_child(&mut client);
@@ -2569,6 +3004,137 @@ fn cli_doctor_accepts_discovered_stderr_logging_opt_out() {
     );
     let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(report["configuration"]["resolution"]["status"], "pass");
+}
+
+#[test]
+fn cli_plugins_enable_checks_local_plugin_trust_and_resolved_config() {
+    let _implicit_config = ImplicitConfigEnvScope::without_test_hook();
+    let temp = tempfile::tempdir().unwrap();
+    let plugin_dir = temp.path().join("plugin");
+    let plugin_id = "acme.enable-preflight";
+    write_native_dynamic_plugin_manifest(&plugin_dir, plugin_id, "v1.0");
+    let schema_path = plugin_dir.join("config.schema.json");
+    std::fs::write(
+        &schema_path,
+        r##"{
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$ref": "#/$defs/settings",
+            "$defs": {
+                "settings": {
+                    "type": "object",
+                    "required": ["port"],
+                    "properties": {"port": {"type": "integer"}}
+                }
+            }
+        }"##,
+    )
+    .unwrap();
+    let runtime_config = temp.path().join("config.toml");
+    std::fs::write(&runtime_config, "").unwrap();
+    let plugin_config = temp.path().join("plugins.toml");
+    let run = |args: &[&str]| {
+        Command::new(gateway_bin())
+            .current_dir(temp.path())
+            .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+            .env("HOME", temp.path())
+            .env(
+                "NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR",
+                temp.path().join("system"),
+            )
+            .arg("--config")
+            .arg(&runtime_config)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let policy = "[plugins.policy.defaults]\nattestation = 'integrity_only'\n";
+    std::fs::write(&plugin_config, policy).unwrap();
+    let add = run(&["plugins", "add", plugin_dir.to_str().unwrap()]);
+    assert!(add.status.success(), "{add:?}");
+    let declaration = format!(
+        "[[plugins.dynamic]]\nmanifest = {}\n",
+        toml_basic_string(plugin_dir.join("relay-plugin.toml").to_str().unwrap()),
+    );
+    let record = || {
+        let state: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(temp.path().join(".dynamic-plugins.json")).unwrap(),
+        )
+        .unwrap();
+        state["records"][0].clone()
+    };
+    let generation = record()["metadata"]["generation"].clone();
+    std::fs::write(&plugin_config, policy).unwrap();
+    let before = record();
+    let output = run(&["plugins", "validate", plugin_id, "--json"]);
+    assert_eq!(output.status.code(), Some(3), "{output:?}");
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["error"]["code"], "host_config_missing");
+    assert_eq!(record(), before);
+
+    for (config, expected) in [
+        (declaration.clone(), "requires integrity.signature"),
+        (policy.to_owned(), "Restore its `[[plugins.dynamic]]` entry"),
+        (
+            format!("{declaration}\n{policy}"),
+            "\"port\" is a required property",
+        ),
+        (
+            format!("{declaration}\n[plugins.dynamic.config]\nport = 'private-value'\n\n{policy}"),
+            "integer",
+        ),
+    ] {
+        std::fs::write(&plugin_config, config).unwrap();
+        let output = run(&["plugins", "enable", plugin_id]);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(3), "{output:?}");
+        assert!(
+            stderr.contains(plugin_id) && stderr.contains(expected),
+            "{stderr}"
+        );
+        assert!(!stderr.contains("private-value"), "{stderr}");
+        let state = record();
+        assert_eq!(state["spec"]["enabled"], false);
+        assert_eq!(state["metadata"]["generation"], generation);
+    }
+
+    std::fs::write(
+        &plugin_config,
+        format!("{declaration}\n[plugins.dynamic.config]\nport = 8080\n\n{policy}"),
+    )
+    .unwrap();
+    let output = run(&["plugins", "validate", plugin_id]);
+    assert!(output.status.success(), "{output:?}");
+    let output = run(&["plugins", "enable", plugin_id]);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(record()["spec"]["enabled"], true);
+
+    check_plugin_without_schema_dialect(run, &plugin_dir, plugin_id);
+    assert_eq!(record()["spec"]["enabled"], true);
+}
+
+fn check_plugin_without_schema_dialect(
+    run: impl Fn(&[&str]) -> std::process::Output,
+    plugin_dir: &Path,
+    plugin_id: &str,
+) {
+    let output = run(&["plugins", "disable", plugin_id]);
+    assert!(output.status.success(), "{output:?}");
+    std::fs::write(
+        plugin_dir.join("config.schema.json"),
+        r#"{
+            "type": "object",
+            "required": ["port"],
+            "properties": {"port": {"type": "integer"}},
+            "x-nemo-relay-order": 42
+        }"#,
+    )
+    .unwrap();
+    let output = run(&["plugins", "validate", plugin_dir.to_str().unwrap()]);
+    assert!(output.status.success(), "{output:?}");
+    let output = run(&["plugins", "validate", plugin_id]);
+    assert!(output.status.success(), "{output:?}");
+    let output = run(&["plugins", "enable", plugin_id]);
+    assert!(output.status.success(), "{output:?}");
 }
 
 #[test]
@@ -3033,11 +3599,13 @@ fn cli_plugins_inspect_json_missing_plugin_emits_not_found_error() {
 
 #[test]
 fn cli_plugins_list_all_json_includes_tombstoned_records() {
+    let _implicit_config = ImplicitConfigEnvScope::without_test_hook();
     let temp = tempfile::tempdir().unwrap();
     let cwd = temp.path().join("workdir");
     let plugin_dir = cwd.join("plugins").join("acme");
     std::fs::create_dir_all(&cwd).unwrap();
     write_dynamic_plugin_manifest(&plugin_dir, "acme.tombstoned");
+    approve_plugin_fixture(temp.path(), &plugin_dir, "acme.tombstoned");
 
     let add = Command::new(gateway_bin())
         .current_dir(&cwd)
@@ -3235,6 +3803,7 @@ fn cli_plugin_diagnostics_apply_secure_defaults_for_installed_id_target() {
     let plugin_dir = cwd.join("plugins").join("acme");
     std::fs::create_dir_all(&cwd).unwrap();
     write_dynamic_plugin_manifest(&plugin_dir, "acme.cli-unsigned-id");
+    approve_plugin_fixture(temp.path(), &plugin_dir, "acme.cli-unsigned-id");
 
     let add = Command::new(gateway_bin())
         .current_dir(&cwd)
@@ -3250,6 +3819,7 @@ fn cli_plugin_diagnostics_apply_secure_defaults_for_installed_id_target() {
         String::from_utf8_lossy(&add.stderr)
     );
 
+    clear_fixture_plugin_approval(temp.path());
     let validate = Command::new(gateway_bin())
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
@@ -3426,6 +3996,7 @@ fn cli_plugins_list_json_reports_blocked_policy_for_installed_plugin() {
     std::fs::create_dir_all(&cwd).unwrap();
     std::fs::create_dir_all(&config_dir).unwrap();
     write_dynamic_plugin_manifest(&plugin_dir, "acme.cli-blocked-list");
+    approve_plugin_fixture(temp.path(), &plugin_dir, "acme.cli-blocked-list");
 
     let add = Command::new(gateway_bin())
         .current_dir(&cwd)
@@ -3498,6 +4069,7 @@ fn cli_plugins_list_json_reports_invalid_trust_in_validation_state() {
     std::fs::create_dir_all(&cwd).unwrap();
     std::fs::create_dir_all(&config_dir).unwrap();
     write_dynamic_plugin_manifest(&plugin_dir, "acme.cli-trust-list");
+    approve_plugin_fixture(temp.path(), &plugin_dir, "acme.cli-trust-list");
 
     let add = Command::new(gateway_bin())
         .current_dir(&cwd)
@@ -3560,6 +4132,7 @@ fn cli_plugins_validate_json_reports_blocked_policy_for_installed_id_target() {
     std::fs::create_dir_all(&cwd).unwrap();
     std::fs::create_dir_all(&config_dir).unwrap();
     write_dynamic_plugin_manifest(&plugin_dir, "acme.cli-blocked-id");
+    approve_plugin_fixture(temp.path(), &plugin_dir, "acme.cli-blocked-id");
 
     let add = Command::new(gateway_bin())
         .current_dir(&cwd)
@@ -3628,6 +4201,7 @@ fn cli_plugins_inspect_json_emits_installed_plugin_details() {
     let plugin_dir = cwd.join("plugins").join("acme");
     std::fs::create_dir_all(&cwd).unwrap();
     write_dynamic_plugin_manifest(&plugin_dir, "acme.inspect-json");
+    approve_plugin_fixture(temp.path(), &plugin_dir, "acme.inspect-json");
 
     let add = Command::new(gateway_bin())
         .current_dir(&cwd)
@@ -3643,6 +4217,7 @@ fn cli_plugins_inspect_json_emits_installed_plugin_details() {
         String::from_utf8_lossy(&add.stderr)
     );
 
+    clear_fixture_plugin_approval(temp.path());
     let inspect = Command::new(gateway_bin())
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
@@ -3681,6 +4256,7 @@ fn cli_plugins_inspect_json_reports_blocked_policy_for_installed_plugin() {
     std::fs::create_dir_all(&cwd).unwrap();
     std::fs::create_dir_all(&config_dir).unwrap();
     write_dynamic_plugin_manifest(&plugin_dir, "acme.inspect-blocked");
+    approve_plugin_fixture(temp.path(), &plugin_dir, "acme.inspect-blocked");
 
     let add = Command::new(gateway_bin())
         .current_dir(&cwd)
@@ -3748,11 +4324,13 @@ fn cli_plugins_inspect_json_reports_blocked_policy_for_installed_plugin() {
 
 #[test]
 fn cli_plugins_mutation_commands_emit_terse_confirmation_output() {
+    let _implicit_config = ImplicitConfigEnvScope::without_test_hook();
     let temp = tempfile::tempdir().unwrap();
     let cwd = temp.path().join("workdir");
     let plugin_dir = cwd.join("plugins").join("acme");
     std::fs::create_dir_all(&cwd).unwrap();
     write_dynamic_plugin_manifest(&plugin_dir, "acme.mutate-output");
+    approve_plugin_fixture(temp.path(), &plugin_dir, "acme.mutate-output");
 
     let add = Command::new(gateway_bin())
         .current_dir(&cwd)
@@ -3772,10 +4350,18 @@ fn cli_plugins_mutation_commands_emit_terse_confirmation_output() {
         "Added dynamic plugin acme.mutate-output"
     );
 
+    let config = temp.path().join("xdg/nemo-relay/plugins.toml");
+    let declaration = std::fs::read_to_string(&config).unwrap();
+    std::fs::write(
+        &config,
+        format!("{declaration}\n[plugins.policy.defaults]\nattestation = 'integrity_only'\n"),
+    )
+    .unwrap();
     let enable = Command::new(gateway_bin())
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
+        .env_remove("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG")
         .args(["plugins", "enable", "acme.mutate-output"])
         .output()
         .unwrap();
@@ -3843,12 +4429,14 @@ fn cli_plugins_mutation_commands_emit_terse_confirmation_output() {
 }
 
 #[test]
-fn cli_plugins_enable_tombstoned_plugin_returns_refused_exit_code() {
+fn cli_plugins_validate_and_enable_refuse_tombstoned_plugins() {
+    let _implicit_config = ImplicitConfigEnvScope::without_test_hook();
     let temp = tempfile::tempdir().unwrap();
     let cwd = temp.path().join("workdir");
     let plugin_dir = cwd.join("plugins").join("acme");
     std::fs::create_dir_all(&cwd).unwrap();
     write_dynamic_plugin_manifest(&plugin_dir, "acme.tombstone-enable");
+    approve_plugin_fixture(temp.path(), &plugin_dir, "acme.tombstone-enable");
 
     let add = Command::new(gateway_bin())
         .current_dir(&cwd)
@@ -3877,19 +4465,21 @@ fn cli_plugins_enable_tombstoned_plugin_returns_refused_exit_code() {
         String::from_utf8_lossy(&remove.stderr)
     );
 
-    let enable = Command::new(gateway_bin())
-        .current_dir(&cwd)
-        .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
-        .env("HOME", temp.path())
-        .args(["plugins", "enable", "acme.tombstone-enable"])
-        .output()
-        .unwrap();
-    assert_eq!(enable.status.code(), Some(3));
-    assert!(
-        String::from_utf8_lossy(&enable.stderr).contains("tombstoned"),
-        "stderr was:\n{}",
-        String::from_utf8_lossy(&enable.stderr)
-    );
+    for command in ["validate", "enable"] {
+        let output = Command::new(gateway_bin())
+            .current_dir(&cwd)
+            .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+            .env("HOME", temp.path())
+            .args(["plugins", command, "acme.tombstone-enable"])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(3), "{command}: {output:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains("tombstoned") && stderr.contains("plugins add"),
+            "{stderr}"
+        );
+    }
 }
 
 #[test]
@@ -4168,6 +4758,69 @@ path = {}
     assert!(stdout.contains("model = custom-model"));
     assert!(stdout.contains("estimated_total"));
     assert!(stdout.contains("currency = USD"));
+}
+
+#[test]
+fn cli_model_pricing_resolve_rejects_invalid_inline_catalog() {
+    let _implicit_config = ImplicitConfigEnvScope::without_test_hook();
+    let temp = tempfile::tempdir().unwrap();
+    let cwd = temp.path().join("workdir");
+    let xdg = temp.path().join("xdg");
+    std::fs::create_dir_all(&cwd).unwrap();
+    std::fs::create_dir_all(xdg.join("nemo-relay")).unwrap();
+    std::fs::write(
+        xdg.join("nemo-relay/plugins.toml"),
+        r#"
+version = 1
+
+[[components]]
+kind = "pricing"
+
+[[components.config.sources]]
+type = "inline"
+
+[components.config.sources.catalog]
+version = 1
+
+[[components.config.sources.catalog.entries]]
+provider = "test"
+model_id = "custom-model"
+pricing_as_of = "2026-06-05"
+pricing_source = "test"
+prompt_cache = { read_accounting = "separate" }
+
+[components.config.sources.catalog.entries.rate_schedule]
+type = "prompt_token_threshold"
+tiers = [
+  { max_prompt_tokens = 200, rates = { input_per_million = 1.0, output_per_million = 1.0 } },
+  { min_prompt_tokens = 100, rates = { input_per_million = 2.0, output_per_million = 2.0 } },
+]
+"#,
+    )
+    .unwrap();
+
+    let output = Command::new(gateway_bin())
+        .current_dir(&cwd)
+        .env("XDG_CONFIG_HOME", &xdg)
+        .env("HOME", temp.path())
+        .env(
+            "NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR",
+            temp.path().join("system"),
+        )
+        .args(["model-pricing", "resolve", "custom-model"])
+        .args(["--prompt-tokens", "150"])
+        .output()
+        .unwrap();
+
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("invalid model pricing catalog 'inline:0'")
+            && stderr.contains(
+                "rate_schedule.tiers[1].min_prompt_tokens (overlaps rate_schedule.tiers[0]"
+            ),
+        "stderr was:\n{stderr}"
+    );
 }
 
 #[test]
@@ -4452,6 +5105,331 @@ fn cli_install_dry_run_plans_local_codex_marketplace() {
     );
 }
 
+#[cfg(feature = "__test-cli-port-override")]
+struct ClaudePluginHost {
+    home: tempfile::TempDir,
+    gateway: SocketAddr,
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+impl ClaudePluginHost {
+    fn new() -> Self {
+        let home = tempfile::tempdir().unwrap();
+        let host_bin = home.path().join("host-bin");
+        std::fs::create_dir(&host_bin).unwrap();
+        let source =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/claude_plugin_host.rs");
+        let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
+        let compiled = Command::new(rustc)
+            .arg(source)
+            .args(["--edition", "2024", "-o"])
+            .arg(host_bin.join(format!("claude{}", std::env::consts::EXE_SUFFIX)))
+            .output()
+            .unwrap();
+        assert!(
+            compiled.status.success(),
+            "{}",
+            String::from_utf8_lossy(&compiled.stderr)
+        );
+        let probe = TcpListener::bind("127.0.0.1:0").unwrap();
+        let gateway = probe.local_addr().unwrap();
+        drop(probe);
+        Self { home, gateway }
+    }
+
+    fn install_dir(&self) -> PathBuf {
+        self.home.path().join("install")
+    }
+
+    fn install(&self) {
+        let installed = self.relay(&["install", "claude-code", "--skip-doctor"]);
+        assert!(
+            installed.status.success(),
+            "{}",
+            String::from_utf8_lossy(&installed.stderr)
+        );
+    }
+
+    fn uninstall(&self) -> Output {
+        self.relay(&["uninstall", "claude-code"])
+    }
+
+    fn registrations(&self) -> Vec<PathBuf> {
+        find_runtime_files_matching(&self.home.path().join("host-bin"), "", ".registered")
+    }
+
+    fn isolate<'a>(&self, command: &'a mut Command) -> &'a mut Command {
+        let home = self.home.path();
+        let inherited = std::env::var_os("PATH").unwrap_or_default();
+        let path = std::env::join_paths(
+            [
+                home.join("host-bin"),
+                Path::new(gateway_bin()).parent().unwrap().to_path_buf(),
+            ]
+            .into_iter()
+            .chain(std::env::split_paths(&inherited)),
+        )
+        .unwrap();
+        command
+            .env("HOME", home)
+            .env("XDG_CONFIG_HOME", home.join("xdg"))
+            .env("XDG_RUNTIME_DIR", home.join("runtime"))
+            .env("TMPDIR", home)
+            .env("PATH", path)
+            .env("NEMO_RELAY_TEST_GATEWAY_BIND", self.gateway.to_string())
+            .env_remove("CLAUDE_CONFIG_DIR")
+    }
+
+    fn relay(&self, args: &[&str]) -> Output {
+        let mut command = Command::new(gateway_bin());
+        command
+            .args(args)
+            .arg("--install-dir")
+            .arg(self.install_dir());
+        self.isolate(&mut command).output().unwrap()
+    }
+
+    fn start_session(&self) -> (Child, ChildStdin) {
+        let manifest = std::fs::read(
+            self.install_dir()
+                .join("claude-code-marketplace/plugins/nemo-relay-plugin/.mcp.json"),
+        )
+        .unwrap();
+        let manifest: serde_json::Value = serde_json::from_slice(&manifest).unwrap();
+        let server = &manifest["mcpServers"]["nemo-relay"];
+        let mut command = Command::new(server["command"].as_str().unwrap());
+        for argument in server["args"].as_array().unwrap() {
+            command.arg(argument.as_str().unwrap());
+        }
+        for (name, value) in server["env"].as_object().unwrap() {
+            command.env(name, value.as_str().unwrap());
+        }
+        self.isolate(&mut command)
+            .env("NEMO_RELAY_PLUGIN_IDLE_TIMEOUT_SECS", "30");
+        initialize_mcp_client(command)
+    }
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_uninstall_succeeds_while_a_recent_claude_session_gateway_is_running() {
+    let host = ClaudePluginHost::new();
+
+    for round in 1..=5 {
+        host.install();
+        let (session, session_stdin) = host.start_session();
+        let session = ChildGuard::new(session);
+        let owner = wait_for_owned_sidecar(host.home.path(), None);
+        assert_eq!(owner["url"], format!("http://{}", host.gateway));
+        drop(session_stdin);
+        assert!(session.wait().success());
+
+        let uninstalled = host.uninstall();
+
+        assert!(
+            uninstalled.status.success(),
+            "round {round}: {}",
+            String::from_utf8_lossy(&uninstalled.stderr)
+        );
+        assert!(
+            TcpStream::connect_timeout(&host.gateway, Duration::from_millis(100)).is_err(),
+            "round {round}: the gateway still accepts connections"
+        );
+        assert!(
+            find_runtime_files_matching(host.home.path(), "sidecar-", ".owner.json").is_empty(),
+            "round {round}: the gateway ownership record remains"
+        );
+        assert_eq!(host.registrations(), Vec::<PathBuf>::new());
+        assert!(!host.install_dir().join("claude-code.json").exists());
+        assert!(!host.install_dir().join("claude-code-marketplace").exists());
+    }
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_uninstall_can_repeat_and_then_reinstall_the_claude_plugin() {
+    let host = ClaudePluginHost::new();
+    host.install();
+    let uninstalled = host.uninstall();
+    assert!(
+        uninstalled.status.success(),
+        "{}",
+        String::from_utf8_lossy(&uninstalled.stderr)
+    );
+
+    let repeated = host.uninstall();
+
+    assert!(
+        repeated.status.success(),
+        "{}",
+        String::from_utf8_lossy(&repeated.stderr)
+    );
+    assert_eq!(host.registrations(), Vec::<PathBuf>::new());
+    host.install();
+    assert_eq!(host.registrations().len(), 2);
+    assert!(host.install_dir().join("claude-code.json").exists());
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_claude_uninstall_cleans_settings_and_reports_absence() {
+    let host = ClaudePluginHost::new();
+    let path = host.home.path().join(".claude/settings.json");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    // A user can already route through the gateway without the plugin.
+    let env = serde_json::json!({"ANTHROPIC_BASE_URL": "http://127.0.0.1:47632"});
+    std::fs::write(&path, serde_json::json!({"env": env}).to_string()).unwrap();
+    host.install();
+    let read =
+        || serde_json::from_slice::<serde_json::Value>(&std::fs::read(&path).unwrap()).unwrap();
+    let mut settings = read();
+    settings["enabledPlugins"] = serde_json::json!({"nemo-relay-plugin@nemo-relay-local": true});
+    settings["extraKnownMarketplaces"] =
+        serde_json::json!({"nemo-relay-local": {}, "other": {"source": "user"}});
+    settings["model"] = "sonnet".into();
+    std::fs::write(&path, settings.to_string()).unwrap();
+    let output = host.uninstall();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        read(),
+        serde_json::json!({
+            "env": env,
+            "extraKnownMarketplaces": {"other": {"source": "user"}},
+            "model": "sonnet"
+        })
+    );
+
+    let doctor = host.relay(&["doctor", "--plugin", "claude-code"]);
+    assert!(doctor.status.success(), "{doctor:?}");
+    assert!(String::from_utf8_lossy(&doctor.stdout).contains("not installed"));
+    let json = host.relay(&["doctor", "--plugin", "claude-code", "--json"]);
+    assert!(json.status.success(), "{json:?}");
+    let report: serde_json::Value = serde_json::from_slice(&json.stdout).unwrap();
+    assert_eq!(report["ok"], true);
+    assert_eq!(report["checks"]["installed"], false);
+    assert_eq!(report["host_registration"]["ok"], false);
+    assert_eq!(report["host_registration"]["host_plugin_registered"], false);
+    assert_eq!(
+        report["host_registration"]["host_marketplace_registered"],
+        false
+    );
+    assert_eq!(report["remediation"], "");
+
+    let registration = host.home.path().join("host-bin/plugin.registered");
+    std::fs::write(&registration, "").unwrap();
+    let partial = host.relay(&["doctor", "--plugin", "claude-code"]);
+    assert!(!partial.status.success());
+    std::fs::remove_file(registration).unwrap();
+
+    std::fs::write(host.install_dir().join("claude-code.json"), "{").unwrap();
+    let broken = host.relay(&["doctor", "--plugin", "claude-code"]);
+    assert!(!broken.status.success());
+    assert!(String::from_utf8_lossy(&broken.stderr).contains("install claude-code --force"));
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+fn interrupted_claude_install() -> ClaudePluginHost {
+    let host = ClaudePluginHost::new();
+    host.install();
+    // Registration precedes provider setup. Simulate interruption between them.
+    let state = host.install_dir().join("claude-code.json");
+    let mut saved: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&state).unwrap()).unwrap();
+    saved["pluginSetupInstalled"] = false.into();
+    std::fs::write(state, saved.to_string()).unwrap();
+    host
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_claude_uninstall_attempts_native_removal_without_a_provider_restore() {
+    let no_backup = ClaudePluginHost::new();
+    no_backup.install();
+    std::fs::remove_file(
+        no_backup
+            .home
+            .path()
+            .join(".claude/settings.json.nemo-relay.bak"),
+    )
+    .unwrap();
+    for host in [interrupted_claude_install(), no_backup] {
+        let path = host.home.path().join(".claude/settings.json");
+        std::fs::write(&path, "{invalid").unwrap();
+        let result = host.uninstall();
+        assert!(result.status.success(), "{result:?}");
+        assert!(
+            String::from_utf8_lossy(&result.stdout).contains("invalid JSON"),
+            "{result:?}"
+        );
+        assert!(host.registrations().is_empty());
+        assert!(!host.install_dir().join("claude-code-marketplace").exists());
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "{invalid");
+    }
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_claude_uninstall_retries_failed_provider_restore_without_prior_state() {
+    let host = ClaudePluginHost::new();
+    host.install();
+    let state = host.install_dir().join("claude-code.json");
+    let path = host.home.path().join(".claude/settings.json");
+    let backup = path.with_extension("json.nemo-relay.bak");
+    let original = std::fs::read(&backup).unwrap();
+    std::fs::remove_file(&state).unwrap();
+    std::fs::write(&backup, "{invalid").unwrap();
+
+    let failed = host.relay(&["uninstall", "claude-code", "--force"]);
+    assert!(!failed.status.success(), "{failed:?}");
+    assert!(host.registrations().is_empty());
+    assert!(state.exists());
+    std::fs::write(&backup, original).unwrap();
+    let retry = host.uninstall();
+    assert!(retry.status.success(), "{retry:?}");
+    assert!(!path.exists());
+    assert!(!backup.exists());
+    assert!(!state.exists());
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_claude_uninstall_cleans_registrations_before_provider_setup() {
+    let host = interrupted_claude_install();
+    let path = host.home.path().join(".claude/settings.json");
+    let env = serde_json::json!({"ANTHROPIC_BASE_URL": "http://127.0.0.1:47632"});
+    let settings = serde_json::json!({
+        "enabledPlugins": {"nemo-relay-plugin@nemo-relay-local": true},
+        "extraKnownMarketplaces": {"nemo-relay-local": {}},
+        "env": env
+    });
+    std::fs::write(&path, settings.to_string()).unwrap();
+
+    let output = host.uninstall();
+    assert!(output.status.success(), "{output:?}");
+    assert!(host.registrations().is_empty());
+    let remaining: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    assert_eq!(remaining, serde_json::json!({"env": env}));
+}
+
+#[cfg(feature = "__test-cli-port-override")]
+#[test]
+fn cli_claude_uninstall_force_keeps_invalid_settings_and_removes_local_files() {
+    let host = ClaudePluginHost::new();
+    host.install();
+    let path = host.home.path().join(".claude/settings.json");
+    std::fs::write(&path, "{invalid").unwrap();
+    let result = host.relay(&["uninstall", "claude-code", "--force"]);
+    assert!(!result.status.success());
+    assert!(
+        String::from_utf8_lossy(&result.stderr).contains("invalid JSON"),
+        "{result:?}"
+    );
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "{invalid");
+    assert!(!host.install_dir().join("claude-code-marketplace").exists());
+    assert!(host.install_dir().join("claude-code.json").exists());
+}
+
 #[test]
 fn cli_doctor_plugin_help_accepts_plugin_flag() {
     let output = Command::new(gateway_bin())
@@ -4627,6 +5605,740 @@ fn cli_doctor_reports_the_installed_integrations_gateway_port_conflict() {
     assert!(mcp_exit.success());
     assert_eq!(healthy["checks"]["sidecar_health"], "running");
     assert_eq!(sidecar_check(&healthy["readiness_checks"])["ok"], true);
+}
+
+fn run_user_plugins_command(home: &Path, args: &[&str]) {
+    let output = Command::new(gateway_bin())
+        .current_dir(home)
+        .env("HOME", home)
+        .env("XDG_CONFIG_HOME", home.join("xdg"))
+        .arg("plugins")
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{args:?}: {output:?}");
+}
+
+fn enable_untrusted_user_plugin(home: &Path, plugin_id: &str) {
+    let plugin_dir = home.join("plugins").join("acme");
+    write_dynamic_plugin_manifest(&plugin_dir, plugin_id);
+    approve_plugin_fixture(home, &plugin_dir, plugin_id);
+    run_user_plugins_command(home, &["add", "--user", plugin_dir.to_str().unwrap()]);
+    run_user_plugins_command(home, &["enable", plugin_id]);
+    clear_fixture_plugin_approval(home);
+}
+
+#[cfg(all(unix, feature = "__test-cli-port-override"))]
+#[test]
+fn cli_gateway_uses_configured_path_for_verified_workers() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let temp = tempfile::tempdir().unwrap();
+    let plugin_dir = temp.path().join("plugin");
+    let worker = plugin_dir.join("worker.sh");
+    let inherited = temp.path().join("inherited");
+    let configured = temp.path().join("configured tools");
+    let reconfigured = temp.path().join("replacement tools");
+    let marker = temp.path().join("helper-used");
+    let (logging_config, log_path) = write_jsonl_logging_config(temp.path());
+    let fixture = std::env::var_os("NEMO_RELAY_TEST_WORKER_PLUGIN")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../target/test-plugin-fixtures/debug/nemo-relay-worker-plugin-fixture")
+        });
+    assert!(
+        fixture.is_file(),
+        "worker fixture is missing; run `just build-test-plugin-fixtures`: {}",
+        fixture.display()
+    );
+    let script = br#"#!/bin/sh
+set -e
+relay-worker-path-test-helper > "$RELAY_PATH_TEST_MARKER"
+exec "$RELAY_PATH_TEST_WORKER"
+"#;
+    for directory in [&plugin_dir, &inherited, &configured, &reconfigured] {
+        std::fs::create_dir(directory).unwrap();
+    }
+    std::fs::write(&worker, script).unwrap();
+    std::fs::set_permissions(&worker, std::fs::Permissions::from_mode(0o700)).unwrap();
+    for (directory, label) in [
+        (&inherited, "inherited"),
+        (&configured, "configured"),
+        (&reconfigured, "reconfigured"),
+    ] {
+        let helper = directory.join("relay-worker-path-test-helper");
+        std::fs::write(&helper, format!("#!/bin/sh\nprintf '%s' '{label}'\n")).unwrap();
+        std::fs::set_permissions(helper, std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    let digest = Sha256::digest(script)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    let digest = format!("sha256:{digest}");
+    std::fs::write(
+        plugin_dir.join("relay-plugin.toml"),
+        format!(
+            r#"manifest_version = 1
+[plugin]
+id = "fixture_worker"
+kind = "worker"
+[compat]
+relay = ">=1.1.0,<2.0"
+worker_protocol = "nvidia.nemo.relay.worker.v1"
+[defaults]
+enabled = false
+[capabilities]
+items = ["plugin_worker"]
+[source]
+artifact = "worker.sh"
+[integrity]
+sha256 = "{digest}"
+[load]
+runtime = "command"
+entrypoint = "worker.sh"
+forward_env = ["PATH", "RELAY_PATH_TEST_MARKER", "RELAY_PATH_TEST_WORKER"]
+"#
+        ),
+    )
+    .unwrap();
+    let config = temp.path().join("config.toml");
+    std::fs::write(&config, "").unwrap();
+    let write_worker_path = |directory: &Path| {
+        std::fs::write(
+            temp.path().join("plugins.toml"),
+            format!(
+                r#"version = 1
+[plugins.policy.overrides."fixture_worker"]
+attestation = "integrity_only"
+artifact_sha256 = "{digest}"
+worker_path = [{}, {}]
+[[plugins.dynamic]]
+manifest = "plugin/relay-plugin.toml"
+"#,
+                toml_basic_string(temp.path().join("missing").to_str().unwrap()),
+                toml_basic_string(directory.to_str().unwrap())
+            ),
+        )
+        .unwrap();
+    };
+    write_worker_path(&configured);
+    let command = || {
+        let mut command = Command::new(gateway_bin());
+        command
+            .env_clear()
+            .current_dir(temp.path())
+            .arg("--config")
+            .arg(&config)
+            .env("HOME", temp.path())
+            .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+            .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1");
+        // Send profiles to the coverage runner without inheriting unrelated settings.
+        if let Some(profile_file) = std::env::var_os("LLVM_PROFILE_FILE") {
+            command.env("LLVM_PROFILE_FILE", profile_file);
+        }
+        command
+    };
+    let enable = command()
+        .args(["plugins", "enable", "fixture_worker"])
+        .output()
+        .unwrap();
+    assert!(enable.status.success(), "{enable:?}");
+
+    let fixture = fixture.canonicalize().unwrap();
+    let run_gateway = |expected: &str| {
+        let gateway = ChildGuard::new(
+            command()
+                .args(["--bind", "127.0.0.1:0", "--log-config-path"])
+                .arg(&logging_config)
+                .args(["gateway", "start"])
+                .env("PATH", &inherited)
+                .env("RELAY_PATH_TEST_MARKER", &marker)
+                .env("RELAY_PATH_TEST_WORKER", &fixture)
+                .stdout(Stdio::null())
+                .spawn()
+                .unwrap(),
+        );
+        let ready = wait_for_jsonl_event(&log_path, "server_listening", GATEWAY_READINESS_TIMEOUT);
+        assert_eq!(std::fs::read_to_string(&marker).unwrap(), expected);
+
+        // Shut down normally so the gateway can flush its coverage profile.
+        let address = ready["fields"]["address"].as_str().unwrap();
+        let stop = command()
+            .args(["--bind", address, "gateway", "stop"])
+            .output()
+            .unwrap();
+        assert!(stop.status.success(), "{stop:?}");
+        assert!(gateway.wait().success());
+    };
+    run_gateway("configured");
+
+    std::fs::remove_file(&log_path).unwrap();
+    write_worker_path(&reconfigured);
+    run_gateway("reconfigured");
+}
+
+#[test]
+fn cli_gateway_reports_a_required_plugin_startup_failure_beside_its_ready_file() {
+    let _implicit_config = ImplicitConfigEnvScope::without_test_hook();
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let plugin_id = "acme.untrusted";
+    enable_untrusted_user_plugin(home, plugin_id);
+    let start_gateway = |ready_file: &Path| {
+        wait_child_with_output_timeout(
+            Command::new(gateway_bin())
+                .current_dir(home)
+                .args(["--bind", "127.0.0.1:0", "--ready-file"])
+                .arg(ready_file)
+                .env("HOME", home)
+                .env("XDG_CONFIG_HOME", home.join("xdg"))
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap(),
+            Duration::from_secs(30),
+        )
+    };
+
+    let ready_file = home.join("gateway.ready.json");
+    let output = start_gateway(&ready_file);
+
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let message = stderr
+        .lines()
+        .find_map(|line| line.strip_prefix(&format!("- {plugin_id}: ")))
+        .unwrap_or_else(|| panic!("gateway named no failed plugin: {stderr}"));
+    let report: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(home.join("gateway.ready.json.failure.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        report,
+        serde_json::json!({
+            "kind": "required_plugins",
+            "plugins": [{ "id": plugin_id, "message": message }],
+        })
+    );
+    assert!(!ready_file.exists());
+
+    let occupied = home.join("occupied");
+    std::fs::write(&occupied, "").unwrap();
+    let output = start_gateway(&occupied.join("gateway.ready.json"));
+
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains(&format!("Warning: failed to create {}", occupied.display())),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains(&format!("- {plugin_id}: {message}")),
+        "{stderr}"
+    );
+}
+
+fn failed_mcp_launch_reason(home: &Path, bind: SocketAddr, plugin_id: &str) -> String {
+    let launcher = wait_child_with_output_timeout(
+        Command::new(gateway_bin())
+            .current_dir(home)
+            .args(["--bind", &bind.to_string(), "mcp"])
+            .env("HOME", home)
+            .env("XDG_CONFIG_HOME", home.join("xdg"))
+            .env("XDG_RUNTIME_DIR", home.join("runtime"))
+            .env("TMPDIR", home)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+        Duration::from_secs(30),
+    );
+
+    assert_eq!(launcher.status.code(), Some(1), "{launcher:?}");
+    let stderr = String::from_utf8_lossy(&launcher.stderr);
+    let (exit, reason) = stderr
+        .lines()
+        .last()
+        .and_then(|error| error.split_once("; gateway error: "))
+        .unwrap_or_else(|| panic!("launcher reported no gateway error: {stderr}"));
+    assert!(
+        exit.starts_with(&format!(
+            "launcher error: nemo-relay gateway exited before becoming ready at http://{bind}: "
+        )),
+        "{stderr}"
+    );
+    assert!(
+        reason.starts_with(&format!(
+            "required dynamic plugin startup preflight failed: {plugin_id}: "
+        )),
+        "{stderr}"
+    );
+    assert!(reason.contains("requires integrity.signature"), "{stderr}");
+    reason.to_owned()
+}
+
+fn startup_remediation(agent: &str) -> &'static str {
+    match agent {
+        "claude" => {
+            "fix the reported cause, then reconnect the nemo-relay MCP server from /mcp in Claude Code"
+        }
+        _ => "fix the reported cause, then restart the coding agent",
+    }
+}
+
+fn run_hook_with_model_route(
+    home: &Path,
+    bind: SocketAddr,
+    generation: &Path,
+    agent: &str,
+    event: &str,
+    policy: Option<&str>,
+    routed: bool,
+) -> Output {
+    let mut command = persistent_hook_command(
+        home,
+        bind,
+        generation,
+        ACTIVE_GENERATION_TOKEN,
+        agent,
+        policy,
+    );
+    if routed {
+        command.env("ANTHROPIC_BASE_URL", format!("http://{bind}"));
+    } else {
+        command.env_remove("ANTHROPIC_BASE_URL");
+    }
+    run_hook_event(&mut command, event)
+}
+
+fn assert_hooks_report_the_startup_failure(
+    home: &Path,
+    bind: SocketAddr,
+    generation: &Path,
+    reason: &str,
+) {
+    for (agent, event, policy, routed, exit_code) in [
+        ("claude", "SessionStart", None, true, 0),
+        ("claude", "PreToolUse", None, true, 2),
+        ("claude", "PreToolUse", Some("--fail-open"), true, 0),
+        ("claude", "UserPromptSubmit", None, false, 0),
+        ("claude", "UserPromptSubmit", Some("--fail-closed"), true, 2),
+        ("codex", "SessionStart", Some("--fail-closed"), true, 2),
+        ("codex", "UserPromptSubmit", None, true, 0),
+    ] {
+        let hook = run_hook_with_model_route(home, bind, generation, agent, event, policy, routed);
+        let case = format!("{agent} {event} {policy:?} routed={routed}");
+        assert_eq!(hook.status.code(), Some(exit_code), "{case}: {hook:?}");
+        assert!(hook.stdout.is_empty(), "{case}: {hook:?}");
+        let stderr = String::from_utf8_lossy(&hook.stderr);
+        assert!(
+            stderr.contains(&format!(
+                "nemo-relay hook forward failed: Relay gateway startup failed: {reason}; {}",
+                startup_remediation(agent)
+            )),
+            "{case}: {stderr}"
+        );
+    }
+}
+
+fn assert_claude_blocks_prompts_routed_to_the_failed_gateway(
+    home: &Path,
+    bind: SocketAddr,
+    generation: &Path,
+    reason: &str,
+) {
+    for policy in [None, Some("--fail-open")] {
+        let hook = run_hook_with_model_route(
+            home,
+            bind,
+            generation,
+            "claude",
+            "UserPromptSubmit",
+            policy,
+            true,
+        );
+        assert_eq!(hook.status.code(), Some(0), "{policy:?}: {hook:?}");
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&hook.stdout).ok(),
+            Some(serde_json::json!({
+                "decision": "block",
+                "reason": format!(
+                    "Relay gateway startup failed: {reason}; {}",
+                    startup_remediation("claude")
+                ),
+            })),
+            "{policy:?}: {hook:?}"
+        );
+        let stderr = String::from_utf8_lossy(&hook.stderr);
+        assert!(
+            !stderr.contains("nemo-relay hook forward failed"),
+            "{policy:?}: {stderr}"
+        );
+    }
+}
+
+fn assert_doctor_reports_the_startup_failure(home: &Path, plugin_id: &str, reason: &str) {
+    let doctor_failure = format!("gateway startup failed: {reason}");
+    let report = integration_doctor_report(home, &["--plugin", "claude-code", "--json"]);
+    assert_eq!(report["checks"]["sidecar_health"], "startup_failed");
+    let failure = &report["checks"]["sidecar_startup_failure"];
+    assert_eq!(failure["kind"], "required_plugins");
+    assert_eq!(failure["plugins"].as_array().unwrap().len(), 1);
+    assert_eq!(failure["plugins"][0]["id"], plugin_id);
+    let check = sidecar_check(&report["readiness_checks"]);
+    assert_eq!(check["ok"], false);
+    assert_eq!(check["details"], doctor_failure.as_str());
+
+    let output = run_integration_doctor(home, &["--plugin", "claude-code"]);
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        text.contains(&format!("Sidecar health: failed ({doctor_failure})")),
+        "{text}"
+    );
+
+    let report = integration_doctor_report(home, &["--json"]);
+    let host_plugins = report["host_plugins"].as_array().unwrap();
+    assert_eq!(host_plugins.len(), 2);
+    for plugin in host_plugins {
+        let check = sidecar_check(&plugin["checks"]);
+        assert_eq!(check["ok"], false, "{plugin}");
+        assert_eq!(check["details"], doctor_failure.as_str(), "{plugin}");
+    }
+    let output = run_integration_doctor(home, &[]);
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(text.contains(&doctor_failure), "{text}");
+}
+
+fn assert_hook_reports_an_unreadable_startup_failure(
+    home: &Path,
+    bind: SocketAddr,
+    generation: &Path,
+) {
+    let records = find_runtime_files_matching(home, "gateway-", ".starting");
+    assert_eq!(records.len(), 1, "{records:?}");
+    std::fs::write(&records[0], "{").unwrap();
+    let hook = run_persistent_hook_event(
+        home,
+        bind,
+        generation,
+        ACTIVE_GENERATION_TOKEN,
+        "claude",
+        "PreToolUse",
+        None,
+    );
+    assert_eq!(hook.status.code(), Some(2), "{hook:?}");
+    let stderr = String::from_utf8_lossy(&hook.stderr);
+    assert!(
+        stderr.contains(&format!(
+            "failed to parse gateway startup failure {}",
+            records[0].display()
+        )),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn cli_required_plugin_startup_failure_reaches_the_launcher_hooks_and_doctor() {
+    let _implicit_config = ImplicitConfigEnvScope::without_test_hook();
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let plugin_id = "acme.untrusted";
+    enable_untrusted_user_plugin(home, plugin_id);
+    let probe = TcpListener::bind("127.0.0.1:0").unwrap();
+    let bind = probe.local_addr().unwrap();
+    drop(probe);
+    write_doctor_integration_fixtures(home, bind);
+    let generation = write_active_generation(home);
+
+    let reason = failed_mcp_launch_reason(home, bind, plugin_id);
+    assert_hooks_report_the_startup_failure(home, bind, &generation, &reason);
+    assert_claude_blocks_prompts_routed_to_the_failed_gateway(home, bind, &generation, &reason);
+    assert_doctor_reports_the_startup_failure(home, plugin_id, &reason);
+    assert_hook_reports_an_unreadable_startup_failure(home, bind, &generation);
+
+    run_user_plugins_command(home, &["disable", plugin_id]);
+    let claude_json = ["--plugin", "claude-code", "--json"];
+    let (mut mcp, stdin) = start_mcp_client_with_idle_timeout(home, bind, "30");
+    let owner = wait_for_owned_sidecar(home, None);
+    let healthy = integration_doctor_report(home, &claude_json);
+    drop(stdin);
+    let mcp_exit = wait_child(&mut mcp);
+    stop_owned_sidecar(&owner);
+    wait_for_port_closed(bind);
+    let idle = integration_doctor_report(home, &claude_json);
+
+    assert!(mcp_exit.success());
+    assert_eq!(healthy["checks"]["sidecar_health"], "running");
+    assert_eq!(idle["checks"]["sidecar_health"], "not_running_mcp_start");
+    assert_eq!(sidecar_check(&idle["readiness_checks"])["ok"], true);
+    assert!(idle["checks"].get("sidecar_startup_failure").is_none());
+    let records = find_runtime_files_matching(home, "gateway-", ".starting");
+    assert_eq!(records.len(), 1, "{records:?}");
+    assert_eq!(std::fs::read_to_string(&records[0]).unwrap(), "");
+}
+
+fn bound_relay_command(home: &Path, bind: SocketAddr) -> Command {
+    let mut relay = Command::new(gateway_bin());
+    relay
+        .current_dir(home)
+        .args(["--bind", &bind.to_string()])
+        .env("HOME", home)
+        .env("XDG_CONFIG_HOME", home.join("xdg"))
+        .env("XDG_RUNTIME_DIR", home.join("runtime"))
+        .env("TMPDIR", home);
+    relay
+}
+
+#[test]
+fn cli_gateway_start_clears_the_startup_failure_of_a_failed_mcp_launch() {
+    let _implicit_config = ImplicitConfigEnvScope::without_test_hook();
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let plugin_id = "acme.untrusted";
+    enable_untrusted_user_plugin(home, plugin_id);
+    let probe = TcpListener::bind("127.0.0.1:0").unwrap();
+    let bind = probe.local_addr().unwrap();
+    drop(probe);
+    write_doctor_integration_fixtures(home, bind);
+    failed_mcp_launch_reason(home, bind, plugin_id);
+    let records = find_runtime_files_matching(home, "gateway-", ".starting");
+    assert_eq!(records.len(), 1, "{records:?}");
+    assert_ne!(std::fs::read_to_string(&records[0]).unwrap(), "");
+    run_user_plugins_command(home, &["disable", plugin_id]);
+
+    let gateway = ChildGuard::new(
+        bound_relay_command(home, bind)
+            .args(["gateway", "start"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    wait_for_port_open(bind);
+    let health = relay_health(bind);
+    let record = std::fs::read_to_string(&records[0]).unwrap();
+    let stop = bound_relay_command(home, bind)
+        .args(["gateway", "stop"])
+        .output()
+        .unwrap();
+    gateway.wait();
+    let stopped = integration_doctor_report(home, &["--plugin", "codex", "--json"]);
+
+    assert_eq!(health["service"], "nemo-relay");
+    assert_eq!(record, "");
+    assert!(stop.status.success(), "{stop:?}");
+    assert_eq!(stopped["checks"]["sidecar_health"], "not_running_mcp_start");
+    assert!(stopped["checks"].get("sidecar_startup_failure").is_none());
+}
+
+#[test]
+fn cli_gateway_start_serves_and_warns_when_its_startup_failure_record_cannot_be_cleared() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let probe = TcpListener::bind("127.0.0.1:0").unwrap();
+    let bind = probe.local_addr().unwrap();
+    drop(probe);
+    let record = home
+        .join("xdg/nemo-relay/bootstrap")
+        .join(format!("gateway-127.0.0.1-{}.starting", bind.port()));
+    std::fs::create_dir_all(&record).unwrap();
+    let (config_path, log_path) = write_jsonl_logging_config(home);
+
+    let gateway = ChildGuard::new(
+        bound_relay_command(home, bind)
+            .arg("--log-config-path")
+            .arg(&config_path)
+            .args(["gateway", "start"])
+            .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    wait_for_port_open(bind);
+    let health = relay_health(bind);
+    // Forced shutdown (the Windows default) cannot flush buffered file logs.
+    let warning = wait_for_jsonl_event(
+        &log_path,
+        "startup_failure_clear_failed",
+        SIDECAR_PUBLICATION_TIMEOUT,
+    );
+    let stop = bound_relay_command(home, bind)
+        .args(["gateway", "stop", "--force"])
+        .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1")
+        .output()
+        .unwrap();
+    gateway.wait();
+
+    assert_eq!(health["service"], "nemo-relay");
+    assert!(stop.status.success(), "{stop:?}");
+    assert_eq!(warning["level"], "warn");
+}
+
+fn write_gateway_startup_failure(record: &Path, message: &str) -> std::io::Result<()> {
+    std::fs::write(
+        record,
+        serde_json::json!({ "kind": "gateway", "message": message }).to_string(),
+    )
+}
+
+#[test]
+fn cli_hook_reports_the_startup_failure_recorded_during_its_retry() {
+    warm_gateway_binary();
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let generation = write_active_generation(home);
+    let bootstrap = home.join("xdg/nemo-relay/bootstrap");
+    write_test_tls_identity(&bootstrap);
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let bind = listener.local_addr().unwrap();
+    let record = bootstrap.join(format!("gateway-127.0.0.1-{}.starting", bind.port()));
+    write_gateway_startup_failure(&record, "first cause").unwrap();
+    let stopped = Arc::new(AtomicBool::new(false));
+    let server_stopped = stopped.clone();
+    let server = thread::spawn(move || -> Result<Vec<String>, String> {
+        let mut requests = Vec::new();
+        loop {
+            let mut stream = match accept_bootstrap_connection(&listener, &server_stopped) {
+                Err(_) if server_stopped.load(Ordering::Relaxed) => return Ok(requests),
+                accepted => accepted?,
+            };
+            let attempt = requests.len() + 1;
+            stream
+                .set_nonblocking(false)
+                .and_then(|()| stream.set_read_timeout(Some(Duration::from_secs(2))))
+                .map_err(|error| format!("attempt {attempt} setup failed: {error}"))?;
+            requests.push(read_http_request(&mut stream));
+            if attempt == 2 {
+                write_gateway_startup_failure(&record, "second cause")
+                    .map_err(|error| format!("attempt {attempt} record write failed: {error}"))?;
+            }
+            stream
+                .write_all(
+                    b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                )
+                .map_err(|error| format!("attempt {attempt} response failed: {error}"))?;
+        }
+    });
+
+    let hook = run_persistent_hook_event(
+        home,
+        bind,
+        &generation,
+        ACTIVE_GENERATION_TOKEN,
+        "claude",
+        "PreToolUse",
+        None,
+    );
+    stopped.store(true, Ordering::Relaxed);
+    let requests = server.join().unwrap();
+
+    assert_eq!(hook.status.code(), Some(2), "{hook:?}");
+    let stderr = String::from_utf8_lossy(&hook.stderr);
+    assert!(
+        stderr.contains(&format!(
+            "Relay gateway startup failed: second cause; {}",
+            startup_remediation("claude")
+        )),
+        "{stderr}"
+    );
+    assert_eq!(requests.as_ref().map(Vec::len), Ok(3), "{requests:#?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn cli_claude_hook_prints_its_prompt_block_while_stderr_is_stalled() {
+    use std::os::fd::OwnedFd;
+    use std::os::unix::net::UnixStream;
+
+    warm_gateway_binary();
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let generation = write_active_generation(home);
+    let probe = TcpListener::bind("127.0.0.1:0").unwrap();
+    let bind = probe.local_addr().unwrap();
+    drop(probe);
+    let bootstrap = home.join("xdg/nemo-relay/bootstrap");
+    std::fs::create_dir_all(&bootstrap).unwrap();
+    let record = bootstrap.join(format!("gateway-127.0.0.1-{}.starting", bind.port()));
+    write_gateway_startup_failure(&record, "stalled cause").unwrap();
+    let (mut stderr, mut stalled) = UnixStream::pair().unwrap();
+    stalled.set_nonblocking(true).unwrap();
+    let mut filled = 0;
+    for chunk in [&[0_u8; 4096][..], &[0_u8; 1][..]] {
+        loop {
+            match stalled.write(chunk) {
+                Ok(written) => filled += written,
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
+                Err(error) => panic!("hook stderr could not be filled: {error}"),
+            }
+        }
+    }
+    stalled.set_nonblocking(false).unwrap();
+    stderr
+        .set_read_timeout(Some(Duration::from_secs(CHILD_PROCESS_TIMEOUT_SECONDS)))
+        .unwrap();
+    let mut hook = ChildGuard::new(
+        persistent_hook_command(
+            home,
+            bind,
+            &generation,
+            ACTIVE_GENERATION_TOKEN,
+            "claude",
+            None,
+        )
+        .env("ANTHROPIC_BASE_URL", format!("http://{bind}"))
+        // Exercise startup logging before the hook reads stdin, independent of host policy.
+        .env("NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR", home.join("system"))
+        .env_remove("NEMO_RELAY_LOG_CONFIG_PATH")
+        .env("NEMO_RELAY_LOG", "info")
+        .env("NEMO_RELAY_LOG_STDERR", "true")
+        .env("NEMO_RELAY_LOG_STDERR_FORMAT", "human")
+        .stderr(Stdio::from(OwnedFd::from(stalled)))
+        .spawn()
+        .unwrap(),
+    );
+    hook.child_mut()
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(br#"{"session_id":"hook-session","hook_event_name":"UserPromptSubmit"}"#)
+        .unwrap();
+    let mut stdout = BufReader::new(hook.child_mut().stdout.take().unwrap());
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || {
+        let mut line = String::new();
+        let _ = sender.send(stdout.read_line(&mut line).map(|_| line));
+    });
+
+    let decision = receiver.recv_timeout(Duration::from_secs(CHILD_PROCESS_TIMEOUT_SECONDS));
+    let stalled_after_decision = hook.child_mut().try_wait().unwrap().is_none();
+    let mut logged = Vec::with_capacity(filled);
+    stderr.read_to_end(&mut logged).unwrap();
+    let status = hook.wait();
+
+    assert_eq!(
+        decision
+            .ok()
+            .and_then(Result::ok)
+            .and_then(|line| serde_json::from_str::<serde_json::Value>(&line).ok()),
+        Some(serde_json::json!({
+            "decision": "block",
+            "reason": format!(
+                "Relay gateway startup failed: stalled cause; {}",
+                startup_remediation("claude")
+            ),
+        }))
+    );
+    assert!(stalled_after_decision);
+    let logged = String::from_utf8_lossy(&logged[filled..]);
+    assert!(logged.contains("logging_initialized"), "{logged}");
+    assert!(logged.contains("mode=prompt_blocked"), "{logged}");
+    assert_eq!(status.code(), Some(0));
 }
 
 #[test]
@@ -5301,6 +7013,95 @@ command = "codex exec"
 }
 
 #[test]
+fn invocation_diagnostic_cli_warns_with_default_logging() {
+    for command in [
+        vec!["run", "--agent", "claude", "--dry-run"],
+        vec!["claude", "--dry-run"],
+        vec!["run", "--agent", "claude", "--dry-run", "--print"],
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let output = Command::new(gateway_bin())
+            .current_dir(temp.path())
+            .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+            .env("HOME", temp.path())
+            .env(
+                "NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR",
+                temp.path().join("system"),
+            )
+            .env_remove("NEMO_RELAY_LOG")
+            .env_remove("NEMO_RELAY_LOG_CONFIG_PATH")
+            .env_remove("NEMO_RELAY_LOG_STDERR")
+            .env_remove("NEMO_RELAY_LOG_STDERR_FORMAT")
+            .args(&command)
+            .args(["--", "/opt/bin/claude-code.exe", "-p", "synthetic prompt"])
+            .output()
+            .unwrap();
+
+        assert!(output.status.success(), "{command:?}: {output:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(!stderr.contains("/opt/bin/claude-code.exe"), "{stderr}");
+        assert!(!stderr.contains("synthetic prompt"), "{stderr}");
+
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let warnings: Vec<_> = stdout
+            .lines()
+            .filter(|line| line.starts_with("warning = "))
+            .collect();
+        assert_eq!(
+            warnings,
+            [
+                "warning = Possible duplicate agent executable after `--`; remove the repeated executable"
+            ],
+            "{command:?}: {stdout}"
+        );
+        let argv = stdout
+            .lines()
+            .find(|line| line.starts_with("argv = "))
+            .expect("dry run should print the resolved argv");
+        assert!(
+            argv.contains("/opt/bin/claude-code.exe -p synthetic prompt"),
+            "{argv}"
+        );
+        assert!(!temp.path().join("xdg/nemo-relay/config.toml").exists());
+    }
+}
+
+#[test]
+fn invocation_diagnostic_cli_keeps_stdout_empty_when_dry_run_cannot_build_plan() {
+    let temp = tempfile::tempdir().unwrap();
+    let output = Command::new(gateway_bin())
+        .current_dir(temp.path())
+        .env("HOME", temp.path())
+        .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+        .env(
+            "NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR",
+            temp.path().join("system"),
+        )
+        .env("PI_CODING_AGENT_DIR", temp.path().join("pi"))
+        .env_remove("NEMO_RELAY_PI_EXTENSION")
+        .env_remove("NEMO_RELAY_LOG_CONFIG_PATH")
+        .args(["--log-level", "warn", "pi", "--dry-run", "--", "pi"])
+        .output()
+        .unwrap();
+
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("could not locate the NeMo Relay pi extension"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("possible_duplicate_agent_executable"),
+        "{stderr}"
+    );
+    assert!(
+        output.stdout.is_empty(),
+        "{:?}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+}
+
+#[test]
 fn invocation_diagnostic_cli_warns_during_dry_run_without_rewriting_the_plan() {
     let temp = tempfile::tempdir().unwrap();
     let (logging_config, log_path) = write_jsonl_logging_config(temp.path());
@@ -5344,6 +7145,10 @@ anthropic_base_url = "http://127.0.0.1:1"
     );
     assert!(!stderr.contains("/opt/bin/claude-code.exe"));
     assert!(!stderr.contains("synthetic prompt"));
+    for line in stderr.lines() {
+        serde_json::from_str::<serde_json::Value>(line)
+            .expect("stderr logging should remain valid JSONL");
+    }
 
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(
@@ -5529,10 +7334,11 @@ command = "nemo-relay-test-agent-that-does-not-exist"
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        !stderr.contains("possible_duplicate_agent_executable"),
+        !stderr.contains("Possible duplicate agent executable"),
         "{stderr}"
     );
     assert!(stderr.contains("error_kind=io"), "{stderr}");
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("warning = "));
 }
 
 #[test]
@@ -5570,9 +7376,10 @@ anthropic_base_url = "http://127.0.0.1:1"
     assert!(output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        !stderr.contains("possible_duplicate_agent_executable"),
+        !stderr.contains("Possible duplicate agent executable"),
         "{stderr}"
     );
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("warning = "));
 }
 
 #[test]
@@ -5713,6 +7520,7 @@ mode = "append"
         .env("NEMO_RELAY_GATEWAY_BIND", "127.0.0.1:0")
         .env("NEMO_RELAY_OPENAI_BASE_URL", "https://env-openai")
         .env("NEMO_RELAY_ANTHROPIC_BASE_URL", "https://env-anthropic")
+        .env("NEMO_RELAY_GEMINI_BASE_URL", "https://env-gemini")
         .env("NEMO_RELAY_MAX_HOOK_PAYLOAD_BYTES", "444")
         .env("NEMO_RELAY_MAX_PASSTHROUGH_BODY_BYTES", "555")
         .env("NEMO_RELAY_PLUGIN_CONFIG_PATH", &plugin_config)
@@ -5724,6 +7532,7 @@ mode = "append"
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("openai_base_url = https://env-openai"));
     assert!(stdout.contains("anthropic_base_url = https://env-anthropic"));
+    assert!(stdout.contains("gemini_base_url = https://env-gemini"));
     assert!(stdout.contains("max_hook_payload_bytes = 444"));
     assert!(stdout.contains("max_passthrough_body_bytes = 555"));
     assert!(!stdout.contains("atif_dir"));

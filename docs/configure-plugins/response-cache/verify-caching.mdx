@@ -17,7 +17,7 @@ service or API key is needed.
 
 Before you start, complete these tasks:
 
-- Install Relay `1.0.0` and Response Cache plugin `1.0.0` with the
+- Install Relay `1.1.0` and Response Cache plugin `1.0.0` with the
   [setup guide](/configure-plugins/response-cache/about).
 - Create and activate a virtual environment with Python 3.11 or later.
 - Use Linux or macOS for the optional offline replay test.
@@ -36,7 +36,7 @@ different app configuration does not remove the system settings.
    ```bash
    mkdir relay-cache-check
    cd relay-cache-check
-   python -m pip install "nemo-relay==1.0.0"
+   python -m pip install "nemo-relay==1.1.0"
    ```
 
 2. Save the following script as `verify_cache.py`. It checks that the native
@@ -53,8 +53,9 @@ different app configuration does not remove the system settings.
    tool-policy, or `record_replay` tables. Keep all `[plugins.dynamic.config]`
    tables after the cache entry's `manifest` line and before another
    `[[plugins.dynamic]]` entry.
-3. Merge the trust and Observability settings into the same file. If Observability
-   is already configured, update that component instead of adding it again.
+3. Keep the trust settings saved by the installer. Add the Observability
+   settings to the same file. If you already have an Observability component,
+   update it.
 
    <Code src="_code/verification.toml" language="toml" title="Cache and event-log settings" />
 

@@ -62,10 +62,11 @@ pub(crate) enum GatewayRouteKind {
     AnthropicMessages,
     AnthropicCountTokens,
     AnthropicModels,
+    GeminiGenerateContent,
 }
 
 impl GatewayRouteKind {
-    pub(crate) const ALL: [Self; 14] = [
+    pub(crate) const ALL: [Self; 15] = [
         Self::OpenAiResponses,
         Self::OpenAiChatCompletions,
         Self::OpenAiResponsesCompact,
@@ -80,6 +81,7 @@ impl GatewayRouteKind {
         Self::AnthropicMessages,
         Self::AnthropicCountTokens,
         Self::AnthropicModels,
+        Self::GeminiGenerateContent,
     ];
 
     pub(crate) const fn name(self) -> &'static str {
@@ -98,6 +100,7 @@ impl GatewayRouteKind {
             Self::AnthropicMessages => "anthropic.messages",
             Self::AnthropicCountTokens => "anthropic.count_tokens",
             Self::AnthropicModels => "anthropic.models",
+            Self::GeminiGenerateContent => "gemini.generate_content",
         }
     }
 
@@ -587,6 +590,8 @@ fn provider_request_extractor(route: GatewayRouteKind) -> &'static dyn ProviderR
         GatewayRouteKind::AnthropicCountTokens | GatewayRouteKind::AnthropicModels => {
             &ANTHROPIC_COUNT_TOKENS_REQUEST_EXTRACTOR
         }
+        // Gemini requests carry no agent-specific session fields, so only the generic headers apply.
+        GatewayRouteKind::GeminiGenerateContent => &OPENAI_MODELS_REQUEST_EXTRACTOR,
     }
 }
 

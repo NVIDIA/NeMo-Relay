@@ -81,7 +81,7 @@ pub fn register_local_llm_edits(
                             return None;
                         }
                         let baseline =
-                            normalized_request_document(codec.as_ref(), &request, |_| true)?;
+                            normalized_request_document(codec.as_ref(), &request, |_| true).ok()?;
                         let sanitized =
                             sanitized_document(&detect, LocalDocument::Request, &baseline).await?;
                         capability
@@ -123,7 +123,8 @@ pub fn register_local_llm_edits(
                             return None;
                         }
                         let baseline =
-                            normalized_response_document(codec.as_ref(), &payload, |_| true)?;
+                            normalized_response_document(codec.as_ref(), &payload, |_| true)
+                                .ok()?;
                         let sanitized =
                             sanitized_document(&detect, LocalDocument::Response, &baseline).await?;
                         let edited = capability

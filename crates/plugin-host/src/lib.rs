@@ -72,14 +72,24 @@ pub use nemo_relay_plugin::component::{
 mod builtins;
 pub use builtins::initialize_runtime;
 mod initialization;
-pub use initialization::{initialize_exact, initialize_with_verified_specs};
+pub use initialization::{
+    VerifiedWorkerSnapshot, WorkerSnapshotVerifier, initialize_exact,
+    initialize_with_verified_specs, initialize_with_worker_snapshot_verifiers,
+    initialize_with_worker_snapshots,
+};
 pub mod composition;
 pub mod dynamic;
 /// Exporter constructors bound to the shared execution runtime.
 pub mod exporter;
+/// The CLI and embedded hosts use this module to check worker environments.
+#[doc(hidden)]
+pub mod managed_environment;
 mod observability_runtime;
 /// Resource collection and supervised-process integration.
 pub mod resource_metrics;
+#[cfg(windows)]
+#[doc(hidden)]
+pub mod windows_security;
 pub use dynamic::*;
 
 type PluginMap = HashMap<String, RegisteredPlugin>;
@@ -2341,6 +2351,15 @@ pub fn user_config_dir() -> Option<PathBuf> {
 }
 
 pub(crate) fn clear_plugin_configuration_for_host(owner_id: u64) -> PluginHostClearOutcome {
+    if nemo_relay_runtime::api::runtime::subscriber_dispatcher::in_dispatcher_callback() {
+        return PluginHostClearOutcome {
+            result: Err(PluginError::Conflict(
+                "close the plugin host outside the subscriber callback".into(),
+            )),
+            callbacks_cleared: false,
+            report: None,
+        };
+    }
     if let Err(error) = verify_plugin_host_owner(owner_id) {
         return PluginHostClearOutcome {
             result: Err(error),
@@ -2358,6 +2377,10 @@ pub(crate) struct PluginHostClearOutcome {
 }
 
 fn clear_plugin_configuration_inner() -> PluginHostClearOutcome {
+    #[cfg(test)]
+    if let Some(started) = test_support::TEARDOWN_FLUSH_STARTED.take() {
+        let _ = started.send(());
+    }
     let flush_error =
         nemo_relay_runtime::api::runtime::subscriber_dispatcher::flush_queued_subscribers()
             .err()

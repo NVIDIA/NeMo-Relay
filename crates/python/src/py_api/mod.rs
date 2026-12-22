@@ -55,8 +55,9 @@ use tokio_stream::StreamExt;
 use uuid::Uuid;
 
 use crate::convert::{
-    flow_error_to_py_err, invalid_argument_to_py_err, json_to_py, opt_py_to_json,
-    opt_py_to_timestamp, py_application_execution_context, py_to_json, py_tool_arguments_to_json,
+    flow_error_to_py_err, flow_error_to_py_err_with_tool, invalid_argument_to_py_err, json_to_py,
+    opt_py_to_json, opt_py_to_timestamp, py_application_execution_context, py_to_json,
+    py_tool_arguments_to_json,
 };
 use crate::py_attach::{attach, ensure_native_delivery, try_attach};
 use crate::py_callable;
@@ -1089,7 +1090,7 @@ fn tool_call_end(
 /// execution intercepts → the supplied function → sanitize-response
 /// guardrails (for the emitted ``End`` event payload), then returns the final
 /// result. On rejection, only a standalone ``Mark`` event is emitted (no
-/// ``Start``/``End`` pair) and ``GuardrailRejected`` is raised.
+/// ``Start``/``End`` pair) and ``GuardrailRejectedError`` is raised.
 ///
 /// Args:
 ///     name: Tool name.
@@ -1205,6 +1206,8 @@ fn tool_call_execute_with_interruption<'py>(
     let exec_fn = py_callable::wrap_py_tool_exec_fn(func);
     let default_fn: ToolExecutionNextFn = Arc::new(move |args| exec_fn(args));
     let parent_handle = handle.map(|h| h.inner).unwrap_or_else(task_scope_top);
+    let rejected_tool_name = name.clone();
+    let rejected_tool_call_id = tool_call_id.clone();
 
     let scope_stack = current_scope_stack_handle();
     let publication_context = py_callable::capture_python_publication_context();
@@ -1231,7 +1234,13 @@ fn tool_call_execute_with_interruption<'py>(
                         is_interruption,
                     )
                     .await
-                    .map_err(flow_error_to_py_err)?;
+                    .map_err(|error| {
+                        flow_error_to_py_err_with_tool(
+                            error,
+                            Some(&rejected_tool_name),
+                            rejected_tool_call_id.as_deref(),
+                        )
+                    })?;
                     attach(|py| {
                         Py::new(py, PyToolExecutionResult::from_inner(py, result)?)
                             .map(Py::into_any)
@@ -1395,7 +1404,7 @@ fn llm_call_end(
 /// execution intercepts → the supplied function → sanitize-response
 /// guardrails (for the emitted ``End`` event payload), then returns the final
 /// response. On rejection, only a standalone ``Mark`` event is emitted (no
-/// ``Start``/``End`` pair) and ``GuardrailRejected`` is raised.
+/// ``Start``/``End`` pair) and ``GuardrailRejectedError`` is raised.
 ///
 /// Args:
 ///     name: Model/provider name.
@@ -1760,16 +1769,27 @@ py_guardrail_tool_api!(
 ///
 /// Callback: ``(tool_name: str, args: Any) -> Optional[str]``.
 /// Return ``None`` to allow execution, or a rejection reason string to block it.
+///
+/// ``metadata`` is an optional JSON object added to the metadata of every
+/// guardrail scope this guardrail emits.
 #[pyfunction]
+#[pyo3(signature = (name, priority, guardrail, *, metadata = None))]
 fn register_tool_conditional_execution_guardrail(
     name: &str,
     priority: i32,
     guardrail: Py<PyAny>,
+    metadata: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<()> {
-    core_registry_api::register_tool_conditional_execution_guardrail(
+    // Report invalid metadata as ValueError, and keep the existing
+    // exception mapping for every other registration failure.
+    let metadata =
+        core_registry_api::validate_conditional_guardrail_metadata(opt_py_to_json(metadata)?)
+            .map_err(invalid_argument_to_py_err)?;
+    core_registry_api::register_tool_conditional_execution_guardrail_with_metadata(
         name,
         priority,
         py_callable::wrap_py_tool_conditional_fn(guardrail),
+        metadata,
     )
     .map_err(flow_error_to_py_err)
 }
@@ -1902,16 +1922,27 @@ fn deregister_llm_sanitize_response_guardrail(name: &str) -> PyResult<bool> {
 ///
 /// Callback: ``(request: LlmRequest) -> Optional[str]``.
 /// Return ``None`` to allow execution, or a rejection reason string to block it.
+///
+/// ``metadata`` is an optional JSON object added to the metadata of every
+/// guardrail scope this guardrail emits.
 #[pyfunction]
+#[pyo3(signature = (name, priority, guardrail, *, metadata = None))]
 fn register_llm_conditional_execution_guardrail(
     name: &str,
     priority: i32,
     guardrail: Py<PyAny>,
+    metadata: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<()> {
-    core_registry_api::register_llm_conditional_execution_guardrail(
+    // Report invalid metadata as ValueError, and keep the existing
+    // exception mapping for every other registration failure.
+    let metadata =
+        core_registry_api::validate_conditional_guardrail_metadata(opt_py_to_json(metadata)?)
+            .map_err(invalid_argument_to_py_err)?;
+    core_registry_api::register_llm_conditional_execution_guardrail_with_metadata(
         name,
         priority,
         py_callable::wrap_py_llm_conditional_fn(guardrail),
+        metadata,
     )
     .map_err(flow_error_to_py_err)
 }
@@ -2035,7 +2066,8 @@ fn tool_request_intercepts<'py>(
 
 /// Run the registered tool conditional execution guardrail chain.
 ///
-/// Raises ``RuntimeError`` with the rejection reason if any guardrail rejects.
+/// Raises ``GuardrailRejectedError`` (a ``RuntimeError`` subclass) with the
+/// rejection reason if any guardrail rejects.
 ///
 /// Args:
 ///     name: Tool name.
@@ -2085,7 +2117,8 @@ fn llm_request_intercepts<'py>(
 
 /// Run the registered LLM conditional execution guardrail chain.
 ///
-/// Raises ``RuntimeError`` with the rejection reason if any guardrail rejects.
+/// Raises ``GuardrailRejectedError`` (a ``RuntimeError`` subclass) with the
+/// rejection reason if any guardrail rejects.
 ///
 /// Args:
 ///     request: An ``LlmRequest`` object.
@@ -2278,19 +2311,30 @@ py_scope_local_guardrail_tool_api!(
 );
 
 /// Register a scope-local tool conditional-execution guardrail.
+///
+/// ``metadata`` is an optional JSON object added to the metadata of every
+/// guardrail scope this guardrail emits.
 #[pyfunction]
+#[pyo3(signature = (scope_uuid, name, priority, guardrail, *, metadata = None))]
 fn scope_register_tool_conditional_execution_guardrail(
     scope_uuid: &str,
     name: &str,
     priority: i32,
     guardrail: Py<PyAny>,
+    metadata: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<()> {
     let uuid = parse_uuid(scope_uuid)?;
-    core_registry_api::scope_register_tool_conditional_execution_guardrail(
+    // Report invalid metadata as ValueError, and keep the existing
+    // exception mapping for every other registration failure.
+    let metadata =
+        core_registry_api::validate_conditional_guardrail_metadata(opt_py_to_json(metadata)?)
+            .map_err(invalid_argument_to_py_err)?;
+    core_registry_api::scope_register_tool_conditional_execution_guardrail_with_metadata(
         &uuid,
         name,
         priority,
         py_callable::wrap_py_tool_conditional_fn(guardrail),
+        metadata,
     )
     .map_err(flow_error_to_py_err)
 }
@@ -2431,19 +2475,30 @@ fn scope_deregister_llm_sanitize_response_guardrail(
 }
 
 /// Register a scope-local LLM conditional-execution guardrail.
+///
+/// ``metadata`` is an optional JSON object added to the metadata of every
+/// guardrail scope this guardrail emits.
 #[pyfunction]
+#[pyo3(signature = (scope_uuid, name, priority, guardrail, *, metadata = None))]
 fn scope_register_llm_conditional_execution_guardrail(
     scope_uuid: &str,
     name: &str,
     priority: i32,
     guardrail: Py<PyAny>,
+    metadata: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<()> {
     let uuid = parse_uuid(scope_uuid)?;
-    core_registry_api::scope_register_llm_conditional_execution_guardrail(
+    // Report invalid metadata as ValueError, and keep the existing
+    // exception mapping for every other registration failure.
+    let metadata =
+        core_registry_api::validate_conditional_guardrail_metadata(opt_py_to_json(metadata)?)
+            .map_err(invalid_argument_to_py_err)?;
+    core_registry_api::scope_register_llm_conditional_execution_guardrail_with_metadata(
         &uuid,
         name,
         priority,
         py_callable::wrap_py_llm_conditional_fn(guardrail),
+        metadata,
     )
     .map_err(flow_error_to_py_err)
 }

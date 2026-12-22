@@ -1181,6 +1181,83 @@ fn ndjson_endpoint_worker_streams_events_flushes_and_closes() {
     server.join().unwrap();
 }
 
+/// A collector restart ends the upload. Events sent while the collector is away are lost and
+/// counted, and the first event after it returns goes out on a new upload.
+#[test]
+fn ndjson_opens_a_new_upload_after_the_last_one_ended() {
+    enable_operational_logs();
+    let directory = tempfile::tempdir().unwrap();
+    let token = directory.path().join("token");
+    fs::write(&token, "Bearer initial").unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let server = std::thread::spawn(move || {
+        for lost in ["first", "second"] {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                .unwrap();
+            read_until_contains(&mut stream, &format!("{{\"kind\":\"{lost}\"}}"));
+        }
+        let (mut stream, _) = listener.accept().unwrap();
+        stream
+            .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .unwrap();
+        let request = read_http_request_parts(&mut stream);
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            .unwrap();
+        request
+    });
+
+    let endpoint = validate_endpoint_config(AtofEndpointConfig {
+        header_file: std::collections::HashMap::from([(
+            "authorization".into(),
+            token.to_string_lossy().into_owned(),
+        )]),
+        ..AtofEndpointConfig::new(url, AtofEndpointTransport::Ndjson).with_timeout_millis(5_000)
+    })
+    .unwrap();
+    let (diagnostics, recorder) = test_endpoint_diagnostics(AtofEndpointTransport::Ndjson);
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let worker = std::thread::spawn(move || run_endpoint_worker(0, endpoint, rx, diagnostics));
+
+    for (event, lost) in [("first", 1), ("second", 2)] {
+        tx.send(EndpointMessage::Event(format!("{{\"kind\":\"{event}\"}}")))
+            .unwrap();
+        wait_for_diagnostic_count(&recorder, "atof.stream_delivery_failed", lost);
+    }
+    // A header file that cannot be read costs only the event that needed it.
+    fs::remove_file(&token).unwrap();
+    tx.send(EndpointMessage::Event("{\"kind\":\"unsent\"}".into()))
+        .unwrap();
+    wait_for_diagnostic_count(&recorder, "atof.stream_delivery_failed", 3);
+    fs::write(&token, "Bearer rotated").unwrap();
+    for event in ["third", "fourth"] {
+        tx.send(EndpointMessage::Event(format!("{{\"kind\":\"{event}\"}}")))
+            .unwrap();
+    }
+    let (close_tx, close_rx) = std::sync::mpsc::channel();
+    tx.send(EndpointMessage::Close(close_tx)).unwrap();
+    close_rx
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .unwrap();
+    worker.join().unwrap();
+
+    // Checked before joining the server, which waits forever for an upload that never comes.
+    assert_eq!(
+        diagnostic_count(&recorder, "atof.stream_delivery_failed"),
+        3
+    );
+    let (headers, body) = server.join().unwrap();
+    assert_eq!(body, "{\"kind\":\"third\"}\n{\"kind\":\"fourth\"}\n");
+    assert!(
+        headers
+            .to_lowercase()
+            .contains("authorization: bearer rotated")
+    );
+}
+
 fn read_until_contains(stream: &mut std::net::TcpStream, needle: &str) -> String {
     let mut data = Vec::new();
     let mut buf = [0_u8; 1];
@@ -1249,6 +1326,7 @@ fn ndjson_rejection_while_open_records_queued_events_before_close() {
     release_server.send(()).unwrap();
     server.join().unwrap();
 
+    // The server is gone, so the upload this event opens fails too, with the flush behind it.
     tx.send(EndpointMessage::Event("{\"kind\":\"second\"}".into()))
         .unwrap();
     let (flush_tx, flush_rx) = std::sync::mpsc::channel();
@@ -1260,6 +1338,7 @@ fn ndjson_rejection_while_open_records_queued_events_before_close() {
         diagnostic_message(&recorder, "atof.stream_flush_failed"),
         "ATOF ndjson stream to http://127.0.0.1:0 ended its upload before a flush was acknowledged"
     );
+    assert_eq!(diagnostic_count(&recorder, "atof.stream_flush_failed"), 1);
     let (close_tx, close_rx) = std::sync::mpsc::channel();
     tx.send(EndpointMessage::Close(close_tx)).unwrap();
     close_rx
@@ -1272,7 +1351,7 @@ fn ndjson_rejection_while_open_records_queued_events_before_close() {
     );
     assert!(
         diagnostic_message(&recorder, "atof.stream_delivery_failed")
-            .contains("ended its upload before an event was written")
+            .contains("could not complete its upload")
     );
     assert!(
         recorder

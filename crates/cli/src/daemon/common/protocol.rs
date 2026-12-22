@@ -462,12 +462,44 @@ impl WorkerLaunch {
     }
 }
 
+/// Identifies one worker process on the machine that runs it. The start identity tells the
+/// process apart from a later one that reuses its PID, and the namespace from one that has the
+/// same PID in another container.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct WorkerProcess {
+    pub(crate) pid: u32,
+    pub(crate) start_identity: u64,
+    pub(crate) pid_namespace: u64,
+}
+
+impl WorkerProcess {
+    /// Returns `None` where the process cannot be identified.
+    pub(crate) fn current() -> Option<Self> {
+        let pid = std::process::id();
+        Some(Self {
+            pid,
+            start_identity: crate::bootstrap::state::process_identity(pid)?,
+            pid_namespace: crate::process::exit_watch::pid_namespace()?,
+        })
+    }
+}
+
+/// What an MCP needs to watch a worker it did not launch and report its exit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct ReusedWorker {
+    pub(crate) activation_id: String,
+    pub(crate) process: WorkerProcess,
+}
+
 /// The daemon's authoritative instruction for an MCP session.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "directive", rename_all = "snake_case")]
 pub(crate) enum BrokerDirective {
     ReuseWorker {
         endpoint: String,
+        /// Absent when the worker or the daemon predates it, or the launch is unknown.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        worker: Option<ReusedWorker>,
     },
     WaitForWorker {
         retry_after_ms: u64,

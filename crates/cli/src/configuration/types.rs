@@ -15,7 +15,7 @@ use serde_json::{Map, Value};
 use strum::{Display, IntoStaticStr};
 
 use crate::events::AgentKind;
-use crate::plugins::policy::DynamicPluginHostPolicy;
+use crate::plugins::policy::{DynamicPluginHostPolicy, WorkerPathPolicy};
 
 use super::{
     DEFAULT_MAX_HOOK_PAYLOAD_BYTES, DEFAULT_MAX_PASSTHROUGH_BODY_BYTES, header_json, header_string,
@@ -47,6 +47,7 @@ pub(crate) struct GatewayConfig {
     pub(crate) anthropic_oidc: Option<crate::oidc::OidcSource>,
     /// An environment URL override removed the file's OIDC configuration.
     pub(crate) anthropic_oidc_ignored: bool,
+    pub(crate) gemini_base_url: String,
     /// Replaces the ChatGPT backend for Codex requests that carry ChatGPT auth and have no
     /// replacement OpenAI credential. The caller's ChatGPT credential is forwarded to this endpoint.
     pub(crate) chatgpt_codex_base_url: Option<String>,
@@ -191,6 +192,7 @@ pub(crate) struct ResolvedConfig {
     pub(crate) unknown_config_keys: Vec<String>,
     pub(crate) dynamic_plugins: Vec<ResolvedDynamicPluginConfig>,
     pub(crate) dynamic_plugin_policy: DynamicPluginHostPolicy,
+    pub(crate) worker_paths: WorkerPathPolicy,
     pub(crate) bootstrap_fingerprint: Option<String>,
 }
 
@@ -253,6 +255,7 @@ impl Default for GatewayConfig {
             anthropic_api_key_helper: None,
             anthropic_oidc: None,
             anthropic_oidc_ignored: false,
+            gemini_base_url: "https://generativelanguage.googleapis.com".into(),
             chatgpt_codex_base_url: None,
             response_timeout_secs: 0,
             metadata: None,

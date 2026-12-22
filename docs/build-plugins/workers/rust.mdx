@@ -7,7 +7,7 @@ position: 32
 SPDX-License-Identifier: Apache-2.0 */}
 
 The `examples/rust-grpc-worker-plugin` project is the Rust version of the
-[Python worker](/build-plugins/workers/python). It uses `nemo-relay-worker` 1.0.0
+[Python worker](/build-plugins/workers/python). It uses `nemo-relay-worker` 1.1.0
 and implements `Plugin`. It supports all 17
 [callback types](/build-plugins/workers/middleware-and-continuations). Its
 configuration selects which callbacks to register. The SDK starts the authenticated
@@ -74,6 +74,7 @@ export NEMO_RELAY_PLUGIN_SNAPSHOT_DIR=/var/tmp/nrs
 
 ## Build and Calculate Integrity
 
+Use the Relay 1.1 or later CLI (before 2.0) to activate this worker.
 Building a Rust worker requires `protoc` 31.1 or later and Buf 1.75.0 or later.
 Install both tools on `PATH`, or set `PROTOC` and `BUF` to their executable
 paths. The first build needs access to the Buf Schema Registry to download
@@ -110,7 +111,7 @@ name and digest placeholders:
 
 <Code src="../_code/rust_grpc_worker/relay-plugin.toml" language="toml" title="relay-plugin.toml" lines="4-31" showLineNumbers={false} />
 
-The manifest requires Relay 1.0 and the typed `nvidia.nemo.relay.worker.v1`
+The manifest requires Relay `>=1.1.0,<2.0` and the typed `nvidia.nemo.relay.worker.v1`
 protocol. `ToolNext::call` returns `ToolExecutionResult`. It keeps the application
 payload and optional annotation separate from Relay-owned pending marks. Rebuild
 the worker when adopting this SDK release.
@@ -124,21 +125,23 @@ same plugin identity and `nvidia.nemo.relay.worker.v1` protocol.
 
 Use the following procedure to register the manifest and inspect worker activation:
 
-The local exception below verifies the digest without authenticating the publisher.
+The local example is unsigned. Relay checks it against the digest you save.
 For shared or production packages, follow
 [Sign a Plugin Artifact](/build-plugins/package-discoverable-plugins#sign-a-plugin-artifact)
 and retain the default signature requirement.
 
-1. Create a temporary Relay configuration. The example artifact is unsigned.
-   This override allows only the example plugin and keeps SHA-256 verification active.
+1. From the repository root, create a temporary Relay configuration. Save
+   the digest from your local manifest in `plugins.toml`.
 
    ```bash
    relay_tmp="$(mktemp -d)"
    relay_config="$relay_tmp/config.toml"
    : > "$relay_config"
-   cat > "$relay_tmp/plugins.toml" <<'TOML'
+   pin="$(awk -F '"' '/^sha256 = "sha256:/ {print $2; exit}' examples/rust-grpc-worker-plugin/relay-plugin.local.toml)"
+   cat > "$relay_tmp/plugins.toml" <<TOML
    [plugins.policy.overrides."examples.rust_grpc_worker"]
    attestation = "integrity_only"
+   artifact_sha256 = "$pin"
    TOML
    ```
 
@@ -161,6 +164,33 @@ and retain the default signature requirement.
    ```bash
    nemo-relay --config "$relay_config" --bind 127.0.0.1:4040 gateway start
    ```
+
+## Check Worker Readiness
+
+In a second terminal, use `/healthz` to check that the gateway is running.
+Use `/readyz` to check that all required plugin workers are ready. Both checks
+return HTTP 200 after startup.
+
+```bash
+curl --fail http://127.0.0.1:4040/healthz
+curl --fail http://127.0.0.1:4040/readyz
+```
+
+```powershell
+Invoke-RestMethod -Uri http://127.0.0.1:4040/healthz
+Invoke-RestMethod -Uri http://127.0.0.1:4040/readyz
+```
+
+If a worker exits, Relay tries to restart it. Relay waits longer between
+attempts, up to five seconds. The new worker must pass startup checks and
+provide the same registrations before it can handle requests.
+
+While a required worker recovers, `/readyz` returns HTTP 503 with a status
+of `degraded`. The gateway returns HTTP 503 for managed model requests and
+hooks that start work. Authenticated hooks can still close existing tools,
+turns, and sessions. If the gateway is running, `/healthz` returns HTTP 200.
+For gates added at runtime, refer to
+[Middleware and Continuations](/build-plugins/workers/middleware-and-continuations).
 
 ## Build the Worker Implementation
 

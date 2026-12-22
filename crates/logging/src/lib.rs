@@ -156,10 +156,22 @@ impl LoggingRuntime {
         context: &Diagnostics,
     ) -> Result<Self> {
         let _lifecycle = lock_logger_lifecycle();
-        Self::configure_with_lifecycle_lock(config, context)
+        Self::configure_with_lifecycle_lock(config, context, false)
     }
 
-    fn configure_with_lifecycle_lock(config: LoggingConfig, context: &Diagnostics) -> Result<Self> {
+    /// Keep operational stderr writes off the hook's decision path. Shutdown still
+    /// drains the queue so a host can read the verdict before collecting diagnostics.
+    #[doc(hidden)]
+    pub fn configure_for_hook(config: LoggingConfig, context: &Diagnostics) -> Result<Self> {
+        let _lifecycle = lock_logger_lifecycle();
+        Self::configure_with_lifecycle_lock(config, context, true)
+    }
+
+    fn configure_with_lifecycle_lock(
+        config: LoggingConfig,
+        context: &Diagnostics,
+        async_stderr: bool,
+    ) -> Result<Self> {
         nemo_relay_diagnostics::integration::install_logging(
             nemo_relay_diagnostics::integration::LoggingIntegration {
                 attach: |context| {
@@ -170,8 +182,12 @@ impl LoggingRuntime {
         );
         let diagnostics = LoggingDiagnostics::new(context, &config);
         let root_relay_id = context.source().instance_id.to_string();
-        let built =
-            sink::build_logger_with_diagnostics(&config, root_relay_id.clone(), Some(&diagnostics));
+        let built = sink::build_logger_with_diagnostics(
+            &config,
+            root_relay_id.clone(),
+            Some(&diagnostics),
+            async_stderr,
+        );
         let sink::BuiltLogger {
             logger,
             thread_pools,
@@ -332,6 +348,7 @@ pub fn initialize_default_logging() -> Result<()> {
         match LoggingRuntime::configure_with_lifecycle_lock(
             config.unwrap_or_default(),
             Diagnostics::selected_process_default().unwrap_or(&Diagnostics::default()),
+            false,
         ) {
             Ok(configured) => *runtime = Some(configured),
             // Language bindings initialize logging automatically. When Relay was not explicitly

@@ -266,7 +266,7 @@ impl Inspection {
     }
 }
 
-pub(crate) const SERVER_SETTINGS: [(&str, &str, &str); 6] = [
+pub(crate) const SERVER_SETTINGS: [(&str, &str, &str); 7] = [
     ("bind", "gateway.bind", "NEMO_RELAY_GATEWAY_BIND"),
     (
         "openai_base_url",
@@ -277,6 +277,11 @@ pub(crate) const SERVER_SETTINGS: [(&str, &str, &str); 6] = [
         "anthropic_base_url",
         "upstream.anthropic_base_url",
         "NEMO_RELAY_ANTHROPIC_BASE_URL",
+    ),
+    (
+        "gemini_base_url",
+        "upstream.gemini_base_url",
+        "NEMO_RELAY_GEMINI_BASE_URL",
     ),
     (
         "chatgpt_codex_base_url",
@@ -400,6 +405,10 @@ pub(crate) fn inspect(
         (
             "upstream.anthropic_base_url",
             serde_json::json!(g.anthropic_base_url),
+        ),
+        (
+            "upstream.gemini_base_url",
+            serde_json::json!(g.gemini_base_url),
         ),
         (
             "upstream.chatgpt_codex_base_url",

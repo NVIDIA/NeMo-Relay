@@ -144,11 +144,11 @@ def call_end(
         its middleware/subscriber chains have been queued for publication.
 
     Notes:
-        ``call_end()`` remains synchronous. Sanitize-response guardrails,
-        event sanitizers, and subscriber delivery run later on Relay's serial
-        publication path. Callback failures are logged and fail closed; they
-        cannot be raised by this call. The caller-owned ``result`` is not
-        altered.
+        ``call_end()`` runs synchronously. Relay runs sanitize-response
+        guardrails and event sanitizers in the background before it queues the
+        event for each subscriber. Relay logs failures. If a sanitizer fails,
+        Relay removes the affected fields from the event. The caller's
+        ``result`` stays the same.
         ``timestamp`` must be a timezone-aware ``datetime``; strings and naive
         datetimes are rejected.
     """
@@ -211,7 +211,8 @@ def execute(
     Raises:
         ValueError: If ``args`` exceed the nesting limit or contain the reserved
             object key ``$serde_json::private::RawValue`` at any depth.
-        RuntimeError: If a guardrail rejects the call or the runtime fails.
+        GuardrailRejectedError: If a conditional-execution guardrail rejects the call.
+        RuntimeError: If the runtime fails.
         Exception: An exception raised by ``func`` or an execution intercept
             propagates to caller unchanged.
 
@@ -334,8 +335,10 @@ def conditional_execution(name: str, args: Json) -> Awaitable[None] | None:
         the caller waits for the result.
 
     Raises:
-        RuntimeError: If a guardrail rejects the call or an asynchronous
-            guardrail is registered when called outside an event loop.
+        GuardrailRejectedError: If a guardrail rejects the call. Its
+            ``tool_name`` and ``tool_call_id`` are ``None``.
+        RuntimeError: If an asynchronous guardrail is registered when called
+            outside an event loop.
         Exception: An exception raised by a guardrail.
     """
     ensure_scope_stack()

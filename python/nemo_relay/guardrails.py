@@ -22,6 +22,7 @@ Example::
 
 from nemo_relay import (
     EventSanitizeGuardrail,
+    JsonObject,
     LlmConditionalExecutionGuardrail,
     LlmSanitizeRequestGuardrail,
     LlmSanitizeResponseGuardrail,
@@ -78,6 +79,35 @@ from nemo_relay._native import (
 from nemo_relay._native import (
     register_tool_sanitize_response_guardrail as _native_register_tool_sanitize_response,
 )
+
+
+class GuardrailRejectedError(RuntimeError):
+    """A conditional-execution guardrail rejected a tool or LLM call.
+
+    Subclasses ``RuntimeError``, so existing ``except RuntimeError`` handlers
+    still catch rejections. The message keeps the ``guardrail rejected: <reason>``
+    form.
+
+    Attributes:
+        reason: Rejection reason returned by the guardrail.
+        tool_name: Name of the rejected tool. ``None`` for LLM calls, for the
+            standalone ``conditional_execution`` helpers, and for rejections a
+            callback raises without setting it.
+        tool_call_id: Provider tool-call ID passed to the rejected managed
+            tool call. ``None`` when the call had no ID, and in the same cases
+            as ``tool_name``.
+    """
+
+    def __init__(self, reason: str, *, tool_name: str | None = None, tool_call_id: str | None = None) -> None:
+        super().__init__(f"guardrail rejected: {reason}")
+        self.reason = reason
+        self.tool_name = tool_name
+        self.tool_call_id = tool_call_id
+
+    def __reduce__(self) -> tuple[object, ...]:
+        # The default reduction would pass the formatted message back as ``reason``.
+        return type(self), (self.reason,), self.__dict__.copy()
+
 
 # ---------------------------------------------------------------------------
 # Mark and scope event guardrails
@@ -249,7 +279,13 @@ def deregister_tool_sanitize_response(name: str) -> bool:
     return _native_deregister_tool_sanitize_response(name)
 
 
-def register_tool_conditional_execution(name: str, priority: int, guardrail: ToolConditionalExecutionGuardrail) -> None:
+def register_tool_conditional_execution(
+    name: str,
+    priority: int,
+    guardrail: ToolConditionalExecutionGuardrail,
+    *,
+    metadata: JsonObject | None = None,
+) -> None:
     """Register a guardrail that can reject a tool call before execution.
 
     Args:
@@ -257,6 +293,13 @@ def register_tool_conditional_execution(name: str, priority: int, guardrail: Too
         priority: Execution order for the guardrail. Lower values run first.
         guardrail: Callable invoked as ``guardrail(tool_name, args)``. Return
             ``None`` to allow execution or a rejection message to block it.
+        metadata: Optional JSON object added to the metadata of every
+            guardrail scope this guardrail emits, such as a policy ID and
+            version. Call metadata keys take precedence over its keys, and
+            it cannot set reserved keys, such as ``otel.status_code``,
+            ``session_id``, or ``request``. Call metadata that is not a JSON
+            object is kept unchanged, except on the end event of a rejected
+            or failed guardrail.
 
     Returns:
         None: This function returns after the guardrail is registered.
@@ -265,7 +308,7 @@ def register_tool_conditional_execution(name: str, priority: int, guardrail: Too
         Conditional-execution guardrails run before request intercepts and
         before the tool callback is invoked.
     """
-    return _native_register_tool_conditional_execution(name, priority, guardrail)
+    return _native_register_tool_conditional_execution(name, priority, guardrail, metadata=metadata)
 
 
 def deregister_tool_conditional_execution(name: str) -> bool:
@@ -385,7 +428,13 @@ def deregister_llm_sanitize_response(name: str) -> bool:
     return _native_deregister_llm_sanitize_response(name)
 
 
-def register_llm_conditional_execution(name: str, priority: int, guardrail: LlmConditionalExecutionGuardrail) -> None:
+def register_llm_conditional_execution(
+    name: str,
+    priority: int,
+    guardrail: LlmConditionalExecutionGuardrail,
+    *,
+    metadata: JsonObject | None = None,
+) -> None:
     """Register a guardrail that can reject an LLM call before execution.
 
     Args:
@@ -393,6 +442,13 @@ def register_llm_conditional_execution(name: str, priority: int, guardrail: LlmC
         priority: Execution order for the guardrail. Lower values run first.
         guardrail: Callable invoked as ``guardrail(request)``. Return ``None``
             to allow execution or a rejection message to block the call.
+        metadata: Optional JSON object added to the metadata of every
+            guardrail scope this guardrail emits, such as a policy ID and
+            version. Call metadata keys take precedence over its keys, and
+            it cannot set reserved keys, such as ``otel.status_code``,
+            ``session_id``, or ``request``. Call metadata that is not a JSON
+            object is kept unchanged, except on the end event of a rejected
+            or failed guardrail.
 
     Returns:
         None: This function returns after the guardrail is registered.
@@ -401,7 +457,7 @@ def register_llm_conditional_execution(name: str, priority: int, guardrail: LlmC
         Conditional-execution guardrails run before request intercepts, codecs,
         and provider execution.
     """
-    return _native_register_llm_conditional_execution(name, priority, guardrail)
+    return _native_register_llm_conditional_execution(name, priority, guardrail, metadata=metadata)
 
 
 def deregister_llm_conditional_execution(name: str) -> bool:
@@ -422,6 +478,7 @@ def deregister_llm_conditional_execution(name: str) -> bool:
 
 
 __all__ = [
+    "GuardrailRejectedError",
     "register_mark_sanitize",
     "deregister_mark_sanitize",
     "register_scope_sanitize_start",

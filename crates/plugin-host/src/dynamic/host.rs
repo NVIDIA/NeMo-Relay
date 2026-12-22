@@ -24,6 +24,9 @@ use crate::{
     plugin_configuration_report_for_host, run_owned_plugin_mutation,
 };
 use nemo_relay_diagnostics::Diagnostics;
+use nemo_relay_runtime::api::runtime::subscriber_dispatcher::{
+    DispatchDiagnosticsLease, attach_dispatch_diagnostics,
+};
 
 use super::native::load_native_plugins_with_trust;
 use super::trust::DynamicPluginLoadTrust;
@@ -31,9 +34,10 @@ use super::{
     DynamicPluginKind, DynamicPluginTeardownOutcome, NativePluginActivation, NativePluginLoadSpec,
     PluginHostReport, resolve_plugin_host_config,
 };
+use crate::{VerifiedWorkerSnapshot, WorkerSnapshotVerifier};
 
 use super::worker::prepare_worker_plugins_with_trust;
-use super::{WorkerPluginActivation, WorkerPluginLoadSpec};
+use super::{RequiredWorkerHealth, WorkerPluginActivation, WorkerPluginLoadSpec};
 
 /// Embedded startup configuration. Service settings are not plugin component
 /// configuration and never enter plugin fingerprints or legacy reports.
@@ -120,15 +124,16 @@ async fn activate_resolved(
         resolved.diagnostics,
         resolved.load_trust,
         resolved.native_artifacts,
+        WorkerSnapshots::default(),
         diagnostic_context.clone(),
     )
     .await?;
-    for skipped in activation.report.dynamic_plugins.drain(..) {
+    for update in activation.report.dynamic_plugins.drain(..) {
         if let Some(report) = dynamic_reports
             .iter_mut()
-            .find(|report| report.plugin_id == skipped.plugin_id)
+            .find(|report| report.plugin_id == update.plugin_id)
         {
-            *report = skipped;
+            *report = update;
         }
     }
     activation.report = PluginHostReport {
@@ -157,6 +162,12 @@ pub struct VerifiedDynamicPluginSpec {
     pub config: Map<String, Json>,
 }
 
+#[derive(Default)]
+struct WorkerSnapshots {
+    by_plugin_id: HashMap<String, VerifiedWorkerSnapshot>,
+    allow_verified: bool,
+}
+
 /// Owns one process-wide dynamic plugin configuration and its loaded runtimes.
 ///
 /// The activation keeps native libraries and worker processes alive until after
@@ -168,6 +179,7 @@ pub struct PluginHostActivation {
     report: PluginHostReport,
     native: Option<NativePluginActivation>,
     worker: Option<WorkerPluginActivation>,
+    dispatch_diagnostics: Option<DispatchDiagnosticsLease>,
     claim: Option<PluginHostLease>,
 }
 
@@ -186,6 +198,7 @@ impl PluginHostActivation {
             Vec::new(),
             HashMap::new(),
             Vec::new(),
+            WorkerSnapshots::default(),
             Diagnostics::process_default().clone(),
         )
         .await?;
@@ -210,6 +223,40 @@ impl PluginHostActivation {
     where
         I: IntoIterator<Item = VerifiedDynamicPluginSpec>,
     {
+        Self::initialize_with_worker_snapshots(config, dynamic_plugins, HashMap::new()).await
+    }
+
+    pub(crate) async fn initialize_with_worker_snapshot_verifiers<I>(
+        config: PluginConfig,
+        dynamic_plugins: I,
+        verifiers: HashMap<String, WorkerSnapshotVerifier>,
+    ) -> Result<(Self, ConfigReport)>
+    where
+        I: IntoIterator<Item = VerifiedDynamicPluginSpec>,
+    {
+        let snapshots = verifiers
+            .into_iter()
+            .map(|(id, verify)| {
+                (
+                    id,
+                    VerifiedWorkerSnapshot {
+                        verify,
+                        worker_path: None,
+                    },
+                )
+            })
+            .collect();
+        Self::initialize_with_worker_snapshots(config, dynamic_plugins, snapshots).await
+    }
+
+    pub(crate) async fn initialize_with_worker_snapshots<I>(
+        config: PluginConfig,
+        dynamic_plugins: I,
+        worker_snapshots: HashMap<String, VerifiedWorkerSnapshot>,
+    ) -> Result<(Self, ConfigReport)>
+    where
+        I: IntoIterator<Item = VerifiedDynamicPluginSpec>,
+    {
         let dynamic_plugins = dynamic_plugins.into_iter().collect::<Vec<_>>();
         validate_dynamic_plugin_specs(&dynamic_plugins)?;
         let resolved_config = super::sanitized_plugin_config(&config);
@@ -219,6 +266,10 @@ impl PluginHostActivation {
             Vec::new(),
             HashMap::new(),
             Vec::new(),
+            WorkerSnapshots {
+                by_plugin_id: worker_snapshots,
+                allow_verified: true,
+            },
             Diagnostics::process_default().clone(),
         )
         .await?;
@@ -237,6 +288,7 @@ impl PluginHostActivation {
         diagnostics: Vec<crate::ConfigDiagnostic>,
         load_trust: HashMap<String, DynamicPluginLoadTrust>,
         native_artifacts: Vec<super::native::PreparedNativePlugin>,
+        worker_snapshots: WorkerSnapshots,
         diagnostic_context: Diagnostics,
     ) -> Result<(Self, ConfigReport)> {
         run_owned_plugin_mutation("dynamic plugin activation", move || async move {
@@ -246,6 +298,7 @@ impl PluginHostActivation {
                 diagnostics,
                 load_trust,
                 native_artifacts,
+                worker_snapshots,
                 diagnostic_context,
             )
             .await
@@ -259,6 +312,7 @@ impl PluginHostActivation {
         diagnostics: Vec<crate::ConfigDiagnostic>,
         load_trust: HashMap<String, DynamicPluginLoadTrust>,
         native_artifacts: Vec<super::native::PreparedNativePlugin>,
+        worker_snapshots: WorkerSnapshots,
         diagnostic_context: Diagnostics,
     ) -> Result<(Self, ConfigReport)> {
         let dynamic_plugin_count = dynamic_plugins.len();
@@ -269,13 +323,15 @@ impl PluginHostActivation {
             "Dynamic plugin activation started"
         );
         let claim = acquire_plugin_host_lease()?;
+        let dispatch_diagnostics = attach_dispatch_diagnostics(&diagnostic_context)
+            .map_err(|error| crate::PluginError::Conflict(error.to_string()))?;
 
         // Builtin registration is cached process-wide. It must complete before
         // a dynamic plugin can claim a reserved builtin kind and permanently
         // cache a failed builtin registration attempt.
         ensure_builtin_plugins_registered()?;
 
-        let mut skipped = Vec::new();
+        let mut load_reports = Vec::new();
         let native_specs = dynamic_plugins
             .iter()
             .filter(|plugin| plugin.kind == DynamicPluginKind::RustDynamic)
@@ -289,7 +345,7 @@ impl PluginHostActivation {
                 load_native_plugins_with_trust(
                     native_specs,
                     &load_trust,
-                    &mut skipped,
+                    &mut load_reports,
                     native_artifacts,
                     &diagnostic_context,
                 )
@@ -315,8 +371,10 @@ impl PluginHostActivation {
                     prepare_worker_plugins_with_trust(
                         worker_specs,
                         &load_trust,
-                        &mut skipped,
+                        &worker_snapshots.by_plugin_id,
+                        &mut load_reports,
                         &diagnostic_context,
+                        worker_snapshots.allow_verified,
                     )
                     .map_err(|error| plugin_error_context("worker plugin load failed", error))
                 })
@@ -327,9 +385,9 @@ impl PluginHostActivation {
             dynamic_plugins
                 .into_iter()
                 .filter(|plugin| {
-                    !skipped
+                    !load_reports
                         .iter()
-                        .any(|report| report.plugin_id == plugin.plugin_id)
+                        .any(|report| !report.selected && report.plugin_id == plugin.plugin_id)
                 })
                 .map(|plugin| PluginComponentSpec {
                     kind: plugin.plugin_id,
@@ -377,6 +435,7 @@ impl PluginHostActivation {
                 if let Some(worker) = worker {
                     std::mem::forget(worker);
                 }
+                std::mem::forget(dispatch_diagnostics);
                 std::mem::forget(claim);
                 return Err(crate::PluginError::RegistrationFailed(format!(
                     concat!(
@@ -389,7 +448,11 @@ impl PluginHostActivation {
             }
         };
 
-        let activated_plugin_count = dynamic_plugin_count - skipped.len();
+        let activated_plugin_count = dynamic_plugin_count
+            - load_reports
+                .iter()
+                .filter(|report| !report.selected)
+                .count();
         log::info!(
             target: "nemo_relay.plugin",
             event = "dynamic_plugin_activated",
@@ -400,11 +463,12 @@ impl PluginHostActivation {
             Self {
                 active: true,
                 report: PluginHostReport {
-                    dynamic_plugins: skipped,
+                    dynamic_plugins: load_reports,
                     ..PluginHostReport::default()
                 },
                 native,
                 worker,
+                dispatch_diagnostics,
                 claim: Some(claim),
             },
             report,
@@ -416,6 +480,18 @@ impl PluginHostActivation {
     /// Failed teardown leaves the handle active so [`Self::close`] can retry.
     pub fn is_active(&self) -> bool {
         self.active
+    }
+
+    /// Tracks the readiness of worker components selected by plugin ID.
+    pub fn required_worker_health(
+        &self,
+        is_required: impl Fn(&str) -> bool,
+    ) -> RequiredWorkerHealth {
+        self.worker
+            .as_ref()
+            .map_or_else(RequiredWorkerHealth::default, |worker| {
+                worker.required_worker_health(is_required)
+            })
     }
 
     /// Returns the host report, including runtime and teardown diagnostics
@@ -488,6 +564,7 @@ impl PluginHostActivation {
         // process-wide host claim.
         self.native.take();
         self.worker.take();
+        self.dispatch_diagnostics.take();
         self.claim.take();
         self.active = false;
 
@@ -512,6 +589,9 @@ impl PluginHostActivation {
         }
         if let Some(worker) = self.worker.take() {
             std::mem::forget(worker);
+        }
+        if let Some(dispatch_diagnostics) = self.dispatch_diagnostics.take() {
+            std::mem::forget(dispatch_diagnostics);
         }
         if let Some(claim) = self.claim.take() {
             std::mem::forget(claim);

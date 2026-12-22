@@ -36,6 +36,10 @@ use crate::{configuration as runtime_configuration, error, server};
 // exit. Errors are printed once here so subcommands can return structured errors without also
 // owning process-level reporting.
 pub(crate) async fn run(cli: Cli, bootstrap_shutdown_token: Option<String>) -> ExitCode {
+    let ready_file = match cli.command {
+        None => cli.server.ready_file.clone(),
+        Some(_) => None,
+    };
     match dispatch(cli, bootstrap_shutdown_token).await {
         Ok(code) => code,
         Err(error) => {
@@ -46,6 +50,13 @@ pub(crate) async fn run(cli: Cli, bootstrap_shutdown_token: Option<String>) -> E
             } else {
                 ExitCode::FAILURE
             };
+            if let Some(ready_file) = ready_file
+                && !server::ready_file_published()
+                && let Err(report_error) =
+                    crate::bootstrap::startup_failure::report(&ready_file, &error)
+            {
+                print_warning(&report_error);
+            }
             eprintln!("{error}");
             exit_code
         }
@@ -97,7 +108,13 @@ fn configure_logging(cli: &Cli) -> Result<LoggingSetup, error::CliError> {
     }
 
     let (config, fallback_error) = resolve_command_logging_config(cli)?;
+    // A persistent Claude hook can owe the host a stdout decision before it drains stderr.
+    let claude_hook = matches!(&cli.command, Some(Command::HookForward(hook))
+        if hook.agent == root::AgentArg::Claude && !hook.transparent_run && hook.hook_config.is_none());
     let runtime = match crate::runtime_diagnostics::runtime() {
+        Some(runtime) if claude_hook => {
+            nemo_relay_logging::LoggingRuntime::configure_for_hook(config, &runtime.context)?
+        }
         Some(runtime) => nemo_relay_logging::LoggingRuntime::configure_with_diagnostics(
             config,
             &runtime.context,

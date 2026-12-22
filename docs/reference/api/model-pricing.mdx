@@ -43,7 +43,9 @@ Relay validates catalogs at startup and rejects duplicate canonical IDs or
 aliases within the same normalized provider/model key. The same model ID can
 appear under distinct providers, such as `openai/gpt-4o-mini` and
 `azure/openai/gpt-4o-mini`. Adding a model should be a catalog/source update
-plus tests. It should not require adding another Rust `match` arm.
+plus tests. It should not require adding another Rust `match` arm. An
+[invalid catalog](/configure-plugins/model-pricing#invalid-pricing-configuration)
+stops plugin activation.
 
 Model lookup is provider-aware and route-aware. Relay uses the managed LLM call
 name as the provider/route and first tries provider-scoped keys for the full
@@ -64,6 +66,12 @@ usage has neither `prompt_tokens` nor `uncached_input_tokens` for a thresholded
 entry, Relay omits the estimate instead of guessing. Counts that the estimate
 folds in from `api_specific`, such as Gemini tool-use prompt tokens, are priced
 at the selected tier's rates.
+
+Tier bounds are inclusive. Relay rejects a catalog when two tiers overlap or
+when consecutive tiers leave a gap between them. Start each tier one token above
+the previous tier's `max_prompt_tokens`. If the lowest tier starts above zero or
+the highest tier sets `max_prompt_tokens`, Relay omits the estimate for requests
+outside that range.
 
 The following catalog entry applies one pricing tier to the full request.
 
@@ -216,6 +224,7 @@ canonical fields above.
 |---|---|---|---|---|---|
 | Prompt tokens | full `usage` preserved | `prompt_tokens` / `total_prompt_tokens` | `llm.token_count.prompt` | not emitted | `gen_ai.usage.input_tokens` |
 | Completion tokens | preserved | `completion_tokens` / `total_completion_tokens` | `llm.token_count.completion` | not emitted | `gen_ai.usage.output_tokens` |
+| Reasoning tokens | preserved in annotations | no first-class field | `llm.token_count.completion_details.reasoning` | not emitted | `gen_ai.usage.reasoning.output_tokens` |
 | Total tokens | preserved | no first-class field | `llm.token_count.total` | not emitted | not emitted |
 | Cache read / write | preserved | summed into `cached_tokens` / `total_cached_tokens` | `llm.token_count.prompt_details.cache_read` / `…cache_write` | not emitted | `gen_ai.usage.cache_read.input_tokens` / `gen_ai.usage.cache_write.input_tokens` |
 | Cost | full `cost` preserved | `cost_usd` / `total_cost_usd` (USD only) | `llm.cost.total` (USD only) | `nemo_relay.llm.cost.total` + `nemo_relay.llm.cost.currency` (any currency) | not emitted |

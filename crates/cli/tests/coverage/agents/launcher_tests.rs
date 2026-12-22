@@ -82,6 +82,7 @@ fn infers_agent_from_command_or_uses_override() {
         config: None,
         openai_base_url: None,
         anthropic_base_url: None,
+        gemini_base_url: None,
         session_metadata: None,
         plugin_config_path: None,
         dry_run: false,
@@ -140,6 +141,7 @@ fn uses_configured_command_when_no_argv_is_supplied() {
         config: None,
         openai_base_url: None,
         anthropic_base_url: None,
+        gemini_base_url: None,
         session_metadata: None,
         plugin_config_path: None,
         dry_run: false,
@@ -161,6 +163,7 @@ fn inference_failure_has_actionable_message() {
         config: None,
         openai_base_url: None,
         anthropic_base_url: None,
+        gemini_base_url: None,
         session_metadata: None,
         plugin_config_path: None,
         dry_run: false,
@@ -187,6 +190,7 @@ fn missing_command_without_agent_errors() {
         config: None,
         openai_base_url: None,
         anthropic_base_url: None,
+        gemini_base_url: None,
         session_metadata: None,
         plugin_config_path: None,
         dry_run: false,
@@ -211,6 +215,7 @@ fn agent_without_configured_command_falls_back_to_default_binary() {
         config: None,
         openai_base_url: None,
         anthropic_base_url: None,
+        gemini_base_url: None,
         session_metadata: None,
         plugin_config_path: None,
         dry_run: false,
@@ -233,6 +238,7 @@ fn agent_with_passthrough_args_appends_to_configured_command() {
         config: None,
         openai_base_url: None,
         anthropic_base_url: None,
+        gemini_base_url: None,
         session_metadata: None,
         plugin_config_path: None,
         dry_run: false,
@@ -1204,6 +1210,7 @@ fn invocation_resolves_wrapper_host_before_appending_pass_through_arguments() {
         config: None,
         openai_base_url: None,
         anthropic_base_url: None,
+        gemini_base_url: None,
         session_metadata: None,
         plugin_config_path: None,
         dry_run: false,
@@ -1297,6 +1304,7 @@ async fn transparent_launch_retains_agent_version_for_claude_and_codex() {
             config: Some(config.clone()),
             openai_base_url: None,
             anthropic_base_url: None,
+            gemini_base_url: None,
             session_metadata: Some(r#"{"team":"test","agent_version":"untrusted"}"#.into()),
             plugin_config_path: None,
             dry_run: false,
@@ -2507,6 +2515,7 @@ async fn run_starts_gateway_injects_env_and_returns_agent_exit_code() {
         config: Some(config),
         openai_base_url: None,
         anthropic_base_url: None,
+        gemini_base_url: None,
         session_metadata: None,
         plugin_config_path: None,
         dry_run: false,
@@ -2514,7 +2523,7 @@ async fn run_starts_gateway_injects_env_and_returns_agent_exit_code() {
         command: command_argv,
     };
 
-    let code = run(command, None).await.unwrap();
+    let code = run(command, None, None).await.unwrap();
 
     assert_eq!(code, ExitCode::from(7));
     let url = std::fs::read_to_string(output).unwrap();
@@ -2549,6 +2558,7 @@ async fn dry_run_does_not_spawn_agent() {
         config: None,
         openai_base_url: None,
         anthropic_base_url: None,
+        gemini_base_url: None,
         session_metadata: None,
         plugin_config_path: None,
         dry_run: true,
@@ -2556,7 +2566,7 @@ async fn dry_run_does_not_spawn_agent() {
         command: vec!["/path/that/does/not/exist/codex".into()],
     };
 
-    let code = run(command, None).await.unwrap();
+    let code = run(command, None, None).await.unwrap();
 
     assert_eq!(code, ExitCode::SUCCESS);
 }
@@ -2581,6 +2591,7 @@ async fn transparent_launcher_does_not_initialize_logging_sinks_directly() {
         config: Some(config_path),
         openai_base_url: None,
         anthropic_base_url: None,
+        gemini_base_url: None,
         session_metadata: None,
         plugin_config_path: None,
         dry_run: true,
@@ -2588,7 +2599,7 @@ async fn transparent_launcher_does_not_initialize_logging_sinks_directly() {
         command: vec!["codex".into()],
     };
 
-    let code = run(command, None).await.unwrap();
+    let code = run(command, None, None).await.unwrap();
 
     assert_eq!(code, ExitCode::SUCCESS);
     assert!(
@@ -2614,7 +2625,7 @@ id = "acme.worker"
 kind = "worker"
 
 [compat]
-relay = ">=1.0.0,<2.0"
+relay = ">=1.1.0,<2.0"
 worker_protocol = "nvidia.nemo.relay.worker.v1"
 
 [capabilities]
@@ -2645,6 +2656,7 @@ entrypoint = "acme.worker:create_plugin"
         config: Some(config_path),
         openai_base_url: None,
         anthropic_base_url: None,
+        gemini_base_url: None,
         session_metadata: None,
         plugin_config_path: None,
         dry_run: true,
@@ -2652,7 +2664,7 @@ entrypoint = "acme.worker:create_plugin"
         command: vec!["codex".into()],
     };
 
-    let code = run(command, None).await.unwrap();
+    let code = run(command, None, None).await.unwrap();
 
     assert_eq!(code, ExitCode::SUCCESS);
     assert!(!temp.path().join(".dynamic-plugins.json").exists());

@@ -19,6 +19,9 @@ submitter remains responsible for the contribution.
   templates. AI tools may help draft an issue, but agents must not submit issues
   directly. NVIDIA contributors may also use a human-submitted Linear issue, as
   described in [CONTRIBUTING.md](CONTRIBUTING.md#pr-etiquette).
+- Do not use AI tools to batch-create issues (including bugs, feature requests,
+  and enhancements) or pull requests. Violations are subject to immediate closure
+  of the affected issues and/or pull requests.
 - Review, edit, and verify AI-generated content before submitting it. Do not
   paste unreviewed AI output into issues, PR descriptions, code comments, docs,
   or review comments.

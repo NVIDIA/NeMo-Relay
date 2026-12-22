@@ -21,6 +21,7 @@ pub(super) enum ProviderRoute {
     AnthropicMessages,
     AnthropicCountTokens,
     AnthropicModels,
+    GeminiGenerateContent,
 }
 
 #[derive(Clone)]
@@ -61,12 +62,17 @@ impl ProviderRoute {
         )
     }
 
+    // Gemini forwards only the caller's own credential; Relay-owned credentials never apply to it.
+    pub(super) const fn is_gemini(self) -> bool {
+        matches!(self, Self::GeminiGenerateContent)
+    }
+
     pub(super) fn has_helper(self, config: &crate::configuration::GatewayConfig) -> bool {
-        crate::upstream_auth::mints_credential(config, self.is_anthropic())
+        !self.is_gemini() && crate::upstream_auth::mints_credential(config, self.is_anthropic())
     }
 
     pub(super) fn has_replacement(self, config: &crate::configuration::GatewayConfig) -> bool {
-        crate::upstream_auth::has_replacement(config, self.is_anthropic())
+        !self.is_gemini() && crate::upstream_auth::has_replacement(config, self.is_anthropic())
     }
 
     /// Managed provider routes and model discovery may spend Relay-owned credentials.
@@ -110,6 +116,9 @@ impl ProviderRoute {
             "/v1/models" => Some(Self::OpenAiModels),
             "/v1/messages" => Some(Self::AnthropicMessages),
             "/v1/messages/count_tokens" => Some(Self::AnthropicCountTokens),
+            path if gemini_generate_content_model(path).is_some() => {
+                Some(Self::GeminiGenerateContent)
+            }
             _ => None,
         }
     }
@@ -137,6 +146,9 @@ impl ProviderRoute {
             "openai_models" | "openai.models" | "/models" | "/v1/models" => {
                 Some(Self::OpenAiModels)
             }
+            "gemini_generate_content" | "gemini.generate_content" => {
+                Some(Self::GeminiGenerateContent)
+            }
             "anthropic_messages" | "anthropic.messages" | "/v1/messages" => {
                 Some(Self::AnthropicMessages)
             }
@@ -152,6 +164,7 @@ impl ProviderRoute {
             Self::OpenAiResponses => Some(ProviderSurface::OpenAIResponses),
             Self::OpenAiChatCompletions => Some(ProviderSurface::OpenAIChat),
             Self::AnthropicMessages => Some(ProviderSurface::AnthropicMessages),
+            Self::GeminiGenerateContent => Some(ProviderSurface::GeminiGenerateContent),
             Self::AnthropicCountTokens
             | Self::AnthropicModels
             | Self::OpenAiResponsesCompact
@@ -196,6 +209,7 @@ impl ProviderRoute {
             Self::AnthropicMessages | Self::AnthropicCountTokens | Self::AnthropicModels => {
                 config.anthropic_base_url.as_str()
             }
+            Self::GeminiGenerateContent => config.gemini_base_url.as_str(),
         };
         self.upstream_url_with_base(base, path_and_query)
     }
@@ -217,6 +231,10 @@ impl ProviderRoute {
     pub(super) fn upstream_url_with_base(self, base: &str, path_and_query: &str) -> String {
         let base = base.trim_end_matches('/');
         let path_and_query = self.canonical_path_and_query(path_and_query);
+        // Gemini paths carry their own API version (`/v1beta/...`), so they skip `/v1` normalization.
+        if self.is_gemini() {
+            return format!("{base}{path_and_query}");
+        }
         let path_and_query = normalize_v1_path_for_base(base, &path_and_query);
         format!("{base}{path_and_query}")
     }
@@ -254,6 +272,7 @@ impl ProviderRoute {
             Self::AnthropicMessages => GatewayRouteKind::AnthropicMessages,
             Self::AnthropicCountTokens => GatewayRouteKind::AnthropicCountTokens,
             Self::AnthropicModels => GatewayRouteKind::AnthropicModels,
+            Self::GeminiGenerateContent => GatewayRouteKind::GeminiGenerateContent,
         }
     }
 }
@@ -279,7 +298,30 @@ fn configured_auth_header<'a>(
         ProviderRoute::AnthropicMessages
         | ProviderRoute::AnthropicCountTokens
         | ProviderRoute::AnthropicModels => anthropic_auth_header,
+        ProviderRoute::GeminiGenerateContent => None,
     }
+}
+
+// Returns the model named by a Gemini `/v1beta/models/{model}:generateContent` path. The model must
+// be a plain name: ASCII letters, digits, `-`, `.`, or `_`, and not `.` or `..`. This rejects
+// separators, backslashes, percent-encoded characters, and dot segments, which URL normalization
+// or an upstream could otherwise resolve outside the configured path prefix.
+pub(super) fn gemini_generate_content_model(path: &str) -> Option<&str> {
+    let path = path.split_once('?').map_or(path, |(path, _)| path);
+    let model = path
+        .strip_prefix("/v1beta/models/")?
+        .strip_suffix(":generateContent")?;
+    let plain_name = model
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_'));
+    (!model.is_empty() && model != "." && model != ".." && plain_name).then_some(model)
+}
+
+// Returns the Gemini model named anywhere in a resolved upstream path, so a configured base path
+// such as `/relay` does not hide it. The model segment keeps the same restrictions.
+pub(super) fn gemini_generate_content_model_in_path(path: &str) -> Option<&str> {
+    let start = path.rfind("/v1beta/models/")?;
+    gemini_generate_content_model(&path[start..])
 }
 
 pub(super) fn normalize_v1_path_for_base(base: &str, path_and_query: &str) -> String {

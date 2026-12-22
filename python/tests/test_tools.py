@@ -7,6 +7,7 @@ import asyncio
 import contextvars
 import gc
 import json
+import pickle
 import subprocess
 import sys
 import textwrap
@@ -752,9 +753,111 @@ class TestToolGuardrails:
 
     def test_conditional_execution_direct(self) -> None:
         guardrails.register_tool_conditional_execution("py_cond_direct", 1, lambda name, args: "blocked directly")
-        with pytest.raises(RuntimeError, match="guardrail rejected"):
+        with pytest.raises(guardrails.GuardrailRejectedError, match="^guardrail rejected: blocked directly$") as error:
             tools.conditional_execution("direct_tool", {})
         guardrails.deregister_tool_conditional_execution("py_cond_direct")
+        assert error.value.reason == "blocked directly"
+        assert error.value.tool_name is None
+        assert error.value.tool_call_id is None
+
+    def test_conditional_execution_registration_metadata(self) -> None:
+        events = []
+        subscribers.register("py_cond_metadata_sub", events.append)
+        guardrails.register_tool_conditional_execution(
+            "py_cond_metadata",
+            1,
+            lambda name, args: "blocked by policy",
+            metadata={"policy.id": "refund-policy", "policy.version": 2},
+        )
+        try:
+            with pytest.raises(guardrails.GuardrailRejectedError):
+                tools.conditional_execution("refund", {})
+        finally:
+            guardrails.deregister_tool_conditional_execution("py_cond_metadata")
+            subscribers.flush()
+            subscribers.deregister("py_cond_metadata_sub")
+        guardrail_metadata = [event.metadata for event in events if event.name == "py_cond_metadata"]
+        labels = {"policy.id": "refund-policy", "policy.version": 2}
+        # The rejected end event keeps the labels next to the runtime's status keys.
+        rejected = {
+            **labels,
+            "otel.status_code": "ERROR",
+            "error.type": "guardrail_rejected",
+            "nemo_relay.guardrail.outcome": "rejected",
+        }
+        assert guardrail_metadata == [labels, rejected]
+
+    def test_conditional_registration_keeps_runtime_error_for_runtime_owner_failures(self) -> None:
+        # Only metadata validation raises ValueError. Another binding owning the
+        # process still raises RuntimeError, with or without metadata.
+        script = textwrap.dedent(
+            """
+            import os
+
+            from nemo_relay import ScopeType, guardrails, scope, scope_local
+
+            with scope.scope("owner-check", ScopeType.Agent) as handle:
+                token = os.environ["NEMO_RELAY_RUNTIME_OWNER"]
+                os.environ["NEMO_RELAY_RUNTIME_OWNER"] = (
+                    f"pid={os.getpid()};binding=other;version={token.rsplit('version=', 1)[1]}"
+                )
+                registrations = {
+                    "global tool": lambda **kwargs: guardrails.register_tool_conditional_execution(
+                        "policy", 1, lambda name, args: None, **kwargs
+                    ),
+                    "global llm": lambda **kwargs: guardrails.register_llm_conditional_execution(
+                        "policy", 1, lambda request: None, **kwargs
+                    ),
+                    "scope tool": lambda **kwargs: scope_local.register_tool_conditional_execution(
+                        handle, "policy", 1, lambda name, args: None, **kwargs
+                    ),
+                    "scope llm": lambda **kwargs: scope_local.register_llm_conditional_execution(
+                        handle, "policy", 1, lambda request: None, **kwargs
+                    ),
+                }
+                for label, register in registrations.items():
+                    for kwargs, expected in (
+                        ({}, RuntimeError),
+                        ({"metadata": {"policy.id": "refund-policy"}}, RuntimeError),
+                        ({"metadata": {"error.type": "policy"}}, ValueError),
+                    ):
+                        try:
+                            register(**kwargs)
+                        except Exception as error:
+                            assert type(error) is expected, (label, kwargs, type(error), error)
+                        else:
+                            raise AssertionError((label, kwargs, "registered"))
+                os.environ["NEMO_RELAY_RUNTIME_OWNER"] = token
+            print("ok")
+            """
+        )
+        completed = subprocess.run(
+            [sys.executable, "-c", script],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert completed.returncode == 0, completed.stderr
+        assert completed.stdout.splitlines() == ["ok"]
+
+    @pytest.mark.parametrize(
+        "metadata",
+        [
+            "refund-policy",
+            ["refund-policy"],
+            {"otel.status_code": "ERROR"},
+            {"session_id": "s-1"},
+            {"agent_kind": "planner"},
+            {"request": {"conversation_id": "c-1"}},
+        ],
+    )
+    def test_conditional_execution_registration_metadata_is_validated(self, metadata: Json) -> None:
+        with pytest.raises(ValueError, match="conditional guardrail metadata"):
+            guardrails.register_tool_conditional_execution(
+                "py_cond_invalid_metadata", 1, lambda name, args: None, metadata=metadata
+            )
+        assert not guardrails.deregister_tool_conditional_execution("py_cond_invalid_metadata")
 
     def test_duplicate_guardrail_raises(self) -> None:
         guardrails.register_tool_sanitize_request("py_dup_guard", 1, lambda n, a: a)
@@ -877,11 +980,58 @@ class TestToolGuardrailsAsync:
             "py_async_blocker", 1, lambda name, arguments: "blocked by policy"
         )
         try:
-            with pytest.raises(RuntimeError, match="guardrail rejected"):
-                await tools.execute("blocked_tool", {}, rejected_callback)
+            with pytest.raises(guardrails.GuardrailRejectedError) as error:
+                await tools.execute("blocked_tool", {}, rejected_callback, tool_call_id="call-7")
             assert callback_invocations == 0
         finally:
             guardrails.deregister_tool_conditional_execution("py_async_blocker")
+        # Existing ``except RuntimeError`` handlers still catch rejections.
+        assert isinstance(error.value, RuntimeError)
+        assert str(error.value) == "guardrail rejected: blocked by policy"
+        assert error.value.reason == "blocked by policy"
+        assert error.value.tool_name == "blocked_tool"
+        assert error.value.tool_call_id == "call-7"
+        error.value.add_note("handled by caller")
+        restored = pickle.loads(pickle.dumps(error.value))
+        assert (str(restored), restored.reason, restored.tool_name, restored.tool_call_id) == (
+            "guardrail rejected: blocked by policy",
+            "blocked by policy",
+            "blocked_tool",
+            "call-7",
+        )
+        assert restored.__notes__ == ["handled by caller"]
+
+    async def test_conditional_rejection_falls_back_to_runtime_error(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The binding still raises RuntimeError when it cannot build GuardrailRejectedError."""
+        monkeypatch.delattr(guardrails, "GuardrailRejectedError")
+        guardrails.register_tool_conditional_execution(
+            "py_async_fallback_blocker", 1, lambda name, arguments: "blocked by policy"
+        )
+        try:
+            with pytest.raises(RuntimeError) as error:
+                await tools.execute("blocked_tool", {}, lambda _arguments: ToolExecutionResult({}))
+        finally:
+            guardrails.deregister_tool_conditional_execution("py_async_fallback_blocker")
+        assert type(error.value) is RuntimeError
+        assert str(error.value) == "guardrail rejected: blocked by policy"
+
+    async def test_conditional_execution_direct_rejects_inside_event_loop(self) -> None:
+        """Inside an event loop, the standalone helper returns a future that raises the typed rejection."""
+        guardrails.register_tool_conditional_execution(
+            "py_async_cond_direct", 1, lambda name, arguments: "blocked directly"
+        )
+        try:
+            pending = tools.conditional_execution("direct_tool", {})
+            assert asyncio.isfuture(pending)
+            with pytest.raises(
+                guardrails.GuardrailRejectedError, match="^guardrail rejected: blocked directly$"
+            ) as error:
+                await pending
+        finally:
+            guardrails.deregister_tool_conditional_execution("py_async_cond_direct")
+        assert error.value.reason == "blocked directly"
+        assert error.value.tool_name is None
+        assert error.value.tool_call_id is None
 
 
 class TestToolIntercepts:

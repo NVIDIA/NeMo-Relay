@@ -15,7 +15,7 @@ use super::{
     DynamicPluginCheckState, DynamicPluginFailure, DynamicPluginHostPolicy, DynamicPluginKind,
     DynamicPluginManifest, DynamicPluginRecord, DynamicPluginStartupClass,
     DynamicPluginValidationStatus, EvaluatedDynamicPluginHostPolicy, FileDynamicPluginHostPolicy,
-    evaluate_dynamic_plugin_host_policy, validate_dynamic_plugin_config_schema,
+    WorkerPathPolicy, evaluate_dynamic_plugin_host_policy, validate_dynamic_plugin_config_schema,
 };
 use crate::{
     PluginConfig, PluginError, Result, plugin_config_paths, resolve_plugin_config_documents,
@@ -43,6 +43,23 @@ pub struct DynamicPluginValidationReport {
     pub failure: Option<DynamicPluginFailure>,
     /// Whether this plugin will be activated by the current host request.
     pub selected: bool,
+}
+
+impl DynamicPluginValidationReport {
+    pub(super) fn fail_environment(
+        &mut self,
+        phase: super::DynamicPluginFailurePhase,
+        message: String,
+    ) {
+        self.selected = false;
+        self.status.environment = DynamicPluginCheckState::Invalid;
+        self.status.message = Some("Python environment verification failed".into());
+        self.failure = Some(DynamicPluginFailure {
+            phase,
+            code: "environment_failed".into(),
+            message,
+        });
+    }
 }
 
 /// Combined static and dynamic host report.
@@ -198,6 +215,8 @@ struct PluginFilePlugins {
 #[serde(deny_unknown_fields)]
 struct FileDynamicPlugin {
     manifest: String,
+    #[serde(default)]
+    managed: bool,
     #[serde(default)]
     config: Map<String, Json>,
 }
@@ -414,7 +433,7 @@ impl PreparedPluginHostConfig {
             diagnostic_context,
         )?;
         diagnostics.extend(resolved.diagnostics.iter().cloned());
-        let (mut policy, declarations) = resolve_dynamic_plugin_declarations(files)?;
+        let (mut policy, worker_paths, declarations) = resolve_dynamic_plugin_declarations(files)?;
         let mut active = Vec::new();
         let mut native_artifacts = Vec::new();
         let mut load_trust = HashMap::new();
@@ -430,9 +449,11 @@ impl PreparedPluginHostConfig {
         {
             let plugin_id = manifest.plugin.id.trim().to_owned();
             let state = state_for_plugin(&source, &manifest_ref, &plugin_id)?;
-            let selected = state.as_ref().map(|state| state.selected).unwrap_or(true);
+            let selected = state
+                .as_ref()
+                .map_or(!declared.managed, |state| state.selected);
             let evaluated_policy = evaluate_dynamic_plugin_host_policy(&policy, &manifest);
-            let (report, artifact_bytes) = validate_declaration_with_artifact(
+            let (mut report, artifact_bytes) = validate_declaration_with_artifact(
                 &manifest,
                 manifest_ref.clone(),
                 selected,
@@ -440,6 +461,38 @@ impl PreparedPluginHostConfig {
                 &evaluated_policy,
                 diagnostic_context,
             );
+            let approved = evaluated_policy.artifact_sha256.is_some()
+                || report.status.authenticity == DynamicPluginCheckState::Valid;
+            let mut environment_ref = state.and_then(|state| state.environment_ref);
+            if report.selected
+                && matches!(&manifest.load, super::DynamicPluginManifestLoad::Worker(load)
+                if load.runtime == Some(super::WorkerRuntime::Python))
+                && approved
+            {
+                // Only the CLI environment beside this declaration's lifecycle state
+                // can satisfy its approval. A different profile may use the same ID.
+                environment_ref = environment_ref.filter(|path| {
+                    crate::managed_environment::matches_registry(
+                        &source,
+                        &plugin_id,
+                        Path::new(path),
+                    )
+                });
+                // Activation authenticates the installation during capture, immediately
+                // before copying. Standalone validation never creates a snapshot.
+                if !reject_required_failures {
+                    match crate::managed_environment::verified_python_environment(
+                        &manifest,
+                        environment_ref.as_deref(),
+                    ) {
+                        Ok(_) => report.status.environment = DynamicPluginCheckState::Valid,
+                        Err(message) => report.fail_environment(
+                            super::DynamicPluginFailurePhase::Validation,
+                            message,
+                        ),
+                    }
+                }
+            }
             let valid = report.failure.is_none();
             let effective_selected = report.selected;
             let failure = report.failure.clone();
@@ -473,13 +526,14 @@ impl PreparedPluginHostConfig {
                     DynamicPluginLoadTrust {
                         manifest: manifest.clone(),
                         policy: evaluated_policy,
+                        worker_path: worker_paths.for_manifest(&manifest).map(<[String]>::to_vec),
                     },
                 );
                 active.push(super::VerifiedDynamicPluginSpec {
                     plugin_id,
                     kind: manifest.plugin.kind,
                     manifest_ref,
-                    environment_ref: state.and_then(|state| state.environment_ref),
+                    environment_ref,
                     config: declared.config,
                 });
             }
@@ -502,15 +556,19 @@ fn resolve_dynamic_plugin_declarations(
     files: Vec<PluginFileDocument>,
 ) -> Result<(
     DynamicPluginHostPolicy,
+    WorkerPathPolicy,
     Vec<ResolvedDynamicPluginDeclaration>,
 )> {
     let mut policy = DynamicPluginHostPolicy::default();
+    let mut worker_paths = WorkerPathPolicy::default();
     let mut declarations = Vec::new();
     let mut declaration_indices = HashMap::new();
 
     for PluginFileDocument { source, file, .. } in files {
         if let Some(file_policy) = file.plugins.policy {
-            policy.merge_from(file_policy.into());
+            let (trust_layer, path_layer) = file_policy.into_policies();
+            policy.merge_from(trust_layer);
+            worker_paths.merge_from(path_layer);
         }
         let mut seen_ids = HashSet::new();
         for declared in file.plugins.dynamic {
@@ -540,7 +598,7 @@ fn resolve_dynamic_plugin_declarations(
             }
         }
     }
-    Ok((policy, declarations))
+    Ok((policy, worker_paths, declarations))
 }
 
 pub(crate) fn sanitized_plugin_config(config: &PluginConfig) -> Json {

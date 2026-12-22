@@ -12,7 +12,7 @@ use std::future::Future;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -33,11 +33,14 @@ use subtle::ConstantTimeEq;
 use tokio::net::TcpListener;
 use tokio::sync::{Semaphore, oneshot};
 use {
-    nemo_relay_plugin_host::dynamic::PluginHostActivation,
     nemo_relay_plugin_host::dynamic::VerifiedDynamicPluginSpec,
+    nemo_relay_plugin_host::dynamic::{
+        DynamicPluginStartupClass, PluginHostActivation, RequiredWorkerHealth,
+    },
 };
 
 use crate::agents::shared::adapters::{claude_code, codex, pi};
+use crate::bootstrap::startup_failure;
 use crate::configuration::{
     BOOTSTRAP_CLIENT_TOKEN_HEADER, BootstrapChallengeKey, GatewayConfig, HOOK_CLIENT_TOKEN_HEADER,
     ManagedBootstrapIdentity, PROVIDER_CAPABILITY_PATH_SEGMENT,
@@ -55,6 +58,7 @@ const HTTP_CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Clone)]
 pub(crate) struct AppState {
+    pub(crate) worker_health: RequiredWorkerHealth,
     pub(crate) diagnostics_http: Option<crate::diagnostics_http::DiagnosticsHttp>,
     pub(crate) config: GatewayConfig,
     #[allow(dead_code)]
@@ -105,6 +109,14 @@ struct BootstrapServeOptions<'a> {
     transparent_proxy_credential: Option<crate::provider_auth::TransparentProxyCredential>,
 }
 
+pub(crate) fn automatic_gateway_binds() -> Result<[SocketAddr; 2], CliError> {
+    let default = GatewayConfig::default().bind;
+    #[cfg(feature = "__test-cli-port-override")]
+    let default = crate::mcp::test_bind_override("NEMO_RELAY_TEST_GATEWAY_STOP_DEFAULT_BIND")?
+        .unwrap_or(default);
+    Ok([default, crate::mcp::persistent_gateway_bind()?])
+}
+
 /// Binds the configured address and activates enabled dynamic plugins before serving.
 pub(crate) async fn serve_with_dynamic(
     config: GatewayConfig,
@@ -126,7 +138,16 @@ pub(crate) async fn serve_with_dynamic(
         bind = bind.as_str();
         "Gateway server is starting"
     );
-    let listener = bind_listener(config.bind).await?;
+    let listener = if automatic_gateway_binds()?.contains(&config.bind) {
+        let _lifecycle =
+            tokio::task::spawn_blocking(crate::bootstrap::state::lock_gateway_lifecycle)
+                .await
+                .map_err(|error| CliError::Launch(error.to_string()))?
+                .map_err(CliError::Launch)?;
+        bind_listener(config.bind).await?
+    } else {
+        bind_listener(config.bind).await?
+    };
     print_startup_status(listener.local_addr()?, &config);
     let bootstrap_fingerprint = managed_bootstrap
         .as_ref()
@@ -328,6 +349,7 @@ async fn serve_listener_with_dynamic_inner(
         bootstrap_shutdown,
         transparent_proxy_credential,
     );
+    state.set_worker_health(plugin_activation.as_ref());
     state.bootstrap_tls = bootstrap_tls;
     state.local_address = Some(listener.local_addr()?);
     let instance_id = state.instance_id.clone();
@@ -339,11 +361,14 @@ async fn serve_listener_with_dynamic_inner(
     if let Some(identity) = managed_bootstrap.as_ref() {
         identity.verify_current()?;
     }
-    let _owner = crate::bootstrap::state::publish_owner_from_env(
+    let owner = crate::bootstrap::state::publish_owner_from_env(
         local_address,
         bootstrap_shutdown_token.as_deref(),
     )
     .map_err(CliError::Launch)?;
+    if owner.is_none() {
+        clear_recorded_startup_failure(local_address).await;
+    }
     if let Some(path) = ready_file {
         write_ready_file(path, local_address, &instance_id)?;
     }
@@ -394,6 +419,18 @@ async fn serve_listener_with_dynamic_inner(
     }
 
     finish_server_shutdown(serve_result, &sessions, plugin_activation, &instance_id).await
+}
+
+async fn clear_recorded_startup_failure(address: SocketAddr) {
+    let cleared =
+        tokio::task::spawn_blocking(move || startup_failure::clear_recorded(address)).await;
+    if !matches!(cleared, Ok(Ok(()))) {
+        log::warn!(
+            target: "nemo_relay.server",
+            event = "startup_failure_clear_failed";
+            "Failed to clear recorded gateway startup failure"
+        );
+    }
 }
 
 fn server_shutdown_future(
@@ -586,6 +623,53 @@ pub(crate) fn router(config: GatewayConfig) -> Router {
 }
 
 impl AppState {
+    pub(crate) fn set_worker_health(&mut self, activation: Option<&ServerPluginActivation>) {
+        if let Some(activation) = activation {
+            self.worker_health = activation.worker_health.clone();
+        }
+    }
+
+    pub(crate) fn require_ready_workers(&self) -> Result<(), CliError> {
+        self.worker_health
+            .is_ready()
+            .then_some(())
+            .ok_or(CliError::RequiredWorkerUnavailable)
+    }
+
+    pub(crate) fn prepare_hook_events(
+        &self,
+        events: &mut Vec<crate::events::NormalizedEvent>,
+    ) -> Result<(), CliError> {
+        use crate::events::NormalizedEvent;
+
+        if self.require_ready_workers().is_ok() {
+            return Ok(());
+        }
+        // Pi emits a mark alongside the turn close. A mark can open a turn.
+        if let [
+            NormalizedEvent::HookMark(mark),
+            NormalizedEvent::TurnEnded(end),
+        ] = events.as_slice()
+            && mark == end
+        {
+            events.remove(0);
+        }
+        // Preserve lifecycle events that release state or establish child routing.
+        if !events.is_empty()
+            && events.iter().all(|event| {
+                event.is_terminal()
+                    || matches!(
+                        event,
+                        NormalizedEvent::TurnEnded(_) | NormalizedEvent::SubagentStarted(_)
+                    )
+            })
+        {
+            Ok(())
+        } else {
+            Err(CliError::RequiredWorkerUnavailable)
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn new(config: GatewayConfig) -> Self {
         Self::new_with_bootstrap(config, None, None, true, None, None)
@@ -663,6 +747,7 @@ impl AppState {
         let http_no_redirect = gateway_http_client(idle_read_timeout, true, false);
         Self {
             config,
+            worker_health: RequiredWorkerHealth::default(),
             diagnostics_http: None,
             bootstrap_fingerprint: None,
             bootstrap_challenge_key: None,
@@ -888,6 +973,7 @@ fn router_with_state(state: AppState) -> Router {
     let diagnostics = state.diagnostics_http.clone();
     let router = Router::new()
         .route("/healthz", get(healthz))
+        .route("/readyz", get(readyz))
         .route("/bootstrap/tunnel", get(bootstrap_tls_tunnel))
         .route("/bootstrap/shutdown", post(shutdown_bootstrap_sidecar))
         .route("/hooks/codex", post(codex_hook))
@@ -970,6 +1056,7 @@ fn router_with_state(state: AppState) -> Router {
         )
         .route("/v1/messages", post(gateway::passthrough))
         .route("/v1/messages/count_tokens", post(gateway::passthrough))
+        .route("/v1beta/models/{model_action}", post(gateway::passthrough))
         .route("/v1/models", get(gateway::models))
         .route(
             "/v1/nemo-relay/{capability}/images/generations",
@@ -1207,6 +1294,15 @@ async fn shutdown_bootstrap_sidecar(
     StatusCode::NO_CONTENT
 }
 
+async fn readyz(State(state): State<AppState>) -> Response {
+    let (code, status) = if state.worker_health.is_ready() {
+        (StatusCode::OK, "ready")
+    } else {
+        (StatusCode::SERVICE_UNAVAILABLE, "degraded")
+    };
+    (code, Json(serde_json::json!({ "status": status }))).into_response()
+}
+
 async fn healthz(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let presented_fingerprint = headers
         .get("x-nemo-relay-bootstrap-fingerprint")
@@ -1257,6 +1353,7 @@ async fn healthz(State(state): State<AppState>, headers: HeaderMap) -> Response 
         response_headers,
         Json(serde_json::json!({
             "status": if compatible { "ok" } else { "incompatible" },
+            "transparent": state.transparent_proxy_credential.is_some(),
             "service": "nemo-relay",
             "version": env!("CARGO_PKG_VERSION"),
             "bootstrap_protocol": crate::bootstrap::BOOTSTRAP_PROTOCOL_VERSION,
@@ -1264,6 +1361,14 @@ async fn healthz(State(state): State<AppState>, headers: HeaderMap) -> Response 
         })),
     )
         .into_response()
+}
+
+/// Set once this process has published its ready file. A later failure is not a startup failure.
+static READY_FILE_PUBLISHED: AtomicBool = AtomicBool::new(false);
+
+/// Whether this process has published its ready file to a launcher.
+pub(crate) fn ready_file_published() -> bool {
+    READY_FILE_PUBLISHED.load(Ordering::Acquire)
 }
 
 fn write_ready_file(path: &Path, bind: SocketAddr, instance_id: &str) -> Result<(), CliError> {
@@ -1294,7 +1399,9 @@ fn write_ready_file(path: &Path, bind: SocketAddr, instance_id: &str) -> Result<
             "failed to publish readiness file {}: {error}",
             path.display()
         ))
-    })
+    })?;
+    READY_FILE_PUBLISHED.store(true, Ordering::Release);
+    Ok(())
 }
 
 fn plugin_idle_timeout() -> Result<Option<Duration>, CliError> {
@@ -1349,6 +1456,7 @@ where
 
 pub(crate) struct ServerPluginActivation {
     host: PluginHostActivation,
+    worker_health: RequiredWorkerHealth,
     // The CLI attests and snapshots managed Python environments. The core host
     // owns plugin code and registration lifetimes; retaining snapshots here
     // keeps the CLI-managed environment verifier boundary intact.
@@ -1442,15 +1550,41 @@ async fn activate_server_plugins(
             .map_err(|error| CliError::Config(format!("plugin activation failed: {error}")))?;
         return Ok(Some(ServerPluginActivation {
             host,
+            worker_health: RequiredWorkerHealth::default(),
             _snapshots: Vec::new(),
         }));
     }
+    let required_workers = dynamic_plugins
+        .iter()
+        .filter(|plugin| plugin.startup_class == DynamicPluginStartupClass::Required)
+        .map(|plugin| plugin.plugin_id.clone())
+        .collect::<std::collections::HashSet<_>>();
     let mut snapshots = Vec::new();
+    let mut worker_snapshots = std::collections::HashMap::new();
     let specs = dynamic_plugins
         .into_iter()
         .map(|plugin| {
             if let Some(snapshot) = plugin.activation_snapshot.as_ref() {
-                snapshot.verify_current()?;
+                if plugin.kind == nemo_relay_plugin_host::dynamic::DynamicPluginKind::Worker {
+                    let snapshot_to_verify = snapshot.clone();
+                    let verify: nemo_relay_plugin_host::WorkerSnapshotVerifier =
+                        Arc::new(move || {
+                            snapshot_to_verify.verify_current().map_err(|error| {
+                                nemo_relay_plugin_host::PluginError::InvalidConfig(
+                                    error.to_string(),
+                                )
+                            })
+                        });
+                    worker_snapshots.insert(
+                        plugin.plugin_id.clone(),
+                        nemo_relay_plugin_host::VerifiedWorkerSnapshot {
+                            verify,
+                            worker_path: snapshot.worker_path(),
+                        },
+                    );
+                } else {
+                    snapshot.verify_current()?;
+                }
             }
             let manifest_ref = plugin
                 .activation_snapshot
@@ -1481,10 +1615,15 @@ async fn activate_server_plugins(
             })
         })
         .collect::<Result<Vec<_>, CliError>>()?;
-    let (host, _) = nemo_relay_plugin_host::initialize_with_verified_specs(plugin_config, specs)
-        .await
-        .map_err(|error| CliError::Config(format!("plugin activation failed: {error}")))?;
+    let (host, _) = nemo_relay_plugin_host::initialize_with_worker_snapshots(
+        plugin_config,
+        specs,
+        worker_snapshots,
+    )
+    .await
+    .map_err(|error| CliError::Config(format!("plugin activation failed: {error}")))?;
     Ok(Some(ServerPluginActivation {
+        worker_health: host.required_worker_health(|id| required_workers.contains(id)),
         host,
         _snapshots: snapshots,
     }))
@@ -1528,7 +1667,8 @@ async fn codex_hook(
     let Json(payload) = payload.map_err(|error| {
         hook_payload_rejection(error, state.config.max_hook_payload_bytes, &operational)
     })?;
-    let outcome = codex::adapt(payload, &headers);
+    let mut outcome = codex::adapt(payload, &headers);
+    state.prepare_hook_events(&mut outcome.events)?;
     let operational = outcome
         .events
         .first()
@@ -1560,7 +1700,8 @@ async fn claude_code_hook(
     let Json(payload) = payload.map_err(|error| {
         hook_payload_rejection(error, state.config.max_hook_payload_bytes, &operational)
     })?;
-    let outcome = claude_code::adapt(payload, &headers);
+    let mut outcome = claude_code::adapt(payload, &headers);
+    state.prepare_hook_events(&mut outcome.events)?;
     let operational = outcome
         .events
         .first()
@@ -1595,7 +1736,8 @@ async fn pi_hook(
     let Json(payload) = payload.map_err(|error| {
         hook_payload_rejection(error, state.config.max_hook_payload_bytes, &operational)
     })?;
-    let outcome = pi::adapt(payload, &headers);
+    let mut outcome = pi::adapt(payload, &headers);
+    state.prepare_hook_events(&mut outcome.events)?;
     let operational = outcome
         .events
         .first()

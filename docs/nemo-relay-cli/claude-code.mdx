@@ -133,6 +133,15 @@ nemo-relay doctor --plugin claude-code
 nemo-relay uninstall claude-code
 ```
 
+When you uninstall the plugin, NeMo Relay removes its entries from
+`enabledPlugins` and `extraKnownMarketplaces` in Claude Code's `settings.json`.
+If this leaves either object empty, NeMo Relay removes that object.
+It keeps your other settings.
+
+After a clean uninstall, `nemo-relay doctor --plugin claude-code` reports
+`not installed` and exits successfully. With `--json`, the command sets
+`checks.installed` to `false`.
+
 Refer to [Manage Persistent Integrations](/nemo-relay-cli/plugin-installation) for
 install directories, rollback behavior, and source marketplace notes.
 
@@ -236,11 +245,40 @@ ls "/absolute/path/to/atif"
 
 Use the same absolute path you configured above.
 
-The gateway writes a trajectory when its enclosing turn closes, including at
-`SessionEnd`. One session can produce multiple files. If none appear, confirm
-that hooks fire, `plugins.toml` enables ATIF, and the gateway process can write
-to the configured directory. An idle internal model call has no enclosing turn
-and does not create an ATIF trajectory.
+The gateway writes one ATIF file each time a turn ends. This includes turns
+that end at `SessionEnd`. Internal model calls between turns don't create ATIF
+files.
+
+If you set `storage` and see no local files, check the remote destinations.
+If any upload succeeds, Relay skips the local copy. If all uploads fail for a
+turn, Relay writes a recovery copy to `output_directory`.
+
+If you expect local files and find none, check that the hooks run and that
+`plugins.toml` enables ATIF. Make sure the gateway can write to the output
+directory.
+
+For example file sizes and a retention estimate, refer to
+[Disk Consumption at Default Settings](/configure-plugins/observability/configuration#disk-consumption-at-default-settings).
+
+### Group ATIF Files by Claude Code Session
+
+Each turn in a Claude Code session has the same `extra.nemo_relay.session_id`.
+Use this value to group files by session. The top-level `session_id` can differ
+from the Claude Code session ID. The top-level `trajectory_id` identifies a
+single turn.
+
+If you use the default filenames, run this `jq` command in the directory you
+set in `output_directory`.
+
+```bash
+jq -r 'select(.extra.nemo_relay.session_id != null) |
+  [.extra.nemo_relay.session_id, .trajectory_id, input_filename] | @tsv' \
+  nemo-relay-atif-*.json | sort
+```
+
+Each row shows the Claude Code session ID, the trajectory ID, and the filename.
+The command groups rows by session ID and skips files that lack
+`extra.nemo_relay.session_id`.
 
 ## Captured Events
 

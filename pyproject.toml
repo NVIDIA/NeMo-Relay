@@ -87,7 +87,7 @@ google-adk-test = [
 
 [project.optional-dependencies]
 cli = [
-    "nemo-relay-cli-bin==1.0.0",
+    "nemo-relay-cli-bin==1.1.0",
 ]
 
 langchain = [
@@ -111,6 +111,8 @@ deepagents = [
     "cryptography>=50.0.0",
     "deepagents>=0.7.4,<0.8.0",
     "pyasn1>=0.6.5",
+    # Transitive dependency of deepagents; keep it at a patched release.
+    "wcmatch>=13.0.0",
 ]
 
 langchain-nvidia = [
@@ -148,6 +150,13 @@ override-dependencies = [
     # LiteLLM caps filelock below 4; locking security fixes require >=4.3.0.
     # Remove this override when LiteLLM permits the patched release.
     "filelock>=4.3.0,<5",
+]
+
+[tool.uv.audit]
+ignore-until-fixed = [
+    "PYSEC-2026-4403",
+    "PYSEC-2026-4405",
+    "PYSEC-2026-4406",
 ]
 
 [tool.uv.sources]
