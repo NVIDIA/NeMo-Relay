@@ -1812,7 +1812,7 @@ struct OpenAIResponsesStreamingState {
 struct ResponsesStreamingItem {
     item: Json,
     complete: bool,
-    arguments_complete: bool,
+    tool_input_complete: bool,
     content: Option<std::collections::BTreeMap<u64, ResponsesStreamingPart>>,
 }
 
@@ -1849,7 +1849,7 @@ impl ResponsesStreamingItem {
         Self {
             item,
             complete,
-            arguments_complete: false,
+            tool_input_complete: false,
             content,
         }
     }
@@ -1914,25 +1914,25 @@ impl ResponsesStreamingItem {
         }
     }
 
-    fn observe_arguments(&mut self, event: &Json, done: bool) {
+    fn observe_tool_input(&mut self, event: &Json, kind: &str, field: &str, done: bool) {
         if self.complete
-            || self.arguments_complete
-            || self.item.get("type").and_then(Json::as_str) != Some("function_call")
+            || self.tool_input_complete
+            || self.item.get("type").and_then(Json::as_str) != Some(kind)
         {
             return;
         }
         let Some(text) = event
-            .get(if done { "arguments" } else { "delta" })
+            .get(if done { field } else { "delta" })
             .and_then(Json::as_str)
         else {
             return;
         };
-        update_streamed_string(&mut self.item, "arguments", text, done);
-        self.arguments_complete = done;
+        update_streamed_string(&mut self.item, field, text, done);
+        self.tool_input_complete = done;
     }
 
     fn can_replace_snapshot(&self) -> bool {
-        if self.complete || self.arguments_complete {
+        if self.complete || self.tool_input_complete {
             return true;
         }
         let has_text = |value: &Json, field: &str| {
@@ -2009,7 +2009,9 @@ impl OpenAIResponsesStreamingState {
             | "response.refusal.delta"
             | "response.refusal.done"
             | "response.function_call_arguments.delta"
-            | "response.function_call_arguments.done" => {
+            | "response.function_call_arguments.done"
+            | "response.custom_tool_call_input.delta"
+            | "response.custom_tool_call_input.done" => {
                 if self.has_terminal_output {
                     return;
                 }
@@ -2019,10 +2021,26 @@ impl OpenAIResponsesStreamingState {
                 let Some(item) = self.items.get_mut(&(index as usize)) else {
                     return;
                 };
-                if event_type.starts_with("response.function_call_arguments.") {
-                    item.observe_arguments(event, event_type.ends_with(".done"));
-                } else {
-                    item.observe_content(event, event_type);
+                match event_type {
+                    "response.function_call_arguments.delta"
+                    | "response.function_call_arguments.done" => {
+                        item.observe_tool_input(
+                            event,
+                            "function_call",
+                            "arguments",
+                            event_type.ends_with(".done"),
+                        );
+                    }
+                    "response.custom_tool_call_input.delta"
+                    | "response.custom_tool_call_input.done" => {
+                        item.observe_tool_input(
+                            event,
+                            "custom_tool_call",
+                            "input",
+                            event_type.ends_with(".done"),
+                        );
+                    }
+                    _ => item.observe_content(event, event_type),
                 }
             }
             // Unknown provider events remain opaque to aggregation.
