@@ -1,7 +1,7 @@
 ---
 title: "Release Notes for NVIDIA NeMo Relay"
 sidebar-title: "Release Notes"
-description: "Review new features, compatibility changes, and fixes in NVIDIA NeMo Relay 1.0.0."
+description: "Review new features, compatibility changes, and fixes in NVIDIA NeMo Relay 1.0.1 and 1.0.0."
 template-library-version: "1.0.0"
 position: 10
 ---
@@ -22,6 +22,87 @@ This is the Release Notes template. Document one release version per page and us
 - Use callouts for upgrade blockers, breaking changes, and security advisories.
 */}
 
+## Release 1.0.1
+
+NVIDIA NeMo Relay 1.0.1 improves how Relay redacts personally identifiable
+information (PII) and reports why models stop generating output. It also
+helps the daemon replace crashed workers sooner.
+
+<Warning title="Validate Model Pricing Catalogs">
+
+Relay now rejects pricing tiers that overlap or leave gaps between tiers.
+An invalid catalog prevents the model pricing plugin from starting.
+Before you deploy, follow the
+[upgrade steps for 1.0.1](/about-nemo-relay/migration-guides#upgrade-from-100-to-101).
+
+</Warning>
+
+### PII Redaction
+
+Relay updates how it matches sensitive data and how you configure redaction.
+
+- When you reuse OpenAI Chat assistant messages as input, Relay now
+  applies redaction rules to tool arguments even when the SDK adds fields
+  such as `refusal: null` or `annotations: []`.
+- When you pass OpenAI Responses output back as input, Relay now applies
+  message content rules to items that include fields such as `id` or `status`.
+- The `credit_card` detector now requires a valid Luhn checksum for ASCII
+  numbers. It still matches numbers that contain non-ASCII decimal digits
+  without a checksum. The default mask keeps spaces and dashes intact and
+  hides all but the last four digits, including non-ASCII digits.
+- The `ipv6` detector now matches addresses that end in an IPv4 address.
+  The default mask keeps only the last IPv4 octet visible.
+- The `url` detector leaves trailing sentence punctuation and closing
+  Markdown link parentheses in the text.
+- The typed Python, Node.js, and Go configuration helpers now support
+  redaction profiles. You can keep existing single-policy configurations.
+
+### Finish Reasons
+
+Relay now reports more specific finish reasons in two cases.
+
+- Relay maps Anthropic's `model_context_window_exceeded` to `length`.
+  The `trajectory_context` preset preserves the original `stop_reason`.
+- When Relay doesn't recognize a provider's finish reason, the LangChain
+  integration uses `normalized_finish_reason` if it recognizes that value.
+  This lets Relay distinguish truncated OpenAI Responses output from
+  output that a content filter blocked.
+
+### Tool Calls and Observability
+
+Relay improves tool call handling, telemetry exports, and stream recovery.
+
+- For completed OpenAI Chat Completions responses, Relay preserves custom
+  tool names and free-form input in both decoded responses and raw telemetry.
+  Redaction rules can now target custom input alongside function arguments.
+- In Chat Completions streams, Relay joins fragments of `custom.input`
+  as free-form text. It keeps interleaved tool calls separate so redaction
+  rules apply to the correct input.
+- The Agent Trajectory Interchange Format (ATIF) exporter now stores
+  provider reasoning in the `reasoning_content` field of each agent step.
+  For OpenAI Responses, Relay prefers the full text when an item also
+  includes a summary.
+- OpenInference spans now report Gemini and OpenAI reasoning tokens in
+  `llm.token_count.completion_details.reasoning`. Gemini completion counts
+  now include thinking tokens. This change doesn't affect pricing.
+- When an NDJSON upload ends, the Agent Trajectory Observability Format
+  (ATOF) sink opens a new upload on the next event and rereads the header
+  files. Relay doesn't retry events sent during a collector outage.
+
+### CLI and Daemon
+
+Relay improves launch warnings, Claude Code hooks, and worker recovery.
+
+- Persistent Claude Code hooks now deliver prompt block decisions on
+  `stdout` even when log writes to `stderr` stall.
+- Dry-run plans for Claude Code, Codex, and Pi now warn you if you repeat
+  the agent name after `--`, even at the default log level.
+- If the Model Context Protocol (MCP) client that launched a worker exits,
+  another client on the same route can now confirm a worker crash. The
+  daemon can then replace the worker without waiting 30 seconds. If no
+  client can confirm the exit, the recovery window still applies.
+  Refer to [Broker Identity and Lifecycle](/daemon/reference#understand-broker-identity-and-lifecycle).
+
 ## Release 1.0.0
 
 NVIDIA NeMo Relay 1.0.0 adds per-call middleware controls and app context
@@ -29,7 +110,7 @@ for execution intercepts. It also updates the Rust SDK and plugin contracts
 and gives you more control over which data appears in telemetry.
 These notes cover changes since NeMo Relay 0.11.0, including fixes that
 first shipped in 0.11 patch releases. For individual changes, refer to the
-[comparison from 0.11.0 to main](https://github.com/NVIDIA/NeMo-Relay/compare/0.11.0...main).
+[comparison from 0.11.0 to 1.0.0](https://github.com/NVIDIA/NeMo-Relay/compare/0.11.0...1.0.0).
 
 ### Compatibility and Migration
 
