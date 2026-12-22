@@ -111,6 +111,8 @@ deepagents = [
     "cryptography>=50.0.0",
     "deepagents>=0.7.4,<0.8.0",
     "pyasn1>=0.6.5",
+    # Transitive dependency of deepagents; keep it at a patched release.
+    "wcmatch>=13.0.0",
 ]
 
 langchain-nvidia = [
