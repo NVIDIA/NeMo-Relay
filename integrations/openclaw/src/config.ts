@@ -7,7 +7,7 @@
  * Keep defaults and validation here so runtime code can consume one normalized
  * config shape and avoid repeating defensive checks around optional plugin JSON.
  */
-import type { OpenClawPluginConfigSchema } from 'openclaw/plugin-sdk/plugin-entry';
+import type { OpenClawPluginConfigSchema } from './openclaw-api.js';
 
 import manifest from '../openclaw.plugin.json' with { type: 'json' };
 
@@ -98,6 +98,8 @@ export function parseConfig(value: unknown): NemoRelayHookBackendConfig {
 
   const capture = asRecord(raw.capture, 'capture', true);
   const correlation = asRecord(raw.correlation, 'correlation', true);
+  rejectUnknownFields(capture, 'capture', ['includePrompts', 'includeResponses', 'stripToolArgs', 'stripToolResults']);
+  rejectUnknownFields(correlation, 'correlation', ['llmOutputGraceMs', 'recordTtlMs', 'maxRecordsPerKey']);
 
   return {
     enabled: optionalBoolean(raw.enabled, 'enabled') ?? DEFAULT_CONFIG.enabled,
@@ -136,17 +138,32 @@ function parsePluginHostConfig(value: unknown): NemoRelayPluginHostConfig {
   }
   const record = asRecord(value, 'plugins', false);
   const version = optionalNumber(record.version, 'plugins.version') ?? 1;
+  if (!Number.isSafeInteger(version)) throw new Error('plugins.version must be a safe integer');
   const components = record.components === undefined ? [] : record.components;
 
   if (!Array.isArray(components)) {
     throw new Error('plugins.components must be an array');
   }
 
-  return {
-    ...record,
-    version,
-    components: [...components],
-  };
+  for (const [index, value] of components.entries()) {
+    const path = `plugins.components[${index}]`;
+    const component = asRecord(value, path, false);
+    rejectUnknownFields(component, path, ['kind', 'enabled', 'config']);
+    if (typeof component.kind !== 'string') throw new Error(`${path}.kind must be a string`);
+    optionalBoolean(component.enabled, `${path}.enabled`);
+    asRecord(component.config, `${path}.config`, true);
+  }
+  const policy = asRecord(record.policy, 'plugins.policy', true);
+  rejectUnknownFields(policy, 'plugins.policy', ['unknown_component', 'unknown_field', 'unsupported_value']);
+  for (const [field, behavior] of Object.entries(policy)) {
+    if (behavior !== 'ignore' && behavior !== 'warn' && behavior !== 'error') {
+      throw new Error(`plugins.policy.${field} must be ignore, warn or error`);
+    }
+  }
+
+  // Registration and service startup are separate. Keep the validated
+  // component settings independent of later mutations to the host config.
+  return structuredClone({ ...record, version, components });
 }
 
 /** Clone the mutable plugin-host component list before putting it in runtime state. */
@@ -163,7 +180,10 @@ function asRecord(value: unknown, path: string, optional: boolean): Record<strin
     return {};
   }
   if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
-    return value as Record<string, unknown>;
+    // Host settings are JSON objects. Inherited settings can disappear
+    // when structuredClone snapshots the component list for startup.
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype === null || prototype === Object.prototype) return value as Record<string, unknown>;
   }
   throw new Error(`${path} must be an object`);
 }
@@ -221,7 +241,7 @@ function optionalNonNegativeInteger(value: unknown, path: string): number | unde
   if (parsed === undefined) {
     return undefined;
   }
-  if (!Number.isInteger(parsed) || parsed < 0) {
+  if (!Number.isSafeInteger(parsed) || parsed < 0) {
     throw new Error(`${path} must be a non-negative integer`);
   }
   return parsed;
@@ -233,7 +253,7 @@ function optionalPositiveInteger(value: unknown, path: string): number | undefin
   if (parsed === undefined) {
     return undefined;
   }
-  if (!Number.isInteger(parsed) || parsed < 1) {
+  if (!Number.isSafeInteger(parsed) || parsed < 1) {
     throw new Error(`${path} must be a positive integer`);
   }
   return parsed;

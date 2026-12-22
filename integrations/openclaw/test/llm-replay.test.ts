@@ -10,9 +10,22 @@ import { describe, it } from 'node:test';
 import { parseConfig } from '../src/config.js';
 import { HookReplayBackend } from '../src/hooks-backend.js';
 import type { NemoRelayRuntimeModule } from '../src/modules.js';
-import type { PluginLogger } from 'openclaw/plugin-sdk/plugin-entry';
+import type { PluginLogger } from '../src/openclaw-api.js';
 
 describe('LLM replay', () => {
+  it('releases a shared run only after its last owner closes', async () => {
+    const backend = createBackend(createNemoRelayRuntime());
+    for (const sessionId of ['unrelated', 'a', 'b', 'b']) {
+      const ctx = { sessionId, runId: sessionId === 'unrelated' ? 'other' : 'shared' };
+      backend.onLlmInput({ ...llmInput(), ...ctx }, ctx);
+    }
+    await backend.onSessionEnd({ sessionId: 'a', messageCount: 1 }, { sessionId: 'a' });
+    await backend.cleanupSession({ runId: 'shared', reason: 'reset' });
+    assert.ok(backend.state().sessions.has('b'));
+    await backend.onSessionEnd({ sessionId: 'b', messageCount: 1 }, { sessionId: 'b' });
+    assert.deepEqual([...backend.state().runOwners.keys()], ['other']);
+  });
+
   it('replays llm output with buffered input under the session root', () => {
     const nf = createNemoRelayRuntime();
     const backend = createBackend(nf);
@@ -945,6 +958,26 @@ describe('LLM replay', () => {
     assert.equal(request.content.imagesCount, 1);
   });
 
+  it('keeps disabled responses and stripped tool details out of history and root output', async () => {
+    const nf = createNemoRelayRuntime();
+    const backend = createBackend(nf, {}, { includeResponses: false });
+    const ctx = { sessionId: 'session-1', runId: 'run-1' };
+    backend.onLlmInput({ ...llmInput(), historyMessages: [
+      { role: 'assistant', content: 'private reply' },
+      { role: 'toolResult', content: 'private result', details: { text: 'private copy' } },
+    ] }, ctx);
+    backend.onLlmOutput(llmOutput(), ctx);
+    backend.onBeforeAgentFinalize({ ...ctx, lastAssistantMessage: 'private output', stopHookActive: false }, ctx);
+    backend.onAgentEnd({ runId: ctx.runId, messages: [
+      { role: 'user', content: 'hello' }, { role: 'assistant', content: 'private answer' },
+      { role: 'assistant', content: 'private final' },
+    ], success: true }, ctx);
+    await backend.onSessionEnd({ ...ctx, messageCount: 3 }, ctx);
+    assert.equal(nf.calls.llmCall.length, 1);
+    assert.equal(nf.calls.popScope.length, 1);
+    assert.doesNotMatch(JSON.stringify(nf.calls), /private/);
+  });
+
   it('strips response content when response capture is disabled', () => {
     const nf = createNemoRelayRuntime();
     const backend = createBackend(
@@ -1145,6 +1178,7 @@ function createNemoRelayRuntime(): TestNemoRelayRuntime {
     createScopeStack: () =>
       ({ id: `stack-${nextScopeId++}` }) as unknown as ReturnType<NemoRelayRuntimeModule['createScopeStack']>,
     currentScopeStack: () => previousStack as unknown as ReturnType<NemoRelayRuntimeModule['currentScopeStack']>,
+    withScopeStack: (_stack, run) => run(),
     setThreadScopeStack: (stack) => calls.setThreadScopeStack.push(stack),
     pushScope: (name, scopeType, _handle, _attributes, data, metadata, input, timestamp) => {
       const handle = { id: `scope-${nextScopeId++}` };

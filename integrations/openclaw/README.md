@@ -41,11 +41,13 @@ through a public plugin hook.
 
 ## Installation
 
-Use OpenClaw `2026.9.3` with Node.js `>=24.16.0 <25` or `>=26.1.0`.
-The plugin is built and tested against this OpenClaw release.
+Use OpenClaw `2026.9.34` or later with a Node.js version supported by your gateway.
+Node.js 24.24.0 works with both tested releases.
+The integration test targets OpenClaw `2026.12.17`.
 
-The workspace keeps OpenClaw at `2026.9.3` and overrides its MCP SDK dependency
-to `1.32.1` to address GHSA-6qxp-vccf-f47h.
+Install OpenClaw separately. The Relay package uses the API supplied by
+the running host. Its build and unit tests use local TypeScript definitions
+and require no OpenClaw packages.
 
 Install the package directly in a Node.js/OpenClaw environment:
 
@@ -183,6 +185,15 @@ do not use, or set their `enabled` fields to `false`.
   keeps correlation records for 600 seconds, and keeps at most 32 records per
   correlation key.
 
+Relay suspends replay if plugin validation or activation fails.
+
+The public `before_tool_call` hook sends original arguments to active Relay
+checks even when capture strips arguments. A rejected check blocks the call.
+If Relay cannot initialize, tools continue without checks.
+
+Active checks require JSON-compatible input. Relay blocks calls with custom
+`toJSON` functions or inputs that change during a check.
+
 Fields inside `config.plugins` are NeMo Relay generic plugin configuration, so
 they use `snake_case` regardless of language. For the full exporter field list,
 see the NeMo Relay Observability Plugin schema in the top-level NeMo Relay
@@ -278,3 +289,22 @@ binding:
 ```bash
 npm run test:live --workspace=nemo-relay-openclaw
 ```
+
+## Test with an external gateway
+
+Run `just test-openclaw` from the repository root to build the native test
+binding and exercise the plugin without installing OpenClaw. For a real
+gateway smoke test, use Node.js 24.24.0 and point `OPENCLAW_CLI` at an
+external `openclaw.mjs`. The following commands install the tested host
+in a temporary directory outside the npm workspace.
+
+```bash
+gateway_dir="$(mktemp -d)"
+npm install --prefix "$gateway_dir" --ignore-scripts openclaw@2026.12.17
+OPENCLAW_CLI="$gateway_dir/node_modules/openclaw/openclaw.mjs" \
+  npm run test:gateway --workspace=nemo-relay-openclaw
+```
+
+The test uses a temporary home and a loopback model provider. It verifies
+that OpenClaw loads the plugin, completes an agent turn and exports a model
+span. No provider credentials are required.

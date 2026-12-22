@@ -21,7 +21,8 @@ import {
   replayAgentEndMessages,
   replayPendingLlmOutputsForSession,
 } from './hook-replay/llm.js';
-import { guardBeforeToolCall, replayAfterToolCall } from './hook-replay/tool.js';
+import { ExecutionPolicy } from './execution-policy.js';
+import { replayAfterToolCall } from './hook-replay/tool.js';
 import {
   createHookReplayState,
   drainSession,
@@ -58,7 +59,7 @@ import type {
   PluginHookSubagentSpawnedEvent,
   PluginHookToolContext,
 } from './openclaw-hook-types.js';
-import type { PluginLogger } from 'openclaw/plugin-sdk/plugin-entry';
+import type { PluginLogger } from './openclaw-api.js';
 import type { JsonObject as JsonRecord } from 'nemo-relay-node/typed';
 
 export type HookReplayBackendOptions = {
@@ -85,7 +86,6 @@ export class HookReplayBackend {
   private readonly stateValue = createHookReplayState();
   private readonly warningCounts = new Map<string, number>();
   private readonly pendingSubagentLineageByChildSessionKey = new Map<string, PendingSubagentLineage>();
-  private readonly pendingSubagentChildKeyByRunId = new Map<string, string>();
 
   constructor(options: HookReplayBackendOptions) {
     this.nf = options.nf;
@@ -175,7 +175,8 @@ export class HookReplayBackend {
 
   /** Run conditional-execution guardrails before OpenClaw invokes a tool. */
   async onBeforeToolCall(event: PluginHookBeforeToolCallEvent, ctx: PluginHookToolContext): Promise<void> {
-    await guardBeforeToolCall(this.sessionManager(), event, ctx);
+    const session = this.resolveTrackedSession({ ...ctx, runId: event.runId ?? ctx.runId });
+    await new ExecutionPolicy(this.nf).tool(event, session?.closePromise ? undefined : session?.stack);
   }
 
   /** Capture assistant message writes that may contain the clearest provider output. */
@@ -210,7 +211,7 @@ export class HookReplayBackend {
       toJsonRecord({
         runId: event.runId ?? ctx.runId,
         success: event.success,
-        error: event.error,
+        hasError: event.error ? true : undefined,
         durationMs: event.durationMs,
         messageCount: event.messages.length,
       }),
@@ -234,7 +235,7 @@ export class HookReplayBackend {
       return;
     }
 
-    if (typeof event.lastAssistantMessage === 'string' && event.lastAssistantMessage.length > 0) {
+    if (this.config.capture.includeResponses && typeof event.lastAssistantMessage === 'string' && event.lastAssistantMessage.length > 0) {
       session.finalOutput = toJsonRecord({
         content: event.lastAssistantMessage,
         source: 'openclaw.before_agent_finalize',
@@ -250,8 +251,6 @@ export class HookReplayBackend {
         turnId: event.turnId,
         provider: event.provider,
         model: event.model,
-        cwd: event.cwd,
-        transcriptPath: event.transcriptPath,
         stopHookActive: event.stopHookActive,
         messageCount: event.messages?.length,
       }),
@@ -329,7 +328,7 @@ export class HookReplayBackend {
         targetKind: event.targetKind,
         reason: event.reason,
         outcome: event.outcome,
-        error: event.error,
+        hasError: event.error ? true : undefined,
         endedAt: event.endedAt,
         sendFarewell: event.sendFarewell,
         accountId: event.accountId,
@@ -347,6 +346,10 @@ export class HookReplayBackend {
   async cleanupSession(input: SessionLookupInput & { reason: string }): Promise<void> {
     const ownerKey = resolveSessionOwnerKey(this.stateValue, input);
     if (!ownerKey) {
+      if (input.runId && !input.sessionKey) {
+        this.stateValue.counters.skippedEvents += 1;
+        this.logBoundedWarn('ambiguous-cleanup', 'nemo-relay skipped ambiguous run cleanup. Supply the session key.');
+      }
       return;
     }
 
@@ -367,11 +370,11 @@ export class HookReplayBackend {
   safeReplay(label: string, session: SessionState | undefined, emit: () => void): void {
     try {
       emit();
-    } catch (error) {
+    } catch {
       this.stateValue.counters.replayErrors += 1;
       this.logBoundedWarn(
         `safe-replay:${label}`,
-        `nemo-relay replay failed: label=${label} session=${session?.sessionId ?? 'unknown'} error=${toMessage(error)}`,
+        `nemo-relay replay failed: label=${label}`,
       );
     }
   }
@@ -380,11 +383,11 @@ export class HookReplayBackend {
   async safeReplayAsync(label: string, session: SessionState | undefined, emit: () => Promise<void>): Promise<void> {
     try {
       await emit();
-    } catch (error) {
+    } catch {
       this.stateValue.counters.replayErrors += 1;
       this.logBoundedWarn(
         `safe-replay:${label}`,
-        `nemo-relay async replay failed: label=${label} session=${session?.sessionId ?? 'unknown'} error=${toMessage(error)}`,
+        `nemo-relay async replay failed: label=${label}`,
       );
     }
   }
@@ -497,7 +500,7 @@ export class HookReplayBackend {
     } catch (error) {
       this.logBoundedWarn(
         `flush-subscribers:${label}`,
-        `nemo-relay subscriber flush failed: label=${label} error=${toMessage(error)}`,
+        `nemo-relay subscriber flush failed: label=${label}`,
       );
     }
   }
@@ -566,9 +569,6 @@ export class HookReplayBackend {
       agentId: event.agentId,
       observedAtMs,
     });
-    if (ctx.runId ?? event.runId) {
-      this.pendingSubagentChildKeyByRunId.set(ctx.runId ?? event.runId, childSessionKey);
-    }
   }
 
   /** Resolve the requester session if it exists, or seed a deferred lazy root placeholder for later promotion. */
@@ -659,16 +659,24 @@ export class HookReplayBackend {
 
   /** Resolve stable subagent lineage from child session key first, then run id as a fallback. */
   private resolvePendingSubagentLineage(input: SessionLookupInput): PendingSubagentLineage | undefined {
-    const childSessionKey = [input.sessionKey, input.childSessionKey]
-      .find((value): value is string => this.isDocumentedSubagentSessionKey(value))
-      ?.trim();
+    // An explicit session key takes precedence over a reused child run ID.
+    const childSessionKey = (input.sessionKey ?? input.childSessionKey)?.trim();
     if (childSessionKey) {
       return this.pendingSubagentLineageByChildSessionKey.get(childSessionKey);
     }
 
-    const runChildSessionKey =
-      typeof input.runId === 'string' && input.runId.length > 0 ? this.pendingSubagentChildKeyByRunId.get(input.runId) : undefined;
-    return runChildSessionKey === undefined ? undefined : this.pendingSubagentLineageByChildSessionKey.get(runChildSessionKey);
+    if (!input.runId) return undefined;
+    // Removing one child's lineage cannot make a shared run unique.
+    if (typeof this.stateValue.runOwners.get(input.runId) === 'object') return undefined;
+    // Consult current child records only. A key can be reassigned to a
+    // new run, and two live children can share a run ID.
+    let match: PendingSubagentLineage | undefined;
+    for (const lineage of this.pendingSubagentLineageByChildSessionKey.values()) {
+      if (lineage.runId !== input.runId) continue;
+      if (match) return undefined;
+      match = lineage;
+    }
+    return match;
   }
 
   /** Drop stale pending lineage entries so abandoned subagent spawns do not accumulate indefinitely. */
@@ -677,12 +685,6 @@ export class HookReplayBackend {
     for (const [childSessionKey, lineage] of this.pendingSubagentLineageByChildSessionKey) {
       if (nowMs - lineage.observedAtMs > ttlMs) {
         this.pendingSubagentLineageByChildSessionKey.delete(childSessionKey);
-      }
-    }
-
-    for (const [runId, childSessionKey] of this.pendingSubagentChildKeyByRunId) {
-      if (!this.pendingSubagentLineageByChildSessionKey.has(childSessionKey)) {
-        this.pendingSubagentChildKeyByRunId.delete(runId);
       }
     }
   }
@@ -698,12 +700,6 @@ export class HookReplayBackend {
     const childSessionKey = session.sessionKey;
     if (childSessionKey) {
       this.pendingSubagentLineageByChildSessionKey.delete(childSessionKey);
-    }
-
-    for (const [runId, trackedChildSessionKey] of this.pendingSubagentChildKeyByRunId) {
-      if (trackedChildSessionKey === childSessionKey) {
-        this.pendingSubagentChildKeyByRunId.delete(runId);
-      }
     }
   }
 
@@ -744,14 +740,8 @@ function sessionEndSummary(event: PluginHookSessionEndEvent): JsonRecord {
     messageCount: event.messageCount,
     durationMs: event.durationMs,
     reason: event.reason,
-    sessionFile: event.sessionFile,
     transcriptArchived: event.transcriptArchived,
     nextSessionId: event.nextSessionId,
     nextSessionKey: event.nextSessionKey,
   });
-}
-
-/** Convert thrown values into stable log strings. */
-function toMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

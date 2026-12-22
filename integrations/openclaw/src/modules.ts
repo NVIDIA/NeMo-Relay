@@ -16,6 +16,7 @@ type NemoRelayRuntimeKeys =
   | 'createScopeStack'
   | 'currentScopeStack'
   | 'setThreadScopeStack'
+  | 'withScopeStack'
   | 'pushScope'
   | 'popScope'
   | 'event'

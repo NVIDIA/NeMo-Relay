@@ -20,6 +20,7 @@
     "dist/**",
     "index.ts",
     "src/config.ts",
+    "src/execution-policy.ts",
     "src/health.ts",
     "src/hook-replay/correlation.ts",
     "src/hook-replay/llm.ts",
@@ -28,6 +29,7 @@
     "src/hook-replay/tool.ts",
     "src/hooks-backend.ts",
     "src/modules.ts",
+    "src/openclaw-api.ts",
     "src/openclaw-hook-types.ts",
     "src/runtime-state.ts",
     "src/types.ts",
@@ -42,12 +44,11 @@
       "./dist/index.js"
     ],
     "compat": {
-      "pluginApi": ">=2026.9.3",
-      "minGatewayVersion": "2026.9.3"
+      "pluginApi": ">=2026.9.34",
+      "minGatewayVersion": "2026.9.34"
     },
     "build": {
-      "openclawVersion": "2026.9.3",
-      "pluginSdkVersion": "2026.9.3"
+      "openclawVersion": "2026.12.17"
     }
   },
   "scripts": {
@@ -57,22 +58,14 @@
     "prepack": "npm run build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build:test && node --test \".test-dist/test/*.test.js\"",
+    "test:gateway": "npm run build && node scripts/test-gateway.mjs",
     "test:live": "npm run build:test && node scripts/test-live.mjs"
-  },
-  "peerDependencies": {
-    "openclaw": "2026.9.3"
-  },
-  "peerDependenciesMeta": {
-    "openclaw": {
-      "optional": true
-    }
   },
   "dependencies": {
     "nemo-relay-node": "1.1.0"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
-    "openclaw": "2026.9.3",
     "typescript": "^5.8.2"
   },
   "license": "Apache-2.0"
