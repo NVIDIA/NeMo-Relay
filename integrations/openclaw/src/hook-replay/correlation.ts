@@ -48,9 +48,14 @@ export function evictExpiredRecords<T extends TimestampedRecord>(
   map: Map<string, T[]>,
   nowMs: number,
   ttlMs: number,
+  onExpire?: (record: T) => void,
 ): void {
   for (const [key, records] of map) {
-    const retained = records.filter((record) => nowMs - recordTimestamp(record) <= ttlMs);
+    const retained = records.filter((record) => {
+      if (nowMs - recordTimestamp(record) <= ttlMs) return true;
+      onExpire?.(record);
+      return false;
+    });
     if (retained.length === 0) {
       map.delete(key);
     } else {
@@ -61,12 +66,16 @@ export function evictExpiredRecords<T extends TimestampedRecord>(
 
 /** Return wall-clock microseconds for NeMo Relay span APIs. */
 export function nowMicros(): number {
-  return Date.now() * 1000;
+  // Model spans may be emitted after their tools. Keep sub-millisecond
+  // ordering so a fast tool cannot sort after the next model completion.
+  return Math.round((performance.timeOrigin + performance.now()) * 1000);
 }
 
 /** Infer a start timestamp when OpenClaw gives end time plus duration. */
 export function startMicrosFromDuration(endMicros: number, durationMs: number | undefined): number | null {
-  return durationMs === undefined ? null : endMicros - Math.round(durationMs * 1000);
+  if (durationMs === undefined || !Number.isFinite(durationMs) || durationMs < 0) return null;
+  const start = endMicros - Math.round(durationMs * 1000);
+  return Number.isSafeInteger(start) && start >= 0 ? start : null;
 }
 
 /** Select the most recent timestamp field available on a correlation record. */

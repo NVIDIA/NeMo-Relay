@@ -4661,3 +4661,74 @@ fn profile_writer(recorder: &ComponentRecorder, barrier: &std::sync::Barrier) ->
     }
     samples
 }
+
+#[test]
+fn impossible_extension_reservations_preserve_closed_evidence() {
+    for max_extensions in [0, 1] {
+        let service = diagnostics(DiagnosticLimits {
+            max_extensions,
+            ..limits()
+        });
+        let retained = register(&service, "retained");
+        record(&retained, 1);
+        drop(retained);
+        let active = register(&service, "active");
+        let extension = |name| ExtensionRegistration {
+            namespace: "fixture",
+            name,
+            description: "test failure",
+            allowed_classes: &[FailureClass::Unknown],
+            outcome: DiagnosticOutcome::Failure,
+        };
+        if max_extensions == 1 {
+            active.register_extension(extension("first")).unwrap();
+        }
+        assert_eq!(
+            active.register_extension(extension("second")).unwrap_err(),
+            DiagnosticError::KeyCapacity
+        );
+        let view = snapshot(&service, DiagnosticQuery::default());
+        assert!(row(&view, "retained").closed_at.is_some());
+        assert_eq!(view.events.len(), 1);
+        assert_eq!(view.coverage.loss.keys_rejected.value.get(), 1);
+    }
+}
+
+#[test]
+fn extension_pressure_reclaims_only_when_admission_can_succeed() {
+    let service = diagnostics(DiagnosticLimits {
+        max_metadata_bytes: 64,
+        ..limits()
+    });
+    let retained = register(&service, "retained_evidence");
+    record(&retained, 1);
+    drop(retained);
+    let active = register(&service, "active");
+    let registration = |description| ExtensionRegistration {
+        namespace: "fixture",
+        name: "failed",
+        description,
+        allowed_classes: &[FailureClass::Unknown],
+        outcome: DiagnosticOutcome::Failure,
+    };
+    // Even the active component and this extension alone would exceed the budget.
+    let rejected = registration("requires more than the remaining metadata budget");
+    assert_eq!(
+        active.register_extension(rejected).unwrap_err(),
+        DiagnosticError::MetadataCapacity
+    );
+    assert_eq!(
+        snapshot(&service, DiagnosticQuery::default()).events.len(),
+        1
+    );
+    let fits_after_reclaim = registration("requires reclaiming the closed row");
+    assert!(
+        active
+            .register_extension(fits_after_reclaim)
+            .unwrap()
+            .is_some()
+    );
+    let view = snapshot(&service, DiagnosticQuery::default());
+    assert!(view.events.is_empty());
+    assert_eq!(view.coverage.loss.components_evicted.value.get(), 1);
+}

@@ -2377,6 +2377,10 @@ pub(crate) struct PluginHostClearOutcome {
 }
 
 fn clear_plugin_configuration_inner() -> PluginHostClearOutcome {
+    #[cfg(test)]
+    if let Some(started) = test_support::TEARDOWN_FLUSH_STARTED.take() {
+        let _ = started.send(());
+    }
     let flush_error =
         nemo_relay_runtime::api::runtime::subscriber_dispatcher::flush_queued_subscribers()
             .err()

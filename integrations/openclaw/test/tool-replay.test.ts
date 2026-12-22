@@ -10,7 +10,7 @@ import { describe, it } from 'node:test';
 import { parseConfig } from '../src/config.js';
 import { HookReplayBackend } from '../src/hooks-backend.js';
 import type { NemoRelayRuntimeModule } from '../src/modules.js';
-import type { PluginLogger } from 'openclaw/plugin-sdk/plugin-entry';
+import type { PluginLogger } from '../src/openclaw-api.js';
 
 describe('Tool replay', () => {
   it('replays after_tool_call with stripped payloads by default', () => {
@@ -40,7 +40,6 @@ describe('Tool replay', () => {
     assert.equal(backend.state().counters.toolSpansReplayed, 1);
     assert.deepEqual(nf.calls.toolCall[0]?.args, {
       stripped: true,
-      argKeys: ['path', 'token'],
     });
     assert.equal(nf.calls.toolCall[0]?.data, null);
     assert.deepEqual(nf.calls.toolCall[0]?.metadata, {
@@ -62,7 +61,6 @@ describe('Tool replay', () => {
           durationMs: 7,
           hasError: false,
           stripped: true,
-          resultKeys: ['text'],
         },
       },
     });
@@ -138,7 +136,7 @@ describe('Tool replay', () => {
 
     assert.deepEqual(nf.calls.toolCallEnd[0]?.result, {
       result: {
-        content: 'Tool noop completed.',
+        content: 'Tool noop outcome unknown.',
         openclaw: {
           toolName: 'noop',
           toolCallId: 'tool-call-1',
@@ -149,6 +147,55 @@ describe('Tool replay', () => {
       },
     });
     assert.equal(nf.calls.toolCallEnd[0]?.data, null);
+  });
+
+  it('reports tool errors without disclosing stripped results or dropping the context call ID', () => {
+    for (const outcome of [
+      { error: 'secret' },
+      { result: { details: { status: 'approval-unavailable', reason: 'secret' } } },
+      { result: { details: { status: 'failed', aggregated: 'secret' } } },
+      { result: { isError: true, content: 'secret' } },
+      { result: { details: { status: 'error', error: 'secret' } } },
+    ]) {
+      const nf = createNemoRelayRuntime();
+      createBackend(nf).onAfterToolCall({ toolName: 'read', params: {}, ...outcome },
+        { sessionId: 'session-1', toolCallId: 'from-context' });
+      const end = nf.calls.toolCallEnd[0]!;
+      assert.equal((end.metadata as Record<string, unknown>)['otel.status_code'], 'ERROR');
+      assert.match(JSON.stringify(end.result), /from-context/);
+      assert.doesNotMatch(JSON.stringify(end), /secret/);
+    }
+  });
+
+  it('reports a nonzero shell exit even when the host marks the process completed', () => {
+    const nf = createNemoRelayRuntime();
+    createBackend(nf).onAfterToolCall({
+      toolName: 'exec', params: {}, result: { details: { status: 'completed', exitCode: 2, aggregated: 'secret' } },
+    }, { sessionId: 'session-1' });
+    const end = nf.calls.toolCallEnd[0]!;
+    assert.equal((end.metadata as Record<string, unknown>)['otel.status_code'], 'ERROR');
+    assert.match(JSON.stringify(end.result), /Tool exec failed/);
+    assert.doesNotMatch(JSON.stringify(end), /secret/);
+  });
+
+  it('does not label a background command completed while it is still running', () => {
+    const nf = createNemoRelayRuntime();
+    createBackend(nf).onAfterToolCall({
+      toolName: 'exec', params: {}, result: { details: { status: 'running', sessionId: 'private' } },
+    }, { sessionId: 'session-1' });
+    const result = JSON.stringify(nf.calls.toolCallEnd[0]?.result);
+    assert.match(result, /Tool exec running/);
+    assert.doesNotMatch(result, /private|completed/);
+  });
+
+  it('keeps pending approval distinct from completed execution without exposing approval IDs', () => {
+    const nf = createNemoRelayRuntime();
+    createBackend(nf).onAfterToolCall({
+      toolName: 'exec', params: {}, result: { details: { status: 'approval-pending', approvalId: 'secret' } },
+    }, { sessionId: 'session-1' });
+    const result = JSON.stringify(nf.calls.toolCallEnd[0]);
+    assert.match(result, /awaiting approval/);
+    assert.doesNotMatch(result, /secret|completed/);
   });
 
   it('emits blocked tool mark instead of successful tool span', () => {
@@ -189,10 +236,9 @@ describe('Tool replay', () => {
 
   it('runs tool guardrails even when no session key is available', async () => {
     const nf = createNemoRelayRuntime();
-    const backend = createBackend(nf);
-
-    await backend.onBeforeToolCall({ toolName: 'shell', params: { command: 'pwd' } }, {});
-
+    const { ExecutionPolicy } = await import('../src/execution-policy.js');
+    await new ExecutionPolicy(nf).tool({ toolName: 'shell', params: { command: 'pwd' } });
+    assert.equal(nf.calls.pushScope.length, 0);
     assert.deepEqual(nf.calls.toolConditionalExecution, [{ name: 'shell', args: { command: 'pwd' } }]);
     assert.equal(nf.calls.setThreadScopeStack.length, 0);
   });
@@ -257,6 +303,7 @@ function createNemoRelayRuntime(): TestNemoRelayRuntime {
     createScopeStack: () =>
       ({ id: `stack-${nextScopeId++}` }) as unknown as ReturnType<NemoRelayRuntimeModule['createScopeStack']>,
     currentScopeStack: () => previousStack as unknown as ReturnType<NemoRelayRuntimeModule['currentScopeStack']>,
+    withScopeStack: (_stack, run) => run(),
     setThreadScopeStack: (stack) => calls.setThreadScopeStack.push(stack),
     pushScope: (name, scopeType, _handle, _attributes, data) => {
       const handle = { id: `scope-${nextScopeId++}` };
@@ -283,6 +330,7 @@ function createNemoRelayRuntime(): TestNemoRelayRuntime {
     toolCallEnd: (handle, result, data, metadata) => {
       calls.toolCallEnd.push({ handle, result, data, metadata });
     },
+    llmConditionalExecution: async () => {},
     toolConditionalExecution: async (name, args) => {
       calls.toolConditionalExecution.push({ name, args });
     },

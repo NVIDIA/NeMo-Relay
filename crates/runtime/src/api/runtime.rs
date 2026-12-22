@@ -5,6 +5,7 @@
 
 pub mod callbacks;
 mod continuation_context;
+mod event_dispatch_diagnostics;
 pub mod global;
 mod llm_execution_context;
 pub mod scope_stack;

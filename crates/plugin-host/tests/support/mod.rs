@@ -2,6 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 pub(crate) mod plugin_host;
+
+thread_local! {
+    pub(crate) static TEARDOWN_FLUSH_STARTED: std::cell::Cell<Option<std::sync::mpsc::Sender<()>>> =
+        const { std::cell::Cell::new(None) };
+}
 pub(crate) fn runtime_owner_test_mutex() -> &'static std::sync::Mutex<()> {
     static MUTEX: std::sync::Mutex<()> = std::sync::Mutex::new(());
     &MUTEX
