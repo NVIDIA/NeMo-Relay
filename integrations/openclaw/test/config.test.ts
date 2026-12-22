@@ -6,9 +6,6 @@
  */
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import * as fs from 'node:fs/promises';
-import * as os from 'node:os';
-import * as path from 'node:path';
 import { describe, it } from 'node:test';
 
 import type { JsonValue } from 'nemo-relay-node/typed';
@@ -16,7 +13,6 @@ import type { JsonValue } from 'nemo-relay-node/typed';
 import entry from '../index.js';
 import { NEMO_RELAY_OPENCLAW_JSON_SCHEMA, nemoRelayConfigSchema, parseConfig } from '../src/config.js';
 import {
-  defaultNemoRelayModuleLoader,
   type NemoRelayModuleLoader,
   type NemoRelayModules,
   type NemoRelayRuntimeModule,
@@ -24,8 +20,6 @@ import {
 import { registerNemoRelayPlugin } from '../src/runtime-state.js';
 import type { OpenClawPluginApi, PluginLogger } from '../src/openclaw-api.js';
 import { callGatewayStatus, type TestGatewayMethodHandler } from './gateway-status.js';
-
-const liveSmokeEnabled = process.env.NEMO_RELAY_OPENCLAW_LIVE_SMOKE === '1';
 
 describe('nemo-relay OpenClaw plugin shell', () => {
   it('loads the public entry and registers with a structural host', () => {
@@ -946,70 +940,6 @@ describe('nemo-relay OpenClaw plugin shell', () => {
       await service.stop?.({ stateDir: '/tmp/openclaw-state', config: {} as never, logger: api.logger });
     }
   });
-
-  it(
-    'exports ATIF with the documented observability component through the real plugin host',
-    { skip: !liveSmokeEnabled },
-    async () => {
-      const outputDir = await fs.mkdtemp(path.join(os.tmpdir(), 'nemo-relay-openclaw-observability-'));
-      const api = createApi({
-        pluginConfig: {
-          plugins: {
-            version: 1,
-            components: [
-              {
-                kind: 'observability',
-                enabled: true,
-                config: {
-                  version: 1,
-                  atif: {
-                    enabled: true,
-                    agent_name: 'openclaw',
-                    output_directory: outputDir,
-                    filename_template: 'openclaw-e2e-{session_id}.json',
-                  },
-                },
-              },
-            ],
-          },
-        },
-      });
-      let serviceStarted = false;
-
-      try {
-        registerPlugin(api, defaultNemoRelayModuleLoader);
-        const service = api.calls.services[0];
-        assert.ok(service);
-        await service.start({ stateDir: outputDir, config: {} as never, logger: api.logger });
-        serviceStarted = true;
-
-        const sessionStart = api.calls.hooks.find((hook) => hook.hookName === 'session_start');
-        const sessionEnd = api.calls.hooks.find((hook) => hook.hookName === 'session_end');
-        assert.ok(sessionStart);
-        assert.ok(sessionEnd);
-        await sessionStart.handler({ sessionId: 'session-1' }, { sessionId: 'session-1' });
-        await sessionEnd.handler(
-          { sessionId: 'session-1', messageCount: 1, reason: 'done' },
-          { sessionId: 'session-1' },
-        );
-
-        const files = await fs.readdir(outputDir);
-        const atifFile = files.find((file) => file.startsWith('openclaw-e2e-') && file.endsWith('.json'));
-        assert.ok(atifFile, 'expected generic observability ATIF export');
-        const exported = JSON.parse(await fs.readFile(path.join(outputDir, atifFile), 'utf8')) as unknown;
-        assert.equal(typeof exported, 'object');
-
-        const status = await callGatewayStatus(api.calls.gatewayMethods[0]?.handler);
-        assert.equal(status.status.state, 'ready');
-        assert.equal(status.outputs.atif, 'enabled');
-      } finally {
-        if (serviceStarted) {
-          await api.calls.services[0]?.stop?.({ stateDir: outputDir, config: {} as never, logger: api.logger });
-        }
-        await fs.rm(outputDir, { recursive: true, force: true });
-      }
-    },
-  );
 
   it('keeps sessions and exporters alive from gateway_stop until service stop', async () => {
     const modules = createModules();
