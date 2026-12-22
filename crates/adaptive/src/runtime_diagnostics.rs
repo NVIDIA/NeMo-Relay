@@ -21,10 +21,11 @@ pub(crate) enum Operation {
     TelemetryDelivery,
     DrainTimeout,
     DrainFailed,
+    HintsInjection,
 }
 
 #[derive(Clone, Default)]
-pub(crate) struct RuntimeDiagnostics(FailureRecorder<10>);
+pub(crate) struct RuntimeDiagnostics(FailureRecorder<11>);
 
 impl RuntimeDiagnostics {
     pub(crate) fn new(context: &Diagnostics, config: &AdaptiveConfig, has_backend: bool) -> Self {
@@ -77,6 +78,10 @@ impl RuntimeDiagnostics {
             telemetry
                 .is_some()
                 .then_some(("drain_failed", "Join the telemetry drain task")),
+            config.adaptive_hints.is_some().then_some((
+                "hints_injection_failed",
+                "Deliver adaptive hints through any configured request destination",
+            )),
         ];
         let Some(first) = codes.iter().position(Option::is_some) else {
             return Self::default();

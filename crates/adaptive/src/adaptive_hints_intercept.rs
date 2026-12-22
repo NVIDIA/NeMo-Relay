@@ -119,10 +119,11 @@ fn inject_agent_hints(
     annotated: &mut Option<AnnotatedLlmRequest>,
     hints: &AgentHints,
     injection: &HintInjection,
-) {
+) -> bool {
     let Ok(serialized_hints) = serde_json::to_value(hints) else {
-        return;
+        return false;
     };
+    let mut wrote_body = false;
 
     let path = injection.body_path.as_slice();
     let root = match annotated.as_mut() {
@@ -151,6 +152,7 @@ fn inject_agent_hints(
         }
         if let Some(target) = target {
             target.insert(field.clone(), serialized_hints.clone());
+            wrote_body = true;
         }
     }
 
@@ -159,6 +161,7 @@ fn inject_agent_hints(
             .headers
             .insert(AGENT_HINTS_HEADER_KEY.to_string(), serialized_hints);
     }
+    wrote_body || injection.header
 }
 
 /// Opt-in LLM request intercept that injects [`AgentHints`] into request
@@ -265,8 +268,14 @@ impl AdaptiveHintsIntercept {
                     scope_depth,
                 );
 
-                if let Some(hints) = final_hints {
-                    inject_agent_hints(&mut request, &mut annotated, &hints, &this.injection);
+                if let Some(hints) = final_hints
+                    && (this.injection.header || !this.injection.body_path.is_empty())
+                    && !inject_agent_hints(&mut request, &mut annotated, &hints, &this.injection)
+                {
+                    this.diagnostics.failed(
+                        Operation::HintsInjection,
+                        "Could not inject adaptive hints into any configured request destination",
+                    );
                 }
 
                 let outcome = nemo_relay_runtime::api::llm::LlmRequestInterceptOutcome::new(

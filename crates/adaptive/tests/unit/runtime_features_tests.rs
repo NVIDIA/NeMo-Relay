@@ -1651,3 +1651,43 @@ fn runtime_counts_failures_when_only_some_codes_fit() {
         2
     );
 }
+
+#[tokio::test]
+async fn hints_report_only_total_injection_failure() {
+    let context = acg_diagnostics_context(1, 2);
+    let config = AdaptiveConfig {
+        adaptive_hints: Some(Default::default()),
+        ..Default::default()
+    };
+    let diagnostics = RuntimeDiagnostics::new(&context, &config, false);
+    let runtime = AdaptiveRuntime::new(config).await.unwrap();
+    runtime.hot_cache.write().unwrap().agent_hints_default =
+        Some(crate::types::metadata::AgentHints {
+            osl: 0,
+            iat: 0,
+            priority: 1,
+            latency_sensitivity: 1.0,
+            prefix_id: "test".into(),
+            total_requests: 1,
+        });
+    for header in [true, false] {
+        let intercept = AdaptiveHintsIntercept::new(runtime.hot_cache.clone(), "agent".into())
+            .with_injection(header, "nvext.agent_hints")
+            .with_diagnostics(diagnostics.clone())
+            .into_request_fn();
+        let request = LlmRequest {
+            headers: Default::default(),
+            content: json!({"nvext":"preserve"}),
+        };
+        let result = intercept("model".into(), request.clone(), None)
+            .await
+            .unwrap();
+        assert_eq!(result.request.content, request.content);
+        assert_eq!(!result.request.headers.is_empty(), header);
+        assert_eq!(acg_snapshot(&context).events.len(), usize::from(!header));
+    }
+    assert_eq!(
+        acg_snapshot(&context).events[0].code(),
+        "adaptive.hints_injection_failed"
+    );
+}
