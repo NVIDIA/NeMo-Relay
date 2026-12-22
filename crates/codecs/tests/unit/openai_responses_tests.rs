@@ -1883,7 +1883,7 @@ fn openai_responses_streaming_codec_completed_items_do_not_duplicate_deltas() {
 }
 
 #[test]
-fn responses_interrupted_stream_retains_text_refusal_and_partial_arguments() {
+fn responses_interrupted_stream_retains_text_refusal_and_partial_tool_inputs() {
     for borrowed in [false, true] {
         let codec = OpenAIResponsesStreamingCodec::new();
         let mut collect = codec.collector();
@@ -1894,12 +1894,18 @@ fn responses_interrupted_stream_retains_text_refusal_and_partial_arguments() {
                 "item": {"type": "message", "id": "m", "role": "assistant", "status": "in_progress", "content": []}}),
             json!({"type": "response.output_item.added", "output_index": 1,
                 "item": {"type": "function_call", "id": "f", "call_id": "call_1", "name": "weather", "arguments": ""}}),
+            json!({"type": "response.output_item.added", "output_index": 2,
+                "item": {"type": "custom_tool_call", "id": "ct", "call_id": "call_2", "name": "render", "input": ""}}),
             json!({"type": "response.content_part.added", "output_index": 0, "content_index": 0,
                 "part": {"type": "output_text", "text": "", "annotations": []}}),
             json!({"type": "response.output_text.delta", "output_index": 0, "content_index": 0, "delta": "Hel"}),
             json!({"type": "response.output_text.delta", "output_index": 0, "content_index": 0, "delta": "lo"}),
             json!({"type": "response.refusal.delta", "output_index": 0, "content_index": 1, "delta": ""}),
             json!({"type": "response.function_call_arguments.delta", "output_index": 1, "delta": "{\"city\":\"Pa"}),
+            json!({"type": "response.custom_tool_call_input.delta", "item_id": "ct",
+                "output_index": 2, "delta": "plain text "}),
+            json!({"type": "response.custom_tool_call_input.delta", "item_id": "ct",
+                "output_index": 2, "delta": "to render"}),
         ] {
             if borrowed {
                 collect_ref(&event).unwrap();
@@ -1917,12 +1923,15 @@ fn responses_interrupted_stream_retains_text_refusal_and_partial_arguments() {
             ])
         );
         assert_eq!(aggregate["output"][1]["call_id"], "call_1");
+        assert_eq!(aggregate["output"][2]["input"], "plain text to render");
         let decoded = OpenAIResponsesCodec.decode_response(&aggregate).unwrap();
         assert_eq!(decoded.response_text().as_deref(), Some("Hello\n"));
         assert_ne!(decoded.finish_reason, Some(FinishReason::Complete));
-        let call = &decoded.tool_calls.unwrap()[0];
-        assert_eq!(call.name, "weather");
-        assert_eq!(call.arguments, json!("{\"city\":\"Pa"));
+        let calls = decoded.tool_calls.unwrap();
+        assert_eq!(calls[0].name, "weather");
+        assert_eq!(calls[0].arguments, json!("{\"city\":\"Pa"));
+        assert_eq!(calls[1].name, "render");
+        assert_eq!(calls[1].arguments, json!("plain text to render"));
     }
 }
 
@@ -2012,7 +2021,7 @@ async fn responses_partial_aggregate_still_fails_missing_terminal_validation() {
 }
 
 #[test]
-fn responses_completed_refusal_and_arguments_replace_deltas_in_terminal_fallback() {
+fn responses_completed_refusal_and_tool_inputs_replace_deltas_in_terminal_fallback() {
     let codec = OpenAIResponsesStreamingCodec::new();
     let mut collect = codec.collector();
     for event in [
@@ -2025,6 +2034,14 @@ fn responses_completed_refusal_and_arguments_replace_deltas_in_terminal_fallback
         json!({"type": "response.function_call_arguments.delta", "output_index": 1, "delta": "{"}),
         json!({"type": "response.function_call_arguments.done", "output_index": 1, "arguments": "{\"city\":\"Paris\"}"}),
         json!({"type": "response.function_call_arguments.delta", "output_index": 1, "delta": "ignored"}),
+        json!({"type": "response.output_item.added", "output_index": 2,
+            "item": {"type": "custom_tool_call", "id": "ct", "name": "render", "call_id": "custom", "input": ""}}),
+        json!({"type": "response.custom_tool_call_input.delta", "item_id": "ct",
+            "output_index": 2, "delta": "draft"}),
+        json!({"type": "response.custom_tool_call_input.done", "item_id": "ct",
+            "output_index": 2, "input": "final text"}),
+        json!({"type": "response.custom_tool_call_input.delta", "item_id": "ct",
+            "output_index": 2, "delta": "ignored"}),
         json!({"type": "response.completed", "response": {"status": "completed", "output": []}}),
     ] {
         collect(event).unwrap();
@@ -2032,10 +2049,9 @@ fn responses_completed_refusal_and_arguments_replace_deltas_in_terminal_fallback
     let aggregate = codec.finalizer()();
     let decoded = OpenAIResponsesCodec.decode_response(&aggregate).unwrap();
     assert_eq!(decoded.response_text().as_deref(), Some("no"));
-    assert_eq!(
-        decoded.tool_calls.unwrap()[0].arguments,
-        json!({"city": "Paris"})
-    );
+    let calls = decoded.tool_calls.unwrap();
+    assert_eq!(calls[0].arguments, json!({"city": "Paris"}));
+    assert_eq!(calls[1].arguments, json!("final text"));
 }
 
 #[test]
