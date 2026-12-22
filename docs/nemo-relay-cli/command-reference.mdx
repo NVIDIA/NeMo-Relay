@@ -122,8 +122,9 @@ precedence, custom commands, and session metadata, refer to
 
 Add `--dry-run` before `--` to validate and inspect the resolved launch plan
 without running setup, starting the gateway, or launching the agent. During
-dry-run validation, Relay logs a warning when the selected executable is
-repeated after `--`:
+dry-run validation, Relay includes a warning in the printed plan when the selected
+executable is repeated after `--`. The warning appears regardless of the
+operational log level:
 
 ```bash
 nemo-relay run --agent claude --dry-run -- claude

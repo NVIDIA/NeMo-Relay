@@ -2514,7 +2514,7 @@ async fn run_starts_gateway_injects_env_and_returns_agent_exit_code() {
         command: command_argv,
     };
 
-    let code = run(command, None).await.unwrap();
+    let code = run(command, None, None).await.unwrap();
 
     assert_eq!(code, ExitCode::from(7));
     let url = std::fs::read_to_string(output).unwrap();
@@ -2556,7 +2556,7 @@ async fn dry_run_does_not_spawn_agent() {
         command: vec!["/path/that/does/not/exist/codex".into()],
     };
 
-    let code = run(command, None).await.unwrap();
+    let code = run(command, None, None).await.unwrap();
 
     assert_eq!(code, ExitCode::SUCCESS);
 }
@@ -2588,7 +2588,7 @@ async fn transparent_launcher_does_not_initialize_logging_sinks_directly() {
         command: vec!["codex".into()],
     };
 
-    let code = run(command, None).await.unwrap();
+    let code = run(command, None, None).await.unwrap();
 
     assert_eq!(code, ExitCode::SUCCESS);
     assert!(
@@ -2652,7 +2652,7 @@ entrypoint = "acme.worker:create_plugin"
         command: vec!["codex".into()],
     };
 
-    let code = run(command, None).await.unwrap();
+    let code = run(command, None, None).await.unwrap();
 
     assert_eq!(code, ExitCode::SUCCESS);
     assert!(!temp.path().join(".dynamic-plugins.json").exists());

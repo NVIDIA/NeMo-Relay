@@ -67,14 +67,16 @@ pub(super) async fn execute(
     command: RunCommand,
     server: &ServerArgs,
 ) -> Result<ExitCode, CliError> {
-    if command.dry_run
-        && let Some(agent) = command.agent.map(Into::into)
-    {
-        warn_for_possible_duplicate(agent, &command.command);
-    }
+    let warning = if command.dry_run {
+        command
+            .agent
+            .and_then(|agent| log_duplicate_warning(agent.into(), &command.command))
+    } else {
+        None
+    };
     let inherited = server.to_runtime();
     // The launcher prints the plan and returns before gateway or child execution for dry runs.
-    crate::process::launcher::run(command.into_runtime(), Some(&inherited)).await
+    crate::process::launcher::run(command.into_runtime(), Some(&inherited), warning).await
 }
 
 /// Resolves the plugin document that easy-path setup must preserve.
@@ -92,9 +94,11 @@ pub(super) async fn easy_path(
     command: EasyPathCommand,
     server: &ServerArgs,
 ) -> Result<ExitCode, CliError> {
-    if command.dry_run {
-        warn_for_possible_duplicate(agent, &command.command);
-    }
+    let warning = if command.dry_run {
+        log_duplicate_warning(agent, &command.command)
+    } else {
+        None
+    };
     let inherited = server.to_runtime();
     // An explicit config path is the user's contract. Without one, setup is required only when
     // none of the normal discovery layers exists. Keep this interactive decision in the command
@@ -118,17 +122,18 @@ pub(super) async fn easy_path(
         command: command.command,
     };
     // The launcher prints the plan and returns before gateway or child execution for dry runs.
-    crate::process::launcher::run(runtime, Some(&inherited)).await
+    crate::process::launcher::run(runtime, Some(&inherited), warning).await
 }
 
-fn warn_for_possible_duplicate(agent: CodingAgent, command: &[String]) {
+fn log_duplicate_warning(agent: CodingAgent, command: &[String]) -> Option<&'static str> {
     if !command
         .first()
         .is_some_and(|executable| CodingAgent::infer(executable) == Some(agent))
     {
-        return;
+        return None;
     }
     let agent = agent.as_arg();
+    let warning = "Possible duplicate agent executable after `--`; remove the repeated executable";
     log::warn!(
         target: "nemo_relay.cli",
         event = "agent_invocation_warning",
@@ -139,6 +144,7 @@ fn warn_for_possible_duplicate(agent: CodingAgent, command: &[String]) {
         action = "remove_duplicate_executable",
         command_modified = false,
         arguments_redacted = true;
-        "Possible duplicate agent executable after `--`; remove the repeated executable"
+        "{warning}"
     );
+    Some(warning)
 }
