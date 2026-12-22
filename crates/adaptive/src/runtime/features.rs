@@ -736,6 +736,7 @@ impl AdaptiveFeature for TelemetryFeature {
                         })?
                         .clone(),
                     ctx.runtime.pending_events.clone(),
+                    ctx.runtime.runtime_diagnostics.clone(),
                 ),
             )
         })

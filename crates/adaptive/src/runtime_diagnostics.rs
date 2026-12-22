@@ -18,10 +18,11 @@ pub(crate) enum Operation {
     ToolSchedule,
     ToolLearning,
     LatencyLearning,
+    TelemetryDelivery,
 }
 
 #[derive(Clone, Default)]
-pub(crate) struct RuntimeDiagnostics(FailureRecorder<7>);
+pub(crate) struct RuntimeDiagnostics(FailureRecorder<8>);
 
 impl RuntimeDiagnostics {
     pub(crate) fn new(context: &Diagnostics, config: &AdaptiveConfig, has_backend: bool) -> Self {
@@ -63,6 +64,10 @@ impl RuntimeDiagnostics {
                 "latency_learning_failed",
                 "Could not update learned latency sensitivity hints",
             )),
+            telemetry.is_some().then_some((
+                "telemetry_delivery_failed",
+                "Deliver an event to the telemetry drain",
+            )),
         ];
         let Some(first) = codes.iter().position(Option::is_some) else {
             return Self::default();
@@ -85,6 +90,12 @@ impl RuntimeDiagnostics {
             } else {
                 detail
             };
+            (FailureClass::ExecutionFailed, detail)
+        });
+    }
+
+    pub(crate) fn failed(&self, operation: Operation, detail: &'static str) {
+        self.0.record(operation as usize, || {
             (FailureClass::ExecutionFailed, detail)
         });
     }
