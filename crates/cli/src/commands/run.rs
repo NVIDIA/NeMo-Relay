@@ -129,6 +129,7 @@ fn warn_for_possible_duplicate(agent: CodingAgent, command: &[String]) {
         return;
     }
     let agent = agent.as_arg();
+    let warning = "Possible duplicate agent executable after `--`; remove the repeated executable";
     log::warn!(
         target: "nemo_relay.cli",
         event = "agent_invocation_warning",
@@ -139,6 +140,7 @@ fn warn_for_possible_duplicate(agent: CodingAgent, command: &[String]) {
         action = "remove_duplicate_executable",
         command_modified = false,
         arguments_redacted = true;
-        "Possible duplicate agent executable after `--`; remove the repeated executable"
+        "{warning}"
     );
+    println!("warning = {warning}");
 }
