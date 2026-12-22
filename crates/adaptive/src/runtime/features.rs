@@ -73,6 +73,8 @@ pub struct AdaptiveRuntime {
     event_tx: Option<tokio::sync::mpsc::UnboundedSender<Event>>,
     event_rx: Option<tokio::sync::mpsc::UnboundedReceiver<Event>>,
     drain_task: Option<TelemetryDrainTask>,
+    // Remains observable after deregister transfers the join handle to the supervisor.
+    drain_status: Option<tokio::task::AbortHandle>,
     registered: bool,
     runtime_id: Uuid,
     bound_scopes: Arc<RwLock<HashSet<Uuid>>>,
@@ -82,6 +84,35 @@ pub struct AdaptiveRuntime {
 struct TelemetryDrainTask {
     handle: tokio::task::JoinHandle<()>,
     runtime: tokio::runtime::Handle,
+}
+
+async fn finish_drain(mut handle: tokio::task::JoinHandle<()>, diagnostics: RuntimeDiagnostics) {
+    match tokio::time::timeout(TELEMETRY_DRAIN_TIMEOUT, &mut handle).await {
+        Ok(Ok(())) => {}
+        Ok(Err(_)) => {
+            diagnostics.failed(
+                RuntimeOperation::DrainFailed,
+                "Telemetry drain task panicked or was cancelled",
+            );
+            log::warn!(
+                target: "nemo_relay.runtime",
+                event = "adaptive_telemetry_drain_failed";
+                "Adaptive telemetry drain task failed"
+            );
+        }
+        Err(_) => {
+            handle.abort();
+            diagnostics.failed(
+                RuntimeOperation::DrainTimeout,
+                "Telemetry drain timed out and remaining work was aborted",
+            );
+            log::warn!(
+                target: "nemo_relay.runtime",
+                event = "adaptive_telemetry_drain_timeout";
+                "Adaptive runtime timed out while draining telemetry; aborting remaining work"
+            );
+        }
+    }
 }
 
 impl fmt::Debug for AdaptiveRuntime {
@@ -171,6 +202,7 @@ impl<'a> RegistrationContext<'a> {
         handle: tokio::task::JoinHandle<()>,
         runtime: tokio::runtime::Handle,
     ) {
+        self.runtime.drain_status = Some(handle.abort_handle());
         self.runtime.drain_task = Some(TelemetryDrainTask { handle, runtime });
     }
 
@@ -247,6 +279,7 @@ impl AdaptiveRuntime {
             event_tx: Some(event_tx),
             event_rx: Some(event_rx),
             drain_task: None,
+            drain_status: None,
             registered: false,
             runtime_id: Uuid::now_v7(),
             bound_scopes: Arc::new(RwLock::new(HashSet::new())),
@@ -293,14 +326,19 @@ impl AdaptiveRuntime {
         &self.report
     }
 
-    /// Block until the telemetry drain has processed all pending events.
+    /// Block until the telemetry drain processes all pending events or exits.
     ///
     /// # Notes
     /// This method performs a simple polling wait and is intended for tests,
     /// shutdown paths, or other coordination points.
     pub fn wait_for_idle(&self) {
         loop {
-            if self.pending_events.load(Ordering::SeqCst) == 0 {
+            if self.pending_events.load(Ordering::SeqCst) == 0
+                || self
+                    .drain_status
+                    .as_ref()
+                    .is_some_and(|task| task.is_finished())
+            {
                 return;
             }
             std::thread::sleep(Duration::from_millis(5));
@@ -598,25 +636,9 @@ impl AdaptiveRuntime {
         // finish naturally. The synchronous API cannot await it, so supervise
         // the detached drain with the same bounded timeout as shutdown.
         self.event_tx.take();
-        self.runtime_diagnostics = RuntimeDiagnostics::default();
+        let diagnostics = std::mem::take(&mut self.runtime_diagnostics);
         if let Some(task) = self.drain_task.take() {
-            let TelemetryDrainTask {
-                mut handle,
-                runtime,
-            } = task;
-            runtime.spawn(async move {
-                if tokio::time::timeout(TELEMETRY_DRAIN_TIMEOUT, &mut handle)
-                    .await
-                    .is_err()
-                {
-                    log::warn!(
-                        target: "nemo_relay.runtime",
-                        event = "adaptive_telemetry_drain_timeout";
-                        "Adaptive runtime deregistration timed out while draining telemetry; aborting remaining work"
-                    );
-                    handle.abort();
-                }
-            });
+            task.runtime.spawn(finish_drain(task.handle, diagnostics));
         }
         self.registered = false;
         Ok(())
@@ -636,20 +658,9 @@ impl AdaptiveRuntime {
             guard.clear();
         }
         self.event_tx.take();
-        self.runtime_diagnostics = RuntimeDiagnostics::default();
         self.registered = false;
-
-        if let Some(TelemetryDrainTask { mut handle, .. }) = self.drain_task.take()
-            && tokio::time::timeout(TELEMETRY_DRAIN_TIMEOUT, &mut handle)
-                .await
-                .is_err()
-        {
-            log::warn!(
-                target: "nemo_relay.runtime",
-                event = "adaptive_telemetry_drain_timeout";
-                "Adaptive runtime shutdown timed out while draining telemetry; aborting remaining work"
-            );
-            handle.abort();
+        if let Some(task) = self.drain_task.take() {
+            finish_drain(task.handle, std::mem::take(&mut self.runtime_diagnostics)).await;
         }
 
         Ok(())

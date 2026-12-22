@@ -742,6 +742,7 @@ async fn adaptive_runtime_register_survives_hot_cache_seed_failures() {
         event_tx: Some(event_tx),
         event_rx: Some(event_rx),
         drain_task: None,
+        drain_status: None,
         registered: false,
         runtime_id: Uuid::now_v7(),
         bound_scopes: Arc::new(RwLock::new(HashSet::new())),
@@ -1232,6 +1233,9 @@ async fn adaptive_runtime_shutdown_aborts_stalled_telemetry_after_timeout() {
     let mut runtime = AdaptiveRuntime::new(AdaptiveConfig::default())
         .await
         .unwrap();
+    let context = acg_diagnostics_context(1, 8);
+    runtime.config.telemetry = Some(Default::default());
+    runtime.runtime_diagnostics = RuntimeDiagnostics::new(&context, &runtime.config, true);
     let handle = tokio::spawn(std::future::pending::<()>());
     let abort_handle = handle.abort_handle();
     runtime.drain_task = Some(TelemetryDrainTask {
@@ -1245,6 +1249,41 @@ async fn adaptive_runtime_shutdown_aborts_stalled_telemetry_after_timeout() {
 
     assert!(started.elapsed() >= TELEMETRY_DRAIN_TIMEOUT);
     assert!(abort_handle.is_finished());
+    assert_eq!(
+        acg_snapshot(&context).events[0].code(),
+        "adaptive.drain_timeout"
+    );
+}
+
+#[tokio::test]
+async fn deregister_reports_failed_drain_with_pending_work() {
+    let context = acg_diagnostics_context(1, 8);
+    let mut runtime = AdaptiveRuntime::new(AdaptiveConfig::default())
+        .await
+        .unwrap();
+    runtime.config.telemetry = Some(Default::default());
+    runtime.runtime_diagnostics = RuntimeDiagnostics::new(&context, &runtime.config, true);
+    runtime.pending_events.store(1, Ordering::SeqCst);
+    let task = tokio::spawn(async { panic!("private failure") });
+    let status = task.abort_handle();
+    RegistrationContext::new(&mut runtime).set_drain_task(task, tokio::runtime::Handle::current());
+    runtime.deregister().unwrap();
+    tokio::time::timeout(Duration::from_secs(1), async {
+        while !status.is_finished() || acg_snapshot(&context).events.is_empty() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    runtime.wait_for_idle();
+    let snapshot = acg_snapshot(&context);
+    assert_eq!(snapshot.events.len(), 1);
+    assert_eq!(snapshot.events[0].code(), "adaptive.drain_failed");
+    assert!(
+        !serde_json::to_string(&snapshot)
+            .unwrap()
+            .contains("private failure")
+    );
 }
 
 #[tokio::test(flavor = "current_thread")]

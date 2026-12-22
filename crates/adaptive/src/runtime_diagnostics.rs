@@ -19,10 +19,12 @@ pub(crate) enum Operation {
     ToolLearning,
     LatencyLearning,
     TelemetryDelivery,
+    DrainTimeout,
+    DrainFailed,
 }
 
 #[derive(Clone, Default)]
-pub(crate) struct RuntimeDiagnostics(FailureRecorder<8>);
+pub(crate) struct RuntimeDiagnostics(FailureRecorder<10>);
 
 impl RuntimeDiagnostics {
     pub(crate) fn new(context: &Diagnostics, config: &AdaptiveConfig, has_backend: bool) -> Self {
@@ -68,6 +70,13 @@ impl RuntimeDiagnostics {
                 "telemetry_delivery_failed",
                 "Deliver an event to the telemetry drain",
             )),
+            telemetry.is_some().then_some((
+                "drain_timeout",
+                "Finish draining telemetry before the shutdown deadline",
+            )),
+            telemetry
+                .is_some()
+                .then_some(("drain_failed", "Join the telemetry drain task")),
         ];
         let Some(first) = codes.iter().position(Option::is_some) else {
             return Self::default();

@@ -282,6 +282,8 @@ application result remains available.
 | `adaptive.tool_learning_failed` | Load, store, or publish a learned tool parallelism plan. |
 | `adaptive.latency_learning_failed` | Load or store latency training state or publish learned hints. |
 | `adaptive.telemetry_delivery_failed` | Deliver an event to the telemetry drain. |
+| `adaptive.drain_timeout` | Finish draining telemetry before the shutdown deadline. |
+| `adaptive.drain_failed` | Join the telemetry drain task. |
 
 An empty cache and an ineligible tool group are ordinary outcomes. For
 cache-governor-specific failures, refer to
