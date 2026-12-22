@@ -9743,16 +9743,28 @@ async fn spawn_gemini_stream_upstream() -> (TestServer, Arc<Mutex<Vec<Value>>>) 
     ) -> axum::response::Response {
         let path = request.uri().path().to_string();
         let query = request.uri().query().map(str::to_owned);
+        let goog_key = request
+            .headers()
+            .get("x-goog-api-key")
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
         let body = request.into_body().collect().await.unwrap().to_bytes();
         let payload: Value = serde_json::from_slice(&body).unwrap();
         let truncate = path.contains("gemini-truncate");
+        if path.contains("gemini-ratelimit") {
+            return (
+                StatusCode::TOO_MANY_REQUESTS,
+                Json(json!({"error": {"code": 429, "message": "quota exceeded", "status": "RESOURCE_EXHAUSTED"}})),
+            )
+                .into_response();
+        }
         let sse = query
             .as_deref()
             .is_some_and(|query| query.contains("alt=sse"));
         captured
             .lock()
             .unwrap()
-            .push(json!({"path": path, "query": query, "body": payload}));
+            .push(json!({"path": path, "query": query, "goog_key": goog_key, "body": payload}));
         let first = gemini_stream_chunk("Hel", false).to_string();
         let last = gemini_stream_chunk("lo", true).to_string();
         let (content_type, body) = match (sse, truncate) {
@@ -9892,4 +9904,63 @@ async fn gateway_reports_truncated_gemini_streams_in_band_in_each_format() {
     let error = &elements.last().unwrap()["error"];
     assert_eq!(error["code"], 500);
     assert_eq!(error["status"], "INTERNAL");
+}
+
+#[tokio::test]
+async fn gateway_returns_an_upstream_rejection_before_a_gemini_stream_starts() {
+    for query in ["?alt=sse", ""] {
+        let (status, _, body, _) = send_gemini_stream("gemini-ratelimit", query).await;
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{query}");
+        let error: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(error["error"]["status"], "RESOURCE_EXHAUSTED", "{query}");
+    }
+}
+
+#[tokio::test]
+async fn gateway_drops_the_inherited_query_key_when_an_intercept_replaces_the_key_on_a_stream() {
+    let intercept_name = "server-gateway-gemini-stream-replaced-key";
+    let _ = deregister_llm_request_intercept(intercept_name);
+    let _cleanup = RequestInterceptCleanup(intercept_name);
+    register_llm_request_intercept(
+        intercept_name,
+        1,
+        false,
+        Arc::new(|_name, mut request, annotated| {
+            Box::pin(async move {
+                if request.headers.get("x-gemini-stream-replace").is_none() {
+                    return Ok(LlmRequestInterceptOutcome::new(request, annotated));
+                }
+                request
+                    .headers
+                    .insert("x-goog-api-key".into(), json!("replacement-key"));
+                Ok(LlmRequestInterceptOutcome::new(request, annotated))
+            })
+        }),
+    )
+    .unwrap();
+
+    let (upstream, captured) = spawn_gemini_stream_upstream().await;
+    let mut config = test_config();
+    config.gemini_base_url = upstream.url();
+    let response = router(config)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse&key=source-key")
+                .header("content-type", "application/json")
+                .header("x-gemini-stream-replace", "1")
+                .body(Body::from(
+                    json!({"contents": [{"role": "user", "parts": [{"text": "hi"}]}]}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(sse_data_frames(&body).len(), 2);
+    let requests = captured.lock().unwrap().clone();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0]["goog_key"], "replacement-key");
+    assert_eq!(requests[0]["query"], "alt=sse");
 }
