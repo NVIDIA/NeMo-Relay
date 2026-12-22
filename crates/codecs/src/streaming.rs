@@ -184,6 +184,131 @@ fn parse_sse_frame(frame: &str) -> Result<Option<SseEvent>> {
     }))
 }
 
+/// Incremental decoder for a streamed JSON array of objects, such as Gemini's default
+/// `streamGenerateContent` response (`[{...}, {...}]`), yielding one JSON object per element.
+///
+/// Like [`SseEventDecoder`], it accumulates partial input across chunks, examines each byte once,
+/// and emits an element only when its closing brace arrives. It tracks the nesting depth and the
+/// string state of the element being read, so brackets, braces, and commas inside strings do not
+/// end it. Outside elements, only whitespace, the opening `[`, the separating `,`, and the closing
+/// `]` are accepted. The buffer holds only the element being read.
+#[derive(Default)]
+pub struct JsonArrayEventDecoder {
+    element: Vec<u8>,
+    state: JsonArrayState,
+    depth: usize,
+    in_string: bool,
+    escaped: bool,
+    failed: bool,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum JsonArrayState {
+    #[default]
+    BeforeArray,
+    AfterOpen,
+    AfterComma,
+    InElement,
+    AfterElement,
+    Closed,
+}
+
+impl JsonArrayEventDecoder {
+    /// Creates a new decoder that expects the opening `[` of the array.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Appends `bytes` and returns each completed element's result in wire order.
+    ///
+    /// Successful elements that precede a malformed one in the same batch are preserved.
+    /// Decoding stops after the first error, and later input is ignored, so callers can emit the
+    /// preceding elements, surface the error, and terminate the stream.
+    pub fn push_bytes_results(&mut self, bytes: &[u8]) -> Vec<Result<Json>> {
+        let mut results = Vec::new();
+        if self.failed {
+            return results;
+        }
+        for &byte in bytes {
+            if let Err(error) = self.push_byte(byte, &mut results) {
+                self.failed = true;
+                results.push(Err(error));
+                break;
+            }
+        }
+        results
+    }
+
+    /// Checks that the array was closed at end of stream.
+    ///
+    /// A stream that ends before its closing `]`, including one that ends inside an element, is
+    /// reported as an error so a truncated response is not mistaken for a complete one.
+    pub fn finish(self) -> Result<()> {
+        if self.failed || self.state == JsonArrayState::Closed {
+            Ok(())
+        } else {
+            Err(json_array_error(
+                "the stream ended before the JSON array was closed",
+            ))
+        }
+    }
+
+    fn push_byte(&mut self, byte: u8, results: &mut Vec<Result<Json>>) -> Result<()> {
+        if self.state == JsonArrayState::InElement {
+            self.element.push(byte);
+            if self.in_string {
+                if self.escaped {
+                    self.escaped = false;
+                } else if byte == b'\\' {
+                    self.escaped = true;
+                } else if byte == b'"' {
+                    self.in_string = false;
+                }
+                return Ok(());
+            }
+            match byte {
+                b'"' => self.in_string = true,
+                b'{' | b'[' => self.depth += 1,
+                b'}' | b']' => {
+                    self.depth -= 1;
+                    if self.depth == 0 {
+                        let element = std::mem::take(&mut self.element);
+                        let value = serde_json::from_slice::<Json>(&element)
+                            .map_err(|_| json_array_error("an element is not valid JSON"))?;
+                        results.push(Ok(value));
+                        self.state = JsonArrayState::AfterElement;
+                    }
+                }
+                _ => {}
+            }
+            return Ok(());
+        }
+        if byte.is_ascii_whitespace() {
+            return Ok(());
+        }
+        self.state = match (self.state, byte) {
+            (JsonArrayState::BeforeArray, b'[') => JsonArrayState::AfterOpen,
+            (JsonArrayState::AfterOpen, b']') | (JsonArrayState::AfterElement, b']') => {
+                JsonArrayState::Closed
+            }
+            (JsonArrayState::AfterElement, b',') => JsonArrayState::AfterComma,
+            (JsonArrayState::AfterOpen, b'{') | (JsonArrayState::AfterComma, b'{') => {
+                self.element.push(byte);
+                self.depth = 1;
+                JsonArrayState::InElement
+            }
+            _ => return Err(json_array_error("unexpected byte outside an array element")),
+        };
+        Ok(())
+    }
+}
+
+fn json_array_error(reason: &str) -> FlowError {
+    FlowError::Internal(format!(
+        "streaming codec failed to parse JSON array stream: {reason}"
+    ))
+}
+
 #[cfg(test)]
 #[path = "../tests/unit/streaming_tests.rs"]
 mod tests;

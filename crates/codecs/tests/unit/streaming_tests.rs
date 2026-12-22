@@ -212,3 +212,96 @@ fn preserves_lossy_decoding_for_invalid_utf8() {
         json!({"tail": "�"})
     );
 }
+
+fn decode_json_array(chunks: &[&[u8]]) -> (Vec<Result<Json>>, Result<()>) {
+    let mut decoder = super::JsonArrayEventDecoder::new();
+    let mut results = Vec::new();
+    for chunk in chunks {
+        results.extend(decoder.push_bytes_results(chunk));
+    }
+    (results, decoder.finish())
+}
+
+fn ok_values(results: Vec<Result<Json>>) -> Vec<Json> {
+    results.into_iter().map(|result| result.unwrap()).collect()
+}
+
+#[test]
+fn json_array_decoder_yields_each_element_at_every_split_point() {
+    let input = "[\r\n{\"text\": \"a],[{\\\"b\\\"}\\\\\", \"n\": [1, {\"x\": 2}]}\r\n,\r\n{\"t\": \"\u{e9}\"}\r\n]".as_bytes();
+    let expected = vec![
+        serde_json::json!({"text": "a],[{\"b\"}\\", "n": [1, {"x": 2}]}),
+        serde_json::json!({"t": "\u{e9}"}),
+    ];
+    for split in 0..=input.len() {
+        let (results, finished) = decode_json_array(&[&input[..split], &input[split..]]);
+        assert_eq!(ok_values(results), expected, "split at {split}");
+        assert!(finished.is_ok(), "split at {split}");
+    }
+    let bytes: Vec<&[u8]> = input.chunks(1).collect();
+    let (results, finished) = decode_json_array(&bytes);
+    assert_eq!(ok_values(results), expected);
+    assert!(finished.is_ok());
+}
+
+#[test]
+fn json_array_decoder_accepts_empty_arrays() {
+    for input in ["[]", " [ ] ", "[\r\n]"] {
+        let (results, finished) = decode_json_array(&[input.as_bytes()]);
+        assert!(results.is_empty(), "{input}");
+        assert!(finished.is_ok(), "{input}");
+    }
+}
+
+#[test]
+fn json_array_decoder_reports_truncated_streams() {
+    for input in ["", "[", "[{\"a\": 1}", "[{\"a\": 1},", "[{\"a\": \"b"] {
+        let (_, finished) = decode_json_array(&[input.as_bytes()]);
+        assert!(finished.is_err(), "{input:?}");
+    }
+}
+
+#[test]
+fn json_array_decoder_rejects_malformed_streams_and_keeps_earlier_elements() {
+    for input in [
+        "{\"a\": 1}",
+        "[1]",
+        "[{\"a\": 1},]",
+        "[{\"a\": 1}{\"b\": 2}]",
+        "[{\"a\": 1}] x",
+        "[{\"a\": }]",
+    ] {
+        let (results, _) = decode_json_array(&[input.as_bytes()]);
+        assert!(results.last().is_some_and(Result::is_err), "{input}");
+    }
+    let (results, _) = decode_json_array(&[b"[{\"a\": 1}, x, {\"b\": 2}]"]);
+    assert_eq!(results.len(), 2);
+    assert_eq!(results[0].as_ref().unwrap(), &serde_json::json!({"a": 1}));
+    assert!(results[1].is_err());
+}
+
+#[test]
+fn json_array_decoder_ignores_input_after_an_error() {
+    let mut decoder = super::JsonArrayEventDecoder::new();
+    assert!(
+        decoder
+            .push_bytes_results(b"[x")
+            .last()
+            .is_some_and(Result::is_err)
+    );
+    assert!(decoder.push_bytes_results(b"{\"a\": 1}]").is_empty());
+}
+
+#[test]
+fn json_array_decoder_keeps_escaped_quotes_inside_strings() {
+    let input = "[{\"q\": \"x\\\"}]\"}, {\"r\": \"y\\\\\"}]".as_bytes();
+    let expected = vec![
+        serde_json::json!({"q": "x\"}]"}),
+        serde_json::json!({"r": "y\\"}),
+    ];
+    for split in 0..=input.len() {
+        let (results, finished) = decode_json_array(&[&input[..split], &input[split..]]);
+        assert_eq!(ok_values(results), expected, "split at {split}");
+        assert!(finished.is_ok(), "split at {split}");
+    }
+}
