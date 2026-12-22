@@ -194,8 +194,6 @@ do not use, or set their `enabled` fields to `false`.
   2,147,483,647 ms (the Node.js timer limit). Larger values prevent the entire
   plugin from registering, including any configured tool checks.
 
-Relay suspends replay if plugin validation or activation fails.
-
 Active checks require JSON-compatible input. Relay blocks calls with custom
 `toJSON` functions or inputs that change during a check.
 
@@ -278,6 +276,14 @@ If startup fails, restore the binding or correct the plugin configuration,
 restart the gateway and verify a harmless tool call. Retrying the tool alone
 does not restart Relay. Blocked calls are never queued for later execution.
 
+Check `toolChecks.ready` and run a harmless tool. Confirm that `toolChecks.checks`
+increases. Inspect `toolChecks.blocked` for denials and unavailable checks.
+The `outputs` fields (`atof`, `atif`, `otel`, and `openInference`) reflect the
+merged configuration after startup. Verify delivery at the sink. Validation
+or activation errors suspend replay to avoid bypassing redaction. A failed
+subscriber flush increments `counters.flushFailures` and degrades output
+health until restart.
+
 ### Enable model request checks
 
 On OpenClaw 2026.12.17, configure Relay conditional guardrails and add these
@@ -292,6 +298,12 @@ permissions under `plugins.entries["nemo-relay"]`, alongside `config`.
   }
 }
 ```
+
+Check `modelChecks.permission` for `disabled`, `missing` or `granted`.
+The plugin requires the explicit conversation grant above. For both tools
+and models, `registered` means Relay requested the hook and `ready` means
+the local check can run. Neither proves a policy is installed or the host
+dispatches the hook. A service start retries a failed binding load.
 
 Restart the gateway. Send an allowed prompt and confirm it reaches the provider.
 Then send a synthetic prompt that a configured rule must reject. Confirm the
@@ -373,7 +385,23 @@ expiring replay queue. A parent identified later cannot be attached retroactivel
 
 Check `counters.capacityDrops`, `counters.oversizedPayloads` and
 `counters.captureSuppressed` to distinguish capacity pressure, oversized
-values and intentionally disabled capture.
+values and intentionally disabled capture. Check `counters.ambiguousCalls`
+for writes that cannot be attributed safely.
+
+If a lifecycle restart cannot finish closing a session, the next hook retries
+cleanup before resuming replay. Tool checks block during shutdown and while
+cleanup is pending, even when `requireToolChecks` is off.
+
+When a session key is reused during delivery or after a failed root close,
+include the new session ID on each hook that supports it until delivery
+and cleanup finish. Relay skips ambiguous key-only observations during
+that interval. A cleanup with the shared key joins the earlier close, even
+if it carries a run ID. Send an explicit `session_end` for a successor
+that acquired the key during retirement. Delayed key-only cleanup remains
+ambiguous after delivery. A spawn with a retiring requester or child key
+cannot establish lineage. Use distinct keys for overlapping sessions.
+Tool and model checks deny dispatch when the supplied identifiers cannot
+distinguish the active session from a retiring owner.
 
 ## Runtime Mapping
 

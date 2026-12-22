@@ -219,7 +219,13 @@ try {
   });
   const status = JSON.parse((await call('nemoRelay.status', {})).stdout);
   assert.equal(status.state, 'ready');
-  assert.deepEqual(status.modelChecks, { checks: modelChecks ? 2 : 0, blocked: 0 });
+  assert.equal(status.outputs.atof, 'enabled');
+  assert.deepEqual(status.modelChecks, {
+    permission: modelChecks ? 'granted' : 'disabled',
+    registered: modelChecks, ready: modelChecks, checks: modelChecks ? 2 : 0, blocked: 0,
+  });
+  assert.equal(status.toolChecks.checks, 1);
+  assert.equal(status.toolChecks.blocked, 0);
   assert.equal(status.counters.toolSpansReplayed, 1);
   assert.equal(status.counters.llmSpansReplayed, 2);
   assert.equal(status.counters.replayErrors, 0);

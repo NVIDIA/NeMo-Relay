@@ -623,7 +623,9 @@ it('checks model dispatch without capturing or replacing the request', { skip: !
     });
     assert.deepEqual(seen, [payload, payload]);
     const status = await callGatewayStatus(api.calls.gatewayMethods[0]!.handler);
-    assert.deepEqual(status.modelChecks, { checks: 2, blocked: 1 });
+    assert.deepEqual(status.modelChecks, {
+      permission: 'granted', registered: true, ready: true, checks: 2, blocked: 1,
+    });
     assert.equal(status.counters.llmSpansReplayed, 0);
     assert.equal(status.counters.marksEmitted, 0);
     assert.doesNotMatch(JSON.stringify(status), /sensitive|synthetic/);

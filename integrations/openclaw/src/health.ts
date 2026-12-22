@@ -26,8 +26,16 @@ export type NemoRelayHealthSnapshot = {
   status: HookReplayBackendStatus;
   initializedPluginHost: boolean;
   state: HookReplayBackendStatus['state'];
-  modelChecks: { checks: number; blocked: number };
+  modelChecks: {
+    permission: 'disabled' | 'missing' | 'granted';
+    registered: boolean;
+    ready: boolean;
+    checks: number;
+    blocked: number;
+  };
+  toolChecks: { registered: boolean; required: boolean; ready: boolean; checks: number; blocked: number };
   outputs: {
+    atof: OutputHealthState;
     atif: OutputHealthState;
     otel: OutputHealthState;
     openInference: OutputHealthState;
@@ -42,25 +50,33 @@ export function createHealthSnapshot(params: {
   initializedPluginHost: boolean;
   pluginHostOutputsHealthy: boolean;
   config: NemoRelayHookBackendConfig;
+  resolvedConfig: unknown;
   modelChecks: NemoRelayHealthSnapshot['modelChecks'];
+  toolChecks: NemoRelayHealthSnapshot['toolChecks'];
   counters?: HookReplayBackendState['counters'];
 }): NemoRelayHealthSnapshot {
-  const lastError = 'reason' in params.status ? params.status.reason : undefined;
-  const outputs = configuredObservabilityOutputs(params.config);
-  const pluginHostFailed = params.status.state === 'degraded' && !params.pluginHostOutputsHealthy;
+  const resolved = asRecord(params.resolvedConfig)?.components;
+  const outputs = configuredObservabilityOutputs(Array.isArray(resolved) ? resolved : params.config.plugins.components);
+  const flushFailed = Boolean(params.counters?.flushFailures);
+  const status: HookReplayBackendStatus = flushFailed && params.status.state === 'ready'
+    ? { state: 'degraded', reason: 'Subscriber flush failed during this runtime' } : params.status;
+  const lastError = status.state === 'degraded' ? status.reason : undefined;
+  const pluginHostFailed = flushFailed || (params.status.state === 'degraded' && !params.pluginHostOutputsHealthy);
   return {
     id: 'nemo-relay',
-    modelChecks: params.modelChecks,
     backend: 'hooks',
-    status: params.status,
+    status: { ...status },
+    modelChecks: params.modelChecks,
+    toolChecks: params.toolChecks,
     initializedPluginHost: params.initializedPluginHost,
-    state: params.status.state,
+    state: status.state,
     outputs: {
+      atof: outputHealth(outputs.atof, pluginHostFailed),
       atif: outputHealth(outputs.atif, pluginHostFailed),
       otel: outputHealth(outputs.otel, pluginHostFailed),
       openInference: outputHealth(outputs.openInference, pluginHostFailed),
     },
-    counters: params.counters ?? emptyCounters(),
+    counters: params.counters ? { ...params.counters } : emptyCounters(),
     ...(lastError === undefined ? {} : { lastError }),
   };
 }
@@ -73,28 +89,31 @@ function outputHealth(enabled: boolean, pluginHostFailed: boolean): OutputHealth
 }
 
 /** Inspect generic PluginConfig components for configured observability outputs. */
-function configuredObservabilityOutputs(config: NemoRelayHookBackendConfig): {
+function configuredObservabilityOutputs(components: unknown[]): {
+  atof: boolean;
   atif: boolean;
   otel: boolean;
   openInference: boolean;
 } {
-  const outputs = { atif: false, otel: false, openInference: false };
+  const outputs = { atof: false, atif: false, otel: false, openInference: false };
 
-  for (const component of config.plugins.components) {
+  for (const component of components) {
     const record = asRecord(component);
     if (record?.kind !== 'observability' || record.enabled === false) {
       continue;
     }
 
     const componentConfig = asRecord(record.config);
+    outputs.atof ||= sectionEnabled(componentConfig?.atof);
     outputs.atif ||= sectionEnabled(componentConfig?.atif);
     const opentelemetry = asRecord(componentConfig?.opentelemetry);
+    const traces = opentelemetry?.traces ?? opentelemetry?.endpoints;
     const opentelemetryEnabled = sectionEnabled(opentelemetry);
     outputs.otel ||= opentelemetryEnabled;
     outputs.openInference ||=
       opentelemetryEnabled &&
-      Array.isArray(opentelemetry?.endpoints) &&
-      opentelemetry.endpoints.some((endpoint) => asRecord(endpoint)?.type === 'openinference');
+      Array.isArray(traces) &&
+      traces.some((endpoint) => asRecord(endpoint)?.type === 'openinference');
   }
 
   return outputs;
@@ -123,5 +142,7 @@ function emptyCounters(): HookReplayBackendState['counters'] {
     capacityDrops: 0,
     oversizedPayloads: 0,
     captureSuppressed: 0,
+    flushFailures: 0,
+    ambiguousCalls: 0,
   };
 }
