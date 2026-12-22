@@ -69,6 +69,47 @@ fn internal(message: &str) -> Observation<'_> {
     )
 }
 
+#[test]
+fn saturated_hook_stderr_drops_records_without_blocking_the_caller() {
+    let _guard = LOGGING.lock().unwrap_or_else(|error| error.into_inner());
+    let service = enabled();
+    let runtime = LoggingRuntime::configure_for_hook(LoggingConfig::default(), &service).unwrap();
+
+    let (done, submitted) = std::sync::mpsc::channel();
+    std::thread::scope(|scope| {
+        let stalled = std::io::stderr().lock();
+        scope.spawn(|| {
+            // Flush tasks share the 8192-slot spdlog queue with records. Fill it
+            // without printing thousands of lines when stderr is released.
+            for _ in 0..=8192 {
+                runtime.flush();
+            }
+            // The single worker can take at most one task before it stalls, even
+            // if it first runs between these submissions.
+            log::error!("first saturated hook record");
+            log::error!("second saturated hook record");
+            let _ = done.send(());
+        });
+        let result = submitted.recv_timeout(std::time::Duration::from_secs(5));
+        // Release before joining the producer even if it blocked on stderr.
+        drop(stalled);
+        result.expect("hook logging blocked on a full stderr queue");
+    });
+
+    let snapshot = service
+        .snapshot(&DiagnosticQuery::default())
+        .unwrap()
+        .to_snapshot()
+        .unwrap();
+    assert!(
+        snapshot
+            .events
+            .iter()
+            .any(|event| event.component.key == "logging.stderr"
+                && event.code() == "logging.sink.record_dropped")
+    );
+}
+
 #[cfg(windows)]
 #[test]
 fn windows_sharing_violation_records_required_sink_initialization_failure_once() {
