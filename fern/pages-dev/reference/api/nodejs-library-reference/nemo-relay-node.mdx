@@ -3437,8 +3437,10 @@ Register a guardrail that conditionally gates LLM execution.
 
 The `guardrail` callback receives the LLM request as JSON and must return `null` to allow execution or a rejection reason string to block it. Higher `priority` values run first. If the callback throws, the managed call rejects and the protected callback does not run.
 
+The optional `metadata` JSON object is added to the metadata of every guardrail scope this guardrail emits. Call metadata keys take precedence over its keys, and it cannot set reserved keys, such as `otel.status_code`, `session_id`, or `request`. Call metadata that is not a JSON object, other than `null`, is kept unchanged, except on the end event of a rejected or failed guardrail.
+
 ```ts
-export declare function registerLlmConditionalExecutionGuardrail(name: string, priority: number, guardrail: (request: LlmRequestShape) => string | null | Promise<string | null>): void
+export declare function registerLlmConditionalExecutionGuardrail<TMetadata extends JsonObjectCompatible<TMetadata> = JsonObject>(name: string, priority: number, guardrail: (request: LlmRequestShape) => string | null | Promise<string | null>, metadata?: TMetadata | null): void
 ```
 
 ### `registerLlmExecutionIntercept`
@@ -3547,8 +3549,10 @@ Register a guardrail that conditionally gates tool execution.
 
 The `guardrail` callback receives `(toolName, args)` and must return `null` to allow execution or a rejection reason string to block it. Higher `priority` values run first. If the callback throws, the managed call rejects and the protected callback does not run.
 
+The optional `metadata` JSON object is added to the metadata of every guardrail scope this guardrail emits. Call metadata keys take precedence over its keys, and it cannot set reserved keys, such as `otel.status_code`, `session_id`, or `request`. Call metadata that is not a JSON object, other than `null`, is kept unchanged, except on the end event of a rejected or failed guardrail.
+
 ```ts
-export declare function registerToolConditionalExecutionGuardrail(name: string, priority: number, guardrail: (toolName: string, args: Json) => string | null | Promise<string | null>): void
+export declare function registerToolConditionalExecutionGuardrail<TMetadata extends JsonObjectCompatible<TMetadata> = JsonObject>(name: string, priority: number, guardrail: (toolName: string, args: Json) => string | null | Promise<string | null>, metadata?: TMetadata | null): void
 ```
 
 ### `registerToolExecutionIntercept`
@@ -3751,8 +3755,10 @@ Register a scope-local guardrail that conditionally gates LLM execution.
 
 The `guardrail` callback receives the LLM request as JSON and must return `null` to allow execution or a rejection reason string to block it. Higher `priority` values run first. If the callback throws, the managed call rejects and the protected callback does not run.
 
+The optional `metadata` JSON object is added to the metadata of every guardrail scope this guardrail emits. Call metadata keys take precedence over its keys, and it cannot set reserved keys, such as `otel.status_code`, `session_id`, or `request`. Call metadata that is not a JSON object, other than `null`, is kept unchanged, except on the end event of a rejected or failed guardrail.
+
 ```ts
-export declare function scopeRegisterLlmConditionalExecutionGuardrail(scopeUuid: string, name: string, priority: number, guardrail: (request: LlmRequestShape) => string | null | Promise<string | null>): void
+export declare function scopeRegisterLlmConditionalExecutionGuardrail<TMetadata extends JsonObjectCompatible<TMetadata> = JsonObject>(scopeUuid: string, name: string, priority: number, guardrail: (request: LlmRequestShape) => string | null | Promise<string | null>, metadata?: TMetadata | null): void
 ```
 
 ### `scopeRegisterLlmExecutionIntercept`
@@ -3851,8 +3857,10 @@ Register a scope-local guardrail that conditionally gates tool execution.
 
 The `guardrail` callback receives `(toolName, args)` and must return `null` to allow execution or a rejection reason string to block it. Higher `priority` values run first. If the callback throws, the managed call rejects and the protected callback does not run.
 
+The optional `metadata` JSON object is added to the metadata of every guardrail scope this guardrail emits. Call metadata keys take precedence over its keys, and it cannot set reserved keys, such as `otel.status_code`, `session_id`, or `request`. Call metadata that is not a JSON object, other than `null`, is kept unchanged, except on the end event of a rejected or failed guardrail.
+
 ```ts
-export declare function scopeRegisterToolConditionalExecutionGuardrail(scopeUuid: string, name: string, priority: number, guardrail: (toolName: string, args: Json) => string | null | Promise<string | null>): void
+export declare function scopeRegisterToolConditionalExecutionGuardrail<TMetadata extends JsonObjectCompatible<TMetadata> = JsonObject>(scopeUuid: string, name: string, priority: number, guardrail: (toolName: string, args: Json) => string | null | Promise<string | null>, metadata?: TMetadata | null): void
 ```
 
 ### `scopeRegisterToolExecutionIntercept`
