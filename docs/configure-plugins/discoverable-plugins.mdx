@@ -391,15 +391,15 @@ worker_path = ["/usr/local/bin", "/usr/bin", "/bin"]
 worker_path = ["/opt/vendor/bin", "/usr/bin", "/bin"]
 ```
 
-List absolute directories in search order. An entry cannot contain the `PATH`
-separator (`:` on Unix, `;` on Windows). On Windows, use TOML paths such as
-`'C:\Tools\bin'` inside the list.
+List one or more absolute directories in search order. An entry cannot
+contain the `PATH` separator (`:` on Unix, `;` on Windows). On Windows, use
+TOML paths such as `'C:\Tools\bin'` inside the list.
 
-A matching rule can replace the default list, and a per-plugin override can
-replace both. The chosen list replaces the worker's inherited `PATH`, even if
-its manifest forwards `PATH`. Without a list, the worker inherits `PATH` as
-usual. Restart the gateway, daemon worker, or application running the plugin
-for changes to take effect.
+Relay uses the per-plugin list when set. Otherwise, it uses the last matching
+rule that sets `worker_path` or falls back to the default list. The chosen list
+replaces the worker's inherited `PATH`, even if its manifest forwards `PATH`.
+Without a list, the worker inherits `PATH` as usual. Restart the gateway,
+daemon worker, or application running the plugin for changes to take effect.
 
 ### Choose Attestation and Startup Settings
 

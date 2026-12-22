@@ -242,6 +242,7 @@ impl FileDynamicPluginHostPolicy {
     /// Splits one file layer into trust and worker launch policies.
     #[doc(hidden)]
     pub fn into_policies(mut self) -> (DynamicPluginHostPolicy, WorkerPathPolicy) {
+        self.normalize_override_ids();
         let worker_paths = WorkerPathPolicy {
             defaults: self.defaults.worker_path.take(),
             rules: self
@@ -261,10 +262,30 @@ impl FileDynamicPluginHostPolicy {
             overrides: self
                 .overrides
                 .iter_mut()
-                .filter_map(|(id, effect)| Some((id.trim().to_owned(), effect.worker_path.take()?)))
+                .filter_map(|(id, effect)| Some((id.clone(), effect.worker_path.take()?)))
                 .collect(),
         };
-        (self.into(), worker_paths)
+        (self.into_trust_policy(), worker_paths)
+    }
+
+    fn normalize_override_ids(&mut self) {
+        // Within one file, the last sorted spelling of an ID replaces the entire override.
+        self.overrides = std::mem::take(&mut self.overrides)
+            .into_iter()
+            .map(|(id, effect)| (id.trim().to_owned(), effect))
+            .collect();
+    }
+
+    fn into_trust_policy(self) -> DynamicPluginHostPolicy {
+        DynamicPluginHostPolicy {
+            defaults: self.defaults.into(),
+            rules: self.rules.into_iter().map(Into::into).collect(),
+            overrides: self
+                .overrides
+                .into_iter()
+                .map(|(id, effect)| (id, effect.into()))
+                .collect(),
+        }
     }
 }
 
@@ -309,16 +330,9 @@ fn rule_matches(
 }
 
 impl From<FileDynamicPluginHostPolicy> for DynamicPluginHostPolicy {
-    fn from(value: FileDynamicPluginHostPolicy) -> Self {
-        Self {
-            defaults: value.defaults.into(),
-            rules: value.rules.into_iter().map(Into::into).collect(),
-            overrides: value
-                .overrides
-                .into_iter()
-                .map(|(id, effect)| (id.trim().to_owned(), effect.into()))
-                .collect(),
-        }
+    fn from(mut value: FileDynamicPluginHostPolicy) -> Self {
+        value.normalize_override_ids();
+        value.into_trust_policy()
     }
 }
 

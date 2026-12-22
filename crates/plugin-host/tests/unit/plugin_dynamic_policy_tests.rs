@@ -89,6 +89,33 @@ fn worker_path_follows_policy_precedence_and_does_not_apply_to_native_plugins() 
 }
 
 #[test]
+fn worker_path_ignores_a_shadowed_override_in_the_same_file() {
+    let root = if cfg!(windows) { "C:/relay" } else { "/relay" };
+    let fallback = format!("{root}/default");
+    let shadowed = format!("{root}/shadowed");
+    let file: FileDynamicPluginHostPolicy = toml::from_str(&format!(
+        r#"
+[defaults]
+allowed = false
+worker_path = [{fallback:?}]
+[overrides." fixture.policy"]
+worker_path = [{shadowed:?}]
+[overrides."fixture.policy"]
+allowed = true
+"#
+    ))
+    .unwrap();
+    let (trust, worker_paths) = file.into_policies();
+    let manifest = manifest();
+
+    assert!(evaluate_dynamic_plugin_host_policy(&trust, &manifest).policy_satisfied);
+    assert_eq!(
+        worker_paths.for_manifest(&manifest),
+        Some([fallback].as_slice())
+    );
+}
+
+#[test]
 fn worker_path_rejects_invalid_search_lists_during_config_parsing() {
     let invalid_entries: &[&str] = if cfg!(windows) {
         &[

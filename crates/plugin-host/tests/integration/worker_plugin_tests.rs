@@ -779,6 +779,9 @@ async fn worker_relaunch_rechecks_the_verified_snapshot_before_spawning() {
     let fixture = build_fixture_worker();
     let (dir, manifest_ref) = write_manifest(fixture.binary_path());
     let entered = dir.path().join("entered.json");
+    let worker_path =
+        ["tools one", "tools two"].map(|name| dir.path().join(name).to_str().unwrap().to_owned());
+    let expected_path = std::env::join_paths(&worker_path).unwrap();
     std::fs::write(dir.path().join("release"), "").unwrap();
     let verified = Arc::new(AtomicBool::new(true));
     let attempts = Arc::new(AtomicUsize::new(0));
@@ -797,24 +800,33 @@ async fn worker_relaunch_rechecks_the_verified_snapshot_before_spawning() {
             }
         }
     });
-    let (mut activation, _) =
-        crate::PluginHostActivation::initialize_with_worker_snapshot_verifiers(
-            PluginConfig::default(),
-            [VerifiedDynamicPluginSpec {
-                plugin_id: "fixture_worker".into(),
-                kind: DynamicPluginKind::Worker,
-                manifest_ref: manifest_ref.to_string_lossy().into_owned(),
-                environment_ref: None,
-                config: Map::from_iter([
-                    ("exit_in_tool_request".into(), json!(true)),
-                    ("test_registration_discovery".into(), json!(true)),
-                    ("register_gate_directory".into(), json!(dir.path())),
-                ]),
-            }],
-            std::collections::HashMap::from([("fixture_worker".into(), verifier)]),
-        )
-        .await
-        .unwrap();
+    let (mut activation, _) = crate::PluginHostActivation::initialize_with_worker_snapshots(
+        PluginConfig::default(),
+        [VerifiedDynamicPluginSpec {
+            plugin_id: "fixture_worker".into(),
+            kind: DynamicPluginKind::Worker,
+            manifest_ref: manifest_ref.to_string_lossy().into_owned(),
+            environment_ref: None,
+            config: Map::from_iter([
+                ("exit_in_tool_request".into(), json!(true)),
+                (
+                    "expected_worker_path".into(),
+                    json!(expected_path.to_str().unwrap()),
+                ),
+                ("test_registration_discovery".into(), json!(true)),
+                ("register_gate_directory".into(), json!(dir.path())),
+            ]),
+        }],
+        std::collections::HashMap::from([(
+            "fixture_worker".into(),
+            crate::VerifiedWorkerSnapshot {
+                verify: verifier,
+                worker_path: Some(Vec::from(worker_path)),
+            },
+        )]),
+    )
+    .await
+    .unwrap();
     let health = activation.required_worker_health(|_| true);
     let initial = attempts.load(Ordering::Acquire);
     register_subscriber(LATE_SUBSCRIBER, Arc::new(|_| {})).unwrap();

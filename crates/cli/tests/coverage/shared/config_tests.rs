@@ -3670,26 +3670,29 @@ fn persistent_fingerprint_tracks_active_dynamic_plugin_and_file_identity() {
     );
 
     let policy_file = temp.path().join("worker-path.toml");
-    let path = if cfg!(windows) {
-        "C:/relay/bin"
-    } else {
-        "/relay/bin"
+    let root = if cfg!(windows) { "C:/relay" } else { "/relay" };
+    let fingerprint_with_worker_path = |path: &str| {
+        std::fs::write(
+            &policy_file,
+            format!("[plugins.policy.defaults]\nworker_path = [{path:?}]\n"),
+        )
+        .unwrap();
+        let mut configured = resolved.clone();
+        apply_plugin_toml_config(
+            &mut configured,
+            load_plugin_toml_config_from_paths([policy_file.clone()]).unwrap(),
+        );
+        persistent_bootstrap_fingerprint(&configured, std::slice::from_ref(&active)).unwrap()
     };
-    std::fs::write(
-        &policy_file,
-        format!("[plugins.policy.defaults]\nworker_path = [{path:?}]\n"),
-    )
-    .unwrap();
-    let mut path_changed = resolved.clone();
-    apply_plugin_toml_config(
-        &mut path_changed,
-        load_plugin_toml_config_from_paths([policy_file]).unwrap(),
-    );
-    let path_changed =
-        persistent_bootstrap_fingerprint(&path_changed, std::slice::from_ref(&active)).unwrap();
+    let first_path = fingerprint_with_worker_path(&format!("{root}/tools-a"));
+    let second_path = fingerprint_with_worker_path(&format!("{root}/tools-b"));
     assert_ne!(
-        enabled, path_changed,
-        "changing the worker search path must refresh the gateway"
+        enabled, first_path,
+        "adding a worker search path must change identity"
+    );
+    assert_ne!(
+        first_path, second_path,
+        "changing the configured directory must change identity"
     );
 
     std::fs::write(plugin_dir.join("plugin.py"), b"changed artifact").unwrap();

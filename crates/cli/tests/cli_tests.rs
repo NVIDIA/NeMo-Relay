@@ -36,6 +36,7 @@ const ACTIVE_GENERATION_TOKEN: &str = "active-generation";
 const BOOTSTRAP_PROTOCOL_VERSION: u64 = 4;
 const CHILD_PROCESS_TIMEOUT_SECONDS: u64 = 5;
 const SIDECAR_PUBLICATION_TIMEOUT: Duration = Duration::from_secs(5);
+const GATEWAY_READINESS_TIMEOUT: Duration = Duration::from_secs(15);
 
 struct ImplicitConfigEnvScope(Option<std::ffi::OsString>);
 
@@ -137,8 +138,8 @@ fn read_jsonl_event(path: &Path, event: &str) -> serde_json::Value {
         .unwrap_or_else(|| panic!("missing {event} record in {}", path.display()))
 }
 
-fn wait_for_jsonl_event(path: &Path, event: &str) -> serde_json::Value {
-    let deadline = Instant::now() + SIDECAR_PUBLICATION_TIMEOUT;
+fn wait_for_jsonl_event(path: &Path, event: &str, timeout: Duration) -> serde_json::Value {
+    let deadline = Instant::now() + timeout;
     loop {
         if let Ok(contents) = std::fs::read_to_string(path)
             && let Some(record) = contents
@@ -2507,7 +2508,7 @@ fn wait_for_port_open(address: SocketAddr) {
     // Coverage-instrumented Windows and macOS binaries can spend several seconds flushing or
     // merging profiles while sibling process tests start. Keep the readiness bound deterministic
     // without treating that CI-only startup cost as a daemon failure.
-    let deadline = Instant::now() + Duration::from_secs(15);
+    let deadline = Instant::now() + GATEWAY_READINESS_TIMEOUT;
     loop {
         if TcpStream::connect_timeout(&address, Duration::from_millis(100)).is_ok() {
             return;
@@ -2629,7 +2630,7 @@ fn cli_mcp_restarts_one_stopped_gateway_then_fails_after_the_second_stop() {
     stop_owned_sidecar(&first);
     let second = wait_for_owned_sidecar(temp.path(), Some(first_pid));
     assert_ne!(second["pid"], first["pid"]);
-    wait_for_jsonl_event(&log_path, "gateway_recovered");
+    wait_for_jsonl_event(&log_path, "gateway_recovered", SIDECAR_PUBLICATION_TIMEOUT);
 
     stop_owned_sidecar(&second);
     let status = wait_child(&mut client);
@@ -5638,9 +5639,22 @@ fn cli_gateway_uses_configured_path_for_verified_workers() {
     let inherited = temp.path().join("inherited");
     let configured = temp.path().join("configured tools");
     let marker = temp.path().join("helper-used");
+    let (logging_config, log_path) = write_jsonl_logging_config(temp.path());
+    let fixture = std::env::var_os("NEMO_RELAY_TEST_WORKER_PLUGIN")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../target/test-plugin-fixtures/debug/nemo-relay-worker-plugin-fixture")
+        });
+    assert!(
+        fixture.is_file(),
+        "worker fixture is missing; run `just build-test-plugin-fixtures`: {}",
+        fixture.display()
+    );
     let script = br#"#!/bin/sh
-relay-worker-path-test-helper > "$RELAY_PATH_TEST_MARKER.tmp"
-/bin/mv "$RELAY_PATH_TEST_MARKER.tmp" "$RELAY_PATH_TEST_MARKER"
+set -e
+relay-worker-path-test-helper > "$RELAY_PATH_TEST_MARKER"
+exec "$RELAY_PATH_TEST_WORKER"
 "#;
     for directory in [&plugin_dir, &inherited, &configured] {
         std::fs::create_dir(directory).unwrap();
@@ -5662,7 +5676,7 @@ relay-worker-path-test-helper > "$RELAY_PATH_TEST_MARKER.tmp"
         format!(
             r#"manifest_version = 1
 [plugin]
-id = "fixture.worker_path"
+id = "fixture_worker"
 kind = "worker"
 [compat]
 relay = ">=1.1.0,<2.0"
@@ -5678,7 +5692,7 @@ sha256 = "{digest}"
 [load]
 runtime = "command"
 entrypoint = "worker.sh"
-forward_env = ["PATH", "RELAY_PATH_TEST_MARKER"]
+forward_env = ["PATH", "RELAY_PATH_TEST_MARKER", "RELAY_PATH_TEST_WORKER"]
 "#
         ),
     )
@@ -5689,7 +5703,7 @@ forward_env = ["PATH", "RELAY_PATH_TEST_MARKER"]
         temp.path().join("plugins.toml"),
         format!(
             r#"version = 1
-[plugins.policy.overrides."fixture.worker_path"]
+[plugins.policy.overrides."fixture_worker"]
 attestation = "integrity_only"
 artifact_sha256 = "{digest}"
 worker_path = [{}, {}]
@@ -5714,18 +5728,24 @@ manifest = "plugin/relay-plugin.toml"
         command
     };
     let enable = command()
-        .args(["plugins", "enable", "fixture.worker_path"])
+        .args(["plugins", "enable", "fixture_worker"])
         .output()
         .unwrap();
     assert!(enable.status.success(), "{enable:?}");
 
-    let _gateway = spawn_until_marker(
+    let _gateway = ChildGuard::new(
         command()
-            .args(["--bind", "127.0.0.1:0", "gateway", "start"])
+            .args(["--bind", "127.0.0.1:0", "--log-config-path"])
+            .arg(&logging_config)
+            .args(["gateway", "start"])
             .env("PATH", &inherited)
-            .env("RELAY_PATH_TEST_MARKER", &marker),
-        &marker,
+            .env("RELAY_PATH_TEST_MARKER", &marker)
+            .env("RELAY_PATH_TEST_WORKER", fixture.canonicalize().unwrap())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap(),
     );
+    wait_for_jsonl_event(&log_path, "server_listening", GATEWAY_READINESS_TIMEOUT);
     assert_eq!(std::fs::read_to_string(&marker).unwrap(), "configured");
 }
 
@@ -6112,7 +6132,11 @@ fn cli_gateway_start_serves_and_warns_when_its_startup_failure_record_cannot_be_
     wait_for_port_open(bind);
     let health = relay_health(bind);
     // Forced shutdown (the Windows default) cannot flush buffered file logs.
-    let warning = wait_for_jsonl_event(&log_path, "startup_failure_clear_failed");
+    let warning = wait_for_jsonl_event(
+        &log_path,
+        "startup_failure_clear_failed",
+        SIDECAR_PUBLICATION_TIMEOUT,
+    );
     let stop = bound_relay_command(home, bind)
         .args(["gateway", "stop", "--force"])
         .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1")
