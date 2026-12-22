@@ -285,6 +285,10 @@ application result remains available.
 | `adaptive.drain_timeout` | Finish draining telemetry before the shutdown deadline. |
 | `adaptive.drain_failed` | Join the telemetry drain task. |
 
+If the component fits but a code exceeds the diagnostics capacity, failures
+increment `coverage.loss.classifications_overflowed` without retaining event
+detail. This applies to both `adaptive.runtime` and `adaptive.acg`.
+
 An empty cache and an ineligible tool group are ordinary outcomes. For
 cache-governor-specific failures, refer to
 [ACG operational failures](/configure-plugins/adaptive/acg#inspect-operational-failures).

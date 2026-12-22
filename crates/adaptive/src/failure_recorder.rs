@@ -8,8 +8,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use nemo_relay_diagnostics::{
-    ComponentRecorder, ComponentRegistration, DiagnosticAvailability, DiagnosticOutcome,
-    Diagnostics, ExtensionHandle, ExtensionRegistration, FailureClass, Observation,
+    ComponentRecorder, ComponentRegistration, DiagnosticAvailability, DiagnosticError,
+    DiagnosticOutcome, Diagnostics, ExtensionHandle, ExtensionRegistration, FailureClass,
+    Observation,
 };
 use tokio::time::Instant;
 
@@ -33,28 +34,43 @@ struct State<const N: usize> {
     descriptors: [Option<Code>; N],
     component: OnceLock<ComponentRecorder>,
     codes: [OnceLock<ExtensionHandle>; N],
-    retry_after: Mutex<Option<Instant>>,
+    admission: Mutex<Admission<N>>,
+}
+
+struct Admission<const N: usize> {
+    retry_after: Option<Instant>,
+    overflow: [bool; N],
 }
 
 impl<const N: usize> State<N> {
-    fn recorder(&self, operation: usize) -> Option<(&ComponentRecorder, ExtensionHandle)> {
+    fn recorder(&self, operation: usize) -> Option<(&ComponentRecorder, Option<ExtensionHandle>)> {
         self.descriptors[operation]?;
         let code = &self.codes[operation];
-        if code.get().is_none() {
-            self.register_missing(code);
+        if let Some(handle) = code.get() {
+            return Some((self.component.get()?, Some(*handle)));
         }
-        Some((self.component.get()?, *code.get()?))
+        let mut admission = self.admission.lock().unwrap_or_else(|e| e.into_inner());
+        self.register_missing(code, &mut admission);
+        // Only capacity rejection permits a summary without an extension handle.
+        if code.get().is_none() && !admission.overflow[operation] {
+            return None;
+        }
+        Some((self.component.get()?, code.get().copied()))
     }
 
-    fn register_missing(&self, requested: &OnceLock<ExtensionHandle>) {
+    fn register_missing(
+        &self,
+        requested: &OnceLock<ExtensionHandle>,
+        admission: &mut Admission<N>,
+    ) {
         // The first caller admits the component and its codes. Recheck after
         // acquiring the lock in case another caller admitted the requested code.
-        let mut retry_after = self.retry_after.lock().unwrap_or_else(|e| e.into_inner());
         let now = Instant::now();
-        if requested.get().is_some() || retry_after.is_some_and(|deadline| now < deadline) {
+        if requested.get().is_some() || admission.retry_after.is_some_and(|deadline| now < deadline)
+        {
             return;
         }
-        *retry_after = Some(now + ADMISSION_RETRY_INTERVAL);
+        admission.retry_after = Some(now + ADMISSION_RETRY_INTERVAL);
         let component = match self.component.get() {
             Some(component) => component,
             None => {
@@ -67,21 +83,27 @@ impl<const N: usize> State<N> {
                 self.component.get_or_init(|| component)
             }
         };
-        for (descriptor, slot) in self.descriptors.iter().zip(&self.codes) {
+        for (index, (descriptor, slot)) in self.descriptors.iter().zip(&self.codes).enumerate() {
             let Some((name, description)) = descriptor else {
                 continue;
             };
             if slot.get().is_some() {
                 continue;
             }
-            if let Ok(Some(handle)) = component.register_extension(ExtensionRegistration {
+            match component.register_extension(ExtensionRegistration {
                 namespace: self.namespace,
                 name,
                 description,
                 allowed_classes: &[FailureClass::InvalidState, FailureClass::ExecutionFailed],
                 outcome: DiagnosticOutcome::Failure,
             }) {
-                let _ = slot.set(handle);
+                Ok(Some(handle)) => {
+                    let _ = slot.set(handle);
+                }
+                Err(DiagnosticError::KeyCapacity | DiagnosticError::MetadataCapacity) => {
+                    admission.overflow[index] = true
+                }
+                _ => admission.overflow[index] = false,
             }
         }
     }
@@ -106,7 +128,10 @@ impl<const N: usize> FailureRecorder<N> {
             descriptors,
             component: OnceLock::new(),
             codes: std::array::from_fn(|_| OnceLock::new()),
-            retry_after: Mutex::default(),
+            admission: Mutex::new(Admission {
+                retry_after: None,
+                overflow: [false; N],
+            }),
         })))
     }
 
@@ -124,6 +149,12 @@ impl<const N: usize> FailureRecorder<N> {
         if let Some((component, code)) = self.0.as_ref().and_then(|state| state.recorder(operation))
         {
             let _ = component.record_without_projection_lazy(|| {
+                let Some(code) = code else {
+                    return Observation::classification_overflow(
+                        DiagnosticOutcome::Failure,
+                        NonZeroU64::MIN,
+                    );
+                };
                 let (class, detail) = failure();
                 Observation::extension(
                     code,

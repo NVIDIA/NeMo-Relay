@@ -1503,6 +1503,15 @@ async fn acg_diagnostics_retry_missing_codes_and_preserve_admitted_evidence() {
     drop(blocker);
     diagnostics.record(Operation::Learn, Failure::PersistLearningState);
     assert_eq!(acg_snapshot(&context).events.len(), 1);
+    assert_eq!(
+        acg_snapshot(&context)
+            .coverage
+            .loss
+            .classifications_overflowed
+            .value
+            .get(),
+        1
+    );
     tokio::time::advance(Duration::from_secs(1)).await;
     diagnostics.record(Operation::Learn, Failure::PersistLearningState);
     let snapshot = acg_snapshot(&context);
@@ -1614,5 +1623,31 @@ async fn adaptive_runtime_diagnostics_recover_only_on_a_later_failure() {
             .unwrap()
             .closed_at
             .is_some()
+    );
+}
+
+#[test]
+fn runtime_counts_failures_when_only_some_codes_fit() {
+    let context = acg_diagnostics_context(1, 1);
+    let config = AdaptiveConfig {
+        telemetry: Some(Default::default()),
+        ..Default::default()
+    };
+    let diagnostics = RuntimeDiagnostics::new(&context, &config, true);
+    for _ in 0..2 {
+        diagnostics.failed(RuntimeOperation::TelemetryDelivery, "dropped event");
+    }
+    diagnostics.failed(RuntimeOperation::RunPersist, "failed write");
+    let snapshot = acg_snapshot(&context);
+    assert_eq!(snapshot.events.len(), 1);
+    assert_eq!(snapshot.events[0].code(), "adaptive.run_persist_failed");
+    assert_eq!(
+        snapshot
+            .coverage
+            .loss
+            .classifications_overflowed
+            .value
+            .get(),
+        2
     );
 }
