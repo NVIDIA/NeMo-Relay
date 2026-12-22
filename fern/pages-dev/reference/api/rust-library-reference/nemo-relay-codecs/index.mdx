@@ -24,3 +24,4 @@ Provider request, response, and streaming codec implementations. Shared traits a
 ## Functions
 
 - [edit_normalized_request](/reference/api/rust-library-reference/nemo-relay-codecs/fn-edit-normalized-request): Apply normalized request edits using an opted-in codec's source-preserving encoder. Reject ambiguous structural edits and verify the result by decoding the wire payload.
+- [provider_reasoning_texts](/reference/api/rust-library-reference/nemo-relay-codecs/fn-provider-reasoning-texts): Select nonempty reasoning for display in provider order. The legacy top-level field is only used when no provider parts supply text.
