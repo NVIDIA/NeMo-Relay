@@ -136,7 +136,7 @@ describe('Tool replay', () => {
 
     assert.deepEqual(nf.calls.toolCallEnd[0]?.result, {
       result: {
-        content: 'Tool noop completed.',
+        content: 'Tool noop outcome unknown.',
         openclaw: {
           toolName: 'noop',
           toolCallId: 'tool-call-1',
@@ -147,6 +147,55 @@ describe('Tool replay', () => {
       },
     });
     assert.equal(nf.calls.toolCallEnd[0]?.data, null);
+  });
+
+  it('reports tool errors without disclosing stripped results or dropping the context call ID', () => {
+    for (const outcome of [
+      { error: 'secret' },
+      { result: { details: { status: 'approval-unavailable', reason: 'secret' } } },
+      { result: { details: { status: 'failed', aggregated: 'secret' } } },
+      { result: { isError: true, content: 'secret' } },
+      { result: { details: { status: 'error', error: 'secret' } } },
+    ]) {
+      const nf = createNemoRelayRuntime();
+      createBackend(nf).onAfterToolCall({ toolName: 'read', params: {}, ...outcome },
+        { sessionId: 'session-1', toolCallId: 'from-context' });
+      const end = nf.calls.toolCallEnd[0]!;
+      assert.equal((end.metadata as Record<string, unknown>)['otel.status_code'], 'ERROR');
+      assert.match(JSON.stringify(end.result), /from-context/);
+      assert.doesNotMatch(JSON.stringify(end), /secret/);
+    }
+  });
+
+  it('reports a nonzero shell exit even when the host marks the process completed', () => {
+    const nf = createNemoRelayRuntime();
+    createBackend(nf).onAfterToolCall({
+      toolName: 'exec', params: {}, result: { details: { status: 'completed', exitCode: 2, aggregated: 'secret' } },
+    }, { sessionId: 'session-1' });
+    const end = nf.calls.toolCallEnd[0]!;
+    assert.equal((end.metadata as Record<string, unknown>)['otel.status_code'], 'ERROR');
+    assert.match(JSON.stringify(end.result), /Tool exec failed/);
+    assert.doesNotMatch(JSON.stringify(end), /secret/);
+  });
+
+  it('does not label a background command completed while it is still running', () => {
+    const nf = createNemoRelayRuntime();
+    createBackend(nf).onAfterToolCall({
+      toolName: 'exec', params: {}, result: { details: { status: 'running', sessionId: 'private' } },
+    }, { sessionId: 'session-1' });
+    const result = JSON.stringify(nf.calls.toolCallEnd[0]?.result);
+    assert.match(result, /Tool exec running/);
+    assert.doesNotMatch(result, /private|completed/);
+  });
+
+  it('keeps pending approval distinct from completed execution without exposing approval IDs', () => {
+    const nf = createNemoRelayRuntime();
+    createBackend(nf).onAfterToolCall({
+      toolName: 'exec', params: {}, result: { details: { status: 'approval-pending', approvalId: 'secret' } },
+    }, { sessionId: 'session-1' });
+    const result = JSON.stringify(nf.calls.toolCallEnd[0]);
+    assert.match(result, /awaiting approval/);
+    assert.doesNotMatch(result, /secret|completed/);
   });
 
   it('emits blocked tool mark instead of successful tool span', () => {

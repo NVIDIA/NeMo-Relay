@@ -556,7 +556,50 @@ it('redacts a two-turn trajectory across message writes and llm_output', { skip:
   }
 });
 
-it('prices cache reads through Chat and OpenInference without a provider cost', { skip: !liveSmokeEnabled }, async (t) => {
+it('isolates overlapping async tool checks', { skip: !liveSmokeEnabled }, async () => {
+  const { currentScopeStackSnapshot } = await import('nemo-relay-node');
+  const { HookReplayBackend } = await import('../src/hooks-backend.js');
+  const { parseConfig } = await import('../src/config.js');
+  const { nf } = await loadRealNemoRelayModules();
+  const releases: Array<() => void> = [];
+  const active: Array<ReturnType<typeof currentScopeStackSnapshot>> = [];
+  const backend = new HookReplayBackend({
+    nf: {
+      ...nf,
+      toolConditionalExecution: async () => {
+        const scope = nf.pushScope('check-' + releases.length, nf.ScopeType!.Agent!);
+        try {
+          const inside = currentScopeStackSnapshot();
+          active.push(inside);
+          assert.equal(inside?.scopes.at(-1)?.scopeId, scope.uuid);
+          await new Promise<void>((resolve) => releases.push(resolve));
+          assert.deepEqual(currentScopeStackSnapshot(), inside);
+        } finally {
+          nf.popScope(scope);
+        }
+      },
+    },
+    logger: createApi({ pluginConfig: {} }).logger,
+    config: parseConfig({}),
+    agentVersion: 'test',
+  });
+  const outside = currentScopeStackSnapshot();
+  const first = backend.onBeforeToolCall({ toolName: 'read', params: {} }, { sessionId: 'first' });
+  const second = backend.onBeforeToolCall({ toolName: 'read', params: {} }, { sessionId: 'second' });
+  assert.deepEqual(currentScopeStackSnapshot(), outside);
+  assert.equal(active.length, 2);
+  assert.notDeepEqual(active[0], outside);
+  assert.notDeepEqual(active[1], outside);
+  assert.notDeepEqual(active[0], active[1]);
+  releases[0]!();
+  await first;
+  releases[1]!();
+  await second;
+  await backend.stop('test');
+  assert.deepEqual(currentScopeStackSnapshot(), outside);
+});
+
+it('prices cache reads and writes through Chat and OpenInference without a provider cost', { skip: !liveSmokeEnabled }, async (t) => {
   const support = new URL('../../../../scripts/test-support/otel_test_utils.mjs', import.meta.url);
   const { startCollector } = await import(support.href);
   const collector = await startCollector();
@@ -566,7 +609,8 @@ it('prices cache reads through Chat and OpenInference without a provider cost', 
     { kind: 'pricing', enabled: true, config: { sources: [{ type: 'inline', catalog: {
       version: 1, entries: [{
         provider: 'openai', model_id: model, pricing_as_of: '2026-06-05', pricing_source: 'test',
-        rates: { input_per_million: 2, output_per_million: 4, cache_read_per_million: 0.5 },
+        rates: { input_per_million: 2, output_per_million: 4, cache_read_per_million: 0.5,
+          cache_write_rates: [{ per_million: 2.5 }] },
         prompt_cache: { read_accounting: 'included_in_prompt_tokens' },
       }],
     } }] } },
@@ -588,7 +632,7 @@ it('prices cache reads through Chat and OpenInference without a provider cost', 
     await service.start(context);
     await send('llm_input', { prompt: 'hello', historyMessages: [], imagesCount: 0 });
     await send('llm_output', {
-      assistantTexts: ['reply'], usage: { input: 500_000, cacheRead: 500_000, output: 0 },
+      assistantTexts: ['reply'], usage: { input: 500_000, cacheRead: 500_000, cacheWrite: 500_000, output: 0 },
     });
     await send('session_end', { messageCount: 2 });
   } finally {
@@ -600,6 +644,6 @@ it('prices cache reads through Chat and OpenInference without a provider cost', 
   const prefix = Buffer.concat([Buffer.from('llm.cost.total'), Buffer.from([0x12, 9, 0x21])]);
   const offset = body.indexOf(prefix);
   assert.ok(offset >= 0, 'expected an exported model cost');
-  // Half a million uncached tokens at $2/M plus half a million cached at $0.50/M.
-  assert.equal(body.readDoubleLE(offset + prefix.length), 1.25);
+  // 500k each of ordinary input ($2/M), cache reads ($0.50/M) and writes ($2.50/M).
+  assert.equal(body.readDoubleLE(offset + prefix.length), 2.5);
 });

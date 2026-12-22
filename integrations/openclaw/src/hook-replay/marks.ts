@@ -35,7 +35,7 @@ export function emitMark(params: {
 /** Return a blocked-tool event payload when OpenClaw denied the tool call. */
 export function blockedToolDetails(
   event: PluginHookAfterToolCallEvent,
-  context?: { runId?: string | undefined },
+  context?: { runId?: string | undefined; toolCallId?: string | undefined },
 ): JsonRecord | undefined {
   const details = resultDetails(event.result);
   if (details?.status !== 'blocked') {
@@ -44,7 +44,7 @@ export function blockedToolDetails(
 
   return toJsonRecord({
     toolName: event.toolName,
-    toolCallId: event.toolCallId,
+    toolCallId: event.toolCallId ?? context?.toolCallId,
     runId: event.runId ?? context?.runId,
     blocked: true,
     durationMs: event.durationMs,

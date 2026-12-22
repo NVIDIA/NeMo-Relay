@@ -51,7 +51,7 @@ increases after a test conversation.
 Install the plugin with OpenClaw so OpenClaw can register and manage it:
 
 ```bash
-openclaw plugins install npm:nemo-relay-openclaw@1.0.0
+openclaw plugins install npm:nemo-relay-openclaw@1.1.0
 openclaw gateway restart
 ```
 
@@ -64,7 +64,7 @@ If you manage OpenClaw plugin dependencies directly in a Node.js project,
 install the package with npm:
 
 ```bash
-npm install nemo-relay-openclaw@1.0.0
+npm install nemo-relay-openclaw@1.1.0
 ```
 
 Installing with npm makes the package available to that project. Use
@@ -199,10 +199,6 @@ do not use, or set their `enabled` fields to `false`.
 
 Relay suspends replay if plugin validation or activation fails.
 
-The public `before_tool_call` hook sends original arguments to active Relay
-checks even when capture strips arguments. A rejected check blocks the call.
-If Relay cannot initialize, tools continue without checks.
-
 Active checks require JSON-compatible input. Relay blocks calls with custom
 `toJSON` functions or inputs that change during a check.
 
@@ -214,7 +210,7 @@ openclaw gateway restart
 
 ## Configuration Key Names
 
-The OpenClaw wrapper owns `enabled`, `backend`, `capture`, and `correlation`.
+The OpenClaw wrapper owns `enabled`, `backend`, `requireToolChecks`, `capture`, and `correlation`.
 The top-level `plugins` object inside the wrapper is the generic NeMo Relay
 plugin configuration document.
 
@@ -270,9 +266,20 @@ openclaw gateway call nemoRelay.status --token "$OPENCLAW_GATEWAY_TOKEN" --json
 If OpenClaw requests a device scope upgrade for `operator.admin`, approve it
 through the normal OpenClaw device approval flow and retry the status call.
 
-The status response reports backend state, output health for `atif`, `otel`,
-and `openInference`, replay counters, and the latest degraded or unavailable
-reason when present.
+
+### Check tool enforcement and delivery
+
+Set `plugins.entries["nemo-relay"].config.requireToolChecks` to `true` to
+block intercepted tool calls when Relay cannot initialize. The default is
+`false` so a telemetry outage lets tools continue. An active Relay check
+receives the original parameters even when capture strips arguments. A
+rejection or exception blocks that call. OpenClaw still controls whether the
+plugin loads and which tools invoke `before_tool_call`. A disabled plugin or
+a missing hook cannot enforce this setting.
+
+If startup fails, restore the binding or correct the plugin configuration,
+restart the gateway and verify a harmless tool call. Retrying the tool alone
+does not restart Relay. Blocked calls are never queued for later execution.
 
 ### Capture limits
 
@@ -348,6 +355,7 @@ features such as adaptive hints require a managed execution path.
 | `model_call_started` / `model_call_ended` | Records provider timing for later LLM span correlation. |
 | `llm_input` / `llm_output` | Replays direct LLM spans when request and response hooks can be paired safely. |
 | `before_message_write` | Records assistant turns for ordered LLM replay when provider timing can be paired later. |
+| `before_tool_call` | Runs conditional execution checks and returns a block decision on denial. |
 | `after_tool_call` | Replays successful tool calls as tool spans; blocked tools emit marks. |
 | `agent_end` | Emits an agent lifecycle mark, finalizes recorded model attempts, and keeps the last answer across unrelated empty endings. A failed new request can replace the answer with error status. |
 | `before_agent_finalize` | Preserves the last assistant message as fallback session output and emits a lifecycle mark without mutating the finalization payload. |
@@ -383,7 +391,7 @@ the original provider. The plugin reconstructs these messages from hooks.
 The model still receives the original OpenClaw request.
 
 Review queries on raw ATOF events and OpenTelemetry attributes before upgrading.
-The event envelope and plugin configuration stay the same.
+Existing configuration remains valid. Review the gateway minimum and the new optional tool check setting.
 
 | Replay field | 1.0 | 1.1 |
 | --- | --- | --- |

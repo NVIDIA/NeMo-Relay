@@ -11,7 +11,7 @@ import type {
   PluginHookAfterToolCallEvent,
   PluginHookToolContext,
 } from '../openclaw-hook-types.js';
-import { blockedToolDetails, emitMark, errorToJson, toJsonRecord, toJsonValue } from './marks.js';
+import { blockedToolDetails, emitMark, errorToJson, isRecord, toJsonRecord, toJsonValue } from './marks.js';
 import { ensureSession, type SessionManager } from './session.js';
 import { nowMicros, startMicrosFromDuration } from './correlation.js';
 
@@ -36,7 +36,7 @@ export function replayAfterToolCall(
   const { toolName, durationMs } = event;
   const toolCallId = event.toolCallId ?? ctx.toolCallId;
   const runId = event.runId ?? ctx.runId;
-  const blockedDetails = blockedToolDetails(event, { runId });
+  const blockedDetails = blockedToolDetails(event, { runId, toolCallId });
   if (session && blockedDetails) {
     manager.emitCapturedUnderSession('openclaw.tool_blocked', session, () => {
       emitMark({
@@ -76,6 +76,15 @@ export function replayAfterToolCall(
   if (manager.config.capture.stripToolArgs || manager.config.capture.stripToolResults) {
     manager.state.counters.captureSuppressed += 1;
   }
+  const result = isRecord(event.result) ? event.result : undefined;
+  const details = isRecord(result?.details) ? result.details : undefined;
+  const nonzeroExit = toolName === 'exec' && details?.status === 'completed' &&
+    typeof details.exitCode === 'number' && details.exitCode !== 0;
+  const failed = nonzeroExit || event.error !== undefined || result?.isError === true ||
+    details?.status === 'error' || details?.status === 'failed' || details?.status === 'approval-unavailable';
+  const endMetadata = failed
+    ? { ...metadata, 'otel.status_code': 'ERROR', 'error.type': 'tool_error' }
+    : metadata;
   const argsPayload = toJsonValue(
     manager.config.capture.stripToolArgs
       ? { stripped: true }
@@ -83,10 +92,10 @@ export function replayAfterToolCall(
   );
   const endPayload = toJsonValue(
     manager.config.capture.stripToolResults
-      ? toolDisplayPayload(event, true)
+      ? toolDisplayPayload(event, true, failed, toolCallId)
       : event.error
-        ? { ...toolDisplayPayload(event, false), error: errorToJson(event.error), result: event.result ?? null }
-        : { ...toolDisplayPayload(event, false), result: event.result ?? null },
+        ? { ...toolDisplayPayload(event, false, failed, toolCallId), error: errorToJson(event.error), result: event.result ?? null }
+        : { ...toolDisplayPayload(event, false, failed, toolCallId), result: event.result ?? null },
   );
 
   if (JSON.stringify([argsPayload, endPayload]).length > 65536) {
@@ -105,19 +114,29 @@ export function replayAfterToolCall(
       toolCallId ?? null,
       sessionTimestamp,
     );
-    manager.nf.toolCallEnd(handle, { result: endPayload }, null, metadata, endMicros);
+    manager.nf.toolCallEnd(handle, { result: endPayload }, null, endMetadata, endMicros);
     manager.state.counters.toolSpansReplayed += 1;
   });
 }
 
 /** Build the compact default tool output shown in trace UIs. */
-function toolDisplayPayload(event: PluginHookAfterToolCallEvent, stripped: boolean): Record<string, unknown> {
-  const hasError = Boolean(event.error);
+function toolDisplayPayload(
+  event: PluginHookAfterToolCallEvent,
+  stripped: boolean,
+  hasError: boolean,
+  toolCallId: string | undefined,
+): Record<string, unknown> {
+  const details = isRecord(event.result) ? event.result.details : undefined;
+  const status = isRecord(details) ? details.status : undefined;
+  let outcome = event.result == null ? 'outcome unknown' : 'completed';
+  if (hasError) outcome = 'failed';
+  else if (status === 'running') outcome = 'running';
+  else if (status === 'approval-pending') outcome = 'awaiting approval';
   return {
-    content: `Tool ${event.toolName} ${hasError ? 'failed' : 'completed'}.`,
+    content: `Tool ${event.toolName} ${outcome}.`,
     openclaw: {
       toolName: event.toolName,
-      toolCallId: event.toolCallId,
+      toolCallId,
       durationMs: event.durationMs,
       hasError,
       stripped,

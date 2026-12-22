@@ -363,7 +363,12 @@ export class NemoRelayRuntimeState {
     this.api.on('before_tool_call', async (event, ctx) => {
       try {
         const backend = await this.backendForHook(undefined);
-        if (!backend || !this.pluginHostOutputsHealthy) return;
+        if (!backend || !this.pluginHostOutputsHealthy) {
+          if (this.config.requireToolChecks) {
+            return { block: true, blockReason: 'NeMo Relay guardrails unavailable' };
+          }
+          return;
+        }
         await backend.onBeforeToolCall(event, ctx);
         if (backend !== this.backendValue) throw new Error('Tool policy changed during check');
       } catch {
