@@ -1492,8 +1492,8 @@ fn json_f64(v: f64) -> Json {
 ///
 /// Chat Completions streams untyped SSE chunks of `{choices: [{index, delta: {...},
 /// finish_reason: ...}]}`. Each delta may carry a `role` (typically only on the first chunk),
-/// incremental `content` or `refusal` text, or partial `tool_calls` whose `function.arguments` stream as a
-/// JSON-encoded string fragment-by-fragment. Top-level fields (`id`, `model`, `created`) are
+/// incremental `content` or `refusal` text, or partial `tool_calls` with fragments of JSON-encoded
+/// `function.arguments` or free-form `custom.input`. Top-level fields (`id`, `model`, `created`) are
 /// repeated on every chunk; we capture them once. Final-chunk `usage` is preserved when emitted
 /// (only sent when `stream_options.include_usage` is set on the request).
 ///
@@ -1722,7 +1722,7 @@ struct ToolCallState {
     id: Option<String>,
     type_: Option<String>,
     name: Option<String>,
-    arguments: String,
+    input: String,
 }
 
 impl OpenAIChatStreamingState {
@@ -1908,21 +1908,32 @@ impl ChoiceState {
         // Qwen-style streams repeat `id: ""` on argument-only chunks; keep the first real value.
         merge_str(&mut state.id, tool_call.get("id"));
         merge_str(&mut state.type_, tool_call.get("type"));
-        if let Some(function) = tool_call.get("function") {
-            state.observe_function(function);
+        if state.type_.as_deref().is_none_or(str::is_empty)
+            && tool_call.get("custom").is_some_and(Json::is_object)
+        {
+            state.type_ = Some("custom".to_string());
+        }
+        let (body_key, input_key) = state.body_keys();
+        if let Some(body) = tool_call.get(body_key) {
+            merge_str(&mut state.name, body.get("name"));
+            if let Some(fragment) = body.get(input_key).and_then(Json::as_str) {
+                state.input.push_str(fragment);
+            }
         }
     }
 
     /// Picks a slot for a tool-call delta without `index`. Gemini's OpenAI-compatible endpoint
-    /// omits it and sends each call whole, so a delta that names a function starts a new call;
+    /// omits it and sends each call whole, so a delta that names a tool starts a new call;
     /// a delta without a name continues the latest one.
     fn unindexed_tool_call_index(&self, tool_call: &Json) -> u64 {
         let last = self.tool_calls.keys().next_back().copied();
-        let starts_call = tool_call
-            .get("function")
-            .and_then(|function| function.get("name"))
-            .and_then(Json::as_str)
-            .is_some_and(|name| !name.is_empty());
+        let starts_call = ["function", "custom"].iter().any(|key| {
+            tool_call
+                .get(*key)
+                .and_then(|body| body.get("name"))
+                .and_then(Json::as_str)
+                .is_some_and(|name| !name.is_empty())
+        });
         match last {
             Some(last) if starts_call => last + 1,
             Some(last) => last,
@@ -1983,20 +1994,21 @@ fn merge_str(target: &mut Option<String>, value: Option<&Json>) {
 }
 
 impl ToolCallState {
-    fn observe_function(&mut self, function: &Json) {
-        merge_str(&mut self.name, function.get("name"));
-        if let Some(args) = function.get("arguments").and_then(Json::as_str) {
-            self.arguments.push_str(args);
+    fn body_keys(&self) -> (&'static str, &'static str) {
+        match self.type_.as_deref() {
+            Some("custom") => ("custom", "input"),
+            _ => ("function", "arguments"),
         }
     }
 
     fn finalize(self) -> Json {
-        let mut function = serde_json::Map::new();
-        function.insert(
+        let (body_key, input_key) = self.body_keys();
+        let mut body = serde_json::Map::new();
+        body.insert(
             "name".to_string(),
             Json::String(self.name.unwrap_or_default()),
         );
-        function.insert("arguments".to_string(), Json::String(self.arguments));
+        body.insert(input_key.to_string(), Json::String(self.input));
         let mut call = serde_json::Map::new();
         if let Some(id) = self.id {
             call.insert("id".to_string(), Json::String(id));
@@ -2005,7 +2017,7 @@ impl ToolCallState {
             "type".to_string(),
             Json::String(self.type_.unwrap_or_else(|| "function".to_string())),
         );
-        call.insert("function".to_string(), Json::Object(function));
+        call.insert(body_key.to_string(), Json::Object(body));
         Json::Object(call)
     }
 }

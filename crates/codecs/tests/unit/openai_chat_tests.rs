@@ -1984,6 +1984,55 @@ fn openai_chat_streaming_codec_assembles_tool_call_arguments_from_fragments() {
 }
 
 #[test]
+fn openai_chat_streaming_preserves_unindexed_custom_calls() {
+    let codec = OpenAIChatStreamingCodec::new();
+    let mut collector = codec.collector();
+    let finalizer = codec.finalizer();
+    let calls = json!([
+        {"id": "call_a", "type": "function", "function": {"name": "lookup", "arguments": "{}"}},
+        {"id": "call_custom", "type": "custom", "custom": {"name": "code_exec", "input": "print('hello')"}}
+    ]);
+    collector(json!({
+        "choices": [{
+            "index": 0,
+            "delta": {"role": "assistant", "tool_calls": calls},
+            "finish_reason": "tool_calls"
+        }]
+    }))
+    .unwrap();
+    assert_eq!(finalizer()["choices"][0]["message"]["tool_calls"], calls);
+}
+
+#[test]
+fn openai_chat_streaming_assembles_interleaved_custom_and_function_fragments() {
+    let codec = OpenAIChatStreamingCodec::new();
+    let mut collector = codec.collector();
+    let finalizer = codec.finalizer();
+    for calls in [
+        json!([
+            {"index": 0, "id": "c", "type": "custom", "custom": {"name": "run", "input": "  {"}},
+            {"index": 1, "id": "f", "type": "function", "function": {"name": "lookup", "arguments": "{"}},
+            {"index": 2, "id": "d", "custom": {"name": "echo", "input": ""}}
+        ]),
+        json!([
+            {"index": 1, "function": {"arguments": "}"}},
+            {"index": 0, "id": "", "custom": {"name": "", "input": "}\n"}},
+            {"index": 2, "custom": {"input": "hello"}}
+        ]),
+    ] {
+        collector(json!({"choices": [{"index": 0, "delta": {"tool_calls": calls}}]})).unwrap();
+    }
+    assert_eq!(
+        finalizer()["choices"][0]["message"]["tool_calls"],
+        json!([
+            {"id": "c", "type": "custom", "custom": {"name": "run", "input": "  {}\n"}},
+            {"id": "f", "type": "function", "function": {"name": "lookup", "arguments": "{}"}},
+            {"id": "d", "type": "custom", "custom": {"name": "echo", "input": "hello"}}
+        ])
+    );
+}
+
+#[test]
 fn openai_chat_streaming_codec_keeps_parallel_tool_calls_without_index() {
     // Gemini's OpenAI-compatible endpoint streams each tool call whole and omits `index`.
     let codec = OpenAIChatStreamingCodec::new();
