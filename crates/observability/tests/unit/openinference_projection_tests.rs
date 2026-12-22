@@ -373,6 +373,27 @@ fn gemini_reasoning_uses_canonical_count_and_preserves_inclusive_manual_output()
 }
 
 #[test]
+fn manual_usage_preserves_reasoning_without_a_normalized_response() {
+    let event = make_end_event(
+        Uuid::now_v7(),
+        None,
+        "chat",
+        ScopeType::Llm,
+        Some(json!({
+            "usage": {"output_tokens": 50},
+            "gen_ai.usage.reasoning.output_tokens": 30
+        })),
+    );
+    let attributes = attr_map(&end_attributes(&event));
+    assert_attr(&attributes, "llm.token_count.completion", "50");
+    assert_attr(
+        &attributes,
+        "llm.token_count.completion_details.reasoning",
+        "30",
+    );
+}
+
+#[test]
 fn gemini_completion_overflow_does_not_fall_back_to_candidates() {
     let attributes = reasoning_attributes(
         json!({

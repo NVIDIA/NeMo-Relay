@@ -14,7 +14,9 @@ use super::{
     push_top_level_json_attributes, total_tokens_including_cache,
 };
 use crate::normalization::EventView;
-use crate::otel_genai::{gen_ai_output_tokens, reasoning_output_tokens};
+use crate::otel_genai::{
+    canonical_reasoning_output_tokens, gen_ai_output_tokens, reasoning_output_tokens,
+};
 use nemo_relay_types::Json;
 use nemo_relay_types::api::scope::ScopeType;
 use nemo_relay_types::codec::content::MessageView;
@@ -181,7 +183,11 @@ pub(crate) fn push_llm_usage_attributes(
     response: Option<&AnnotatedLlmResponse>,
     usage: Option<&Usage>,
 ) {
-    if let Some(reasoning) = response.and_then(|r| reasoning_output_tokens(event, r)) {
+    let reasoning = match response {
+        Some(response) => reasoning_output_tokens(event, response),
+        None => canonical_reasoning_output_tokens(event),
+    };
+    if let Some(reasoning) = reasoning {
         attributes.push(KeyValue::new(
             "llm.token_count.completion_details.reasoning",
             reasoning,
