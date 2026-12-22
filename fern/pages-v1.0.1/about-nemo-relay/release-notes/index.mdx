@@ -1,0 +1,468 @@
+---
+title: "Release Notes for NVIDIA NeMo Relay"
+sidebar-title: "Release Notes"
+description: "Review new features, compatibility changes, and fixes in NVIDIA NeMo Relay 1.0.1 and 1.0.0."
+template-library-version: "1.0.0"
+position: 10
+---
+{/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+SPDX-License-Identifier: Apache-2.0 */}
+
+{/* @tpl:naming
+Use title casing: Start with "Release Notes for" followed by the product name. Fern resolves the page title from frontmatter. Do not add an H1 heading.
+*/}
+
+{/* @tpl:formatting
+This is the Release Notes template. Document one release version per page and use the documentation version selector or previous-release links for earlier versions. Fold included patch updates into the current release.
+*/}
+
+{/* @tpl:formatting
+- Release notes summarize what changed in a version. Link to guides and reference pages instead of duplicating full procedures.
+- Use tables for support matrices, compatibility lists, and fixed or known issue summaries when they improve scanability.
+- Use callouts for upgrade blockers, breaking changes, and security advisories.
+*/}
+
+## Release 1.0.1
+
+NVIDIA NeMo Relay 1.0.1 improves how Relay redacts personally identifiable
+information (PII) and reports why models stop generating output. It also
+helps the daemon replace crashed workers sooner.
+
+<Warning title="Validate Model Pricing Catalogs">
+
+Relay now rejects pricing tiers that overlap or leave gaps between tiers.
+An invalid catalog prevents the model pricing plugin from starting.
+Before you deploy, follow the
+[upgrade steps for 1.0.1](/about-nemo-relay/migration-guides#upgrade-from-100-to-101).
+
+</Warning>
+
+### PII Redaction
+
+Relay updates how it matches sensitive data and how you configure redaction.
+
+- When you reuse OpenAI Chat assistant messages as input, Relay now
+  applies redaction rules to tool arguments even when the SDK adds fields
+  such as `refusal: null` or `annotations: []`.
+- When you pass OpenAI Responses output back as input, Relay now applies
+  message content rules to items that include fields such as `id` or `status`.
+- The `credit_card` detector now requires a valid Luhn checksum for ASCII
+  numbers. It still matches numbers that contain non-ASCII decimal digits
+  without a checksum. The default mask keeps spaces and dashes intact and
+  hides all but the last four digits, including non-ASCII digits.
+- The `ipv6` detector now matches addresses that end in an IPv4 address.
+  The default mask keeps only the last IPv4 octet visible.
+- The `url` detector leaves trailing sentence punctuation and closing
+  Markdown link parentheses in the text.
+- The typed Python, Node.js, and Go configuration helpers now support
+  redaction profiles. You can keep existing single-policy configurations.
+
+### Finish Reasons
+
+Relay now reports more specific finish reasons in two cases.
+
+- Relay maps Anthropic's `model_context_window_exceeded` to `length`.
+  The `trajectory_context` preset preserves the original `stop_reason`.
+- When Relay doesn't recognize a provider's finish reason, the LangChain
+  integration uses `normalized_finish_reason` if it recognizes that value.
+  This lets Relay distinguish truncated OpenAI Responses output from
+  output that a content filter blocked.
+
+### Tool Calls and Observability
+
+Relay improves tool call handling, telemetry exports, and stream recovery.
+
+- For completed OpenAI Chat Completions responses, Relay preserves custom
+  tool names and free-form input in both decoded responses and raw telemetry.
+  Redaction rules can now target custom input alongside function arguments.
+- In Chat Completions streams, Relay joins fragments of `custom.input`
+  as free-form text. It keeps interleaved tool calls separate so redaction
+  rules apply to the correct input.
+- The Agent Trajectory Interchange Format (ATIF) exporter now stores
+  provider reasoning in the `reasoning_content` field of each agent step.
+  For OpenAI Responses, Relay prefers the full text when an item also
+  includes a summary.
+- OpenInference spans now report Gemini and OpenAI reasoning tokens in
+  `llm.token_count.completion_details.reasoning`. Gemini completion counts
+  now include thinking tokens. This change doesn't affect pricing.
+- When an NDJSON upload ends, the Agent Trajectory Observability Format
+  (ATOF) sink opens a new upload on the next event and rereads the header
+  files. Relay doesn't retry events sent during a collector outage.
+
+### CLI and Daemon
+
+Relay improves launch warnings, Claude Code hooks, and worker recovery.
+
+- Persistent Claude Code hooks now deliver prompt block decisions on
+  `stdout` even when log writes to `stderr` stall.
+- Dry-run plans for Claude Code, Codex, and Pi now warn you if you repeat
+  the agent name after `--`, even at the default log level.
+- If the Model Context Protocol (MCP) client that launched a worker exits,
+  another client on the same route can now confirm a worker crash. The
+  daemon can then replace the worker without waiting 30 seconds. If no
+  client can confirm the exit, the recovery window still applies.
+  Refer to [Broker Identity and Lifecycle](/daemon/reference#understand-broker-identity-and-lifecycle).
+
+## Release 1.0.0
+
+NVIDIA NeMo Relay 1.0.0 adds per-call middleware controls and app context
+for execution intercepts. It also updates the Rust SDK and plugin contracts
+and gives you more control over which data appears in telemetry.
+These notes cover changes since NeMo Relay 0.11.0, including fixes that
+first shipped in 0.11 patch releases. For individual changes, refer to the
+[comparison from 0.11.0 to 1.0.0](https://github.com/NVIDIA/NeMo-Relay/compare/0.11.0...1.0.0).
+
+### Compatibility and Migration
+
+<Warning title="Review the Upgrade Steps">
+
+Upgrade the SDKs you use and rebuild native plugins, workers, and C or
+Go consumers for the target host. Replace older managed coding-agent
+bundles before deploying the upgrade. Follow the
+[Migration Guides](/about-nemo-relay/migration-guides) for steps and checks.
+
+</Warning>
+
+Review these changes for the features you use.
+
+- Rust projects need Rust 1.95 or later. Update imports to use the public
+  SDK modules. Update managed call parameter literals with the new fields.
+  Node.js apps use public package entry points and stricter JSON types.
+  TypeScript projects need version 5.7 or later.
+- Native plugins use the checked `v1.0` binary interface. Workers use the
+  typed `nvidia.nemo.relay.worker.v1` protocol. Rebuild both with the
+  matching SDK.
+- Verified Python workers run in isolated mode. Declare their dependencies
+  in the worker package so the CLI installs them. Do not add packages to
+  the verified environment afterward. Review apps that rely on `PYTHONPATH`
+  or user packages. Refer to
+  [Prepare Python Worker Environments](/about-nemo-relay/migration-guides#prepare-python-worker-environments).
+- Use [NeMo Switchyard plugin `0.4.1`](/configure-plugins/switchyard/about) with
+  Relay `1.0.0`. Plugin `0.3.2` cannot load on this release. Replace the old
+  bundle and enable the new plugin after configuration. Refer to
+  [Upgrade the NeMo Switchyard Plugin](/about-nemo-relay/migration-guides#upgrade-the-nemo-switchyard-plugin)
+  for the CLI commands and validation steps.
+- C callers use the consolidated signatures in `nemo_relay.h`. Go callers
+  use concrete request and telemetry types and explicit stream sources.
+- The response cache and tool-result cache move from `adaptive` to the
+  [`nvidia.response_cache` plugin](/configure-plugins/response-cache/about).
+  Install Response Cache plugin `1.0.0` with the Relay CLI and enable it after
+  configuration. Refer to
+  [Move the Response Cache](/about-nemo-relay/migration-guides#move-the-response-cache-to-its-plugin-for-nemo-relay-100)
+  for upgrade steps and
+  [Response Cache Configuration](/configure-plugins/response-cache/configuration)
+  for storage and tool policies. The plugin also supports
+  [record/replay](/configure-plugins/response-cache/record-replay).
+- Relay removes the built-in `nemo_guardrails` plugin and its Cargo feature.
+  Use the external
+  [NeMo Guardrails plugin](/configure-plugins/nemo-guardrails/about) to check
+  Relay-managed tool calls against a NeMo Guardrails hooks server.
+- Cache-write usage and prices use lists keyed by duration. Update
+  normalized usage readers and pricing catalogs.
+- Provider text helpers join eligible parts. OpenAI responses with refusals
+  use typed parts. Redaction policies can match nested paths with `**`.
+  Custom codecs must opt in to edits of normalized data. Update strict
+  response schemas to accept the optional `reasoning_parts` array. Refer to
+  [Review PII Redaction Policies and Telemetry Readers](/about-nemo-relay/migration-guides#review-pii-redaction-policies-and-telemetry-readers).
+- Review OpenTelemetry GenAI attribute mappings. The exporter now applies
+  mappings that earlier versions skipped.
+- CLI settings written directly in the system file now take priority over
+  environment variables and CLI flags. This includes provider settings, gateway
+  limits, logging, and diagnostics. Set the provider URL in the system file if
+  it also holds the credentials. Presets still supply defaults. Review scripts
+  that rely on overrides. Refer to
+  [Review CLI Configuration Priority](/about-nemo-relay/migration-guides#review-cli-configuration-priority).
+- Claude Code, Codex, and Pi managed bundles need replacement. Relay
+  requires Codex 0.150.0 or later and Pi 1.6.0 or later.
+- Relay ties unsigned plugin approval to the artifact digest. Check existing
+  trust exceptions and configure plugins before enabling them. Refer to
+  [Check Plugin Signature Policy](/about-nemo-relay/migration-guides#check-plugin-signature-policy).
+
+### Runtime, Bindings, and Plugins
+
+- Managed model and tool calls can choose which middleware stages run.
+  All stages run by default. Execution intercepts can also read optional
+  app context for the current call. Relay keeps this context out of provider
+  requests, tool arguments, and automatic telemetry. Nested calls start
+  without inherited app context. Relay rejects invalid context before
+  execution. Relay limits context to 16 KiB of JSON and 64 object and
+  array levels. Refer to
+  [Configure Execution Stages per Call](/instrument-applications/middleware#configure-execution-stages-per-call).
+- Apps can fork a scope stack while preserving the scope IDs and trace
+  context. Refer to [Scopes](/about-nemo-relay/concepts/scopes).
+- Rust splits the SDK, runtime, and built-in components into separate crates.
+  The CLI and bindings share the same default built-in plugin registrations.
+- The native plugin interface checks binary layouts before loading a
+  plugin. The SDK supports async registration and manages background work
+  and cleanup for each plugin. Workers use typed messages and can ask the
+  host for normalized model content.
+- Embedded SDK hosts can run Python workers that the CLI installed and
+  verified. Validation checks the installed environment. Initialization
+  makes a private copy, and Relay checks that copy before each launch or
+  restart. Refer to
+  [Run a Python Worker in Your Application](/configure-plugins/discoverable-plugins#run-a-python-worker-in-your-application).
+- The Go and C APIs add codec operations, including OCI GenAI support.
+  They also add cancellation, provider streams, optimization recording,
+  child scope stacks, and more event and export options.
+- Go sessions let separate goroutines start and complete inference calls
+  without holding an OS thread between calls. Go also adds helpers to
+  record buffered HTTP exchanges and pass correlation IDs to the Relay
+  gateway. Refer to the
+  [Go binding guide](https://github.com/NVIDIA/NeMo-Relay/blob/1.0.1/go/nemo_relay/README.md#record-inference-across-goroutines).
+- Node.js ships a TypeScript wrapper over its native binding. The binding
+  uses Node-API 8 and preserves callback errors. It can report multiple
+  failures in an `AggregateError`. Plugin teardown runs on the plugin's
+  own thread. Python callback code and public types use shared definitions.
+- On Unix, Python raises `RuntimeError` if a child process tries to reuse
+  a Relay async runtime after a Python-managed fork. Rust, Python, and
+  Node.js reject JSON nested more than 128 object and array levels. Stream
+  close reports finalizer errors. Streams use less stack space during polling
+  and finalization.
+- **Shipped in 0.11.1.** Python preserves explicit null values in dataclass
+  tool arguments and keeps configured log context retention. Typed model
+  streams await source cleanup, and Python reports stream finalizer errors.
+  Python type declarations match the public API and observability constructors.
+  Node.js no longer aborts at exit when codec callbacks are queued.
+- **Shipped in 0.11.2.** Go cancels the stream producer before waiting
+  for pending chunks. Node.js converts safe whole numbers to JSON integers.
+
+### Providers, Codecs, and Observability
+
+- Codecs expose normalized text, refusals, tool calls, and media. Rust
+  offers borrowed views. Python, Node.js, Go, C, and worker SDKs offer
+  snapshots. Relay preserves more OpenAI and Gemini content. Refer to
+  [Provider Codecs](/integrate-into-frameworks/provider-codecs).
+- Codecs apply redaction edits in the provider's own format and can build a
+  clean payload for export. Relay uses less memory during normalization and
+  redaction. The prompt analyzer distinguishes structured data and media and
+  starts with fresh learning samples.
+- The gateway detects missing completion signals in OpenAI and Anthropic
+  streams. Direct Rust integrations can use a codec's `validate_stream` method
+  to check for completion, including for Gemini streams. Managed streams can
+  retain the output and token counts they received before the failure. Refer to
+  [Provider Response Codecs](/integrate-into-frameworks/provider-response-codecs).
+- Relay preserves Anthropic thinking and signature deltas and successful
+  managed response headers. Worker plugins preserve upstream errors and
+  cache-write durations.
+- Use document targets to redact specific normalized fields or provider
+  fields in LLM telemetry. Relay builds annotations from the recorded body.
+  Turn end events reuse the accepted response. Implicit gateway turn start
+  events omit the copied prompt when an input policy applies. Relay also
+  filters more credential headers from recorded requests. The phone detector
+  preserves unambiguous timestamps. Refer to
+  [PII Redaction Behavior](/configure-plugins/pii-redaction/redaction-behavior).
+- Credential detectors match cloud keys that start or end with supported
+  symbols. They also include supported token suffixes and padding in
+  matches for GCP API keys, bearer tokens, and JSON Web Tokens (JWTs).
+- Relay gives each native subscriber its own queue. A slow callback can
+  fall behind while other subscribers keep receiving events. Native
+  subscriber flush also waits for events that queued callbacks emit.
+  Refer to [Subscribers](/about-nemo-relay/concepts/subscribers).
+- OpenTelemetry reports HTTP collector responses that accept only part of
+  a batch. GenAI traces can inherit an explicit conversation ID from a
+  parent span. Relay combines trace destinations across config files that
+  use either `traces` or `endpoints`. Refer to
+  [OpenTelemetry](/configure-plugins/observability/opentelemetry).
+- Relay improves turn and tool-call pairing in the Agent Trajectory Interchange
+  Format (ATIF). It saves structured tool results as JSON text. Multiple Relay
+  processes can append to an Agent Trajectory Observability Format (ATOF) file
+  without interleaving records. OpenInference traces preserve input tool calls.
+- ATIF combines a matching Codex `exec` wrapper and nested `Bash` call into
+  one shell action. The `Bash` call keeps its result. The original wrapper
+  moves to `extra.codex_exec`. Review readers that count tool calls or
+  inspect wrapper metadata. Refer to
+  [Update Codex ATIF Readers](/about-nemo-relay/migration-guides#update-codex-atif-readers).
+- LangGraph records tool pauses for approval with status `UNSET`. LangChain
+  keeps original values and validated structured output when middleware leaves
+  them intact. OpenClaw reports failed model calls as errors and exports token
+  usage when available.
+- LangChain maps Gemini finish reasons to normalized values. These include
+  `complete`, `length`, and `content_filter`. A Gemini `STOP` response with
+  tool calls maps to `tool_use`. Refer to
+  [Review Gemini Finish Reasons in LangChain](/about-nemo-relay/migration-guides#review-gemini-finish-reasons-in-langchain).
+- The Adaptive Cache Governor recognizes more Claude models. It can report
+  cache planning failures when you enable runtime diagnostics. It also learns
+  from completed top-level Claude Code gateway turns. Keep the gateway
+  running between turns when you use in-memory storage. Refer to
+  [Adaptive Cache Governor](/configure-plugins/adaptive/acg).
+- **Shipped in 0.11.1.** Relay reports ATOF stream sink diagnostics and counts
+  matches for policies that redact personally identifiable information (PII). Trajectory
+  redaction keeps tool-call correlation. OTLP supports no compression.
+  Relay avoids error spans for canceled downstream responses. Codecs accept
+  scalar provider costs, and pricing distinguishes one-hour cache writes.
+- **Shipped in 0.11.2.** Managed streams expose failures to clients and
+  preserve upstream causes in worker errors and logs. A stream can keep
+  the provider's HTTP `200` status when it fails before the first event.
+- **Shipped in 0.11.2.** OpenAI Responses keeps user history, instructions,
+  custom tool calls, and tool ownership hints. Anthropic refusals map to
+  `ContentFilter`. Null stream usage updates preserve earlier counts.
+- **Shipped in 0.11.2.** Slow ATIF uploads run outside subscriber delivery.
+  Subagent scope end events include closing hook metadata. Gemini
+  OpenTelemetry output usage includes thinking tokens.
+- **Shipped in 0.11.3.** Relay records explicit OpenAI and Anthropic
+  in-stream errors as failures. A client-canceled gateway call leaves span
+  status unset and releases the session for buffered calls. GenAI traces
+  include reasoning parts and can use the propagation root as a fallback
+  conversation ID.
+
+### CLI, Coding Agents, and Configuration
+
+- `nemo-relay config show --origin` shows effective CLI settings and their
+  sources. Add `--json` for JSON output. The command hides credential values
+  and provider URL paths. The doctor summary labels credential status as
+  **Upstream credentials**. Refer to
+  [Inspect Effective Settings](/nemo-relay-cli/configuration#inspect-effective-settings).
+- The CLI supports OpenID Connect sign-in through a browser or a device code.
+  Logout tries to revoke tokens at the issuer. Relay protects the sign-in
+  lock and shows the remaining token lifetime. Refer to
+  [Authentication](/nemo-relay-cli/authentication).
+- Administrators can define named configuration presets. Refer to
+  [Named Presets](/nemo-relay-cli/configuration#named-presets).
+- The CLI records OpenShell request receipts for model calls when available.
+  Refer to
+  [OpenShell Request Receipts](/nemo-relay-cli/gateway-reference#openshell-request-receipts).
+- Relay can list deployment models in Claude Code when Relay supplies the
+  credential. It can pass a placeholder API key when Claude needs one to
+  start. Internal calls still report usage. Main calls stay on their owning
+  turn. Hook marks keep their session metadata, and notifications no longer
+  open new turns.
+- **Shipped in 0.11.1.** The Claude Code `StopFailure` hook closes a failed
+  turn and leaves the session open for the next prompt. Managed Claude
+  bundles need replacement. Refer to
+  [Replace Managed Coding Agent Bundles](/about-nemo-relay/migration-guides#replace-managed-coding-agent-bundles).
+- Relay closes interrupted Codex turns with the new lifecycle hooks.
+- Claude Code uninstall removes Relay's registration settings. After a
+  clean uninstall, doctor reports `not installed` and exits successfully.
+  Scripts must check `checks.installed` in JSON output to confirm installation.
+  Refer to
+  [Check Whether the Claude Code Plugin Is Installed](/about-nemo-relay/migration-guides#check-whether-the-claude-code-plugin-is-installed).
+- Plain `nemo-relay gateway stop` checks both the standalone and shared
+  gateway addresses. It stops the gateway only when it finds one supported
+  target. Use an explicit `--bind` in scripts that must select a specific
+  address. Refer to
+  [Select a Gateway Address in Stop Scripts](/about-nemo-relay/migration-guides#select-a-gateway-address-in-stop-scripts).
+- Pi routes chat requests by the actual provider and keeps nested MCP
+  tool calls linked to their parent. A managed deployment can opt in to
+  Pi's built-in codemode and tool search. Relay records failed compaction,
+  settled aborts, tool duration, and time spent in extension dialogs.
+  It also supports opt-in termination after policy denials. Pi reuses
+  its authenticated hook connection and stops waiting for authorization
+  when a tool call is aborted. Refer to [Pi](/nemo-relay-cli/pi).
+- Relay checks trust and plugin settings before saving the enabled state.
+  Signed first-party releases can use Relay's built-in NVIDIA key. Refer to
+  [Discoverable Plugins](/configure-plugins/discoverable-plugins).
+- On Windows, Relay uses shorter paths for Python worker snapshots so
+  packages have more room within the system path limit. When Windows long
+  paths are disabled, pip builds from a temporary copy of the verified
+  bundle. The installed bundle and environment keep their existing paths.
+- Relay restarts crashed plugin workers. The `/readyz` endpoint reports
+  whether required workers are ready. While a required worker recovers, the
+  gateway returns HTTP 503 for managed model requests and hooks that start
+  work. Refer to
+  [Check Worker Readiness](/build-plugins/workers/rust#check-worker-readiness).
+- The CLI reports why gateway startup failed. When launching a coding agent,
+  Relay bypasses forward proxies for the local gateway. Relay also writes
+  Claude Code routing settings under `CLAUDE_CONFIG_DIR` when you set it.
+  The wrapper preserves the agent's exit code and waits up to three seconds
+  for gateway shutdown. Pending telemetry can be lost after that limit.
+- Before sending response headers, the gateway returns HTTP 500 for internal
+  plugin errors that provide no HTTP status. Guardrail denials return HTTP 403.
+- **Shipped in 0.11.1.** Managed workers can receive selected host
+  environment variables. Relay reports blocked Unix process-group signaling
+  before launch. Provider key helpers can cache credentials when you enable
+  caching.
+- **Shipped in 0.11.2.** Daemon workers can stay active between Model
+  Context Protocol (MCP) sessions. The broker limits pending connections
+  based on how much shared capacity they use. It relaunches workers after
+  an exit notice or when the launching MCP process detects an exit.
+  Shutdown closes the listener before draining active work.
+- **Shipped in 0.11.2.** Slow model responses no longer block hook
+  delivery. Hook delivery checks TLS before buffering payloads. Doctor
+  checks plugin paths with the same symbolic link rules as the loader.
+- **Shipped in 0.11.3.** Plugin validation applies the same trust defaults
+  as loading. Relay cleans up plugin processes when daemon worker activation
+  stops or the worker host exits. The worker host stays responsive during
+  a blocking gate callback.
+
+### Documentation and Maintenance
+
+- Dependency updates resolve security advisories. Build and test updates
+  improve artifact caching, package checks, release publishing, and
+  coverage. Quick Starts run end to end in CI, and Pi tests cover provider
+  routing, argument rewrites, and shell policy.
+- The docs reorganize installation, Quick Starts, and CLI workflows.
+  New or updated guides cover observability, app instrumentation,
+  capability APIs, and Switchyard model routing. Source build instructions
+  list the required Protobuf and Buf tools.
+
+- The 0.11.1, 0.11.2, and 0.11.3 patch releases include dependency updates.
+  The 0.11.1 release also fixes Node.js attribution text and code samples.
+
+## Known Issues in 1.0.0
+
+Review these limits when you plan an upgrade.
+
+- Runtime diagnostics keeps recent evidence in memory. Records can include
+  private data. A daemon worker's cached results can be stale or partial.
+  Refer to [Diagnostics](/operate-and-troubleshoot/diagnostics).
+- Go and the raw C interface remain experimental and build from source.
+  Native plugins run in the host process. Worker processes run separately
+  and share the security limits of their deployment environment.
+- Managed daemon routes can pass requests through while a worker starts or
+  recovers. Use `--require-worker` if requests must wait for worker policy
+  and handle HTTP `503` when workers are unavailable. Refer to
+  [Daemon Operations](/daemon/operations).
+- Remote daemons and client workers need network access to each other.
+  Proxies need WebSocket support. An idle loopback connection can fail
+  without a signal until the next operation times out. Refer to
+  [Daemon Operations](/daemon/operations).
+- Managed model requests depend on credentials from the harness. Codex
+  and Claude Code load provider settings at startup. The managed Pi
+  extension needs `NEMO_RELAY_CLIENT_TOKEN`. Refer to
+  [Credential Resolution](/daemon/configuration#credential-resolution).
+- Sideband attachment can fail when the ChatGPT backend creates a voice call
+  and Relay sends the sideband to a custom `openai_base_url`. Relay removes
+  recognized ChatGPT credentials from sideband requests to the custom upstream.
+  Leave Codex's sideband URL at its default to connect directly to OpenAI, or
+  use a destination that can access the call without the caller's ChatGPT credential.
+  Refer to [WebRTC Sidebands](/nemo-relay-cli/gateway-reference#webrtc-sidebands).
+- Coding-agent traces depend on local hooks and provider requests that reach
+  Relay. Remote execution can bypass the local integration. Pi, Google ADK,
+  and OpenClaw have provider or execution limits. Refer to
+  [Pi Limitations](/nemo-relay-cli/pi#limitations),
+  [Google ADK Limitations](/supported-integrations/google-adk#limitations),
+  and the [Support Matrix](/about-nemo-relay/support-matrix).
+- OpenTelemetry can drop spans when its queue fills. ATIF and the GenAI
+  projection omit point-in-time marks. Use ATOF if you need those marks.
+  Refer to [OpenTelemetry](/configure-plugins/observability/opentelemetry)
+  and [ATIF](/configure-plugins/observability/atif).
+- A stalled subscriber can grow its queue in memory. ATOF files and ATIF
+  trajectories can also grow as they collect model and tool data. Refer to
+  [Subscribers](/about-nemo-relay/concepts/subscribers) and
+  [Disk Consumption at Default Settings](/configure-plugins/observability/configuration#disk-consumption-at-default-settings).
+- Pricing estimates depend on model names, token counts, and the catalog.
+  Relay can leave costs unset when those inputs are missing or conflict.
+  Refer to [Model Pricing](/configure-plugins/model-pricing).
+- Python request middleware returns a new `LLMRequest` to change content.
+  Flush native subscribers before reading output from their async callbacks.
+
+## Previous Releases
+
+The full release history, including individual pull requests, is available in
+[GitHub Releases](https://github.com/NVIDIA/NeMo-Relay/releases).
+
+For the 0.11 release series, refer to
+[0.11.0](https://github.com/NVIDIA/NeMo-Relay/releases/tag/0.11.0),
+[0.11.1](https://github.com/NVIDIA/NeMo-Relay/releases/tag/0.11.1),
+[0.11.2](https://github.com/NVIDIA/NeMo-Relay/releases/tag/0.11.2), and
+[0.11.3](https://github.com/NVIDIA/NeMo-Relay/releases/tag/0.11.3).
+
+## Related Topics
+
+These pages cover installation, compatibility, and troubleshooting.
+
+- [Support Matrix](/about-nemo-relay/support-matrix)
+- [Migration Guides](/about-nemo-relay/migration-guides)
+- [Installation](/getting-started/installation)
+- [NVIDIA NeMo Relay CLI](/nemo-relay-cli/about)
+- [Known Issues and Troubleshooting](/resources/support-and-faqs)

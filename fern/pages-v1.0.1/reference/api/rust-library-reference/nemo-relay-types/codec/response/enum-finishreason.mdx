@@ -1,0 +1,215 @@
+---
+title: "Enum Finish Reason"
+sidebar-title: "FinishReason"
+noindex: true
+description: "Normalized reason why the model stopped generating."
+position: 8
+---
+{/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+SPDX-License-Identifier: Apache-2.0 */}
+
+Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
+
+```rust
+pub enum FinishReason {
+    Complete,
+    Length,
+    ToolUse,
+    ContentFilter,
+    Unknown(String),
+}
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+
+Normalized reason why the model stopped generating.
+
+Maps from provider-specific stop reasons:
+
+- **Complete**: OpenAI Chat `"stop"`, Anthropic `"end_turn"`, Responses `"completed"`, Gemini generateContent `"STOP"` (without function-call parts)
+- **Length**: OpenAI Chat `"length"`, Anthropic `"max_tokens"` / `"model_context_window_exceeded"`, Responses incomplete+max_output_tokens, Gemini generateContent `"MAX_TOKENS"`
+- **ToolUse**: OpenAI Chat `"tool_calls"`, Anthropic `"tool_use"`, Gemini generateContent `"TOOL_CODE"` (unconditional) or `"STOP"` when function-call parts are present
+- **ContentFilter**: OpenAI Chat `"content_filter"`, Responses incomplete+content_filter, Gemini generateContent `"SAFETY"` / `"RECITATION"` / `"BLOCKLIST"` / `"PROHIBITED_CONTENT"` and other policy codes
+- **Unknown**: Forward-compatible catch-all for unrecognized reasons (e.g. Gemini generateContent `"MALFORMED_FUNCTION_CALL"`, `"UNEXPECTED_TOOL_CALL"`)
+
+## Variants
+
+### `Complete`
+
+```rust
+Complete
+```
+
+Model naturally completed its response.
+
+### `Length`
+
+```rust
+Length
+```
+
+Maximum token limit reached.
+
+### `ToolUse`
+
+```rust
+ToolUse
+```
+
+Model requested a tool call.
+
+### `ContentFilter`
+
+```rust
+ContentFilter
+```
+
+Content was filtered by safety systems.
+
+### `Unknown(String)`
+
+```rust
+Unknown(String)
+```
+
+Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+
+Unknown or forward-compatible reason.
+
+## Implementations
+
+### `impl FinishReason`
+
+```rust
+impl FinishReason
+```
+
+Referenced types: [FinishReason](/reference/api/rust-library-reference/nemo-relay-types/codec/response/enum-finishreason)
+
+#### `is_complete`
+
+```rust
+pub fn is_complete(&self) -> bool
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+
+Returns `true` if the model naturally completed its response.
+
+Only the [`FinishReason::Complete`](/reference/api/rust-library-reference/nemo-relay-types/codec/response/enum-finishreason) variant returns `true`.
+
+## Trait Implementations
+
+### `impl Clone for FinishReason`
+
+```rust
+impl Clone for FinishReason
+```
+
+Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [FinishReason](/reference/api/rust-library-reference/nemo-relay-types/codec/response/enum-finishreason)
+
+#### `clone`
+
+```rust
+fn clone(&self) -> FinishReason
+```
+
+Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [FinishReason](/reference/api/rust-library-reference/nemo-relay-types/codec/response/enum-finishreason)
+
+#### `clone_from`
+
+```rust
+fn clone_from(&mut self, source: &Self)
+```
+
+Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+
+### `impl Debug for FinishReason`
+
+```rust
+impl Debug for FinishReason
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [FinishReason](/reference/api/rust-library-reference/nemo-relay-types/codec/response/enum-finishreason)
+
+#### `fmt`
+
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+
+### `impl<'de> Deserialize<'de> for FinishReason`
+
+```rust
+impl<'de> Deserialize<'de> for FinishReason
+```
+
+Referenced types: [Deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html), [FinishReason](/reference/api/rust-library-reference/nemo-relay-types/codec/response/enum-finishreason)
+
+#### `deserialize`
+
+```rust
+fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
+    __D: Deserializer<'de>,
+```
+
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
+
+### `impl PartialEq for FinishReason`
+
+```rust
+impl PartialEq for FinishReason
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [FinishReason](/reference/api/rust-library-reference/nemo-relay-types/codec/response/enum-finishreason)
+
+#### `eq`
+
+```rust
+fn eq(&self, other: &FinishReason) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [FinishReason](/reference/api/rust-library-reference/nemo-relay-types/codec/response/enum-finishreason), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+
+#### `ne`
+
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+
+### `impl Serialize for FinishReason`
+
+```rust
+impl Serialize for FinishReason
+```
+
+Referenced types: [Serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html), [FinishReason](/reference/api/rust-library-reference/nemo-relay-types/codec/response/enum-finishreason)
+
+#### `serialize`
+
+```rust
+fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
+    __S: Serializer,
+```
+
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
+
+### `impl Eq for FinishReason`
+
+```rust
+impl Eq for FinishReason
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [FinishReason](/reference/api/rust-library-reference/nemo-relay-types/codec/response/enum-finishreason)
+
+### `impl StructuralPartialEq for FinishReason`
+
+```rust
+impl StructuralPartialEq for FinishReason
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [FinishReason](/reference/api/rust-library-reference/nemo-relay-types/codec/response/enum-finishreason)
