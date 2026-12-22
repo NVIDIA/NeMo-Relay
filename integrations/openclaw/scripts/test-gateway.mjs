@@ -33,17 +33,33 @@ for (const file of [
 }
 const token = randomUUID();
 const model = 'mock-model';
+await writeFile(path.join(home, 'fixture.txt'), 'fixture contents');
+let requests = 0;
 const provider = createServer(async (req, res) => {
   let body = '';
   for await (const chunk of req) body += chunk;
   const input = JSON.parse(body);
-  const message = { role: 'assistant', content: 'Hello reader@example.org' };
+  const read = requests++ === 0;
+  const message = read
+    ? {
+        role: 'assistant',
+        tool_calls: [
+          {
+            index: 0,
+            id: 'call_read',
+            type: 'function',
+            function: { name: 'read', arguments: JSON.stringify({ path: 'fixture.txt' }) },
+          },
+        ],
+      }
+    : { role: 'assistant', content: 'Hello reader@example.org' };
+  const finish = read ? 'tool_calls' : 'stop';
   const base = { id: 'chatcmpl-test', model, created: 1 };
   if (input.stream) {
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     for (const [delta, finish_reason] of [
       [message, null],
-      [{}, 'stop'],
+      [{}, finish],
     ]) {
       res.write(
         'data: ' +
@@ -62,7 +78,7 @@ const provider = createServer(async (req, res) => {
       JSON.stringify({
         ...base,
         object: 'chat.completion',
-        choices: [{ index: 0, message, finish_reason: 'stop' }],
+        choices: [{ index: 0, message, finish_reason: finish }],
       }),
     );
   }
@@ -113,6 +129,7 @@ const config = {
   cron: { enabled: false },
   logging: { file: path.join(home, 'gateway.log') },
   gateway: { mode: 'local', bind: 'loopback', port, auth: { mode: 'token', token } },
+  tools: { allow: ['read'] },
   agents: { defaults: { model: { primary: 'fixture/' + model }, workspace: home, skipBootstrap: true } },
   models: {
     catalogRefresh: { enabled: false },
@@ -165,34 +182,45 @@ try {
     assert.ok(gateway.exitCode === null && Date.now() < deadline, 'gateway startup failed');
     await delay(200);
   }
-  const { stdout: text } = await promisify(execFile)(
-    process.execPath,
-    [
-      cli,
-      'gateway',
-      'call',
-      'agent',
-      '--url',
-      'ws://127.0.0.1:' + port,
-      '--token',
-      token,
-      '--json',
-      '--expect-final',
-      '--timeout',
-      '30000',
-      '--params',
-      JSON.stringify({ message: 'Say hello', sessionKey: 'agent:main:fixture', idempotencyKey: randomUUID() }),
-    ],
-    {
-      env: {
-        HOME: home,
-        PATH: process.env.PATH,
-        OPENCLAW_CONFIG_PATH: file,
-        OPENCLAW_STATE_DIR: home,
+  const call = async (method, params) =>
+    promisify(execFile)(
+      process.execPath,
+      [
+        cli,
+        'gateway',
+        'call',
+        method,
+        '--url',
+        'ws://127.0.0.1:' + port,
+        '--token',
+        token,
+        '--json',
+        '--expect-final',
+        '--timeout',
+        '30000',
+        '--params',
+        JSON.stringify(params),
+      ],
+      {
+        env: {
+          HOME: home,
+          PATH: process.env.PATH,
+          OPENCLAW_CONFIG_PATH: file,
+          OPENCLAW_STATE_DIR: home,
+        },
+        timeout: 40000,
       },
-      timeout: 40000,
-    },
-  );
+    );
+  const { stdout: text } = await call('agent', {
+    message: 'Read fixture.txt then say hello',
+    sessionKey: 'agent:main:fixture',
+    idempotencyKey: randomUUID(),
+  });
+  const status = JSON.parse((await call('nemoRelay.status', {})).stdout);
+  assert.equal(status.state, 'ready');
+  assert.equal(status.counters.toolSpansReplayed, 1);
+  assert.equal(status.counters.llmSpansReplayed, 2);
+  assert.equal(status.counters.replayErrors, 0);
   assert.match(text, /reader@example.org/);
 
   gateway.kill();
@@ -208,9 +236,12 @@ try {
     .split('\n')
     .map((line) => JSON.parse(line))
     .filter((e) => e.category === 'llm' && e.scope_category === 'end');
+  assert.ok(ends.every((event) => event.metadata?.callId));
+  assert.equal(new Set(ends.map((event) => event.metadata.callId)).size, 2);
+  assert.doesNotMatch(raw, /fixture contents/);
   assert.deepEqual(
     ends.map((e) => e.data?.choices[0].message.content),
-    ['Hello [REDACTED]'],
+    [null, 'Hello [REDACTED]'],
   );
 } catch (error) {
   console.error(logs.replaceAll(token, '[token]'));

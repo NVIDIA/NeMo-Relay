@@ -255,6 +255,12 @@ those events within the same session, provider, model, and run. When timing
 cannot be paired safely, it emits diagnostic marks instead of inventing
 latency.
 
+When a child session is waiting for its parent, the plugin keeps its queued
+writes and matched timings together. An emitted tool call still allows a
+late final answer. After an answer is emitted, the plugin suppresses late
+copies while its run ID is retained. Each session remembers up to
+`maxRecordsPerKey` successful runs separately from empty run endings.
+
 ## Troubleshooting
 
 If the plugin does not load, verify the package was installed with
@@ -324,5 +330,5 @@ OPENCLAW_CLI="$gateway_dir/node_modules/openclaw/openclaw.mjs" \
 ```
 
 The test uses a temporary home and a loopback model provider. It verifies
-that the caller receives the original reply and the exported model span
-contains the redacted reply. No provider credentials are required.
+a tool loop with two model call IDs, stripped file contents, redaction,
+replay counters and gateway shutdown. No provider credentials are required.

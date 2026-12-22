@@ -200,10 +200,11 @@ export class HookReplayBackend {
       return;
     }
 
-    const finalOutput = replayAgentEndMessages(this.sessionManager(), event, ctx, session);
-    if (finalOutput && (!session.finalOutput || 'content' in finalOutput)) {
-      session.finalOutput = finalOutput;
-    }
+    const runId = event.runId ?? ctx.runId;
+    const key = runId ?? null;
+    if (!session.replay.beginEnd(key)) return;
+    const result = replayAgentEndMessages(this.sessionManager(), event, ctx, session);
+    session.replay.replies.end(key, result);
 
     this.emitSessionMark(
       'openclaw.agent_end',
@@ -235,12 +236,16 @@ export class HookReplayBackend {
       return;
     }
 
-    if (this.config.capture.includeResponses && typeof event.lastAssistantMessage === 'string' && event.lastAssistantMessage.length > 0) {
-      session.finalOutput = toJsonRecord({
-        content: event.lastAssistantMessage,
+    const runId = event.runId ?? ctx.runId;
+    const key = runId ?? null;
+    if (!session.replay.canFinalize(key)) return;
+    const text = event.lastAssistantMessage;
+    if (this.config.capture.includeResponses && text?.trim()) {
+      session.replay.captureReply(key, toJsonRecord({
+        content: text,
         source: 'openclaw.before_agent_finalize',
-        runId: event.runId ?? ctx.runId,
-      });
+        runId,
+      }));
     }
 
     this.emitSessionMark(
@@ -439,7 +444,7 @@ export class HookReplayBackend {
     void (async () => {
       this.materializeDeferredSessionRoot(session);
       drainSession(this.sessionManager(), session);
-      closeSessionRoot(this.sessionManager(), session, summary, session.finalOutput ?? summary, metadata);
+      closeSessionRoot(this.sessionManager(), session, summary, session.replay.replies.close() ?? summary, metadata);
       await this.flushSubscriberDelivery('session_close');
       this.forgetPendingSubagentLineage(session);
       deleteSession(this.stateValue, session);

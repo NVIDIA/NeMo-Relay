@@ -10,7 +10,7 @@ import { mapUsage } from './usage.js';
 
 // Message writes carry provider-native usage, while llm_output supplies
 // OpenClaw counters. Normalize either form once at the serialization boundary.
-export type ReplayOutput = Omit<PluginHookLlmOutputEvent, 'usage'> & { usage?: unknown };
+export type ReplayOutput = Omit<PluginHookLlmOutputEvent, 'usage'> & { usage?: unknown; hasText?: boolean; hasTools?: boolean };
 
 /** Build the request payload passed to NeMo Relay for a replayed LLM span. */
 export function buildReplayLlmRequest(
@@ -33,6 +33,12 @@ export function buildReplayLlmRequest(
   };
 }
 
+export function outputToolCalls(event: ReplayOutput): unknown[] {
+  const explicit = event.assistantToolCalls;
+  return explicit?.length ? explicit :
+    isRecord(event.lastAssistant) && event.lastAssistant.role === 'assistant' ? extractToolCalls(event.lastAssistant) : [];
+}
+
 /** Build the response payload passed to NeMo Relay for a replayed LLM span. */
 export function buildReplayLlmResponse(
   event: ReplayOutput,
@@ -40,9 +46,7 @@ export function buildReplayLlmResponse(
   config: NemoRelayHookBackendConfig,
 ): JsonValue {
   const usage = mapUsage(event.usage);
-  const explicit = event.assistantToolCalls;
-  const calls = explicit?.length ? explicit :
-    isRecord(event.lastAssistant) && event.lastAssistant.role === 'assistant' ? extractToolCalls(event.lastAssistant) : [];
+  const calls = outputToolCalls(event);
   const message = assistantMessage(event.assistantTexts, calls, config.capture);
   return toJsonValue({
     model: event.model,
