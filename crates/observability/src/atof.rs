@@ -762,12 +762,29 @@ pub(crate) enum EndpointMessage {
 
 pub(crate) enum NdjsonBodyMessage {
     Event(Vec<u8>),
-    Flush(ControlAck),
+    Flush(NdjsonFlush),
 }
 
-impl NdjsonBodyMessage {
-    pub(crate) fn acknowledge_if_flush(self) {
-        if let Self::Flush(done) = self {
+/// A flush queued in an upload's body. If the upload ends before the body reaches it, dropping
+/// it still answers the caller and records the failed flush.
+pub(crate) struct NdjsonFlush {
+    index: usize,
+    done: Option<ControlAck>,
+    diagnostics: EndpointDiagnostics,
+}
+
+impl NdjsonFlush {
+    fn acknowledge(mut self) {
+        if let Some(done) = self.done.take() {
+            let _ = done.send(());
+        }
+    }
+}
+
+impl Drop for NdjsonFlush {
+    fn drop(&mut self) {
+        if let Some(done) = self.done.take() {
+            reject_ndjson_flush(self.index, "upload_ended", &self.diagnostics, &done);
             let _ = done.send(());
         }
     }
@@ -1704,8 +1721,8 @@ pub(crate) async fn run_ndjson_endpoint(
     mut rx: tokio::sync::mpsc::UnboundedReceiver<EndpointMessage>,
     diagnostics: &EndpointDiagnostics,
 ) {
-    let client = match build_ndjson_client(&endpoint) {
-        Ok(client) => client,
+    let mut upload = match start_ndjson_upload(&endpoint) {
+        Ok(upload) => upload,
         Err(error) => {
             log::error!(
                 target: "nemo_relay.observability",
@@ -1722,60 +1739,68 @@ pub(crate) async fn run_ndjson_endpoint(
         }
     };
 
-    let (body_tx, body, written) = ndjson_body_channel();
-    let url = endpoint.config.url.clone();
-    let mut upload = tokio::spawn(async move {
-        client
-            .post(url)
-            .header(reqwest::header::CONTENT_TYPE, "application/x-ndjson")
-            .body(body)
-            .send()
-            .await
-    });
-    let mut upload_finished = false;
     let close_timeout = Duration::from_millis(endpoint.config.timeout_millis);
-    let mut queued: u64 = 0;
 
     loop {
         tokio::select! {
+            // Notice an ended upload before handing it another event.
+            biased;
+            outcome = &mut upload.response, if !upload.finished => {
+                upload.finished = true;
+                report_ndjson_upload(index, outcome, diagnostics, upload.queued, &upload.written);
+            }
             message = rx.recv() => {
                 let Some(message) = message else {
                     return;
                 };
                 match message {
                     EndpointMessage::Event(raw_json) => {
-                        if upload_finished {
-                            reject_ndjson_event(index, "upload_ended", diagnostics);
-                        } else if send_ndjson_event(
+                        // Each event gets one attempt: an outage loses the events sent during it,
+                        // and a failed upload counts every event it carried.
+                        if upload.finished {
+                            match start_ndjson_upload(&endpoint) {
+                                Ok(next) => upload = next,
+                                Err(error) => {
+                                    reject_ndjson_event(
+                                        index,
+                                        "client_initialization",
+                                        &format!("could not build its HTTP client: {error}"),
+                                        diagnostics,
+                                    );
+                                    continue;
+                                }
+                            }
+                        }
+                        if send_ndjson_event(
                             index,
-                            &body_tx,
+                            &upload.body,
                             endpoint_event_json(&endpoint.config, raw_json),
                             diagnostics,
                         ) {
-                            queued = queued.saturating_add(1);
+                            upload.queued = upload.queued.saturating_add(1);
                         }
                     }
                     EndpointMessage::Flush(done) => {
-                        if upload_finished {
+                        if upload.finished {
                             reject_ndjson_flush(index, "upload_ended", diagnostics, &done);
                             let _ = done.send(());
                         } else {
-                            send_ndjson_flush(index, &body_tx, done, diagnostics);
+                            send_ndjson_flush(index, &upload.body, done, diagnostics);
                         }
                     }
                     EndpointMessage::Close(done) => {
-                        drop(body_tx);
-                        if upload_finished {
+                        drop(upload.body);
+                        if upload.finished {
                             let _ = done.send(());
                         } else {
                             finish_ndjson_upload(
                                 index,
-                                upload,
+                                upload.response,
                                 close_timeout,
                                 done,
                                 diagnostics,
-                                queued,
-                                &written,
+                                upload.queued,
+                                &upload.written,
                             )
                             .await;
                         }
@@ -1783,12 +1808,36 @@ pub(crate) async fn run_ndjson_endpoint(
                     }
                 }
             }
-            outcome = &mut upload, if !upload_finished => {
-                upload_finished = true;
-                report_ndjson_upload(index, outcome, diagnostics, queued, &written);
-            }
         }
     }
+}
+
+/// One NDJSON request. It ends when the collector answers or the connection fails.
+struct NdjsonUpload {
+    body: tokio::sync::mpsc::UnboundedSender<NdjsonBodyMessage>,
+    response: tokio::task::JoinHandle<reqwest::Result<reqwest::Response>>,
+    finished: bool,
+    queued: u64,
+    written: Arc<AtomicU64>,
+}
+
+fn start_ndjson_upload(
+    endpoint: &ActivatedAtofEndpoint,
+) -> std::result::Result<NdjsonUpload, String> {
+    let client = build_ndjson_client(endpoint)?;
+    let (body_tx, body, written) = ndjson_body_channel();
+    let request = client
+        .post(&endpoint.config.url)
+        .header(reqwest::header::CONTENT_TYPE, "application/x-ndjson")
+        .body(body)
+        .send();
+    Ok(NdjsonUpload {
+        body: body_tx,
+        response: tokio::spawn(request),
+        finished: false,
+        queued: 0,
+        written,
+    })
 }
 
 pub(crate) fn build_ndjson_client(
@@ -1833,9 +1882,7 @@ pub(crate) fn ndjson_body_channel() -> (
                         written.fetch_add(1, Ordering::Relaxed);
                         return Some((Ok::<_, std::io::Error>(bytes), (body_rx, written)));
                     }
-                    NdjsonBodyMessage::Flush(done) => {
-                        let _ = done.send(());
-                    }
+                    NdjsonBodyMessage::Flush(flush) => flush.acknowledge(),
                 }
             }
         },
@@ -1855,7 +1902,12 @@ pub(crate) fn send_ndjson_event(
         ))
         .is_err()
     {
-        reject_ndjson_event(index, "body_channel_closed", diagnostics);
+        reject_ndjson_event(
+            index,
+            "body_channel_closed",
+            "ended its upload before an event was written",
+            diagnostics,
+        );
         return false;
     }
     true
@@ -1864,6 +1916,7 @@ pub(crate) fn send_ndjson_event(
 pub(crate) fn reject_ndjson_event(
     index: usize,
     reason: &'static str,
+    detail: &str,
     diagnostics: &EndpointDiagnostics,
 ) {
     log::warn!(
@@ -1878,10 +1931,10 @@ pub(crate) fn reject_ndjson_event(
     diagnostics.recorder.record_delivery(
         Operation::DropEvents,
         FailureClass::Unavailable,
-        "ATOF NDJSON upload ended before the event was written",
+        "ATOF event discarded because the NDJSON upload was unavailable",
         1,
     );
-    diagnostics.delivery_failed("ended its upload before an event was written", 1);
+    diagnostics.delivery_failed(detail, 1);
 }
 
 pub(crate) fn reject_ndjson_flush(
@@ -1914,12 +1967,12 @@ pub(crate) fn send_ndjson_flush(
     done: ControlAck,
     diagnostics: &EndpointDiagnostics,
 ) {
-    if let Err(error) = body_tx.send(NdjsonBodyMessage::Flush(done)) {
-        if let NdjsonBodyMessage::Flush(done) = &error.0 {
-            reject_ndjson_flush(index, "body_channel_closed", diagnostics, done);
-        }
-        error.0.acknowledge_if_flush();
-    }
+    // A closed body drops the flush at once, which answers it as failed.
+    let _ = body_tx.send(NdjsonBodyMessage::Flush(NdjsonFlush {
+        index,
+        done: Some(done),
+        diagnostics: diagnostics.clone(),
+    }));
 }
 
 pub(crate) type NdjsonUploadOutcome =
