@@ -108,7 +108,13 @@ fn configure_logging(cli: &Cli) -> Result<LoggingSetup, error::CliError> {
     }
 
     let (config, fallback_error) = resolve_command_logging_config(cli)?;
+    // A persistent Claude hook can owe the host a stdout decision before it drains stderr.
+    let claude_hook = matches!(&cli.command, Some(Command::HookForward(hook))
+        if hook.agent == root::AgentArg::Claude && !hook.transparent_run && hook.hook_config.is_none());
     let runtime = match crate::runtime_diagnostics::runtime() {
+        Some(runtime) if claude_hook => {
+            nemo_relay_logging::LoggingRuntime::configure_for_hook(config, &runtime.context)?
+        }
         Some(runtime) => nemo_relay_logging::LoggingRuntime::configure_with_diagnostics(
             config,
             &runtime.context,

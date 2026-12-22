@@ -6292,6 +6292,12 @@ fn cli_claude_hook_prints_its_prompt_block_while_stderr_is_stalled() {
             None,
         )
         .env("ANTHROPIC_BASE_URL", format!("http://{bind}"))
+        // Exercise startup logging before the hook reads stdin, independent of host policy.
+        .env("NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR", home.join("system"))
+        .env_remove("NEMO_RELAY_LOG_CONFIG_PATH")
+        .env("NEMO_RELAY_LOG", "info")
+        .env("NEMO_RELAY_LOG_STDERR", "true")
+        .env("NEMO_RELAY_LOG_STDERR_FORMAT", "human")
         .stderr(Stdio::from(OwnedFd::from(stalled)))
         .spawn()
         .unwrap(),
@@ -6330,6 +6336,7 @@ fn cli_claude_hook_prints_its_prompt_block_while_stderr_is_stalled() {
     );
     assert!(stalled_after_decision);
     let logged = String::from_utf8_lossy(&logged[filled..]);
+    assert!(logged.contains("logging_initialized"), "{logged}");
     assert!(logged.contains("mode=prompt_blocked"), "{logged}");
     assert_eq!(status.code(), Some(0));
 }
