@@ -1,15 +1,145 @@
 ---
 title: "Migration Guides"
-description: "Upgrade applications, plugins, and coding-agent deployments to NeMo Relay 1.0.0."
+description: "Upgrade applications, plugins, and coding-agent deployments to NeMo Relay 1.0.1."
 position: 9
 ---
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 SPDX-License-Identifier: Apache-2.0 */}
 
-Use this guide to upgrade from NeMo Relay 0.11 to 1.0.0. Review the
-sections for the packages and features you use.
+If you use NeMo Relay 0.11, start with the
+[upgrade to 1.0.0](#upgrade-from-011-to-100). Then review the changes in 1.0.1.
 
-## Prepare for the Upgrade
+## Upgrade From 1.0.0 to 1.0.1
+
+Review the sections for the packages and features you use.
+
+### Validate Model Pricing Catalogs
+
+**What changed.** Relay rejects a `rate_schedule` if its pricing tiers
+overlap or leave gaps between tiers. An invalid catalog in any enabled
+pricing source prevents the model pricing plugin from starting.
+
+**How to migrate.** Both token limits are inclusive. Set each tier's
+`min_prompt_tokens` to one more than the previous tier's `max_prompt_tokens`.
+For example, if one tier ends at 200,000 tokens, start the next at 200,001.
+You can still limit the range that the catalog covers. Relay omits cost
+estimates outside that range.
+
+**Validate.** Use the 1.0.1 CLI to run `nemo-relay model-pricing validate <path/to/pricing.json>`
+for each catalog file. Then run `nemo-relay doctor` and confirm that all
+configured sources pass, including inline catalogs. Refer to
+[Invalid Pricing Configuration](/configure-plugins/model-pricing#invalid-pricing-configuration).
+
+### Check PII Redaction Policies
+
+**What changed.** The `credit_card` detector now requires ASCII numbers
+to pass the Luhn checksum. Numbers that contain non-ASCII decimal digits
+still match without a checksum. The default mask keeps only the last four
+digits visible and preserves spaces and dashes.
+
+**How to migrate.** If you relied on `credit_card` to redact order IDs or
+other numeric identifiers, add a separate rule for them. Review any
+`unmasked_prefix` and `unmasked_suffix` settings. Relay counts spaces and
+dashes as characters. If the two settings cover the entire match, the full
+number stays visible. Refer to
+[Redaction Behavior](/configure-plugins/pii-redaction/redaction-behavior).
+
+**Validate.** Test with synthetic card numbers, including an ASCII number
+that passes the Luhn checksum and the shortest number you accept. Check
+that recorded requests and traces expose only the digits you intend to keep.
+
+### Check Redaction of Reused OpenAI Messages
+
+**What changed.** When you reuse OpenAI output as input, Relay now applies
+redaction rules to Chat tool arguments even when the SDK adds empty fields.
+Rules for Responses message content also apply to items with `id` or `status`.
+
+**How to migrate.** Review your request selectors. Use
+`/messages/*/tool_calls/*/function/arguments` for Chat function arguments
+and `/messages/*/content/**` for Responses message content.
+
+**Validate.** Include a test secret in an assistant message and send the
+message back as input. Check that your policy redacts the secret in its trace.
+
+### Review Finish Reasons
+
+**What changed.** Relay maps Anthropic's `model_context_window_exceeded`
+to `length`. When Relay doesn't recognize a provider's finish reason, the
+LangChain integration uses a recognized `normalized_finish_reason` value.
+
+**How to migrate.** Update reports that expect an unknown finish reason
+when an Anthropic request exceeds the context window. For OpenAI Responses
+through LangChain, use the finish reason to distinguish `length` from
+`content_filter`. Both can correspond to the status `incomplete`.
+
+**Validate.** Check that an Anthropic context limit appears as `length`.
+Test a truncated response and a filtered response through LangChain.
+Confirm that your report distinguishes the two.
+
+### Review Chat Completions Tool Calls
+
+**What changed.** Relay preserves custom tool names and free-form input
+in OpenAI Chat Completions responses. In streams, Relay joins input
+fragments and keeps interleaved tool calls separate.
+
+**How to migrate.** Treat custom tool input as a string even when it
+contains valid JSON. Review response redaction rules that use
+`/tool_calls/*/arguments/**`. This selector covers both custom tool input
+and function arguments.
+
+**Validate.** Test a response with a custom tool call and a function call.
+Repeat the test with a stream that splits the custom input across chunks.
+Check that the trace preserves both calls and redacts test secrets in
+the correct call.
+
+### Check Reasoning in ATIF Exports
+
+**What changed.** The Agent Trajectory Interchange Format (ATIF) exporter
+now records reasoning that the provider returns in `reasoning_content`
+on agent steps.
+
+**How to migrate.** Review your redaction policy before sharing ATIF files.
+If the policy must cover reasoning, include `/reasoning_parts/*/text` in
+your response selectors. Refer to
+[ATIF Expected Output](/configure-plugins/observability/atif#expected-output).
+
+**Validate.** Export a test response that includes a test secret in the
+reasoning text. Check that the secret doesn't appear in the exported file.
+
+### Update OpenInference Token Counts
+
+**What changed.** OpenInference spans now include Gemini thinking tokens
+in the completion count. Relay also reports Gemini and OpenAI reasoning
+tokens in `llm.token_count.completion_details.reasoning`.
+
+**How to migrate.** Remove dashboard calculations that add reasoning tokens
+to Gemini or OpenAI Responses completion counts. Those counts already
+include reasoning tokens.
+
+**Validate.** Check a Gemini span with 20 candidate tokens and 30 thinking
+tokens. Your dashboard should show 50 completion tokens, including 30
+reasoning tokens.
+
+### Verify NDJSON Upload Recovery
+
+**What changed.** When an NDJSON upload ends, the Agent Trajectory
+Observability Format (ATOF) sink opens a new upload on the next event.
+Relay rereads header files each time it opens an upload.
+
+**How to migrate.** Update recovery procedures that require a gateway
+restart after a collector outage. Account for gaps in the event stream.
+Relay counts all events in a failed upload as undelivered because the
+collector didn't confirm receipt. Relay doesn't replay those events.
+
+**Validate.** Restart the collector in a test environment. Send a new
+event after the previous upload ends. Confirm that the collector receives
+the event without a gateway restart.
+
+## Upgrade From 0.11 to 1.0.0
+
+Review the sections for the packages and features you use.
+
+### Prepare for the Upgrade
 
 Downgrading from NeMo Relay 1.0 to 0.11 is unsupported. Test the upgrade
 before you deploy 1.0. Do not plan to downgrade if the upgrade fails. Refer to
@@ -25,7 +155,7 @@ If you use NeMo Switchyard, NeMo Guardrails, or Response Cache, check that the
 plugin version listed in this guide is available before you upgrade. Refer to
 the [NeMo Relay Plugins releases](https://github.com/NVIDIA/NeMo-Relay-Plugins/releases).
 
-## Review CLI Configuration Priority
+### Review CLI Configuration Priority
 
 **What changed.** Settings written directly in the system file now take
 priority over environment variables and CLI flags. This rule applies to
@@ -72,7 +202,7 @@ The command doesn't start a gateway or run credential helpers. Restart the
 service and confirm that it uses the expected destinations and log files.
 Refer to [Inspect Effective Settings](/nemo-relay-cli/configuration#inspect-effective-settings).
 
-## Update Packages and Rust Imports
+### Update Packages and Rust Imports
 
 **What changed.** The `nemo-relay` crate now exposes the public Rust SDK
 through modules such as `llm`, `tool`, `scope`, and `middleware`. Runtime
@@ -111,7 +241,7 @@ public replacement. Remove code that depends on this module. Use
 Start the app with its normal configuration and confirm that the built-in
 plugins you use are active.
 
-## Update Node.js Imports and JSON Types
+### Update Node.js Imports and JSON Types
 
 **What changed.** The `nemo-relay-node` package now ships compiled TypeScript
 wrappers. The native binding is internal. TypeScript projects need version
@@ -140,7 +270,7 @@ Confirm that non-object headers return `InvalidArg`. Test a callback
 that throws and a stream that also fails during cleanup. Confirm that
 your app reports both errors.
 
-## Update Managed Tool and Model Calls
+### Update Managed Tool and Model Calls
 
 **What changed.** Rust call parameters now carry execution options and
 optional app context. Execution options control which middleware stages run.
@@ -166,7 +296,7 @@ JSON or 64 object and array levels. Confirm that Relay rejects the call
 before it runs middleware or calls the tool or provider. For stage settings, refer to
 [Configure Execution Stages per Call](/instrument-applications/middleware#configure-execution-stages-per-call).
 
-## Check Python Process Handling
+### Check Python Process Handling
 
 **What changed.** On Unix, a child that tries to reuse a Relay async runtime
 after a Python-managed fork raises `RuntimeError`.
@@ -177,7 +307,7 @@ before the first Relay runtime call.
 **Validate.** Run a managed call in a child process with your chosen start
 method.
 
-## Check Managed Call Inputs and Stream Errors
+### Check Managed Call Inputs and Stream Errors
 
 **What changed.** The SDK's JSON value check allows up to 128 nested object or
 array levels. The managed gateway accepts up to 127 levels in a JSON request
@@ -204,7 +334,7 @@ a finish reason or a prompt block. Refer to
 stream with a failing finalizer. Test a provider stream that ends without a
 completion signal. Check that your app reports each failure.
 
-## Rebuild C and Go Consumers
+### Rebuild C and Go Consumers
 
 **What changed.** The experimental C interface now has one public signature
 per operation. Relay removed versioned exports and alternate constructors.
@@ -250,7 +380,7 @@ runs and errors reach the caller. Refer to the
 [C header](https://github.com/NVIDIA/NeMo-Relay/blob/main/crates/ffi/nemo_relay.h)
 and [Go binding guide](https://github.com/NVIDIA/NeMo-Relay/blob/main/go/nemo_relay/README.md).
 
-## Rebuild Native Plugins
+### Rebuild Native Plugins
 
 **What changed.** The 1.0.0 native plugin interface uses the checked
 `v1.0` contract. Relay rejects 0.11 binaries. Tool invocation and model
@@ -268,7 +398,7 @@ that the plugin activates on the target host. Run each callback you use.
 For execution intercepts that read app context, test a call without
 context and one with an explicit empty `data` object.
 
-## Upgrade the NeMo Switchyard Plugin
+### Upgrade the NeMo Switchyard Plugin
 
 **What changed.** Use NeMo Switchyard plugin `0.4.1` with NeMo Relay `1.0.0`.
 Plugin `0.3.2` uses an older native API and cannot load on Relay `1.0.0`.
@@ -312,7 +442,7 @@ and the `switchyard.routing.decision` event names the expected target model.
 Refer to [Verify Switchyard Routing](/configure-plugins/switchyard/verify-routing) for
 a routed request and event checks.
 
-## Migrate Worker Plugins to NeMo Relay 1.0.0
+### Migrate Worker Plugins to NeMo Relay 1.0.0
 
 **What changed.** Worker plugins use `nvidia.nemo.relay.worker.v1`, contract
 version `1.0.0`, in place of the `grpc-v1` schema. The new contract uses typed
@@ -340,7 +470,7 @@ activation. Exercise each registered callback. For tool and model execution
 intercepts, test calls with omitted context, an empty envelope, an empty `data`
 object, and populated context.
 
-## Prepare Python Worker Environments
+### Prepare Python Worker Environments
 
 **What changed.** Embedded SDK hosts can run Python workers that the CLI
 installed and verified by signature or approved digest. Relay checks the
@@ -372,7 +502,7 @@ package with the CLI if this check fails. Then call `initialize` and
 exercise the worker. An invalid environment makes initialization fail
 for a required worker. Relay skips an optional worker.
 
-## Check Gateway Readiness for Required Plugin Workers
+### Check Gateway Readiness for Required Plugin Workers
 
 **What changed.** Relay restarts plugin workers that exit unexpectedly.
 While a required worker recovers, the gateway returns HTTP 503 for managed
@@ -389,7 +519,7 @@ send work to the gateway during recovery. Refer to
 `/readyz` returns HTTP 503 during recovery and HTTP 200 after the worker
 passes startup checks.
 
-## Replace Managed Coding Agent Bundles
+### Replace Managed Coding Agent Bundles
 
 **What changed.** The generated Claude Code, Codex, and Pi bundles changed.
 Relay checks their exact content and rejects older bundles. Review the
@@ -435,7 +565,7 @@ tool call. If you enable `NEMO_RELAY_PI_TERMINATE_ON_DENY=1`, test a batch
 in which policy denies every tool. Check that Pi stops automatic follow-up.
 Refer to [Pi](/nemo-relay-cli/pi) for routing and policy behavior.
 
-## Update OpenAI Response Redaction Policies
+### Update OpenAI Response Redaction Policies
 
 **What changed.** Rust's `system_prompt()`, `last_user_message()`, and
 `response_text()` return `Option<Cow<'_, str>>`. Text helpers now join
@@ -456,7 +586,7 @@ the exported response. Refer to
 refusal, and a response with multiple parts. Inspect the exported data
 and confirm that the selected parts are masked.
 
-## Review PII Redaction Policies and Telemetry Readers
+### Review PII Redaction Policies and Telemetry Readers
 
 **What changed.** Relay builds a new annotation from the recorded request or
 response after it applies an LLM redaction policy. Fields that you supply
@@ -494,7 +624,7 @@ secrets. Check the LLM start, LLM end, turn start, and turn end events. If
 your client sends prior answers back as history, check the next LLM start
 event too.
 
-## Update Recursive Redaction Selectors and Custom Codecs
+### Update Recursive Redaction Selectors and Custom Codecs
 
 **What changed.** A whole `**` segment in `target_path_globs` matches zero
 or more path segments. A pattern such as `/metadata/**` can select the
@@ -516,7 +646,7 @@ literal `**` key if you use one. Inspect the exported payload. Confirm
 that edits affect only the intended data and that Relay omits a payload
 when the codec cannot safely apply a required edit.
 
-## Update Adaptive Prompt Analysis
+### Update Adaptive Prompt Analysis
 
 **What changed.** Rust's `BlockContentType` adds `StructuredInput` and
 `Opaque`. Prompt analysis uses a new storage namespace for learned
@@ -530,7 +660,7 @@ learned estimates.
 with structured data and media. Confirm that the upgraded analyzer
 records new samples.
 
-## Update Cache-Write Usage and Prices
+### Update Cache-Write Usage and Prices
 
 **What changed.** Normalized `Usage.cache_write_tokens` is now a list of
 counts by duration. Relay removed `cache_write_1h_tokens`. Pricing catalogs
@@ -560,7 +690,7 @@ from 1.0 to 0.11 is unsupported. Refer to
 and a write with no duration. Check that each uses the expected rate and
 that a write with no matching rate or fallback leaves its cost unset.
 
-## Review GenAI Attribute Mappings and Stream Status
+### Review GenAI Attribute Mappings and Stream Status
 
 **What changed.** The `gen_ai` OpenTelemetry projection applies
 configured `attribute_mappings`. Built-in attributes take priority when a
@@ -588,7 +718,7 @@ from one conversation group together. Test a provider stream failure and
 a client cancellation. Check that the provider failure marks the span as an
 error. Check that cancellation leaves span status unset.
 
-## Update Codex ATIF Readers
+### Update Codex ATIF Readers
 
 **What changed.** Codex can report one shell command as an `exec` wrapper
 and a nested `Bash` call. ATIF now records only the `Bash` call when the
@@ -608,7 +738,7 @@ end event for the wrapper, its event ID is in
 that your reader handles one call and its result. Also test a turn with
 parallel calls and confirm that your reader keeps them separate.
 
-## Review Gemini Finish Reasons in LangChain
+### Review Gemini Finish Reasons in LangChain
 
 **What changed.** The LangChain integration maps Gemini finish reasons
 to normalized values. `STOP` maps to `complete`, or `tool_use` when the
@@ -623,7 +753,7 @@ Other unrecognized reasons still use an `unknown` object.
 completion, a tool call, and a token-limit response. Confirm that your
 reader handles each finish reason.
 
-## Review Subscriber Callback Ordering
+### Review Subscriber Callback Ordering
 
 **What changed.** Native subscribers now have separate delivery queues.
 Each receives events in order. Different subscribers can run at the same
@@ -638,7 +768,7 @@ or shutdown step when you also need its output. Refer to
 **Validate.** Test callbacks that share state. Check that each subscriber
 receives events in order and that your code waits for the output it reads.
 
-## Check Plugin Signature Policy
+### Check Plugin Signature Policy
 
 **What changed.** Relay requires a verified signature by default. A replacement
 artifact needs its own approval even when it uses the same plugin ID. The
@@ -667,7 +797,7 @@ matches on `DynamicPluginTrustFailure`.
 report marks the bundle as valid. Enable the plugin, start Relay, and check
 that it loads.
 
-## Check Whether the Claude Code Plugin Is Installed
+### Check Whether the Claude Code Plugin Is Installed
 
 **What changed.** After a clean uninstall,
 `nemo-relay doctor --plugin claude-code` reports `not installed` and exits
@@ -682,7 +812,7 @@ A value of `false` means the plugin is absent.
 **Validate.** Run doctor against an installed plugin and after a clean
 uninstall. Check that your script distinguishes these states.
 
-## Select a Gateway Address in Stop Scripts
+### Select a Gateway Address in Stop Scripts
 
 **What changed.** Plain `nemo-relay gateway stop` checks the standalone
 address, `127.0.0.1:4040`, and the shared address, `127.0.0.1:47632`.
@@ -702,7 +832,7 @@ gateway because an open client can restart it.
 Also run plain `gateway stop` with both gateways running. Confirm that
 the command leaves both running and prints their stop commands.
 
-## Remove Built-In NeMo Guardrails Configuration
+### Remove Built-In NeMo Guardrails Configuration
 
 **What changed.** Relay 1.0 removed the built-in `nemo_guardrails` plugin,
 including the local worker, remote backend, and CLI editor. Rust
@@ -724,7 +854,7 @@ deployment configuration. Check that Relay starts without an
 unknown-component error. Run the policy checks required by your
 deployment before you switch traffic to the upgraded host.
 
-## Move the Response Cache to Its Plugin for NeMo Relay 1.0.0
+### Move the Response Cache to Its Plugin for NeMo Relay 1.0.0
 
 **What changed.** The built-in `adaptive` plugin has moved its opt-in LLM
 response cache and tool-result cache to the `nvidia.response_cache` native
@@ -826,7 +956,7 @@ listed above.
 Confirm that the second request reports a cache hit. If policy checks run
 before the cache, confirm that they still run on the second request.
 
-## Downgrades to 0.11 Are Unsupported
+### Downgrades to 0.11 Are Unsupported
 
 Downgrading from NeMo Relay 1.0 to 0.11 is unsupported. Do not replace a 1.0
 binary with a 0.11 binary. Do not downgrade if an upgrade fails. Test your
