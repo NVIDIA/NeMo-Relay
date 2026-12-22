@@ -790,6 +790,10 @@ fn build_otel_metric_config(
     Ok(config)
 }
 
+#[cfg(test)]
+#[path = "../../tests/rust/api/diagnostic_count_tests.rs"]
+mod diagnostic_count_tests;
+
 fn exporter_runtime_diagnostics_json(
     diagnostics: nemo_relay_observability::ExporterRuntimeDiagnostics,
 ) -> Value {
