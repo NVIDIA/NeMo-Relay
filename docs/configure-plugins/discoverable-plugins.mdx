@@ -401,6 +401,12 @@ replaces the worker's inherited `PATH`, even if its manifest forwards `PATH`.
 Without a list, the worker inherits `PATH` as usual. Restart the gateway,
 daemon worker, or application running the plugin for changes to take effect.
 
+For a [shared MCP gateway](/nemo-relay-cli/plugin-installation#shared-gateway-lifecycle),
+close all MCP clients using the gateway before changing `worker_path`.
+Run `nemo-relay --bind <address> gateway stop` with the gateway's configured
+address. After saving `plugins.toml`, reopen the clients so they start the
+gateway with the new path.
+
 ### Choose Attestation and Startup Settings
 
 The gateway defaults to `startup = "required"` and
