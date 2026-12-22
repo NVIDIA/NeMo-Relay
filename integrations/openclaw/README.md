@@ -47,7 +47,9 @@ The integration test targets OpenClaw `2026.12.17`.
 
 Install OpenClaw separately. The Relay package uses the API supplied by
 the running host. Its build and unit tests use local TypeScript definitions
-and require no OpenClaw packages.
+and require no OpenClaw packages. In gateway testing, 2026.9.3 delivered
+session events but skipped model hooks. Verify that `llmSpansReplayed`
+increases after a test conversation.
 
 Install the package directly in a Node.js/OpenClaw environment:
 
@@ -178,7 +180,9 @@ do not use, or set their `enabled` fields to `false`.
   replayed NeMo Relay events, while request-rewrite features such as adaptive
   hints require a managed execution path.
 - `config.capture` controls prompt, response, tool argument, and tool result
-  capture. Tool arguments and tool results are stripped by default because they
+  capture. By default, both direct and reconstructed requests include system
+  instructions. Set `config.capture.includePrompts` to `false` to omit system
+  instructions and user prompts. Tool arguments and tool results are stripped by default because they
   often contain user data, local paths, tokens, or large payloads.
 - `config.correlation` controls bounded in-memory hook correlation. By default,
   the plugin waits 250 ms for a matching `llm_input` after an `llm_output`,
@@ -223,6 +227,20 @@ access, run:
 ```bash
 openclaw gateway call nemoRelay.status --json
 ```
+
+## Upgrading to 1.1
+
+The plugin replays system and user prompts in `messages` and assistant output
+in `choices[0].message`. Tool calls use `function.name` and JSON-encoded
+`function.arguments`. Model timing moves to end-event metadata. Update raw
+event queries and check inherited PII policies before upgrading.
+
+Use the `openai_chat` codec with `/messages/*/content` and
+`/choices/*/message/content` in builtin `target_path_globs`. A `/content`
+selector alone covers session output but misses nested replies. Keep tool
+arguments and results stripped unless you have reviewed their capture and
+redaction paths. See the [OpenClaw plugin guide](https://docs.nvidia.com/nemo/relay/supported-integrations/openclaw-plugin)
+for the field mapping and verification steps.
 
 ## Current Limits
 
@@ -306,5 +324,5 @@ OPENCLAW_CLI="$gateway_dir/node_modules/openclaw/openclaw.mjs" \
 ```
 
 The test uses a temporary home and a loopback model provider. It verifies
-that OpenClaw loads the plugin, completes an agent turn and exports a model
-span. No provider credentials are required.
+that the caller receives the original reply and the exported model span
+contains the redacted reply. No provider credentials are required.

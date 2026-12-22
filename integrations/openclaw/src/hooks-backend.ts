@@ -525,7 +525,7 @@ export class HookReplayBackend {
 
   /** Prefer nested child scopes only when the hook surface provides real subagent lineage. */
   private resolveSessionRootContext(input: Parameters<typeof ensureSession>[1]): Partial<Parameters<typeof ensureSession>[1]> | undefined {
-    this.pruneExpiredPendingSubagentLineage(microsToMs(input.timestamp) ?? Date.now());
+    this.pruneExpiredPendingSubagentLineage(input.observedAtMs ?? microsToMs(input.timestamp) ?? nowMicros() / 1000);
     const lineage = this.resolvePendingSubagentLineage(input);
     if (lineage) {
       const parentSession = this.resolveTrackedSession({ requesterSessionKey: lineage.requesterSessionKey });
@@ -625,7 +625,7 @@ export class HookReplayBackend {
       return;
     }
 
-    this.pruneExpiredPendingSubagentLineage(Date.now());
+    this.pruneExpiredPendingSubagentLineage(nowMicros() / 1000);
     const lineage = this.resolvePendingSubagentLineage({
       sessionId: session.sessionId,
       sessionKey: session.sessionKey,
