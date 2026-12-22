@@ -477,6 +477,58 @@ entrypoint = "system-worker"
 }
 
 #[test]
+fn worker_path_overrides_merge_field_by_field_across_files() {
+    let temp = tempfile::tempdir().unwrap();
+    let lower = temp.path().join("lower.toml");
+    let upper = temp.path().join("upper.toml");
+    let last = temp.path().join("last.toml");
+    let root = if cfg!(windows) { "C:/relay" } else { "/relay" };
+    let first = format!("{root}/one");
+    let second = format!("{root}/two");
+    let replacement = format!("{root}/replacement");
+    let manifest = worker_manifest("fixture.layered", None);
+    fs::write(
+        &lower,
+        format!(
+            "[plugins.policy.overrides.'fixture.layered']\nstartup = 'optional'\nworker_path = [{first:?}, {second:?}]"
+        ),
+    )
+    .unwrap();
+    fs::write(
+        &upper,
+        "[plugins.policy.overrides.'fixture.layered']\nstartup = 'required'",
+    )
+    .unwrap();
+    fs::write(
+        &last,
+        format!("[plugins.policy.overrides.'fixture.layered']\nworker_path = [{replacement:?}]"),
+    )
+    .unwrap();
+
+    let (files, _) = read_plugin_files(&[lower.clone(), upper.clone()], None).unwrap();
+    let (trust, paths, _) = resolve_dynamic_plugin_declarations(files).unwrap();
+    assert_eq!(
+        paths.for_manifest(&manifest),
+        Some([first, second].as_slice())
+    );
+    assert_eq!(
+        evaluate_dynamic_plugin_host_policy(&trust, &manifest).startup_class,
+        DynamicPluginStartupClass::Required
+    );
+
+    let (files, _) = read_plugin_files(&[lower, upper, last], None).unwrap();
+    let (trust, paths, _) = resolve_dynamic_plugin_declarations(files).unwrap();
+    assert_eq!(
+        paths.for_manifest(&manifest),
+        Some([replacement].as_slice())
+    );
+    assert_eq!(
+        evaluate_dynamic_plugin_host_policy(&trust, &manifest).startup_class,
+        DynamicPluginStartupClass::Required
+    );
+}
+
+#[test]
 fn relay_compatibility_respects_lifecycle_selection_and_startup_policy() {
     use sha2::{Digest, Sha256};
 

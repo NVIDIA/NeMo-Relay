@@ -5638,6 +5638,7 @@ fn cli_gateway_uses_configured_path_for_verified_workers() {
     let worker = plugin_dir.join("worker.sh");
     let inherited = temp.path().join("inherited");
     let configured = temp.path().join("configured tools");
+    let reconfigured = temp.path().join("replacement tools");
     let marker = temp.path().join("helper-used");
     let (logging_config, log_path) = write_jsonl_logging_config(temp.path());
     let fixture = std::env::var_os("NEMO_RELAY_TEST_WORKER_PLUGIN")
@@ -5656,12 +5657,16 @@ set -e
 relay-worker-path-test-helper > "$RELAY_PATH_TEST_MARKER"
 exec "$RELAY_PATH_TEST_WORKER"
 "#;
-    for directory in [&plugin_dir, &inherited, &configured] {
+    for directory in [&plugin_dir, &inherited, &configured, &reconfigured] {
         std::fs::create_dir(directory).unwrap();
     }
     std::fs::write(&worker, script).unwrap();
     std::fs::set_permissions(&worker, std::fs::Permissions::from_mode(0o700)).unwrap();
-    for (directory, label) in [(&inherited, "inherited"), (&configured, "configured")] {
+    for (directory, label) in [
+        (&inherited, "inherited"),
+        (&configured, "configured"),
+        (&reconfigured, "reconfigured"),
+    ] {
         let helper = directory.join("relay-worker-path-test-helper");
         std::fs::write(&helper, format!("#!/bin/sh\nprintf '%s' '{label}'\n")).unwrap();
         std::fs::set_permissions(helper, std::fs::Permissions::from_mode(0o700)).unwrap();
@@ -5699,10 +5704,11 @@ forward_env = ["PATH", "RELAY_PATH_TEST_MARKER", "RELAY_PATH_TEST_WORKER"]
     .unwrap();
     let config = temp.path().join("config.toml");
     std::fs::write(&config, "").unwrap();
-    std::fs::write(
-        temp.path().join("plugins.toml"),
-        format!(
-            r#"version = 1
+    let write_worker_path = |directory: &Path| {
+        std::fs::write(
+            temp.path().join("plugins.toml"),
+            format!(
+                r#"version = 1
 [plugins.policy.overrides."fixture_worker"]
 attestation = "integrity_only"
 artifact_sha256 = "{digest}"
@@ -5710,11 +5716,13 @@ worker_path = [{}, {}]
 [[plugins.dynamic]]
 manifest = "plugin/relay-plugin.toml"
 "#,
-            toml_basic_string(temp.path().join("missing").to_str().unwrap()),
-            toml_basic_string(configured.to_str().unwrap())
-        ),
-    )
-    .unwrap();
+                toml_basic_string(temp.path().join("missing").to_str().unwrap()),
+                toml_basic_string(directory.to_str().unwrap())
+            ),
+        )
+        .unwrap();
+    };
+    write_worker_path(&configured);
     let command = || {
         let mut command = Command::new(gateway_bin());
         command
@@ -5725,6 +5733,10 @@ manifest = "plugin/relay-plugin.toml"
             .env("HOME", temp.path())
             .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
             .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1");
+        // Send profiles to the coverage runner without inheriting unrelated settings.
+        if let Some(profile_file) = std::env::var_os("LLVM_PROFILE_FILE") {
+            command.env("LLVM_PROFILE_FILE", profile_file);
+        }
         command
     };
     let enable = command()
@@ -5733,20 +5745,37 @@ manifest = "plugin/relay-plugin.toml"
         .unwrap();
     assert!(enable.status.success(), "{enable:?}");
 
-    let _gateway = ChildGuard::new(
-        command()
-            .args(["--bind", "127.0.0.1:0", "--log-config-path"])
-            .arg(&logging_config)
-            .args(["gateway", "start"])
-            .env("PATH", &inherited)
-            .env("RELAY_PATH_TEST_MARKER", &marker)
-            .env("RELAY_PATH_TEST_WORKER", fixture.canonicalize().unwrap())
-            .stdout(Stdio::null())
-            .spawn()
-            .unwrap(),
-    );
-    wait_for_jsonl_event(&log_path, "server_listening", GATEWAY_READINESS_TIMEOUT);
-    assert_eq!(std::fs::read_to_string(&marker).unwrap(), "configured");
+    let fixture = fixture.canonicalize().unwrap();
+    let run_gateway = |expected: &str| {
+        let gateway = ChildGuard::new(
+            command()
+                .args(["--bind", "127.0.0.1:0", "--log-config-path"])
+                .arg(&logging_config)
+                .args(["gateway", "start"])
+                .env("PATH", &inherited)
+                .env("RELAY_PATH_TEST_MARKER", &marker)
+                .env("RELAY_PATH_TEST_WORKER", &fixture)
+                .stdout(Stdio::null())
+                .spawn()
+                .unwrap(),
+        );
+        let ready = wait_for_jsonl_event(&log_path, "server_listening", GATEWAY_READINESS_TIMEOUT);
+        assert_eq!(std::fs::read_to_string(&marker).unwrap(), expected);
+
+        // Shut down normally so the gateway can flush its coverage profile.
+        let address = ready["fields"]["address"].as_str().unwrap();
+        let stop = command()
+            .args(["--bind", address, "gateway", "stop"])
+            .output()
+            .unwrap();
+        assert!(stop.status.success(), "{stop:?}");
+        assert!(gateway.wait().success());
+    };
+    run_gateway("configured");
+
+    std::fs::remove_file(&log_path).unwrap();
+    write_worker_path(&reconfigured);
+    run_gateway("reconfigured");
 }
 
 #[test]
