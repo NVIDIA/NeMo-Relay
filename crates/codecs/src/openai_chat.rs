@@ -113,6 +113,13 @@ struct RawToolCall {
     custom: Option<Json>,
 }
 
+pub(crate) fn custom_tool_fields(custom: &Json) -> Option<(&str, &str)> {
+    Some((
+        custom.get("name")?.as_str()?,
+        custom.get("input")?.as_str()?,
+    ))
+}
+
 #[derive(Deserialize)]
 struct RawFunction {
     name: Option<String>,
@@ -1191,11 +1198,11 @@ impl LlmResponseCodec for OpenAIChatCodec {
                 tcs.into_iter()
                     .filter_map(|tc| {
                         if tc.function.is_none() && tc.kind == "custom" {
-                            let custom = tc.custom?;
+                            let (name, input) = custom_tool_fields(tc.custom.as_ref()?)?;
                             return Some(ResponseToolCall {
                                 id: tc.id.unwrap_or_default(),
-                                name: custom.get("name")?.as_str()?.to_owned(),
-                                arguments: Json::String(custom.get("input")?.as_str()?.to_owned()),
+                                name: name.to_owned(),
+                                arguments: Json::String(input.to_owned()),
                             });
                         }
                         let func = tc.function?;
