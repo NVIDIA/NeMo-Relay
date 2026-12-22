@@ -36,6 +36,7 @@ const ACTIVE_GENERATION_TOKEN: &str = "active-generation";
 const BOOTSTRAP_PROTOCOL_VERSION: u64 = 4;
 const CHILD_PROCESS_TIMEOUT_SECONDS: u64 = 5;
 const SIDECAR_PUBLICATION_TIMEOUT: Duration = Duration::from_secs(5);
+const GATEWAY_READINESS_TIMEOUT: Duration = Duration::from_secs(15);
 
 struct ImplicitConfigEnvScope(Option<std::ffi::OsString>);
 
@@ -137,8 +138,8 @@ fn read_jsonl_event(path: &Path, event: &str) -> serde_json::Value {
         .unwrap_or_else(|| panic!("missing {event} record in {}", path.display()))
 }
 
-fn wait_for_jsonl_event(path: &Path, event: &str) -> serde_json::Value {
-    let deadline = Instant::now() + SIDECAR_PUBLICATION_TIMEOUT;
+fn wait_for_jsonl_event(path: &Path, event: &str, timeout: Duration) -> serde_json::Value {
+    let deadline = Instant::now() + timeout;
     loop {
         if let Ok(contents) = std::fs::read_to_string(path)
             && let Some(record) = contents
@@ -2507,7 +2508,7 @@ fn wait_for_port_open(address: SocketAddr) {
     // Coverage-instrumented Windows and macOS binaries can spend several seconds flushing or
     // merging profiles while sibling process tests start. Keep the readiness bound deterministic
     // without treating that CI-only startup cost as a daemon failure.
-    let deadline = Instant::now() + Duration::from_secs(15);
+    let deadline = Instant::now() + GATEWAY_READINESS_TIMEOUT;
     loop {
         if TcpStream::connect_timeout(&address, Duration::from_millis(100)).is_ok() {
             return;
@@ -2629,7 +2630,7 @@ fn cli_mcp_restarts_one_stopped_gateway_then_fails_after_the_second_stop() {
     stop_owned_sidecar(&first);
     let second = wait_for_owned_sidecar(temp.path(), Some(first_pid));
     assert_ne!(second["pid"], first["pid"]);
-    wait_for_jsonl_event(&log_path, "gateway_recovered");
+    wait_for_jsonl_event(&log_path, "gateway_recovered", SIDECAR_PUBLICATION_TIMEOUT);
 
     stop_owned_sidecar(&second);
     let status = wait_child(&mut client);
@@ -5627,6 +5628,156 @@ fn enable_untrusted_user_plugin(home: &Path, plugin_id: &str) {
     clear_fixture_plugin_approval(home);
 }
 
+#[cfg(all(unix, feature = "__test-cli-port-override"))]
+#[test]
+fn cli_gateway_uses_configured_path_for_verified_workers() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let temp = tempfile::tempdir().unwrap();
+    let plugin_dir = temp.path().join("plugin");
+    let worker = plugin_dir.join("worker.sh");
+    let inherited = temp.path().join("inherited");
+    let configured = temp.path().join("configured tools");
+    let reconfigured = temp.path().join("replacement tools");
+    let marker = temp.path().join("helper-used");
+    let (logging_config, log_path) = write_jsonl_logging_config(temp.path());
+    let fixture = std::env::var_os("NEMO_RELAY_TEST_WORKER_PLUGIN")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../target/test-plugin-fixtures/debug/nemo-relay-worker-plugin-fixture")
+        });
+    assert!(
+        fixture.is_file(),
+        "worker fixture is missing; run `just build-test-plugin-fixtures`: {}",
+        fixture.display()
+    );
+    let script = br#"#!/bin/sh
+set -e
+relay-worker-path-test-helper > "$RELAY_PATH_TEST_MARKER"
+exec "$RELAY_PATH_TEST_WORKER"
+"#;
+    for directory in [&plugin_dir, &inherited, &configured, &reconfigured] {
+        std::fs::create_dir(directory).unwrap();
+    }
+    std::fs::write(&worker, script).unwrap();
+    std::fs::set_permissions(&worker, std::fs::Permissions::from_mode(0o700)).unwrap();
+    for (directory, label) in [
+        (&inherited, "inherited"),
+        (&configured, "configured"),
+        (&reconfigured, "reconfigured"),
+    ] {
+        let helper = directory.join("relay-worker-path-test-helper");
+        std::fs::write(&helper, format!("#!/bin/sh\nprintf '%s' '{label}'\n")).unwrap();
+        std::fs::set_permissions(helper, std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    let digest = Sha256::digest(script)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    let digest = format!("sha256:{digest}");
+    std::fs::write(
+        plugin_dir.join("relay-plugin.toml"),
+        format!(
+            r#"manifest_version = 1
+[plugin]
+id = "fixture_worker"
+kind = "worker"
+[compat]
+relay = ">=1.1.0,<2.0"
+worker_protocol = "nvidia.nemo.relay.worker.v1"
+[defaults]
+enabled = false
+[capabilities]
+items = ["plugin_worker"]
+[source]
+artifact = "worker.sh"
+[integrity]
+sha256 = "{digest}"
+[load]
+runtime = "command"
+entrypoint = "worker.sh"
+forward_env = ["PATH", "RELAY_PATH_TEST_MARKER", "RELAY_PATH_TEST_WORKER"]
+"#
+        ),
+    )
+    .unwrap();
+    let config = temp.path().join("config.toml");
+    std::fs::write(&config, "").unwrap();
+    let write_worker_path = |directory: &Path| {
+        std::fs::write(
+            temp.path().join("plugins.toml"),
+            format!(
+                r#"version = 1
+[plugins.policy.overrides."fixture_worker"]
+attestation = "integrity_only"
+artifact_sha256 = "{digest}"
+worker_path = [{}, {}]
+[[plugins.dynamic]]
+manifest = "plugin/relay-plugin.toml"
+"#,
+                toml_basic_string(temp.path().join("missing").to_str().unwrap()),
+                toml_basic_string(directory.to_str().unwrap())
+            ),
+        )
+        .unwrap();
+    };
+    write_worker_path(&configured);
+    let command = || {
+        let mut command = Command::new(gateway_bin());
+        command
+            .env_clear()
+            .current_dir(temp.path())
+            .arg("--config")
+            .arg(&config)
+            .env("HOME", temp.path())
+            .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+            .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1");
+        // Send profiles to the coverage runner without inheriting unrelated settings.
+        if let Some(profile_file) = std::env::var_os("LLVM_PROFILE_FILE") {
+            command.env("LLVM_PROFILE_FILE", profile_file);
+        }
+        command
+    };
+    let enable = command()
+        .args(["plugins", "enable", "fixture_worker"])
+        .output()
+        .unwrap();
+    assert!(enable.status.success(), "{enable:?}");
+
+    let fixture = fixture.canonicalize().unwrap();
+    let run_gateway = |expected: &str| {
+        let gateway = ChildGuard::new(
+            command()
+                .args(["--bind", "127.0.0.1:0", "--log-config-path"])
+                .arg(&logging_config)
+                .args(["gateway", "start"])
+                .env("PATH", &inherited)
+                .env("RELAY_PATH_TEST_MARKER", &marker)
+                .env("RELAY_PATH_TEST_WORKER", &fixture)
+                .stdout(Stdio::null())
+                .spawn()
+                .unwrap(),
+        );
+        let ready = wait_for_jsonl_event(&log_path, "server_listening", GATEWAY_READINESS_TIMEOUT);
+        assert_eq!(std::fs::read_to_string(&marker).unwrap(), expected);
+
+        // Shut down normally so the gateway can flush its coverage profile.
+        let address = ready["fields"]["address"].as_str().unwrap();
+        let stop = command()
+            .args(["--bind", address, "gateway", "stop"])
+            .output()
+            .unwrap();
+        assert!(stop.status.success(), "{stop:?}");
+        assert!(gateway.wait().success());
+    };
+    run_gateway("configured");
+
+    std::fs::remove_file(&log_path).unwrap();
+    write_worker_path(&reconfigured);
+    run_gateway("reconfigured");
+}
+
 #[test]
 fn cli_gateway_reports_a_required_plugin_startup_failure_beside_its_ready_file() {
     let _implicit_config = ImplicitConfigEnvScope::without_test_hook();
@@ -6010,7 +6161,11 @@ fn cli_gateway_start_serves_and_warns_when_its_startup_failure_record_cannot_be_
     wait_for_port_open(bind);
     let health = relay_health(bind);
     // Forced shutdown (the Windows default) cannot flush buffered file logs.
-    let warning = wait_for_jsonl_event(&log_path, "startup_failure_clear_failed");
+    let warning = wait_for_jsonl_event(
+        &log_path,
+        "startup_failure_clear_failed",
+        SIDECAR_PUBLICATION_TIMEOUT,
+    );
     let stop = bound_relay_command(home, bind)
         .args(["gateway", "stop", "--force"])
         .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1")

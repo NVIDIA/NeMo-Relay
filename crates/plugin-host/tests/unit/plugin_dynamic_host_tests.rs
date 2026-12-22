@@ -467,6 +467,7 @@ sha256 = "sha256:000000000000000000000000000000000000000000000000000000000000000
         policy.defaults.startup = Some(DynamicPluginStartupClass::Optional);
         policy.defaults.attestation = Some(DynamicPluginAttestationMode::IntegrityOnly);
         let context = DynamicPluginLoadTrust {
+            worker_path: None,
             policy: evaluate_dynamic_plugin_host_policy(&policy, &manifest),
             manifest,
         };

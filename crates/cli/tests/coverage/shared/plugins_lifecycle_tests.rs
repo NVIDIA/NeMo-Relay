@@ -688,6 +688,7 @@ fn activation_snapshots_reject_a_parent_inside_another_active_plugin_directory()
         DynamicPluginKind::RustDynamic,
         None,
         &crate::plugins::policy::DynamicPluginHostPolicy::default(),
+        &crate::plugins::policy::WorkerPathPolicy::default(),
         &[other_plugin_dir.canonicalize().unwrap()],
     )
     .unwrap_err()

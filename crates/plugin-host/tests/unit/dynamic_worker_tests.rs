@@ -64,6 +64,7 @@ fn launches_verified_worker_with_its_relative_companion_file() {
     let temp = tempfile::tempdir().unwrap();
     let mut child = spawn_worker_process(WorkerProcessLaunch {
         forward_env: &[],
+        worker_path: None,
         runtime: WorkerRuntime::Command,
         manifest_path: &temp.path().join("relay-plugin.toml"),
         environment_ref: None,
@@ -708,6 +709,7 @@ fn python_worker_launch_requires_authorization_for_the_same_windows_snapshot() {
     ] {
         let error = spawn_worker_process(WorkerProcessLaunch {
             forward_env: &[],
+            worker_path: None,
             runtime: WorkerRuntime::Python,
             manifest_path: &manifest,
             environment_ref: Some(environment.to_str().unwrap()),
@@ -804,6 +806,7 @@ fn python_worker_process_launch_uses_the_managed_interpreter_and_endpoint_file()
     for endpoint in [Some(endpoint_file.as_path()), None] {
         let mut child = spawn_worker_process(WorkerProcessLaunch {
             forward_env: &["NEMO_RELAY_*".into(), "RELAY_FORWARD_LAUNCH".into()],
+            worker_path: None,
             runtime: WorkerRuntime::Python,
             manifest_path: &temp.path().join("plugin.toml"),
             environment_ref: managed.to_str(),

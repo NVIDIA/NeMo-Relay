@@ -34,7 +34,7 @@ use super::{
     DynamicPluginKind, DynamicPluginTeardownOutcome, NativePluginActivation, NativePluginLoadSpec,
     PluginHostReport, resolve_plugin_host_config,
 };
-use crate::WorkerSnapshotVerifier;
+use crate::{VerifiedWorkerSnapshot, WorkerSnapshotVerifier};
 
 use super::worker::prepare_worker_plugins_with_trust;
 use super::{RequiredWorkerHealth, WorkerPluginActivation, WorkerPluginLoadSpec};
@@ -164,7 +164,7 @@ pub struct VerifiedDynamicPluginSpec {
 
 #[derive(Default)]
 struct WorkerSnapshots {
-    verifiers: HashMap<String, WorkerSnapshotVerifier>,
+    by_plugin_id: HashMap<String, VerifiedWorkerSnapshot>,
     allow_verified: bool,
 }
 
@@ -223,14 +223,36 @@ impl PluginHostActivation {
     where
         I: IntoIterator<Item = VerifiedDynamicPluginSpec>,
     {
-        Self::initialize_with_worker_snapshot_verifiers(config, dynamic_plugins, HashMap::new())
-            .await
+        Self::initialize_with_worker_snapshots(config, dynamic_plugins, HashMap::new()).await
     }
 
     pub(crate) async fn initialize_with_worker_snapshot_verifiers<I>(
         config: PluginConfig,
         dynamic_plugins: I,
-        worker_verifiers: HashMap<String, WorkerSnapshotVerifier>,
+        verifiers: HashMap<String, WorkerSnapshotVerifier>,
+    ) -> Result<(Self, ConfigReport)>
+    where
+        I: IntoIterator<Item = VerifiedDynamicPluginSpec>,
+    {
+        let snapshots = verifiers
+            .into_iter()
+            .map(|(id, verify)| {
+                (
+                    id,
+                    VerifiedWorkerSnapshot {
+                        verify,
+                        worker_path: None,
+                    },
+                )
+            })
+            .collect();
+        Self::initialize_with_worker_snapshots(config, dynamic_plugins, snapshots).await
+    }
+
+    pub(crate) async fn initialize_with_worker_snapshots<I>(
+        config: PluginConfig,
+        dynamic_plugins: I,
+        worker_snapshots: HashMap<String, VerifiedWorkerSnapshot>,
     ) -> Result<(Self, ConfigReport)>
     where
         I: IntoIterator<Item = VerifiedDynamicPluginSpec>,
@@ -245,7 +267,7 @@ impl PluginHostActivation {
             HashMap::new(),
             Vec::new(),
             WorkerSnapshots {
-                verifiers: worker_verifiers,
+                by_plugin_id: worker_snapshots,
                 allow_verified: true,
             },
             Diagnostics::process_default().clone(),
@@ -349,7 +371,7 @@ impl PluginHostActivation {
                     prepare_worker_plugins_with_trust(
                         worker_specs,
                         &load_trust,
-                        &worker_snapshots.verifiers,
+                        &worker_snapshots.by_plugin_id,
                         &mut load_reports,
                         &diagnostic_context,
                         worker_snapshots.allow_verified,
