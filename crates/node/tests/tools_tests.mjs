@@ -2121,6 +2121,52 @@ describe('Tool intercepts', () => {
     }
   });
 
+  it('conditional guardrail registration metadata is added to guardrail scopes', async () => {
+    const events = [];
+    registerSubscriber('node_tool_cond_metadata_sub', (e) => events.push(e));
+    registerToolConditionalExecutionGuardrail('node_tool_cond_metadata', 10, () => 'blocked by policy', {
+      'policy.id': 'refund-policy',
+      'policy.version': '2026-12-01',
+    });
+    try {
+      await assert.rejects(() => toolConditionalExecution('helper_tool', {}), /guardrail rejected/i);
+      await flushSubscribers();
+    } finally {
+      deregisterToolConditionalExecutionGuardrail('node_tool_cond_metadata');
+      deregisterSubscriber('node_tool_cond_metadata_sub');
+    }
+    const metadata = events.filter((e) => e.name === 'node_tool_cond_metadata').map((e) => e.metadata);
+    const labels = { 'policy.id': 'refund-policy', 'policy.version': '2026-12-01' };
+    // The rejected end event keeps the labels next to the runtime's status keys.
+    const rejected = {
+      ...labels,
+      'otel.status_code': 'ERROR',
+      'error.type': 'guardrail_rejected',
+      'nemo_relay.guardrail.outcome': 'rejected',
+    };
+    assert.deepEqual(metadata, [labels, rejected]);
+  });
+
+  it('conditional guardrail registration metadata is validated', () => {
+    for (const metadata of ['refund-policy', ['refund-policy'], { 'otel.status_code': 'ERROR' }]) {
+      assert.throws(
+        () => registerToolConditionalExecutionGuardrail('node_tool_cond_invalid', 10, () => null, metadata),
+        /conditional guardrail metadata/,
+      );
+    }
+    // Session identity keys and the containers the GenAI exporter searches for them.
+    for (const key of ['session_id', 'user_id', 'agent_kind', 'conversation_id', 'request', 'usage', 'response']) {
+      assert.throws(
+        () =>
+          registerToolConditionalExecutionGuardrail('node_tool_cond_invalid', 10, () => null, {
+            [key]: { 'policy.id': 'refund-policy' },
+          }),
+        new RegExp(`reserved key '${key}'`),
+      );
+    }
+    assert.equal(deregisterToolConditionalExecutionGuardrail('node_tool_cond_invalid'), false);
+  });
+
   it('standalone conditional execution helper resolves when allowed', async () => {
     registerToolConditionalExecutionGuardrail('node_tool_cond_allow', 10, () => null);
     try {
