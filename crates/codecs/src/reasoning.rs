@@ -4,7 +4,8 @@
 //! Locate disclosed reasoning in the same provider coordinates used to edit it.
 
 use crate::resolve::ProviderSurface;
-use nemo_relay_types::{Json, codec::response::ReasoningPart};
+use nemo_relay_types::Json;
+use nemo_relay_types::codec::response::{AnnotatedLlmResponse, ApiSpecificResponse, ReasoningPart};
 
 pub(crate) struct Source<'a> {
     pointer: String,
@@ -36,20 +37,28 @@ fn items<'a>(object: &'a Json, key: &str) -> Option<&'a [Json]> {
     }
 }
 
+/// Source order also defines display precedence within a reasoning item.
+fn responses_fields(item: &Json) -> Option<[(&'static str, &[Json]); 3]> {
+    Some([
+        ("text", std::slice::from_ref(item)),
+        ("content", items(item, "content")?),
+        ("summary", items(item, "summary")?),
+    ])
+}
+
 fn append_responses_sources<'a>(found: &mut Vec<Source<'a>>, response: &'a Json) -> Option<()> {
     for (i, item) in items(response, "output")?.iter().enumerate() {
-        if item["type"] == "reasoning" {
-            append_field(found, item, &format!("/output/{i}"), "text", false)?;
-            for (key, summary) in [("content", false), ("summary", true)] {
-                for (j, part) in items(item, key)?.iter().enumerate() {
-                    append_field(
-                        found,
-                        part,
-                        &format!("/output/{i}/{key}/{j}"),
-                        "text",
-                        summary,
-                    )?;
-                }
+        if item["type"] != "reasoning" {
+            continue;
+        }
+        for (field, entries) in responses_fields(item)? {
+            for (j, entry) in entries.iter().enumerate() {
+                let prefix = if field == "text" {
+                    format!("/output/{i}")
+                } else {
+                    format!("/output/{i}/{field}/{j}")
+                };
+                append_field(found, entry, &prefix, "text", field == "summary")?;
             }
         }
     }
@@ -165,6 +174,109 @@ pub(crate) fn parts(surface: ProviderSurface, response: &Json) -> Vec<ReasoningP
             }
         })
         .collect()
+}
+
+/// Select nonempty reasoning for display in provider order. The legacy
+/// top-level field is only used when no provider parts supply text.
+pub fn provider_reasoning_texts<'a>(
+    response: &'a AnnotatedLlmResponse,
+    raw: &'a Json,
+) -> Vec<&'a str> {
+    let (parts, fallback) = split_legacy_reasoning(response, raw);
+    let mut texts = match &response.api_specific {
+        Some(ApiSpecificResponse::OpenAIResponses {
+            output_items: Some(output),
+            ..
+        }) => responses_reasoning_texts(output, parts),
+        _ => None,
+    }
+    // Without reliable item boundaries, preserve every normalized part.
+    .unwrap_or_else(|| parts.iter().filter_map(nonempty_reasoning).collect());
+    if texts.is_empty()
+        && let Some(text) = fallback.filter(|text| !text.is_empty())
+    {
+        texts.push(text);
+    }
+    texts
+}
+
+fn nonempty_reasoning(part: &ReasoningPart) -> Option<&str> {
+    let (ReasoningPart::Text(text) | ReasoningPart::Summary(text)) = part;
+    (!text.is_empty()).then_some(text)
+}
+
+/// Provider fields supply only the grouping. The normalized text may have been edited.
+fn responses_reasoning_texts<'a>(
+    output: &[Json],
+    parts: &'a [ReasoningPart],
+) -> Option<Vec<&'a str>> {
+    let mut parts = parts.iter();
+    let mut texts = Vec::new();
+    for item in output.iter().filter(|item| item["type"] == "reasoning") {
+        let start = texts.len();
+        for (field, entries) in responses_fields(item)? {
+            // Consume every source to keep later items aligned, but emit only
+            // the first nonempty representation of this item.
+            let selected = texts.len() == start;
+            for entry in entries {
+                if entry["text"].is_null() {
+                    continue;
+                }
+                let part = parts.next()?;
+                if matches!(part, ReasoningPart::Summary(_)) != (field == "summary") {
+                    return None;
+                }
+                if selected && let Some(text) = nonempty_reasoning(part) {
+                    texts.push(text);
+                }
+            }
+        }
+    }
+    parts.next().is_none().then_some(texts)
+}
+
+/// Identify the codec-appended fallback by position and kind. Its normalized
+/// value may have been edited or cleared since decoding.
+fn split_legacy_reasoning<'a>(
+    response: &'a AnnotatedLlmResponse,
+    raw: &'a Json,
+) -> (&'a [ReasoningPart], Option<&'a str>) {
+    let parts = response.reasoning_parts.as_slice();
+    let fallback = raw["reasoning"].as_str();
+    let [provider @ .., ReasoningPart::Text(last)] = parts else {
+        return (parts, fallback);
+    };
+    if fallback.is_none() {
+        return (parts, None);
+    }
+    let surface = match &response.api_specific {
+        Some(ApiSpecificResponse::OpenAIChat { .. }) => ProviderSurface::OpenAIChat,
+        Some(ApiSpecificResponse::OpenAIResponses { .. }) => ProviderSurface::OpenAIResponses,
+        Some(ApiSpecificResponse::AnthropicMessages { .. }) => ProviderSurface::AnthropicMessages,
+        Some(ApiSpecificResponse::OCIGenAI { .. }) => ProviderSurface::OCIGenAI,
+        Some(ApiSpecificResponse::GeminiGenerateContent { .. }) => {
+            ProviderSurface::GeminiGenerateContent
+        }
+        // A blocked Gemini prompt can have only promptFeedback and no candidate metadata.
+        None if ProviderSurface::GeminiGenerateContent.matches_response(raw) => {
+            ProviderSurface::GeminiGenerateContent
+        }
+        _ => return (parts, fallback),
+    };
+    if let Some(fields) = sources(surface, raw)
+        && fields.len() == parts.len()
+        && fields
+            .last()
+            .is_some_and(|field| field.pointer == "/reasoning")
+        && fields
+            .iter()
+            .zip(parts)
+            .all(|(field, part)| field.summary == matches!(part, ReasoningPart::Summary(_)))
+    {
+        (provider, Some(last))
+    } else {
+        (parts, fallback)
+    }
 }
 
 /// Map selected normalized parts to the original provider fields. A removal
