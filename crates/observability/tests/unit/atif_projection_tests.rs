@@ -9495,3 +9495,37 @@ fn test_reasoning_content_prefers_full_text_per_responses_item() {
         Some("Earlier.\n\nFull chain.")
     );
 }
+
+#[test]
+fn test_reasoning_content_preserves_custom_parts_matching_legacy_text() {
+    let raw = json!({"reasoning": "B", "blocks": ["A", "B"]});
+    let annotation = AnnotatedLlmResponse {
+        reasoning_parts: vec![
+            ReasoningPart::Text("A".into()),
+            ReasoningPart::Text("B".into()),
+        ],
+        ..Default::default()
+    };
+    let trajectory = export_annotated_response(annotation, raw);
+    assert_eq!(
+        trajectory.steps[0].reasoning_content.as_deref(),
+        Some("A\n\nB")
+    );
+}
+
+#[test]
+fn test_reasoning_content_ignores_legacy_text_for_gemini_thoughts() {
+    let raw = json!({
+        "reasoning": "Legacy",
+        "candidates": [{"content": {"role": "model", "parts": [
+            {"thought": true, "text": "Think first."},
+            {"text": "Done."}
+        ]}}]
+    });
+    let annotation = GeminiGenerateContentCodec.decode_response(&raw).unwrap();
+    let trajectory = export_annotated_response(annotation, raw);
+    assert_eq!(
+        trajectory.steps[0].reasoning_content.as_deref(),
+        Some("Think first.")
+    );
+}

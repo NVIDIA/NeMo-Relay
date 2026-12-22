@@ -466,6 +466,14 @@ back to raw text. Responses with media or opaque provider parts retain the
 existing raw display projection. The provider response remains in
 `extra.llm_response`, and tool calls and usage are projected separately.
 
+Agent steps store provider-disclosed reasoning in `reasoning_content`. Relay
+uses the response annotation when available. The runtime can also normalize
+a recognized raw provider response. ATIF skips empty parts and joins the
+remaining parts in provider order with a blank line. For each OpenAI Responses
+reasoning item, ATIF uses the full text when available and otherwise uses
+that item's summary. A top-level `reasoning` string serves as a fallback when
+there is no provider reasoning.
+
 When an OpenAI Responses continuation supplies a result for a tool call on the
 active agent step, ATIF can use that result for the observation. Relay matches
 the provider call ID and prefers a result already captured by a tool hook.

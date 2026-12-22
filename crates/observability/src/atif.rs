@@ -1049,16 +1049,7 @@ fn annotated_reasoning_content(response: &AnnotatedLlmResponse, output: &Json) -
         return responses_reasoning_content(items);
     }
 
-    // The codec appends the legacy field last. Leave it to the raw fallback
-    // without collapsing repeated provider blocks.
-    let parts = match response.reasoning_parts.as_slice() {
-        [parts @ .., ReasoningPart::Text(last)]
-            if output["reasoning"].as_str() == Some(last.as_str()) =>
-        {
-            parts
-        }
-        parts => parts,
-    };
+    let parts = nemo_relay_codecs::provider_reasoning_parts(response, output);
     let join = |summary: bool| {
         let texts: Vec<&str> = parts
             .iter()
@@ -3298,8 +3289,9 @@ impl StepConversionState {
         let tool_calls = event_tool_calls(event);
         let tool_call_order = refresh_tool_call_lookup(&mut self.last_tool_call_map, &tool_calls);
         let tool_calls = tool_calls.map(atif_tool_calls_with_object_arguments);
-        let reasoning_content = event
-            .annotated_response()
+        let normalized_response = event.normalized_llm_response();
+        let reasoning_content = normalized_response
+            .as_deref()
             .and_then(|response| annotated_reasoning_content(response, output))
             .or_else(|| extract_reasoning_content(output));
         let start_ts = lookups.start_ts_map.get(&event.uuid()).cloned();
@@ -3318,16 +3310,13 @@ impl StepConversionState {
         );
 
         let metrics = merge_metrics(
-            {
-                let normalized_response = event.normalized_llm_response();
-                extract_metrics(
-                    event.host.pricing_snapshot().as_ref(),
-                    output,
-                    Some(event.name()),
-                    paired_start_model.or_else(|| event.model_name()),
-                    normalized_response.as_deref(),
-                )
-            },
+            extract_metrics(
+                event.host.pricing_snapshot().as_ref(),
+                output,
+                Some(event.name()),
+                paired_start_model.or_else(|| event.model_name()),
+                normalized_response.as_deref(),
+            ),
             lookups.supplemental_llm_metrics.get(&event.uuid()),
         );
 

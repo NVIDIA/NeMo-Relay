@@ -11,6 +11,7 @@ pub mod openai_chat;
 pub mod openai_responses;
 mod reasoning;
 mod redaction;
+pub use reasoning::provider_reasoning_parts;
 pub use redaction::edit_normalized_request;
 pub mod resolve;
 mod response;

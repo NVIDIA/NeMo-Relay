@@ -4,7 +4,8 @@
 //! Locate disclosed reasoning in the same provider coordinates used to edit it.
 
 use crate::resolve::ProviderSurface;
-use nemo_relay_types::{Json, codec::response::ReasoningPart};
+use nemo_relay_types::Json;
+use nemo_relay_types::codec::response::{AnnotatedLlmResponse, ApiSpecificResponse, ReasoningPart};
 
 pub(crate) struct Source<'a> {
     pointer: String,
@@ -165,6 +166,44 @@ pub(crate) fn parts(surface: ProviderSurface, response: &Json) -> Vec<ReasoningP
             }
         })
         .collect()
+}
+
+/// Return disclosed provider parts without the legacy top-level fallback.
+/// Only exclude the final part if the entire annotation matches the codec's
+/// ordered sources. Custom codecs may legitimately repeat the fallback text.
+pub fn provider_reasoning_parts<'a>(
+    response: &'a AnnotatedLlmResponse,
+    raw: &Json,
+) -> &'a [ReasoningPart] {
+    let parts = response.reasoning_parts.as_slice();
+    if !raw["reasoning"].is_string() || parts.is_empty() {
+        return parts;
+    }
+    let surface = match &response.api_specific {
+        Some(ApiSpecificResponse::OpenAIChat { .. }) => ProviderSurface::OpenAIChat,
+        Some(ApiSpecificResponse::OpenAIResponses { .. }) => ProviderSurface::OpenAIResponses,
+        Some(ApiSpecificResponse::AnthropicMessages { .. }) => ProviderSurface::AnthropicMessages,
+        Some(ApiSpecificResponse::OCIGenAI { .. }) => ProviderSurface::OCIGenAI,
+        // Gemini omits the API-specific annotation when there is no candidate metadata.
+        Some(ApiSpecificResponse::GeminiGenerateContent { .. }) => {
+            ProviderSurface::GeminiGenerateContent
+        }
+        None if raw["candidates"].is_array() => ProviderSurface::GeminiGenerateContent,
+        _ => return parts,
+    };
+    if let Some(fields) = sources(surface, raw)
+        && fields.len() == parts.len()
+        && fields
+            .last()
+            .is_some_and(|field| field.pointer == "/reasoning")
+        && fields.iter().zip(parts).all(|(field, part)| match part {
+            ReasoningPart::Text(text) => !field.summary && field.text == text,
+            ReasoningPart::Summary(text) => field.summary && field.text == text,
+        })
+    {
+        return &parts[..parts.len() - 1];
+    }
+    parts
 }
 
 /// Map selected normalized parts to the original provider fields. A removal
