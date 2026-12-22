@@ -305,3 +305,17 @@ fn json_array_decoder_keeps_escaped_quotes_inside_strings() {
         assert!(finished.is_ok(), "split at {split}");
     }
 }
+
+#[test]
+fn json_array_decoder_limits_the_size_of_each_element() {
+    let mut decoder = super::JsonArrayEventDecoder::with_max_element_bytes(7);
+    let results = decoder.push_bytes_results(b"[{\"a\":1}, {\"b\":22}, {\"c\":3}]");
+    assert_eq!(results.len(), 2);
+    assert_eq!(results[0].as_ref().unwrap(), &serde_json::json!({"a": 1}));
+    assert!(results[1].is_err());
+    assert!(decoder.push_bytes_results(b"{\"d\":4}]").is_empty());
+    assert_eq!(
+        super::DEFAULT_MAX_JSON_ARRAY_ELEMENT_BYTES,
+        64 * 1024 * 1024
+    );
+}

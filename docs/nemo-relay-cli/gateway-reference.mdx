@@ -72,6 +72,7 @@ private Relay authentication and routing headers before forwarding requests.
 - `POST /v1/messages`
 - `POST /v1/messages/count_tokens`
 - `POST /v1beta/models/{model}:generateContent`
+- `POST /v1beta/models/{model}:streamGenerateContent`
 - `GET /v1/models`
 - `POST /v1/live` (also available as `/live`)
 - `POST /v1/live/sessions` (also available as `/live/sessions`)
@@ -97,7 +98,8 @@ disagree, and the `$ct` and `callback` query parameters are rejected, including
 in a Gemini URL that a request intercept targets. Such a URL must be a
 `/v1beta/models/{model}:generateContent` or `:streamGenerateContent` path, so
 that the model it names is the one checked, and it must keep the request's
-streaming and stream format. If a stream fails after it starts, the gateway
+streaming and stream format; a Gemini stream can only be sent to a Gemini
+streaming target. If a stream fails after it starts, the gateway
 ends it with a Gemini error object, as a final SSE event or array element. The
 request body
 must be JSON that Relay can decode, with no content encoding or with `identity`

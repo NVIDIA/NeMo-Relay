@@ -7465,7 +7465,7 @@ fn intercepts_cannot_change_the_requested_stream_format() {
             "https://api.openai.com/v1/chat/completions".to_string(),
             "openai_chat",
             Some(Sse),
-            false,
+            true,
         ),
     ] {
         let request = LlmRequest {
@@ -7520,5 +7520,40 @@ fn gemini_stream_errors_use_the_google_error_shape_in_both_formats() {
     assert_eq!(
         stream_content_type(request::StreamFormat::JsonArray),
         "application/json"
+    );
+}
+
+#[test]
+fn streams_from_other_providers_keep_their_redirect_rules() {
+    let source = "https://api.openai.com/v1/chat/completions";
+    let request = LlmRequest {
+        headers: Map::from_iter([
+            (
+                INTERNAL_DISPATCH_URL_HEADER.to_string(),
+                json!("https://openai.example/v1/chat/completions"),
+            ),
+            (
+                INTERNAL_DISPATCH_ROUTE_HEADER.to_string(),
+                json!("openai_chat"),
+            ),
+        ]),
+        content: json!({"model": "gpt-test", "messages": [], "stream": true}),
+    };
+    let effective = effective_dispatch_request(
+        &Bytes::from_static(b"{}"),
+        &HeaderMap::new(),
+        Some(&request),
+        source,
+        ProviderRoute::OpenAiChatCompletions,
+        None,
+    );
+    assert!(
+        validate_dispatch_target(
+            ProviderRoute::OpenAiChatCompletions,
+            &effective,
+            Some(&request),
+            Some(request::StreamFormat::Sse)
+        )
+        .is_ok()
     );
 }

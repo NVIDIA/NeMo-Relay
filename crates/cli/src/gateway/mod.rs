@@ -2309,6 +2309,13 @@ fn validate_dispatch_target(
     } else {
         source_stream.map(|_| request::StreamFormat::Sse)
     };
+    // A Gemini request selects streaming through its URL, which a body translated for another
+    // provider does not carry, so a Gemini stream can only be sent to a Gemini streaming target.
+    if source_route.is_gemini() && source_stream.is_some() && !effective.target_route.is_gemini() {
+        return Err(CliError::InvalidPayload(
+            "a request intercept sent a Gemini stream to a non-Gemini target".into(),
+        ));
+    }
     if target_stream != source_stream {
         return Err(CliError::InvalidPayload(
             "a request intercept targeted a URL whose response would not match the requested stream format".into(),
