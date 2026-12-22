@@ -579,6 +579,61 @@ fn atif_custom_calls_keep_invocation_ids_and_do_not_parse_free_form_input() {
 }
 
 #[test]
+fn atif_raw_chat_custom_call_requires_matching_input_without_a_call_id() {
+    let _guard = crate::test_support::runtime_owner_test_mutex()
+        .lock()
+        .unwrap();
+    for (input, explicit, linked) in [
+        (json!("print(2)"), false, false),
+        (json!("print(1)"), false, true),
+        (json!({"input": "print(1)"}), false, true),
+        (json!("print(2)"), true, true),
+    ] {
+        let exporter = crate::exporter::atif("session-1".into(), make_agent_info());
+        let subscriber = exporter.subscriber();
+        let llm = event_builder(Uuid::now_v7(), EventType::End)
+            .scope_type(ScopeType::Llm)
+            .output(json!({"choices": [{"message": {"role": "assistant", "tool_calls": [
+                {"id": "call-1", "type": "custom", "custom": {"name": "exec", "input": "print(1)"}}
+            ]}}]}))
+            .build();
+        let uuid = Uuid::now_v7();
+        let mut start = event_builder(uuid, EventType::Start)
+            .name("exec")
+            .scope_type(ScopeType::Tool)
+            .input(input);
+        start.tool_call_id = explicit.then(|| "call-1".into());
+        let start = start.build();
+        let end = event_builder(uuid, EventType::End)
+            .name("exec")
+            .scope_type(ScopeType::Tool)
+            .output(json!("done"))
+            .build();
+        subscriber(&llm);
+        subscriber(&start);
+        subscriber(&end);
+
+        let trajectory = exporter.export().unwrap();
+        let step = &trajectory.steps[0];
+        let calls = step.tool_calls.as_ref().unwrap();
+        assert_eq!(calls[0].tool_call_id, "call-1");
+        assert_eq!(calls.len(), if linked { 1 } else { 2 });
+        let expected = if linked {
+            "call-1".into()
+        } else {
+            uuid.to_string()
+        };
+        assert_eq!(calls.last().unwrap().tool_call_id, expected);
+        assert_eq!(
+            step.observation.as_ref().unwrap().results[0]
+                .source_call_id
+                .as_ref(),
+            Some(&expected)
+        );
+    }
+}
+
+#[test]
 fn atif_runtime_view_preserves_custom_call_metadata_and_result_correlation() {
     let _guard = crate::test_support::runtime_owner_test_mutex()
         .lock()
