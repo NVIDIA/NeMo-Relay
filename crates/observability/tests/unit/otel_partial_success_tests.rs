@@ -48,6 +48,7 @@ fn request(content_type: &str) -> Request<Bytes> {
 
 fn send(
     signal: OtlpSignal,
+    sent: u64,
     status: u16,
     body: Vec<u8>,
     content_type: &str,
@@ -58,7 +59,10 @@ fn send(
         signal,
         diagnostics: diagnostics.clone(),
     };
-    futures::executor::block_on(client.send_bytes(request(content_type))).unwrap()
+    futures::executor::block_on(
+        signal.with_batch_size(sent, client.send_bytes(request(content_type))),
+    )
+    .unwrap()
 }
 
 fn trace_response(rejected: i64, message: &str) -> ExportTraceServiceResponse {
@@ -82,6 +86,7 @@ fn protobuf_trace_partial_success_records_rejected_spans() {
     let body = trace_response(3, "span name too long").encode_to_vec();
     let response = send(
         OtlpSignal::Traces,
+        3,
         200,
         body.clone(),
         "application/x-protobuf",
@@ -105,6 +110,7 @@ fn json_trace_partial_success_records_rejected_spans() {
     let body = serde_json::to_vec(&trace_response(2, "")).unwrap();
     send(
         OtlpSignal::Traces,
+        3,
         200,
         body,
         "application/json",
@@ -126,7 +132,14 @@ fn log_and_metric_partial_success_record_their_rejected_counts() {
         }),
     }
     .encode_to_vec();
-    send(OtlpSignal::Logs, 200, body, "application/x-protobuf", &logs);
+    send(
+        OtlpSignal::Logs,
+        4,
+        200,
+        body,
+        "application/x-protobuf",
+        &logs,
+    );
     let diagnostic = only_diagnostic(&logs);
     assert_eq!(diagnostic.code, "otel.partial_success");
     assert_eq!(diagnostic.count, 4);
@@ -142,6 +155,7 @@ fn log_and_metric_partial_success_record_their_rejected_counts() {
     .encode_to_vec();
     send(
         OtlpSignal::Metrics,
+        5,
         200,
         body,
         "application/x-protobuf",
@@ -159,6 +173,7 @@ fn rejected_counts_accumulate_across_exports() {
     for rejected in [3, 2] {
         send(
             OtlpSignal::Traces,
+            3,
             200,
             trace_response(rejected, "").encode_to_vec(),
             "application/x-protobuf",
@@ -199,13 +214,14 @@ fn responses_without_rejections_record_nothing() {
         (200, b"{not json".to_vec(), "application/json"),
         (
             400,
-            trace_response(7, "").encode_to_vec(),
+            trace_response(3, "").encode_to_vec(),
             "application/x-protobuf",
         ),
     ];
     for (status, body, content_type) in cases {
         let response = send(
             OtlpSignal::Traces,
+            3,
             status,
             body.clone(),
             content_type,
@@ -247,6 +263,7 @@ fn json_counts_encoded_as_strings_are_read() {
         let diagnostics = SignalRuntimeDiagnostics::new(None);
         send(
             signal,
+            5,
             200,
             body.as_bytes().to_vec(),
             "application/json",
@@ -283,7 +300,7 @@ fn negative_or_malformed_counts_record_nothing() {
         ),
     ] {
         let diagnostics = SignalRuntimeDiagnostics::new(None);
-        send(signal, 200, body, content_type, &diagnostics);
+        send(signal, 5, 200, body, content_type, &diagnostics);
         assert!(
             diagnostics.snapshot().diagnostics.is_empty(),
             "{signal:?}: {:?}",
@@ -316,6 +333,7 @@ fn full_diagnostics_table_records_nothing_for_partial_success() {
     }
     send(
         OtlpSignal::Traces,
+        3,
         200,
         trace_response(3, "").encode_to_vec(),
         "application/x-protobuf",
@@ -335,6 +353,50 @@ fn full_diagnostics_table_records_nothing_for_partial_success() {
 }
 
 #[test]
+fn oversized_rejections_leave_the_response_and_both_diagnostics_stores_unchanged() {
+    use crate::delivery_diagnostics::{DeliveryDiagnostics, Operation, test_context};
+
+    let service = test_context();
+    let diagnostics = SignalRuntimeDiagnostics::new(None);
+    diagnostics.bind_delivery(DeliveryDiagnostics::with_context(
+        Some(&service),
+        "observability.otel.traces.delivery",
+        &[Operation::RejectItems],
+    ));
+    for (signal, body, content_type) in [
+        (
+            OtlpSignal::Traces,
+            trace_response(4, "").encode_to_vec(),
+            "application/x-protobuf",
+        ),
+        (
+            OtlpSignal::Logs,
+            br#"{"partialSuccess":{"rejectedLogRecords":"18446744073709551615"}}"#.to_vec(),
+            "application/json",
+        ),
+        (
+            OtlpSignal::Metrics,
+            br#"{"partialSuccess":{"rejectedDataPoints":6}}"#.to_vec(),
+            "application/json",
+        ),
+    ] {
+        let response = send(signal, 3, 200, body.clone(), content_type, &diagnostics);
+        assert_eq!(response.status(), 200);
+        assert_eq!(response.body().as_ref(), body.as_slice());
+    }
+    assert!(diagnostics.snapshot().diagnostics.is_empty());
+    assert!(
+        service
+            .snapshot(&Default::default())
+            .unwrap()
+            .to_snapshot()
+            .unwrap()
+            .events
+            .is_empty()
+    );
+}
+
+#[test]
 fn canonical_otel_decoded_http_rejections_count_only_rejected_items() {
     use crate::delivery_diagnostics::{DeliveryDiagnostics, Operation, test_context};
 
@@ -345,16 +407,18 @@ fn canonical_otel_decoded_http_rejections_count_only_rejected_items() {
         "observability.otel.traces.delivery",
         &[Operation::RejectItems],
     ));
-    // A response body from a failed request and a zero-count warning do not count.
-    for (status, rejected) in [(503, 10), (200, 0), (200, 3)] {
+    // The same rejection count can be impossible for one batch and valid for the next.
+    for (status, sent, rejected) in [(503, 3, 3), (200, 3, 0), (200, 2, 3), (200, 3, 3)] {
         send(
             OtlpSignal::Traces,
+            sent,
             status,
             trace_response(rejected, "private response text").encode_to_vec(),
             "application/x-protobuf",
             &diagnostics,
         );
     }
+    assert_eq!(only_diagnostic(&diagnostics).count, 3);
     let snapshot = service
         .snapshot(&Default::default())
         .unwrap()

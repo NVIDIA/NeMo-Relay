@@ -522,9 +522,10 @@ activation. The `exporter_delivery` codes identify the failed operation.
 They count one failed operation per attempt. ATOF `events_dropped` counts
 permanently discarded events, including the event that fails to serialize or
 write and subsequent events discarded by that sink before shutdown.
-OpenTelemetry `items_rejected` counts
-rejected items in decoded successful OTLP/HTTP responses. Those item counts
-have different units from attempt counts.
+OpenTelemetry `items_rejected` counts rejected items in decoded successful
+OTLP/HTTP responses. Relay ignores counts that exceed the number of spans,
+log records, or metric data points in the corresponding batch. These item
+counts have different units from attempt counts.
 
 Collection follows the host's diagnostics setting. If admission is full, a
 later failure that needs a missing registration can retry after one second

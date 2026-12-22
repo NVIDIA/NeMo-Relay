@@ -148,7 +148,22 @@ pub enum OtlpSignal {
     Metrics,
 }
 
+tokio::task_local! {
+    // The SDK awaits its HTTP client within the export future, including retries.
+    // Keep the pre-encoding count local to that future so concurrent exports
+    // cannot borrow each other's bounds, even when the payload is compressed.
+    static OTLP_BATCH: (OtlpSignal, u64);
+}
+
 impl OtlpSignal {
+    pub(crate) async fn with_batch_size<F: std::future::Future>(
+        self,
+        sent: u64,
+        export: F,
+    ) -> F::Output {
+        OTLP_BATCH.scope((self, sent), export).await
+    }
+
     fn rejected_items(self) -> &'static str {
         match self {
             Self::Traces => "spans",
@@ -231,6 +246,13 @@ pub fn record_otlp_partial_success(
     let Some(rejected) = signal.rejected_count(response.body(), request_is_json) else {
         return;
     };
+    // Never add an unverifiable collector count to local or host-wide totals.
+    let Ok((batch_signal, sent)) = OTLP_BATCH.try_with(|batch| *batch) else {
+        return;
+    };
+    if signal != batch_signal || rejected > sent {
+        return;
+    }
     diagnostics.recorder.record_delivery(
         crate::delivery_diagnostics::Operation::RejectItems,
         nemo_relay_diagnostics::FailureClass::ExecutionFailed,

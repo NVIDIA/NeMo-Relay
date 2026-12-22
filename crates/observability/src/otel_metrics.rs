@@ -969,9 +969,34 @@ impl MetricDeliveryDiagnostics {
     }
 }
 
+fn exported_data_points(metrics: &ResourceMetrics) -> u64 {
+    use opentelemetry_sdk::metrics::data::{AggregatedMetrics, MetricData};
+
+    fn count<T>(data: &MetricData<T>) -> usize {
+        match data {
+            MetricData::Gauge(gauge) => gauge.data_points().count(),
+            MetricData::Sum(sum) => sum.data_points().count(),
+            MetricData::Histogram(histogram) => histogram.data_points().count(),
+            MetricData::ExponentialHistogram(histogram) => histogram.data_points().count(),
+        }
+    }
+
+    metrics
+        .scope_metrics()
+        .flat_map(|scope| scope.metrics())
+        .map(|metric| match metric.data() {
+            AggregatedMetrics::F64(data) => count(data) as u64,
+            AggregatedMetrics::I64(data) => count(data) as u64,
+            AggregatedMetrics::U64(data) => count(data) as u64,
+        })
+        .sum()
+}
+
 impl<E: PushMetricExporter> PushMetricExporter for DiagnosticMetricExporter<E> {
     async fn export(&self, metrics: &ResourceMetrics) -> OTelSdkResult {
-        let result = self.inner.export(metrics).await;
+        let result = OtlpSignal::Metrics
+            .with_batch_size(exported_data_points(metrics), self.inner.export(metrics))
+            .await;
         if let Err(error) = &result {
             self.diagnostics
                 .runtime_diagnostics

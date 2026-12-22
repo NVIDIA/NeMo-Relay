@@ -40,10 +40,11 @@ use super::header_file::{
 };
 use super::otel_file::{OtlpFileFormat, OtlpFileSpanExporter};
 use super::otel_signal::{
-    MetricMarkClassification, SignalRuntimeDiagnostics, TELEMETRY_SDK_RESOURCE_ATTRIBUTE_KEYS,
-    automatic_otlp_http_client, automatic_protocol_is_grpc, automatic_protocol_is_unset,
-    automatic_signal_endpoint, classify_metric_mark, drain_startup_queue, resolve_header_env,
-    retry_batch_processor_channel_full, should_relog_runtime_diagnostic, telemetry_resource,
+    MetricMarkClassification, OtlpSignal, SignalRuntimeDiagnostics,
+    TELEMETRY_SDK_RESOURCE_ATTRIBUTE_KEYS, automatic_otlp_http_client, automatic_protocol_is_grpc,
+    automatic_protocol_is_unset, automatic_signal_endpoint, classify_metric_mark,
+    drain_startup_queue, resolve_header_env, retry_batch_processor_channel_full,
+    should_relog_runtime_diagnostic, telemetry_resource,
     validate_telemetry_sdk_resource_attributes,
 };
 use super::{
@@ -1749,7 +1750,7 @@ impl<C: opentelemetry_http::HttpClient> opentelemetry_http::HttpClient
         let result = self.inner.send_bytes(request).await;
         if let Ok(response) = &result {
             super::otel_signal::record_otlp_partial_success(
-                super::otel_signal::OtlpSignal::Traces,
+                OtlpSignal::Traces,
                 &uri,
                 json,
                 response,
@@ -1817,9 +1818,11 @@ pub struct CountingSpanExporter<E> {
 
 impl<E: SpanExporter> SpanExporter for CountingSpanExporter<E> {
     async fn export(&self, batch: Vec<SpanData>) -> OTelSdkResult {
-        self.accepted_spans
-            .fetch_add(batch.len() as u64, Ordering::Relaxed);
-        let result = self.inner.export(batch).await;
+        let sent = batch.len() as u64;
+        self.accepted_spans.fetch_add(sent, Ordering::Relaxed);
+        let result = OtlpSignal::Traces
+            .with_batch_size(sent, self.inner.export(batch))
+            .await;
         match result {
             Ok(()) => {
                 self.diagnostics.record_export_success();
