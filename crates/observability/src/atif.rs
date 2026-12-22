@@ -1004,9 +1004,7 @@ pub(crate) fn extract_reasoning_effort(input: &Json) -> Option<Json> {
 fn reasoning_content(response: Option<&AnnotatedLlmResponse>, output: &Json) -> Option<String> {
     if let Some(response) = response {
         let texts = nemo_relay_codecs::provider_reasoning_texts(response, output);
-        if !texts.is_empty() {
-            return Some(texts.join("\n\n"));
-        }
+        return (!texts.is_empty()).then(|| texts.join("\n\n"));
     }
     output
         .get("reasoning")?

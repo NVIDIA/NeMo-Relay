@@ -176,23 +176,28 @@ pub(crate) fn parts(surface: ProviderSurface, response: &Json) -> Vec<ReasoningP
         .collect()
 }
 
-/// Select nonempty normalized reasoning for display in provider order.
-/// Responses items identify alternate representations of the same reasoning.
-/// Without reliable item boundaries, preserve every normalized part.
+/// Select nonempty reasoning for display in provider order. The legacy
+/// top-level field is only used when no provider parts supply text.
 pub fn provider_reasoning_texts<'a>(
     response: &'a AnnotatedLlmResponse,
-    raw: &Json,
+    raw: &'a Json,
 ) -> Vec<&'a str> {
-    let parts = provider_reasoning_parts(response, raw);
-    if let Some(ApiSpecificResponse::OpenAIResponses {
-        output_items: Some(output),
-        ..
-    }) = &response.api_specific
-        && let Some(texts) = responses_reasoning_texts(output, parts)
-    {
-        return texts;
+    let (parts, fallback) = split_legacy_reasoning(response, raw);
+    let mut texts = match &response.api_specific {
+        Some(ApiSpecificResponse::OpenAIResponses {
+            output_items: Some(output),
+            ..
+        }) => responses_reasoning_texts(output, parts),
+        _ => None,
     }
-    parts.iter().filter_map(nonempty_reasoning).collect()
+    // Without reliable item boundaries, preserve every normalized part.
+    .unwrap_or_else(|| parts.iter().filter_map(nonempty_reasoning).collect());
+    if texts.is_empty()
+        && let Some(text) = fallback.filter(|text| !text.is_empty())
+    {
+        texts.push(text);
+    }
+    texts
 }
 
 fn nonempty_reasoning(part: &ReasoningPart) -> Option<&str> {
@@ -230,19 +235,19 @@ fn responses_reasoning_texts<'a>(
     parts.next().is_none().then_some(texts)
 }
 
-/// Return disclosed provider parts without the legacy top-level fallback.
-/// Only exclude the final part if its value and the ordered source kinds match.
-/// Custom codecs may legitimately repeat the fallback text.
-fn provider_reasoning_parts<'a>(
+/// Identify the codec-appended fallback by position and kind. Its normalized
+/// value may have been edited or cleared since decoding.
+fn split_legacy_reasoning<'a>(
     response: &'a AnnotatedLlmResponse,
-    raw: &Json,
-) -> &'a [ReasoningPart] {
+    raw: &'a Json,
+) -> (&'a [ReasoningPart], Option<&'a str>) {
     let parts = response.reasoning_parts.as_slice();
+    let fallback = raw["reasoning"].as_str();
     let [provider @ .., ReasoningPart::Text(last)] = parts else {
-        return parts;
+        return (parts, fallback);
     };
-    if raw["reasoning"].as_str() != Some(last.as_str()) {
-        return parts;
+    if fallback.is_none() {
+        return (parts, None);
     }
     let surface = match &response.api_specific {
         Some(ApiSpecificResponse::OpenAIChat { .. }) => ProviderSurface::OpenAIChat,
@@ -254,7 +259,7 @@ fn provider_reasoning_parts<'a>(
             ProviderSurface::GeminiGenerateContent
         }
         None if raw["candidates"].is_array() => ProviderSurface::GeminiGenerateContent,
-        _ => return parts,
+        _ => return (parts, fallback),
     };
     if let Some(fields) = sources(surface, raw)
         && fields.len() == parts.len()
@@ -266,9 +271,10 @@ fn provider_reasoning_parts<'a>(
             .zip(parts)
             .all(|(field, part)| field.summary == matches!(part, ReasoningPart::Summary(_)))
     {
-        return provider;
+        (provider, Some(last))
+    } else {
+        (parts, fallback)
     }
-    parts
 }
 
 /// Map selected normalized parts to the original provider fields. A removal

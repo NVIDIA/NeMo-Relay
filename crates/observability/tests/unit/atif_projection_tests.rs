@@ -9595,3 +9595,66 @@ fn test_reasoning_content_omits_empty_legacy_fallback() {
     let trajectory = export_annotated_response(annotation, raw);
     assert_eq!(trajectory.steps[0].reasoning_content, None);
 }
+
+#[test]
+fn test_reasoning_content_keeps_edited_legacy_parts_as_fallback_only() {
+    let cases: [(&dyn LlmResponseCodec, Json); 5] = [
+        (
+            &OpenAIChatCodec,
+            json!({"choices": [{"message": {
+                "content": "Answer", "reasoning_content": "Provider"
+            }}]}),
+        ),
+        (
+            &AnthropicMessagesCodec,
+            json!({"content": [
+                {"type": "thinking", "thinking": "Provider"}
+            ]}),
+        ),
+        (
+            &OpenAIResponsesCodec,
+            json!({"output": [{
+                "type": "reasoning",
+                "content": [{"text": "Provider"}],
+                "summary": [{"text": "Summary"}]
+            }]}),
+        ),
+        (
+            &GeminiGenerateContentCodec,
+            json!({"candidates": [{"content": {
+                "parts": [{"thought": true, "text": "Provider"}]
+            }}]}),
+        ),
+        (
+            &OCIGenAIChatCodec,
+            json!({"apiFormat": "GENERIC", "choices": [{"message": {
+                "role": "ASSISTANT", "content": "Answer", "reasoningContent": "Provider"
+            }}]}),
+        ),
+    ];
+    for (codec, mut raw) in cases {
+        raw["reasoning"] = json!("Legacy");
+        for replacement in ["Edited", ""] {
+            let mut annotation = codec.decode_response(&raw).unwrap();
+            *annotation.reasoning_parts.last_mut().unwrap() =
+                ReasoningPart::Text(replacement.into());
+            let trajectory = export_annotated_response(annotation, raw.clone());
+            assert_eq!(
+                trajectory.steps[0].reasoning_content.as_deref(),
+                Some("Provider"),
+                "{raw} with fallback {replacement:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn test_reasoning_content_uses_normalized_legacy_value_without_provider_text() {
+    let raw = json!({"reasoning": "Legacy", "choices": [{"message": {"content": "Answer"}}]});
+    for (replacement, expected) in [("Edited", Some("Edited")), ("", None)] {
+        let mut annotation = OpenAIChatCodec.decode_response(&raw).unwrap();
+        annotation.reasoning_parts[0] = ReasoningPart::Text(replacement.into());
+        let trajectory = export_annotated_response(annotation, raw.clone());
+        assert_eq!(trajectory.steps[0].reasoning_content.as_deref(), expected);
+    }
+}
