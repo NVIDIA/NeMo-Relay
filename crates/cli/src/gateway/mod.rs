@@ -1183,6 +1183,7 @@ async fn run_managed_streaming(
         operational.clone(),
     );
     let provider_route = prepared.provider;
+    let stream_format = prepared.stream_format;
 
     // Streaming routes that lack a codec fall back to byte passthrough. The runtime requires a
     // collector and finalizer for managed streaming, so without a codec we cannot use the managed
@@ -1288,8 +1289,14 @@ async fn run_managed_streaming(
                 .expect("returned first event lock poisoned") = Some(event.clone());
         }),
     );
-    let body = match prepare_streaming_response_body(json_stream, provider_route, guard, deadline)
-        .await
+    let body = match prepare_streaming_response_body(
+        json_stream,
+        provider_route,
+        stream_format,
+        guard,
+        deadline,
+    )
+    .await
     {
         Ok(body) => body,
         Err(CliError::Flow(error)) => {
@@ -1297,8 +1304,9 @@ async fn run_managed_streaming(
                 if matches!(failure, CapturedUpstreamFailure::StreamFailed) {
                     // The provider already answered 200, so keep it and report the failure
                     // in-band, matching failures after the first event.
-                    let body = Body::from(encode_sse_error_frame(provider_route, 0));
-                    let headers = upstream_successes.response_headers(None, "text/event-stream");
+                    let body = Body::from(stream_failure_body(provider_route, stream_format));
+                    let headers = upstream_successes
+                        .response_headers(None, stream_content_type(stream_format));
                     return build_response(StatusCode::OK, headers, body);
                 }
                 return selected_upstream_failure(failure);
@@ -1313,8 +1321,10 @@ async fn run_managed_streaming(
         .lock()
         .expect("returned first event lock poisoned")
         .take();
-    let headers =
-        upstream_successes.response_headers(returned_first_event.as_ref(), "text/event-stream");
+    let headers = upstream_successes.response_headers(
+        returned_first_event.as_ref(),
+        stream_content_type(stream_format),
+    );
 
     build_response(StatusCode::OK, headers, body)
 }
@@ -1389,6 +1399,7 @@ fn build_streaming_func(
     let url = prepared.upstream_url.clone();
     let body_bytes = prepared.body_bytes.clone();
     let headers = prepared.headers.clone();
+    let stream_format = prepared.stream_format;
     let forwarding =
         ProviderForwarding::new(prepared.provider, prepared.authorization, &state.config);
     Arc::new(move |request| {
@@ -1474,14 +1485,15 @@ fn build_streaming_func(
                 );
             }
             let index = upstream_successes.capture(None, response_headers);
-            let json_stream = sse_json_stream(response, operational).map(move |item| {
-                item.map_err(|error| {
-                    upstream_failures.capture_with_source(
-                        CapturedUpstreamFailure::StreamFailed,
-                        upstream_stream_error(error),
-                    )
-                })
-            });
+            let json_stream =
+                sse_json_stream(response, operational, stream_format).map(move |item| {
+                    item.map_err(|error| {
+                        upstream_failures.capture_with_source(
+                            CapturedUpstreamFailure::StreamFailed,
+                            upstream_stream_error(error),
+                        )
+                    })
+                });
             Ok(FirstEventTap::wrap(
                 LlmJsonStream::new(json_stream),
                 Box::new(move |event| upstream_successes.set_key(index, event.clone())),
@@ -1494,12 +1506,50 @@ fn build_streaming_func(
 // `data:` line (heartbeats), comments, and the `data: [DONE]` sentinel are filtered out by the
 // shared `SseEventDecoder`. Trailing partial frames are surfaced to the runtime so the collector
 // observes whatever the upstream sent before disconnect.
-fn sse_json_stream(response: reqwest::Response, operational: OperationalContext) -> LlmJsonStream {
+// Decodes an upstream byte stream in the framing the request selected.
+enum UpstreamDecoder {
+    Sse(nemo_relay_codecs::streaming::SseEventDecoder),
+    JsonArray(nemo_relay_codecs::streaming::JsonArrayEventDecoder),
+}
+
+impl UpstreamDecoder {
+    fn new(format: request::StreamFormat) -> Self {
+        match format {
+            request::StreamFormat::Sse => Self::Sse(Default::default()),
+            request::StreamFormat::JsonArray => Self::JsonArray(Default::default()),
+        }
+    }
+
+    fn push_bytes_results(&mut self, bytes: &[u8]) -> Vec<Result<Value, FlowError>> {
+        match self {
+            Self::Sse(decoder) => decoder
+                .push_bytes_results(bytes)
+                .into_iter()
+                .map(|result| result.map(|event| event.data))
+                .collect(),
+            Self::JsonArray(decoder) => decoder.push_bytes_results(bytes),
+        }
+    }
+
+    fn finish(self) -> Result<Option<Value>, FlowError> {
+        match self {
+            Self::Sse(decoder) => decoder.finish().map(|event| event.map(|event| event.data)),
+            Self::JsonArray(decoder) => decoder.finish().map(|()| None),
+        }
+    }
+}
+
+fn sse_json_stream(
+    response: reqwest::Response,
+    operational: OperationalContext,
+    format: request::StreamFormat,
+) -> LlmJsonStream {
     sse_json_stream_with_thresholds(
         response,
         operational,
         std::time::Duration::from_millis(UPSTREAM_RESPONSE_THRESHOLD_MILLIS),
         std::time::Duration::from_millis(UPSTREAM_STREAM_STALL_THRESHOLD_MILLIS),
+        format,
     )
 }
 
@@ -1508,9 +1558,9 @@ fn sse_json_stream_with_thresholds(
     operational: OperationalContext,
     first_event_threshold: std::time::Duration,
     stall_threshold: std::time::Duration,
+    format: request::StreamFormat,
 ) -> LlmJsonStream {
-    use nemo_relay_codecs::streaming::SseEventDecoder;
-    let mut decoder = SseEventDecoder::new();
+    let mut decoder = UpstreamDecoder::new(format);
     let mut bytes = response.bytes_stream();
     let stream = stream! {
         let mut first_event = true;
@@ -1568,7 +1618,7 @@ fn sse_json_stream_with_thresholds(
                                     first_event = false;
                                 }
                                 last_event_at = tokio::time::Instant::now();
-                                yield Ok(event.data);
+                                yield Ok(event);
                             }
                             Err(error) => {
                                 diag::failure(
@@ -1600,7 +1650,7 @@ fn sse_json_stream_with_thresholds(
                 if first_event {
                     operational::upstream_first_event(&operational);
                 }
-                yield Ok(event.data);
+                yield Ok(event);
             }
             Ok(None) => {}
             Err(error) => {
@@ -1627,6 +1677,7 @@ fn sse_json_stream_with_thresholds(
 async fn prepare_streaming_response_body(
     response_stream: LlmJsonStream,
     route: ProviderRoute,
+    format: request::StreamFormat,
     mut guard: GatewayCallGuard,
     deadline: Option<tokio::time::Instant>,
 ) -> Result<Body, CliError> {
@@ -1655,7 +1706,111 @@ async fn prepare_streaming_response_body(
         }
     };
     let response_stream = guard.json_stream.take().expect("gateway stream installed");
-    Ok(client_sse_body(response_stream, route, guard, first_event))
+    Ok(client_stream_body(
+        response_stream,
+        route,
+        format,
+        guard,
+        first_event,
+    ))
+}
+
+fn stream_content_type(format: request::StreamFormat) -> &'static str {
+    match format {
+        request::StreamFormat::Sse => "text/event-stream",
+        request::StreamFormat::JsonArray => "application/json",
+    }
+}
+
+// Gemini reports errors as a Google API error object.
+fn gemini_stream_error() -> Value {
+    serde_json::json!({
+        "error": {
+            "code": 500,
+            "message": "NeMo Relay could not complete the response stream.",
+            "status": "INTERNAL",
+        }
+    })
+}
+
+// The body for a stream that failed before its first event: an in-band error in the stream's own
+// framing.
+fn stream_failure_body(route: ProviderRoute, format: request::StreamFormat) -> Bytes {
+    match format {
+        request::StreamFormat::Sse => encode_sse_error_frame(route, 0),
+        request::StreamFormat::JsonArray => {
+            let mut separator: &'static [u8] = b"[";
+            let mut body =
+                encode_json_array_element(&gemini_stream_error(), &mut separator).to_vec();
+            body.push(b']');
+            Bytes::from(body)
+        }
+    }
+}
+
+fn client_stream_body(
+    response_stream: LlmJsonStream,
+    route: ProviderRoute,
+    format: request::StreamFormat,
+    guard: GatewayCallGuard,
+    first_event: Option<Value>,
+) -> Body {
+    match format {
+        request::StreamFormat::Sse => client_sse_body(response_stream, route, guard, first_event),
+        request::StreamFormat::JsonArray => {
+            client_json_array_body(response_stream, guard, first_event)
+        }
+    }
+}
+
+// Formats one element of a streamed JSON array, preceded by `[` for the first element and by a
+// comma for each later one.
+fn encode_json_array_element(event: &Value, separator: &mut &'static [u8]) -> Bytes {
+    let mut frame = Vec::with_capacity(64);
+    frame.extend_from_slice(separator);
+    if serde_json::to_writer(&mut frame, event).is_err() {
+        frame.extend_from_slice(b"null");
+    }
+    *separator = b",\r\n";
+    Bytes::from(frame)
+}
+
+// Re-encodes a runtime JSON stream as Gemini's streamed JSON array: `[` before the first element,
+// a comma between elements, and `]` at the end. A failure is reported in-band as a final Gemini
+// error element, so the array stays valid JSON and clients reject the partial output.
+fn client_json_array_body(
+    response_stream: LlmJsonStream,
+    mut guard: GatewayCallGuard,
+    first_event: Option<Value>,
+) -> Body {
+    guard.json_stream = Some(response_stream);
+    let stream = stream! {
+        let mut separator: &'static [u8] = b"[";
+        if let Some(event) = first_event {
+            yield Ok::<Bytes, CliError>(encode_json_array_element(&event, &mut separator));
+        }
+        while let Some(item) = guard.json_stream.as_mut().expect("gateway stream installed").next().await {
+            match item {
+                Ok(event) => {
+                    yield Ok::<Bytes, CliError>(encode_json_array_element(&event, &mut separator));
+                }
+                Err(_) => {
+                    operational::upstream_failed(&guard.operational, "runtime");
+                    guard.finish().await;
+                    yield Ok::<Bytes, CliError>(encode_json_array_element(
+                        &gemini_stream_error(),
+                        &mut separator,
+                    ));
+                    yield Ok::<Bytes, CliError>(Bytes::from_static(b"]"));
+                    return;
+                }
+            }
+        }
+        guard.finish().await;
+        let closing: &'static [u8] = if separator == b"[".as_slice() { b"[]" } else { b"]" };
+        yield Ok::<Bytes, CliError>(Bytes::from_static(closing));
+    };
+    Body::from_stream(stream)
 }
 
 fn client_sse_body(
@@ -1836,6 +1991,7 @@ fn encode_sse_error_frame(route: ProviderRoute, sequence_number: u64) -> Bytes {
             // OpenAI SDK stream readers also require the nested error to raise an exception.
             "error": error,
         }),
+        ProviderRoute::GeminiGenerateContent => gemini_stream_error(),
         _ => serde_json::json!({"error": error}),
     };
     encode_sse_frame(&event, route)
@@ -1876,7 +2032,13 @@ async fn forward_upstream_request(
         forwarding.source_route,
         source_body,
     );
-    validate_dispatch_target(forwarding.source_route, &effective, effective_request)?;
+    let source_stream = request::source_stream_format(forwarding.source_route, url, streaming);
+    validate_dispatch_target(
+        forwarding.source_route,
+        &effective,
+        effective_request,
+        source_stream,
+    )?;
     let allow_configured_auth = matches!(
         effective.credential_policy,
         TargetCredentialPolicy::SourceOrEnvironment
@@ -2113,6 +2275,7 @@ fn validate_dispatch_target(
     source_route: ProviderRoute,
     effective: &EffectiveUpstreamRequest,
     effective_request: Option<&LlmRequest>,
+    source_stream: Option<request::StreamFormat>,
 ) -> Result<(), CliError> {
     if effective_request.is_some_and(|request| dispatch_overrides(&request.headers).invalid) {
         return Err(CliError::InvalidPayload(
@@ -2128,15 +2291,28 @@ fn validate_dispatch_target(
             .is_none()
     {
         return Err(CliError::InvalidPayload(
-            "a request intercept targeted a Gemini URL that is not a supported generateContent path".into(),
+            "a request intercept targeted a Gemini URL that is not a supported generateContent or streamGenerateContent path".into(),
         ));
     }
-    // A Gemini URL a request intercept supplies follows the same JSON-only query rule as the client's.
-    if effective.target_route.is_gemini() {
-        let query = reqwest::Url::parse(&effective.url)
-            .ok()
-            .and_then(|url| url.query().map(str::to_owned));
-        request::reject_unsupported_gemini_query(query.as_deref())?;
+    // A Gemini URL a request intercept supplies follows the same query rules as the client's, and
+    // the target must stream in the same format as the source, or stay buffered when it is. A Gemini
+    // JSON-array stream cannot be sent to another provider, whose streams are SSE.
+    let target_stream = if effective.target_route.is_gemini() {
+        let url = reqwest::Url::parse(&effective.url).ok();
+        let streaming = url
+            .as_ref()
+            .and_then(|url| routes::gemini_action_in_path(url.path()))
+            == Some(routes::GeminiAction::Stream);
+        let format =
+            request::gemini_stream_format(url.as_ref().and_then(reqwest::Url::query), streaming)?;
+        streaming.then_some(format)
+    } else {
+        source_stream.map(|_| request::StreamFormat::Sse)
+    };
+    if target_stream != source_stream {
+        return Err(CliError::InvalidPayload(
+            "a request intercept targeted a URL whose response would not match the requested stream format".into(),
+        ));
     }
     check_gemini_model_edit(
         source_route,
