@@ -9529,3 +9529,69 @@ fn test_reasoning_content_ignores_legacy_text_for_gemini_thoughts() {
         Some("Think first.")
     );
 }
+
+#[test]
+fn test_reasoning_content_selects_one_source_per_responses_item() {
+    let raw = json!({"output": [
+        {"type": "reasoning", "text": "Full", "content": [{"text": "Full"}],
+         "summary": [{"text": "Short"}]},
+        {"type": "reasoning", "text": "Full", "content": [{"text": "Alternate"}]},
+        {"type": "reasoning", "text": "", "content": [{"text": ""}],
+         "summary": [{"text": "Summary"}]},
+        {"type": "reasoning", "content": [{"text": "A"}, {"text": "A"}]}
+    ], "reasoning": "Legacy"});
+    let annotation = OpenAIResponsesCodec.decode_response(&raw).unwrap();
+    let trajectory = export_annotated_response(annotation, raw);
+    assert_eq!(
+        trajectory.steps[0].reasoning_content.as_deref(),
+        Some("Full\n\nFull\n\nSummary\n\nA\n\nA")
+    );
+}
+
+#[test]
+fn test_reasoning_content_respects_updated_and_cleared_responses_parts() {
+    let raw = json!({"output": [
+        {"type": "reasoning", "content": [{"text": "Original"}],
+         "summary": [{"text": "Short"}]}
+    ]});
+    let mut annotation = OpenAIResponsesCodec.decode_response(&raw).unwrap();
+    annotation.reasoning_parts[0] = ReasoningPart::Text("Updated".into());
+    let trajectory = export_annotated_response(annotation.clone(), raw.clone());
+    assert_eq!(
+        trajectory.steps[0].reasoning_content.as_deref(),
+        Some("Updated")
+    );
+
+    annotation.reasoning_parts.clear();
+    let trajectory = export_annotated_response(annotation, raw);
+    assert_eq!(trajectory.steps[0].reasoning_content, None);
+}
+
+#[test]
+fn test_reasoning_content_preserves_mixed_parts_without_item_boundaries() {
+    let raw = json!({"output": [{"type": "reasoning", "text": "Original"}]});
+    for mut annotation in [
+        AnnotatedLlmResponse::default(),
+        OpenAIResponsesCodec.decode_response(&raw).unwrap(),
+    ] {
+        annotation.reasoning_parts = vec![
+            ReasoningPart::Summary("Earlier".into()),
+            ReasoningPart::Text("Later".into()),
+        ];
+        let trajectory = export_annotated_response(annotation, raw.clone());
+        assert_eq!(
+            trajectory.steps[0].reasoning_content.as_deref(),
+            Some("Earlier\n\nLater")
+        );
+    }
+}
+
+#[test]
+fn test_reasoning_content_omits_empty_legacy_fallback() {
+    let raw = json!({"reasoning": "", "choices": [
+        {"message": {"role": "assistant", "content": "42", "reasoning_content": ""}}
+    ]});
+    let annotation = OpenAIChatCodec.decode_response(&raw).unwrap();
+    let trajectory = export_annotated_response(annotation, raw);
+    assert_eq!(trajectory.steps[0].reasoning_content, None);
+}

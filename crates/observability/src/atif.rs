@@ -48,7 +48,7 @@ pub(crate) use nemo_relay_types::codec::normalization::{
     raw_response_message_field, tool_call_array,
 };
 use nemo_relay_types::codec::request::{AnnotatedLlmRequest, ContentPart, Message, MessageContent};
-use nemo_relay_types::codec::response::{AnnotatedLlmResponse, ApiSpecificResponse, ReasoningPart};
+use nemo_relay_types::codec::response::AnnotatedLlmResponse;
 use nemo_relay_types::error::Result;
 
 use super::{
@@ -1001,68 +1001,18 @@ pub(crate) fn extract_reasoning_effort(input: &Json) -> Option<Json> {
     None
 }
 
-/// Extract `reasoning` (reasoning_content) from an LLM response output.
-///
-/// The agent's explicit internal reasoning may appear in the response under the
-/// `"reasoning"` key. Returns `None` if absent or not a string.
-pub(crate) fn extract_reasoning_content(output: &Json) -> Option<String> {
-    if let Some(obj) = output.as_object()
-        && let Some(r) = obj.get("reasoning")
-    {
-        return r.as_str().map(String::from);
-    }
-    None
-}
-
-/// Responses annotations flatten item boundaries in `reasoning_parts`. Use the
-/// original items so each summary can stand in for its own missing full text.
-fn responses_reasoning_content(items: &[Json]) -> Option<String> {
-    let mut texts = Vec::new();
-    for item in items.iter().filter(|item| item["type"] == "reasoning") {
-        let start = texts.len();
-        if let Some(text) = item["text"].as_str().filter(|text| !text.is_empty()) {
-            texts.push(text);
-        }
-        for field in ["content", "summary"] {
-            if let Some(parts) = item[field].as_array() {
-                texts.extend(
-                    parts
-                        .iter()
-                        .filter_map(|part| part["text"].as_str())
-                        .filter(|text| !text.is_empty()),
-                );
-            }
-            if texts.len() > start {
-                break;
-            }
+fn reasoning_content(response: Option<&AnnotatedLlmResponse>, output: &Json) -> Option<String> {
+    if let Some(response) = response {
+        let texts = nemo_relay_codecs::provider_reasoning_texts(response, output);
+        if !texts.is_empty() {
+            return Some(texts.join("\n\n"));
         }
     }
-    (!texts.is_empty()).then(|| texts.join("\n\n"))
-}
-
-fn annotated_reasoning_content(response: &AnnotatedLlmResponse, output: &Json) -> Option<String> {
-    if let Some(ApiSpecificResponse::OpenAIResponses {
-        output_items: Some(items),
-        ..
-    }) = &response.api_specific
-    {
-        return responses_reasoning_content(items);
-    }
-
-    let parts = nemo_relay_codecs::provider_reasoning_parts(response, output);
-    let join = |summary: bool| {
-        let texts: Vec<&str> = parts
-            .iter()
-            .filter_map(|part| match part {
-                ReasoningPart::Text(text) if !summary => Some(text.as_str()),
-                ReasoningPart::Summary(text) if summary => Some(text.as_str()),
-                _ => None,
-            })
-            .filter(|text| !text.is_empty())
-            .collect();
-        (!texts.is_empty()).then(|| texts.join("\n\n"))
-    };
-    join(false).or_else(|| join(true))
+    output
+        .get("reasoning")?
+        .as_str()
+        .filter(|text| !text.is_empty())
+        .map(str::to_owned)
 }
 
 /// Extract the latest user-facing message from an LLM request payload.
@@ -3290,10 +3240,7 @@ impl StepConversionState {
         let tool_call_order = refresh_tool_call_lookup(&mut self.last_tool_call_map, &tool_calls);
         let tool_calls = tool_calls.map(atif_tool_calls_with_object_arguments);
         let normalized_response = event.normalized_llm_response();
-        let reasoning_content = normalized_response
-            .as_deref()
-            .and_then(|response| annotated_reasoning_content(response, output))
-            .or_else(|| extract_reasoning_content(output));
+        let reasoning_content = reasoning_content(normalized_response.as_deref(), output);
         let start_ts = lookups.start_ts_map.get(&event.uuid()).cloned();
         let paired_start_model = lookups
             .llm_start_model_names

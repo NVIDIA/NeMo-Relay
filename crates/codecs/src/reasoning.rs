@@ -37,20 +37,28 @@ fn items<'a>(object: &'a Json, key: &str) -> Option<&'a [Json]> {
     }
 }
 
+/// Source order also defines display precedence within a reasoning item.
+fn responses_fields(item: &Json) -> Option<[(&'static str, &[Json]); 3]> {
+    Some([
+        ("text", std::slice::from_ref(item)),
+        ("content", items(item, "content")?),
+        ("summary", items(item, "summary")?),
+    ])
+}
+
 fn append_responses_sources<'a>(found: &mut Vec<Source<'a>>, response: &'a Json) -> Option<()> {
     for (i, item) in items(response, "output")?.iter().enumerate() {
-        if item["type"] == "reasoning" {
-            append_field(found, item, &format!("/output/{i}"), "text", false)?;
-            for (key, summary) in [("content", false), ("summary", true)] {
-                for (j, part) in items(item, key)?.iter().enumerate() {
-                    append_field(
-                        found,
-                        part,
-                        &format!("/output/{i}/{key}/{j}"),
-                        "text",
-                        summary,
-                    )?;
-                }
+        if item["type"] != "reasoning" {
+            continue;
+        }
+        for (field, entries) in responses_fields(item)? {
+            for (j, entry) in entries.iter().enumerate() {
+                let prefix = if field == "text" {
+                    format!("/output/{i}")
+                } else {
+                    format!("/output/{i}/{field}/{j}")
+                };
+                append_field(found, entry, &prefix, "text", field == "summary")?;
             }
         }
     }
@@ -168,15 +176,72 @@ pub(crate) fn parts(surface: ProviderSurface, response: &Json) -> Vec<ReasoningP
         .collect()
 }
 
+/// Select nonempty normalized reasoning for display in provider order.
+/// Responses items identify alternate representations of the same reasoning.
+/// Without reliable item boundaries, preserve every normalized part.
+pub fn provider_reasoning_texts<'a>(
+    response: &'a AnnotatedLlmResponse,
+    raw: &Json,
+) -> Vec<&'a str> {
+    let parts = provider_reasoning_parts(response, raw);
+    if let Some(ApiSpecificResponse::OpenAIResponses {
+        output_items: Some(output),
+        ..
+    }) = &response.api_specific
+        && let Some(texts) = responses_reasoning_texts(output, parts)
+    {
+        return texts;
+    }
+    parts.iter().filter_map(nonempty_reasoning).collect()
+}
+
+fn nonempty_reasoning(part: &ReasoningPart) -> Option<&str> {
+    let (ReasoningPart::Text(text) | ReasoningPart::Summary(text)) = part;
+    (!text.is_empty()).then_some(text)
+}
+
+/// Provider fields supply only the grouping. The normalized text may have been edited.
+fn responses_reasoning_texts<'a>(
+    output: &[Json],
+    parts: &'a [ReasoningPart],
+) -> Option<Vec<&'a str>> {
+    let mut parts = parts.iter();
+    let mut texts = Vec::new();
+    for item in output.iter().filter(|item| item["type"] == "reasoning") {
+        let start = texts.len();
+        for (field, entries) in responses_fields(item)? {
+            // Consume every source to keep later items aligned, but emit only
+            // the first nonempty representation of this item.
+            let selected = texts.len() == start;
+            for entry in entries {
+                if entry["text"].is_null() {
+                    continue;
+                }
+                let part = parts.next()?;
+                if matches!(part, ReasoningPart::Summary(_)) != (field == "summary") {
+                    return None;
+                }
+                if selected && let Some(text) = nonempty_reasoning(part) {
+                    texts.push(text);
+                }
+            }
+        }
+    }
+    parts.next().is_none().then_some(texts)
+}
+
 /// Return disclosed provider parts without the legacy top-level fallback.
-/// Only exclude the final part if the entire annotation matches the codec's
-/// ordered sources. Custom codecs may legitimately repeat the fallback text.
-pub fn provider_reasoning_parts<'a>(
+/// Only exclude the final part if its value and the ordered source kinds match.
+/// Custom codecs may legitimately repeat the fallback text.
+fn provider_reasoning_parts<'a>(
     response: &'a AnnotatedLlmResponse,
     raw: &Json,
 ) -> &'a [ReasoningPart] {
     let parts = response.reasoning_parts.as_slice();
-    if !raw["reasoning"].is_string() || parts.is_empty() {
+    let [provider @ .., ReasoningPart::Text(last)] = parts else {
+        return parts;
+    };
+    if raw["reasoning"].as_str() != Some(last.as_str()) {
         return parts;
     }
     let surface = match &response.api_specific {
@@ -196,12 +261,12 @@ pub fn provider_reasoning_parts<'a>(
         && fields
             .last()
             .is_some_and(|field| field.pointer == "/reasoning")
-        && fields.iter().zip(parts).all(|(field, part)| match part {
-            ReasoningPart::Text(text) => !field.summary && field.text == text,
-            ReasoningPart::Summary(text) => field.summary && field.text == text,
-        })
+        && fields
+            .iter()
+            .zip(parts)
+            .all(|(field, part)| field.summary == matches!(part, ReasoningPart::Summary(_)))
     {
-        return &parts[..parts.len() - 1];
+        return provider;
     }
     parts
 }

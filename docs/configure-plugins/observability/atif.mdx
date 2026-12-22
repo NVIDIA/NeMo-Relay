@@ -470,9 +470,12 @@ Agent steps store provider-disclosed reasoning in `reasoning_content`. Relay
 uses the response annotation when available. The runtime can also normalize
 a recognized raw provider response. ATIF skips empty parts and joins the
 remaining parts in provider order with a blank line. For each OpenAI Responses
-reasoning item, ATIF uses the full text when available and otherwise uses
-that item's summary. A top-level `reasoning` string serves as a fallback when
-there is no provider reasoning.
+reasoning item, ATIF uses the item's `text` if present and nonempty, then
+tries its `content` parts, then its `summary` parts. The text comes from the
+normalized annotation. When item boundaries are unavailable or no longer
+match the annotation, ATIF keeps all nonempty normalized parts in order.
+A nonempty top-level `reasoning` string serves as a fallback when there is
+no provider reasoning.
 
 When an OpenAI Responses continuation supplies a result for a tool call on the
 active agent step, ATIF can use that result for the observation. Relay matches
