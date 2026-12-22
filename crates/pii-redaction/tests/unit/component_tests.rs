@@ -5344,6 +5344,49 @@ async fn trajectory_preset_sanitizes_stream_finalization_without_changing_client
 }
 
 #[tokio::test]
+async fn normalized_chat_stream_redaction_keeps_custom_and_function_arguments_in_their_slots() {
+    use nemo_relay_codecs::openai_chat::OpenAIChatStreamingCodec;
+    use nemo_relay_types::codec::streaming::StreamingCodec;
+
+    let rule = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "regex_replace".into(),
+            pattern: Some("SECRET".into()),
+            replacement: Some("safe".into()),
+            target_path_globs: vec!["/tool_calls/*/arguments/**".into()],
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+    let sanitize = crate::builtin::targeted_response(Some(rule), None).unwrap();
+    for (input, query) in [("public", "SECRET"), ("SECRET", "public")] {
+        let codec = OpenAIChatStreamingCodec::new();
+        let mut collect = codec.collector();
+        let finalize = codec.finalizer();
+        collect(json!({"choices": [{"index": 0, "delta": {"tool_calls": [
+            {"index": 0, "id": "a", "type": "custom", "custom": {"name": "exec", "input": input}},
+            {"index": 1, "id": "b", "type": "function", "function": {
+                "name": "lookup", "arguments": json!({"query": query}).to_string()
+            }}
+        ]}, "finish_reason": "tool_calls"}]}))
+        .unwrap();
+        let original = finalize();
+        let context =
+            LlmSanitizeResponseContext::for_response_codec(Some(Arc::new(OpenAIChatCodec)));
+        let recorded = sanitize(original.clone(), context).await.unwrap();
+        let mut expected = original;
+        let calls = &mut expected["choices"][0]["message"]["tool_calls"];
+        if input == "SECRET" {
+            calls[0]["custom"]["input"] = json!("safe");
+        } else {
+            calls[1]["function"]["arguments"] = json!(r#"{"query":"safe"}"#);
+        }
+        assert_eq!(recorded, Some(expected));
+    }
+}
+
+#[tokio::test]
 async fn normalized_paths_use_the_active_codec_for_stream_finalization() {
     let _guard = crate::plugins::pii_redaction::test_mutex().lock().unwrap();
     reset_runtime();
