@@ -51,6 +51,7 @@ Use this table for installation and first-value onboarding:
 |---|---|
 | [`nemo-relay-install`](nemo-relay-install/SKILL.md) | Choose and install the CLI, a language package, or a maintained framework or harness integration. |
 | [`nemo-relay-get-started`](nemo-relay-get-started/SKILL.md) | Reach a first observable Relay result through the least complicated applicable try-now path. |
+| [`nemo-relay-deploy-daemon`](nemo-relay-deploy-daemon/SKILL.md) | Set up a managed Relay daemon and verify that a client request reaches its worker. |
 
 ## Instrument Applications
 
