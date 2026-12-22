@@ -40,7 +40,6 @@ describe('Tool replay', () => {
     assert.equal(backend.state().counters.toolSpansReplayed, 1);
     assert.deepEqual(nf.calls.toolCall[0]?.args, {
       stripped: true,
-      argKeys: ['path', 'token'],
     });
     assert.equal(nf.calls.toolCall[0]?.data, null);
     assert.deepEqual(nf.calls.toolCall[0]?.metadata, {

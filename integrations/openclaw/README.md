@@ -187,7 +187,9 @@ do not use, or set their `enabled` fields to `false`.
 - `config.correlation` controls bounded in-memory hook correlation. By default,
   the plugin waits 250 ms for a matching `llm_input` after an `llm_output`,
   keeps correlation records for 600 seconds, and keeps at most 32 records per
-  correlation key.
+  correlation key. Before upgrading, check that `llmOutputGraceMs` is at most
+  2,147,483,647 ms (the Node.js timer limit). Larger values prevent the entire
+  plugin from registering, including any configured tool checks.
 
 Relay suspends replay if plugin validation or activation fails.
 
@@ -227,6 +229,62 @@ access, run:
 ```bash
 openclaw gateway call nemoRelay.status --json
 ```
+
+### Capture limits
+
+Capture settings apply before buffering. Stripped tool spans omit argument
+and result keys. Lifecycle marks omit local paths and raw errors. Relay drops
+oversized projections instead of truncating sensitive values. Prompt, system
+text, projected history, assistant text, tool calls, and combined tool span
+payloads have separate limits of 65,536 UTF-16 code units in serialized JSON.
+The final answer has the same limit on the text itself. `maxRecordsPerKey`
+limits history entries per run. It separately limits retained runs and
+deferred events per session. A session can therefore hold up to
+`maxRecordsPerKey` squared history entries across its run windows.
+Use the default correlation settings unless your gateway delivers late
+events. Increase `llmOutputGraceMs` only for delayed inputs. Increasing
+`recordTtlMs` or `maxRecordsPerKey` retains more sensitive data for longer.
+
+Replay admits up to 128 active sessions and 512 keys per correlation map.
+At capacity Relay skips new sessions and evicts the oldest correlation keys.
+Use the session key for cleanup when a run ID is shared or could not be
+indexed. Relay can register new IDs as slots reopen. It remembers up to 512
+refused IDs before suspending new run-only routing until the pool drains.
+
+If the assistant write queue overflows, Relay discards queued writes for
+the oldest entry’s provider and model and skips later assistant writes in
+that turn. Other models’ queued replies remain eligible for replay.
+
+Delayed callbacks can outlive replay data. Relay skips key-only message
+writes for reclaimed keys. Lifecycle cleanup receives a key and an optional
+run ID. A reclaimed key needs a fresh run ID unique to its current owner.
+Relay rejects run-only cleanup for reclaimed or untracked runs. An explicit
+`session_end` with the session ID or gateway shutdown can still close the root.
+
+Relay remembers 512 reclaimed keys and 512 reclaimed run IDs exactly until
+restart. Each history uses an 8 KiB Bloom filter for additional IDs. As a
+filter fills, it may treat fresh IDs as reused. Relay skips ambiguous cleanup
+and logs a bounded warning.
+
+Relay retains up to 512 pending child links. At capacity it declines new
+links until existing links expire or a child closes. An unfinished turn
+can still make a write ambiguous for one interval after expiry or eviction.
+When a pending write is dropped, Relay reports its uncertain timing as
+unpaired at session close if the timing is still available.
+
+When all 128 roots are occupied, a new session can still receive a tool
+denial, but its replay mark may be missing. Monitor `counters.capacityDrops`.
+If a timing expires or is evicted before its write arrives, Relay skips
+ambiguous writes for the same provider and model for up to another
+`recordTtlMs` interval.
+
+A blocked tool opens a deferred child trace immediately with the parent
+information available at that point. This keeps the denial out of the
+expiring replay queue. A parent identified later cannot be attached retroactively.
+
+Check `counters.capacityDrops`, `counters.oversizedPayloads` and
+`counters.captureSuppressed` to distinguish capacity pressure, oversized
+values and intentionally disabled capture.
 
 ## Upgrading to 1.1
 

@@ -48,9 +48,14 @@ export function evictExpiredRecords<T extends TimestampedRecord>(
   map: Map<string, T[]>,
   nowMs: number,
   ttlMs: number,
+  onExpire?: (record: T) => void,
 ): void {
   for (const [key, records] of map) {
-    const retained = records.filter((record) => nowMs - recordTimestamp(record) <= ttlMs);
+    const retained = records.filter((record) => {
+      if (nowMs - recordTimestamp(record) <= ttlMs) return true;
+      onExpire?.(record);
+      return false;
+    });
     if (retained.length === 0) {
       map.delete(key);
     } else {

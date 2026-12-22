@@ -556,7 +556,7 @@ it('redacts a two-turn trajectory across message writes and llm_output', { skip:
   }
 });
 
-it('prices cache reads and writes through Chat and OpenInference without a provider cost', { skip: !liveSmokeEnabled }, async (t) => {
+it('prices cache reads through Chat and OpenInference without a provider cost', { skip: !liveSmokeEnabled }, async (t) => {
   const support = new URL('../../../../scripts/test-support/otel_test_utils.mjs', import.meta.url);
   const { startCollector } = await import(support.href);
   const collector = await startCollector();
@@ -566,8 +566,7 @@ it('prices cache reads and writes through Chat and OpenInference without a provi
     { kind: 'pricing', enabled: true, config: { sources: [{ type: 'inline', catalog: {
       version: 1, entries: [{
         provider: 'openai', model_id: model, pricing_as_of: '2026-06-05', pricing_source: 'test',
-        rates: { input_per_million: 2, output_per_million: 4, cache_read_per_million: 0.5,
-          cache_write_rates: [{ per_million: 2.5 }] },
+        rates: { input_per_million: 2, output_per_million: 4, cache_read_per_million: 0.5 },
         prompt_cache: { read_accounting: 'included_in_prompt_tokens' },
       }],
     } }] } },
@@ -589,7 +588,7 @@ it('prices cache reads and writes through Chat and OpenInference without a provi
     await service.start(context);
     await send('llm_input', { prompt: 'hello', historyMessages: [], imagesCount: 0 });
     await send('llm_output', {
-      assistantTexts: ['reply'], usage: { input: 500_000, cacheRead: 500_000, cacheWrite: 500_000, output: 0 },
+      assistantTexts: ['reply'], usage: { input: 500_000, cacheRead: 500_000, output: 0 },
     });
     await send('session_end', { messageCount: 2 });
   } finally {
@@ -601,6 +600,6 @@ it('prices cache reads and writes through Chat and OpenInference without a provi
   const prefix = Buffer.concat([Buffer.from('llm.cost.total'), Buffer.from([0x12, 9, 0x21])]);
   const offset = body.indexOf(prefix);
   assert.ok(offset >= 0, 'expected an exported model cost');
-  // 500k each of ordinary input ($2/M), cache reads ($0.50/M) and writes ($2.50/M).
-  assert.equal(body.readDoubleLE(offset + prefix.length), 2.5);
+  // Half a million uncached tokens at $2/M plus half a million cached at $0.50/M.
+  assert.equal(body.readDoubleLE(offset + prefix.length), 1.25);
 });

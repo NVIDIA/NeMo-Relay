@@ -8,10 +8,13 @@
  * requester key, or child key depending on the hook. This module canonicalizes
  * those identifiers and owns the root `openclaw.session` scope lifecycle.
  */
+import { createHash } from 'node:crypto';
 import type { ReplayOutput } from './messages.js';
 import type { NemoRelayHookBackendConfig } from '../config.js';
 import {
+  nowMicros,
   evictExpiredRecords,
+  modelTimingLlmKey,
   tupleKey as tupleKeyFromCorrelation,
 } from './correlation.js';
 import type {
@@ -55,6 +58,11 @@ export type SessionState = {
   source: 'session_start' | 'lazy_session';
   resumedFrom?: string;
   replay: RunReplay;
+  // Keep only identity and expiry when timing eviction removes evidence of overlap.
+  timingGaps?: Map<string, { runId: string; provider: string; model: string; until: number }>;
+  incompleteTimingsUntil?: number;
+  expiredTurns?: Map<string | null, number>;
+  turnHistoryIncomplete?: boolean;
   stack: ReturnType<NemoRelayRuntimeModule['createScopeStack']>;
   rootHandle?: ReturnType<NemoRelayRuntimeModule['pushScope']>;
   /** Shared closure retained while subscriber delivery is pending. */
@@ -63,9 +71,15 @@ export type SessionState = {
   rootClosed?: boolean;
   scopeRole?: 'subagent';
   pendingRootOpen?: boolean;
+  deferredAtMs?: number;
   pendingRootTimestampMicros?: number;
   pendingRootRunId?: string;
-  pendingCapturedEmits?: Array<{ label: string; emit: () => void }>;
+  pendingCapturedEmits?: Array<{
+    label: string;
+    emit: () => void;
+    observedAtMs: number;
+    discard?: (() => void) | undefined;
+  }>;
 };
 
 export type PendingLlmOutputRecord = {
@@ -74,7 +88,7 @@ export type PendingLlmOutputRecord = {
   runId: string;
   provider: string;
   model: string;
-  event: PluginHookLlmOutputEvent;
+  event: PluginHookLlmOutputEvent & { hasText?: boolean; hasTools?: boolean };
   observedAtMs: number;
   timer?: ReturnType<typeof setTimeout> | undefined;
 };
@@ -86,6 +100,8 @@ export type LlmInputRecord = {
   provider: string;
   model: string;
   prompt: string;
+  historyLength?: number;
+  promptTag?: string;
   historyMessages: unknown[];
   imagesCount: number;
   observedAtMs: number;
@@ -94,6 +110,7 @@ export type LlmInputRecord = {
 };
 
 export type ReplayTurn = {
+  observedAtMs: number;
   input?: LlmInputRecord;
   delivery?: 'tool' | 'answer';
   finalization?: PendingEmission;
@@ -111,6 +128,7 @@ export type AssistantMessageRecord = {
   assistantTexts: string[];
   assistantToolCalls: unknown[];
   hasTools: boolean;
+  hasText: boolean;
   historyMessages: unknown[];
   observedAtMs: number;
   usage?: unknown;
@@ -137,6 +155,7 @@ export type ModelCallRecord = {
   responseStreamBytes?: number | undefined;
   timeToFirstByteMs?: number | undefined;
   upstreamRequestIdHash?: string | undefined;
+  retired?: boolean;
   ambiguous?: boolean | undefined;
 };
 
@@ -146,6 +165,9 @@ export type HookReplayCounters = {
   marksEmitted: number;
   replayErrors: number;
   skippedEvents: number;
+  capacityDrops: number;
+  oversizedPayloads: number;
+  captureSuppressed: number;
 };
 
 export type HookReplayBackendState = {
@@ -153,6 +175,12 @@ export type HookReplayBackendState = {
   sessionAliases: Map<string, string>;
   // Once shared, a run stays ambiguous until the last indexed owner leaves.
   runOwners: Map<string, string | { remaining: number }>;
+  // Refused IDs cannot safely gain a different owner when active slots reopen.
+  refusedRuns: Set<string>;
+  runIndexFull?: boolean;
+  reclaimedRuns: ReclaimedIds;
+  reclaimedKeys: ReclaimedIds;
+  draining: boolean;
   llmInputs: Map<string, LlmInputRecord[]>;
   llmOutputsPendingInput: Map<string, PendingLlmOutputRecord[]>;
   modelCallsByCallId: Map<string, ModelCallRecord[]>;
@@ -230,7 +258,7 @@ export function resolveSessionOwnerKey(state: HookReplayBackendState, input: Ses
   // Run IDs are weaker than session identifiers and can be reused by
   // independent sessions. Never let a run alias override an explicit ID.
   const explicit = input.sessionId ?? ownSessionKey(input);
-  if (!input.runId) return explicit;
+  if (!input.runId || state.refusedRuns.has(input.runId)) return explicit;
   const owner = state.runOwners.get(input.runId);
   if (typeof owner === 'string') {
     const session = state.sessions.get(owner);
@@ -239,7 +267,7 @@ export function resolveSessionOwnerKey(state: HookReplayBackendState, input: Ses
         !(ownSessionKey(input) && session.sessionKey)) return owner;
   }
   if (explicit) return explicit;
-  return owner !== undefined ? undefined : tupleKey(['run', input.runId]);
+  return owner !== undefined || state.runIndexFull ? undefined : tupleKey(['run', input.runId]);
 }
 
 function indexRun(state: HookReplayBackendState, session: SessionState, run: string, reused = false): void {
@@ -268,10 +296,32 @@ export function rememberSessionAliases(
   input: SessionLookupInput,
 ): void {
   if (input.sessionId) session.explicitSessionId = input.sessionId;
-  if (input.runId) {
-    indexRun(state, session, input.runId);
+  if (input.runId && !state.refusedRuns.has(input.runId)) {
+    const previous = state.runOwners.get(input.runId);
+    // Do not evict a live association. Recreating it later could grant
+    // a different session sole ownership of an already shared run.
+    if (previous === undefined && (state.runIndexFull || state.runOwners.size >= 512)) {
+      // Only fall back to session-key cleanup if the refusal history also fills.
+      if (state.refusedRuns.size < 512) state.refusedRuns.add(input.runId);
+      else {
+        state.runIndexFull = true;
+        state.reclaimedRuns.add(input.runId);
+      }
+      state.counters.capacityDrops += 1;
+    } else {
+      indexRun(state, session, input.runId);
+    }
   }
   for (const alias of lookupSessionKeys(input)) {
+    if (!state.sessionAliases.has(alias) && state.sessionAliases.size >= 512) {
+      for (const [key, owner] of state.sessionAliases) {
+        const active = state.sessions.get(owner);
+        if (key === owner || key === active?.sessionId || key === active?.explicitSessionId || key === active?.sessionKey) continue;
+        state.sessionAliases.delete(key);
+        state.counters.capacityDrops += 1;
+        break;
+      }
+    }
     state.sessionAliases.set(alias, session.ownerKey);
   }
 }
@@ -282,6 +332,10 @@ export function createHookReplayState(): HookReplayBackendState {
     sessions: new Map(),
     sessionAliases: new Map(),
     runOwners: new Map(),
+    refusedRuns: new Set(),
+    reclaimedRuns: new ReclaimedIds(),
+    reclaimedKeys: new ReclaimedIds(),
+    draining: false,
     llmInputs: new Map(),
     llmOutputsPendingInput: new Map(),
     modelCallsByCallId: new Map(),
@@ -292,8 +346,68 @@ export function createHookReplayState(): HookReplayBackendState {
       marksEmitted: 0,
       replayErrors: 0,
       skippedEvents: 0,
+      capacityDrops: 0,
+      oversizedPayloads: 0,
+      captureSuppressed: 0,
     },
   };
+}
+
+// Late callbacks have no TTL. Keep the common case exact. On overflow a
+// fixed 8 KiB Bloom filter may reject fresh IDs, but never forgets a reuse.
+class ReclaimedIds {
+  private readonly exact = new Set<string>();
+  private overflow?: Uint8Array;
+
+  private positions(id: string): number[] {
+    const digest = createHash('sha256').update(id).digest();
+    return [digest.readUInt16LE(0), digest.readUInt16LE(2), digest.readUInt16LE(4)];
+  }
+
+  add(id: string): void {
+    if (this.exact.size < 512 || this.exact.has(id)) {
+      this.exact.add(id);
+      return;
+    }
+    const bits = (this.overflow ??= new Uint8Array(8192));
+    for (const pos of this.positions(id)) bits[pos >> 3]! |= 1 << (pos & 7);
+  }
+
+  has(id: string): boolean {
+    const bits = this.overflow;
+    return this.exact.has(id) || (bits !== undefined &&
+      this.positions(id).every(pos => (bits[pos >> 3]! & (1 << (pos & 7))) !== 0));
+  }
+}
+
+function retirePlaceholderRuns(state: HookReplayBackendState, session: SessionState): void {
+  const rememberKey = (key: string) => state.reclaimedKeys.add(key);
+  rememberKey(session.ownerKey);
+  if (session.sessionKey) rememberKey(session.sessionKey);
+  for (const [alias, owner] of state.sessionAliases) {
+    if (owner === session.ownerKey) rememberKey(alias);
+  }
+  const quarantine = (id: string) => state.reclaimedRuns.add(id);
+  for (const id of session.indexedRuns ?? []) quarantine(id);
+  releaseRuns(state, session);
+  // Refused IDs cannot be attributed to a single placeholder.
+  for (const id of state.refusedRuns) quarantine(id);
+}
+
+/** Writes and cleanup cannot enrich identity or follow a reclaimed key without corroboration. */
+export function existingHookOwner(state: HookReplayBackendState, input: SessionLookupInput): string | undefined {
+  if (input.sessionId || input.sessionKey) {
+    const owner = resolveSessionOwnerKey(state, { sessionId: input.sessionId, sessionKey: input.sessionKey });
+    if (!input.sessionId && input.sessionKey && state.reclaimedKeys.has(input.sessionKey)) {
+      const run = input.runId;
+      if (!run || state.reclaimedRuns.has(run) || state.runOwners.get(run) !== owner) {
+        return undefined;
+      }
+    }
+    return owner;
+  }
+  if (!input.runId || state.reclaimedRuns.has(input.runId)) return undefined;
+  return resolveSessionOwnerKey(state, input);
 }
 
 /** Return an existing session or lazily create a root session scope for replay. */
@@ -314,6 +428,7 @@ export function ensureSession(manager: SessionManager, input: EnsureSessionInput
     return undefined;
   }
   if (existing) {
+    if (existing.pendingRootOpen) existing.deferredAtMs = resolvedInput.observedAtMs ?? nowMicros() / 1000;
     enrichSession(existing, resolvedInput);
     rememberSessionAliases(manager.state, existing, resolvedInput);
     if (!existing.rootHandle && resolvedInput.deferRootOpen !== true) {
@@ -322,6 +437,32 @@ export function ensureSession(manager: SessionManager, input: EnsureSessionInput
     return existing;
   }
 
+  if (manager.state.draining) {
+    manager.state.counters.skippedEvents += 1;
+    return undefined;
+  }
+
+  // Reclaim idle placeholders under admission pressure. A partially
+  // opened root still owns native resources and must drain normally.
+  if (manager.state.sessions.size >= 128) {
+    const now = nowMicros() / 1000;
+    const cutoff = now - manager.config.correlation.recordTtlMs;
+    for (const idle of manager.state.sessions.values()) {
+      if (idle.rootHandle || idle.closePromise || !idle.pendingRootOpen ||
+          idle.deferredAtMs === undefined || idle.deferredAtMs >= cutoff) continue;
+      retirePlaceholderRuns(manager.state, idle);
+      cancelPendingLlmOutputTimers(manager.state, idle);
+      evictSessionCorrelationRecords(manager.state, idle);
+      manager.state.counters.skippedEvents += idle.pendingCapturedEmits?.length ?? 0;
+      deleteSession(manager.state, idle);
+    }
+  }
+  // Never evict a live root to admit a new session.
+  if (manager.state.sessions.size >= 128) {
+    manager.state.counters.capacityDrops += 1;
+    manager.state.counters.skippedEvents += 1;
+    return undefined;
+  }
   const stack = manager.nf.createScopeStack();
   const session: SessionState = {
     replay: new RunReplay(manager.config.correlation.maxRecordsPerKey),
@@ -347,6 +488,7 @@ export function ensureSession(manager: SessionManager, input: EnsureSessionInput
 
   if (resolvedInput.deferRootOpen === true) {
     session.pendingRootOpen = true;
+    session.deferredAtMs = resolvedInput.observedAtMs ?? nowMicros() / 1000;
     if (resolvedInput.timestamp !== undefined) {
       session.pendingRootTimestampMicros = resolvedInput.timestamp;
     }
@@ -394,12 +536,27 @@ function enrichSession(session: SessionState, input: EnsureSessionInput): void {
 }
 
 /** Queue an emit callback until a deferred session root can open with honest lineage. */
-export function queueCapturedEmit(session: SessionState, label: string, emit: () => void): boolean {
+export function queueCapturedEmit(
+  manager: SessionManager, session: SessionState, label: string, emit: () => void, discard?: () => void,
+): boolean {
   if (session.rootHandle || session.pendingRootOpen !== true) {
     return false;
   }
 
-  (session.pendingCapturedEmits ??= []).push({ label, emit });
+  const queue = (session.pendingCapturedEmits ??= []);
+  const observedAtMs = nowMicros() / 1000;
+  session.deferredAtMs = observedAtMs;
+  while (queue[0] && observedAtMs - queue[0].observedAtMs > manager.config.correlation.recordTtlMs) {
+    queue.shift()?.discard?.();
+    manager.state.counters.skippedEvents += 1;
+  }
+  if (queue.length >= manager.config.correlation.maxRecordsPerKey) {
+    manager.state.counters.capacityDrops += 1;
+    manager.state.counters.skippedEvents += 1;
+    discard?.();
+    return true;
+  }
+  queue.push({ label, emit, observedAtMs, discard });
   return true;
 }
 
@@ -438,17 +595,35 @@ export function deleteSession(state: HookReplayBackendState, session: SessionSta
   state.sessions.delete(session.ownerKey);
   const id = session.explicitSessionId;
   if (id && state.sessionAliases.get(id) === session.ownerKey) state.sessionAliases.delete(id);
-  if (!state.sessions.size) state.runOwners.clear();
+  if (!state.sessions.size && session.rootClosed) {
+    state.runOwners.clear();
+    state.refusedRuns.clear();
+    delete state.runIndexFull;
+  }
 }
 
 /** Insert a correlation record while bounding retained entries per key. */
-export function insertBoundedRecord<T>(map: Map<string, T[]>, key: string, record: T, maxRecordsPerKey: number): void {
+export function insertBoundedRecord<T>(state: HookReplayBackendState, map: Map<string, T[]>, key: string, record: T, maxRecordsPerKey: number, onDrop?: (record: T) => void): void {
+  reserveKey(state, map, key)?.forEach((item) => onDrop?.(item));
   const records = map.get(key) ?? [];
   records.push(record);
   while (records.length > maxRecordsPerKey) {
-    records.shift();
+    state.counters.capacityDrops += 1;
+    const dropped = records.shift();
+    if (dropped !== undefined) onDrop?.(dropped);
   }
   map.set(key, records);
+}
+
+/** Bound distinct keys independently of each queue's record limit. */
+export function reserveKey<T>(state: HookReplayBackendState, map: Map<string, T>, key: string, pinned?: (key: string) => boolean): T | undefined {
+  if (map.has(key) || map.size < 512) return;
+  const oldest = pinned ? [...map.keys()].find(candidate => !pinned(candidate)) : map.keys().next().value;
+  if (oldest === undefined) return;
+  const evicted = map.get(oldest);
+  map.delete(oldest);
+  state.counters.capacityDrops += 1;
+  return evicted;
 }
 
 /** Build a stable tuple key for session alias maps. */
@@ -456,12 +631,81 @@ export function tupleKey(parts: Array<string | undefined>): string {
   return tupleKeyFromCorrelation(parts);
 }
 
+// If a write was already queued, remove the pair. Otherwise a late write
+// could take the next completion, even within a single run.
+export function invalidateTiming(state: HookReplayBackendState, timing: ModelCallRecord, nowMs: number, ttlMs: number): void {
+  if (timing.retired || timing.consumed || timing.outcome !== 'completed') return;
+  const session = state.sessions.get(timing.sessionOwnerKey);
+  if (!session) return;
+  const { runId, provider, model } = timing;
+  const turn = session.replay.turns.get(runId);
+  if (turn?.finalization?.owns(timing)) return;
+  const index = turn?.pending.findIndex(write => write.provider === provider && write.model === model) ?? -1;
+  if (turn && index >= 0) {
+    turn.pending.splice(index, 1);
+    state.counters.skippedEvents += 1;
+    return;
+  }
+  const gaps = (session.timingGaps ??= new Map());
+  const key = modelTimingLlmKey({ sessionId: session.ownerKey, runId, provider, model });
+  const until = nowMs + ttlMs;
+  if (gaps.size < 512 || gaps.has(key)) gaps.set(key, { runId, provider, model, until });
+  else session.incompleteTimingsUntil = Math.max(session.incompleteTimingsUntil ?? 0, until);
+}
+
+// Writes have no call ID. Once the head is lost, no remaining position
+// in that model's FIFO proves a pairing. Keep timings for diagnostics.
+export function dropWriteSequence(
+  state: HookReplayBackendState, session: SessionState, run: string | null, turn: ReplayTurn,
+): void {
+  const first = turn.pending[0];
+  if (!first) return;
+  const { provider, model } = first;
+  const before = turn.pending.length;
+  turn.pending = turn.pending.filter(write => write.provider !== provider || write.model !== model);
+  state.counters.skippedEvents += before - turn.pending.length;
+  turn.fifoIncomplete = true;
+  if (run === null) return;
+  const key = modelTimingLlmKey({ sessionId: session.ownerKey, runId: run, provider, model });
+  for (const timing of state.modelTimingsByLlmKey.get(key) ?? []) {
+    if (!timing.consumed && timing.outcome === 'completed') timing.retired = true;
+  }
+}
+
+export function dropTurn(state: HookReplayBackendState, session: SessionState, key: string | null, until: number): void {
+  const turn = session.replay.turns.get(key);
+  if (!turn) return;
+  const competes = key !== null || turn.pending.length > 0 || turn.fifoIncomplete;
+  while (turn.pending.length) dropWriteSequence(state, session, key, turn);
+  if (turn.deferredAnswer) state.counters.skippedEvents += 1;
+  session.replay.turns.delete(key);
+  if (!competes) return;
+  const expired = (session.expiredTurns ??= new Map<string | null, number>());
+  expired.set(key, until);
+  if (expired.size > 512) {
+    session.turnHistoryIncomplete = true;
+    const oldest = expired.keys().next().value;
+    if (oldest !== undefined) expired.delete(oldest);
+  }
+}
+
 /** Evict stale cross-hook correlation records across all replay maps. */
 export function evictExpiredCorrelationRecords(state: HookReplayBackendState, nowMs: number, ttlMs: number): void {
+  // Turn snapshots hold a second reference to inputs and assistant writes.
+  for (const session of state.sessions.values()) {
+    for (const [key, gap] of session.timingGaps ?? []) {
+      if (gap.until < nowMs) session.timingGaps?.delete(key);
+    }
+    for (const [key, turn] of session.replay.turns) {
+      if (nowMs - turn.observedAtMs <= ttlMs) continue;
+      dropTurn(state, session, key, nowMs + ttlMs);
+    }
+  }
   evictExpiredRecords(state.llmInputs, nowMs, ttlMs);
   evictExpiredPendingLlmOutputs(state.llmOutputsPendingInput, nowMs, ttlMs);
   evictExpiredRecords(state.modelCallsByCallId, nowMs, ttlMs);
-  evictExpiredRecords(state.modelTimingsByLlmKey, nowMs, ttlMs);
+  evictExpiredRecords(state.modelTimingsByLlmKey, nowMs, ttlMs,
+    timing => invalidateTiming(state, timing, nowMs, ttlMs));
 }
 
 /** Open a deferred or new root session scope and flush queued child emissions. */
@@ -518,6 +762,11 @@ export function materializeSessionRoot(manager: SessionManager, session: Session
   const pendingEmits = session.pendingCapturedEmits ?? [];
   delete session.pendingCapturedEmits;
   for (const pending of pendingEmits) {
+    if (nowMicros() / 1000 - pending.observedAtMs > manager.config.correlation.recordTtlMs) {
+      pending.discard?.();
+      manager.state.counters.skippedEvents += 1;
+      continue;
+    }
     manager.emitCapturedUnderSession(pending.label, session, pending.emit);
   }
   session.replay.discardUnsent();

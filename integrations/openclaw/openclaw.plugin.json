@@ -61,6 +61,7 @@
           "llmOutputGraceMs": {
             "type": "integer",
             "minimum": 0,
+            "maximum": 2147483647,
             "default": 250,
             "description": "Milliseconds to wait for a matching llm_input before replaying an llm_output with a placeholder request."
           },

@@ -100,6 +100,11 @@ export function parseConfig(value: unknown): NemoRelayHookBackendConfig {
   const correlation = asRecord(raw.correlation, 'correlation', true);
   rejectUnknownFields(capture, 'capture', ['includePrompts', 'includeResponses', 'stripToolArgs', 'stripToolResults']);
   rejectUnknownFields(correlation, 'correlation', ['llmOutputGraceMs', 'recordTtlMs', 'maxRecordsPerKey']);
+  const grace = optionalNonNegativeInteger(correlation.llmOutputGraceMs, 'correlation.llmOutputGraceMs');
+  // Node clamps larger delays to one millisecond.
+  if (grace !== undefined && grace > 2_147_483_647) {
+    throw new Error('correlation.llmOutputGraceMs exceeds the Node.js timer limit');
+  }
 
   return {
     enabled: optionalBoolean(raw.enabled, 'enabled') ?? DEFAULT_CONFIG.enabled,
@@ -118,9 +123,7 @@ export function parseConfig(value: unknown): NemoRelayHookBackendConfig {
         DEFAULT_CONFIG.capture.stripToolResults,
     },
     correlation: {
-      llmOutputGraceMs:
-        optionalNonNegativeInteger(correlation.llmOutputGraceMs, 'correlation.llmOutputGraceMs') ??
-        DEFAULT_CONFIG.correlation.llmOutputGraceMs,
+      llmOutputGraceMs: grace ?? DEFAULT_CONFIG.correlation.llmOutputGraceMs,
       recordTtlMs:
         optionalNonNegativeInteger(correlation.recordTtlMs, 'correlation.recordTtlMs') ??
         DEFAULT_CONFIG.correlation.recordTtlMs,
