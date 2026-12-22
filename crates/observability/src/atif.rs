@@ -3321,8 +3321,40 @@ impl StepConversionState {
             .map(ToOwned::to_owned)
             .or_else(|| self.tool_scope_call_ids.get(&event.uuid()).cloned())
             .or_else(|| lookups.tool_call_ids.get(&event.uuid()).cloned())
-            .or_else(|| self.current_step_tool_call_id_by_name(event.name()))
+            .or_else(|| self.match_tool_start_by_name(event))
             .or_else(|| self.synthetic_tool_call_id_for_start(event))
+    }
+
+    fn match_tool_start_by_name(&self, event: &EventView<'_>) -> Option<String> {
+        let id = self.current_step_tool_call_id_by_name(event.name())?;
+        // A raw Chat custom call carries literal text. A shared name alone
+        // cannot identify an execution with different input.
+        let calls = self
+            .current_agent
+            .llm_response
+            .as_ref()
+            .and_then(tool_call_array);
+        let custom_input = calls.into_iter().flatten().find_map(|call| {
+            let body = call.get("custom")?;
+            if call.get("type")?.as_str()? != "custom"
+                || body.get("name")?.as_str()? != event.name()
+                || tool_call_id_for_origin(call.as_object()?, ToolCallOrigin::Generic)
+                    .is_some_and(|raw_id| raw_id != id)
+            {
+                return None;
+            }
+            body.get("input")?.as_str()
+        });
+        if let Some(input) = custom_input {
+            let actual = match event.data()? {
+                Json::Object(args) if args.len() == 1 => args.get("input")?,
+                data => data,
+            };
+            if actual != input {
+                return None;
+            }
+        }
+        Some(id)
     }
 
     #[doc(hidden)]

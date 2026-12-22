@@ -620,6 +620,22 @@ fn overlay_openai_chat_tool_calls(
         return;
     };
 
+    // Match the decoder's order before pairing edits. A skipped call must
+    // never receive the identity or arguments of a later call.
+    raw_calls.retain(|call| {
+        if let Some(function) = call.get("function").filter(|value| !value.is_null()) {
+            return function.get("name").is_some_and(Json::is_string);
+        }
+        call.get("type").and_then(Json::as_str) == Some("custom")
+            && call
+                .get("custom")
+                .and_then(crate::openai_chat::custom_tool_fields)
+                .is_some()
+    });
+    if raw_calls.len() < tool_calls.len() {
+        message.remove("tool_calls");
+        return;
+    }
     raw_calls.truncate(tool_calls.len());
 
     for (raw_call, sanitized_call) in raw_calls.iter_mut().zip(tool_calls.iter()) {
@@ -628,9 +644,7 @@ fn overlay_openai_chat_tool_calls(
             return;
         };
         set_optional_string_field(raw_call, "id", Some(sanitized_call.id.as_str()));
-        if raw_call.get("type").and_then(Json::as_str) == Some("custom")
-            && raw_call.get("function").is_none_or(Json::is_null)
-        {
+        if raw_call.get("function").is_none_or(Json::is_null) {
             let (Some(custom), Some(input)) = (
                 raw_call.get_mut("custom").and_then(Json::as_object_mut),
                 sanitized_call.arguments.as_str(),
@@ -638,13 +652,6 @@ fn overlay_openai_chat_tool_calls(
                 message.remove("tool_calls");
                 return;
             };
-            // A partial call skipped by the decoder cannot own the next edit.
-            if !custom.get("name").is_some_and(Json::is_string)
-                || !custom.get("input").is_some_and(Json::is_string)
-            {
-                message.remove("tool_calls");
-                return;
-            }
             set_optional_string_field(custom, "name", Some(&sanitized_call.name));
             set_optional_string_field(custom, "input", Some(input));
             continue;

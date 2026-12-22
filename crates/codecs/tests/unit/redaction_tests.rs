@@ -453,6 +453,67 @@ fn chat_custom_tool_input_edits_preserve_neighboring_function_calls() {
 }
 
 #[test]
+fn chat_tool_edits_skip_partial_calls_before_matching_provider_entries() {
+    let codec = crate::resolve::response_codec(ProviderSurface::OpenAIChat);
+    let function =
+        json!({"id":"f","type":"function","function":{"name":"lookup","arguments":"{}"}});
+    let custom = json!({"id":"c","type":"custom","custom":{"name":"exec","input":"private"}});
+    for (raw, replacement, expected) in [
+        (
+            json!([{"id":"partial","function":{"arguments":"{}"}}, custom]),
+            json!("approved"),
+            json!([{"id":"c","type":"custom","custom":{"name":"exec","input":"approved"}}]),
+        ),
+        (
+            json!([function, {"type":"custom","custom":{"name":"incomplete"}}, custom]),
+            json!({"safe":true}),
+            json!([{"id":"f","type":"function","function":{"name":"lookup","arguments":r#"{"safe":true}"#}}, custom]),
+        ),
+    ] {
+        let original = json!({"choices":[{"message":{"tool_calls":raw}}]});
+        let baseline = serde_json::to_value(codec.decode_response(&original).unwrap()).unwrap();
+        let mut sanitized = baseline.clone();
+        sanitized["tool_calls"][0]["arguments"] = replacement;
+        let result = codec
+            .redaction()
+            .unwrap()
+            .edit_response(
+                &original,
+                NormalizedEdits {
+                    baseline: &baseline,
+                    sanitized: &sanitized,
+                    require_complete_output: true,
+                },
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(result["choices"][0]["message"]["tool_calls"], expected);
+    }
+}
+
+#[test]
+fn chat_projection_does_not_tag_custom_calls_as_functions() {
+    let codec = crate::resolve::response_codec(ProviderSurface::OpenAIChat);
+    let raw = json!({"choices":[{"message":{"tool_calls":[
+        {"id":"c","type":"custom","custom":{"name":"exec","input":"private"}}
+    ]}}]});
+    let mut sanitized = codec.decode_response(&raw).unwrap();
+    sanitized.tool_calls.as_mut().unwrap()[0].arguments = json!({});
+    let projected = codec
+        .redaction()
+        .unwrap()
+        .project_response(&sanitized)
+        .unwrap()
+        .unwrap();
+    let call = &projected["choices"][0]["message"]["tool_calls"][0];
+    assert_ne!(call["type"], "function");
+    assert_eq!(
+        codec.decode_response(&projected).unwrap().tool_calls,
+        sanitized.tool_calls
+    );
+}
+
+#[test]
 fn metadata_only_edits_preserve_provider_blocks_exactly() {
     for (surface, original) in [
         (
