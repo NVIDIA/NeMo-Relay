@@ -1461,27 +1461,56 @@ fn endpoint_validation_helpers_cover_header_retry_and_collision_edges() {
 #[test]
 fn ndjson_upload_close_timeout_acknowledges_close() {
     enable_operational_logs();
-    let request = tokio::runtime::Runtime::new().unwrap().block_on(async {
-        let request: tokio::task::JoinHandle<reqwest::Result<reqwest::Response>> =
-            tokio::spawn(async {
-                tokio::time::sleep(std::time::Duration::from_secs(5)).await;
-                unreachable!("timeout should finish before this task completes")
-            });
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    for (written, expected_drops) in [(0, 2), (1, 1), (2, 0)] {
         let (diagnostics, recorder) = test_endpoint_diagnostics(AtofEndpointTransport::Ndjson);
+        let service = canonical_endpoint_diagnostics(&diagnostics);
         let (done_tx, done_rx) = std::sync::mpsc::channel();
-        finish_ndjson_upload(
-            0,
-            request,
-            std::time::Duration::from_millis(1),
-            done_tx.into(),
+        let reported = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        runtime.block_on(async {
+            let request = tokio::spawn(std::future::pending());
+            let task = request.abort_handle();
+            finish_ndjson_upload(
+                0,
+                request,
+                Duration::from_millis(1),
+                ControlAck {
+                    sender: done_tx,
+                    reported: Some(Arc::clone(&reported)),
+                },
+                &diagnostics,
+                2,
+                &AtomicU64::new(written),
+            )
+            .await;
+            assert!(task.is_finished());
+        });
+        done_rx.recv_timeout(Duration::from_secs(1)).unwrap();
+        // The caller can also time out waiting for the same close.
+        record_control_failure(
             &diagnostics,
-            2,
-            &std::sync::atomic::AtomicU64::new(0),
-        )
-        .await;
-        done_rx
-            .recv_timeout(std::time::Duration::from_secs(1))
+            Some(&reported),
+            Operation::Close,
+            Unacknowledged::Timeout,
+        );
+        let snapshot = service
+            .snapshot(&Default::default())
+            .unwrap()
+            .to_snapshot()
             .unwrap();
+        assert_eq!(snapshot.events.len(), 1 + usize::from(expected_drops > 0));
+        let close = snapshot
+            .events
+            .iter()
+            .find(|event| event.code() == "exporter_delivery.close_failed")
+            .unwrap();
+        assert_eq!(close.count.get(), 1);
+        assert_eq!(close.classification.failure_class(), Some("timeout"));
+        let dropped = snapshot
+            .events
+            .iter()
+            .find(|event| event.code() == "exporter_delivery.events_dropped");
+        assert_eq!(dropped.map_or(0, |event| event.count.get()), expected_drops);
         assert_eq!(
             diagnostic_count(&recorder, "atof.stream_delivery_failed"),
             0
@@ -1490,9 +1519,7 @@ fn ndjson_upload_close_timeout_acknowledges_close() {
             diagnostic_message(&recorder, "atof.stream_close_failed"),
             "ATOF ndjson stream to http://127.0.0.1:0 did not finish its upload within 1 ms"
         );
-        true
-    });
-    assert!(request);
+    }
 }
 
 #[test]

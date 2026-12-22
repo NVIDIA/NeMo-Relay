@@ -23,7 +23,7 @@ use std::sync::{Arc, Mutex, mpsc as std_mpsc};
 use std::time::Duration;
 
 use chrono::Utc;
-use futures_util::{FutureExt, SinkExt, future::FusedFuture, stream};
+use futures_util::{SinkExt, stream};
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -1731,8 +1731,8 @@ pub(crate) async fn run_ndjson_endpoint(
             .body(body)
             .send()
             .await
-    })
-    .fuse();
+    });
+    let mut upload_finished = false;
     let close_timeout = Duration::from_millis(endpoint.config.timeout_millis);
     let mut queued: u64 = 0;
 
@@ -1744,7 +1744,7 @@ pub(crate) async fn run_ndjson_endpoint(
                 };
                 match message {
                     EndpointMessage::Event(raw_json) => {
-                        if upload.is_terminated() {
+                        if upload_finished {
                             reject_ndjson_event(index, "upload_ended", diagnostics);
                         } else if send_ndjson_event(
                             index,
@@ -1756,7 +1756,7 @@ pub(crate) async fn run_ndjson_endpoint(
                         }
                     }
                     EndpointMessage::Flush(done) => {
-                        if upload.is_terminated() {
+                        if upload_finished {
                             reject_ndjson_flush(index, "upload_ended", diagnostics, &done);
                             let _ = done.send(());
                         } else {
@@ -1765,7 +1765,7 @@ pub(crate) async fn run_ndjson_endpoint(
                     }
                     EndpointMessage::Close(done) => {
                         drop(body_tx);
-                        if upload.is_terminated() {
+                        if upload_finished {
                             let _ = done.send(());
                         } else {
                             finish_ndjson_upload(
@@ -1783,7 +1783,8 @@ pub(crate) async fn run_ndjson_endpoint(
                     }
                 }
             }
-            outcome = &mut upload, if !upload.is_terminated() => {
+            outcome = &mut upload, if !upload_finished => {
+                upload_finished = true;
                 report_ndjson_upload(index, outcome, diagnostics, queued, &written);
             }
         }
@@ -1926,16 +1927,27 @@ pub(crate) type NdjsonUploadOutcome =
 
 pub(crate) async fn finish_ndjson_upload(
     index: usize,
-    upload: impl std::future::Future<Output = NdjsonUploadOutcome>,
+    mut upload: tokio::task::JoinHandle<reqwest::Result<reqwest::Response>>,
     close_timeout: Duration,
     done: ControlAck,
     diagnostics: &EndpointDiagnostics,
     queued: u64,
     written: &AtomicU64,
 ) {
-    match tokio::time::timeout(close_timeout, upload).await {
+    match tokio::time::timeout(close_timeout, &mut upload).await {
         Ok(outcome) => report_ndjson_upload(index, outcome, diagnostics, queued, written),
         Err(_) => {
+            // Dropping the handle would detach the upload. Stop it before counting
+            // events the HTTP client never consumed.
+            upload.abort();
+            let _ = upload.await;
+            let unwritten = queued.saturating_sub(written.load(Ordering::Relaxed));
+            diagnostics.recorder.record_delivery(
+                Operation::DropEvents,
+                FailureClass::Timeout,
+                "ATOF events left unread when the NDJSON upload timed out",
+                unwritten,
+            );
             record_control_failure(
                 diagnostics,
                 done.reported.as_deref(),
