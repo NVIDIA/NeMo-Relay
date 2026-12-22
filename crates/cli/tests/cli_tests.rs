@@ -5627,6 +5627,108 @@ fn enable_untrusted_user_plugin(home: &Path, plugin_id: &str) {
     clear_fixture_plugin_approval(home);
 }
 
+#[cfg(all(unix, feature = "__test-cli-port-override"))]
+#[test]
+fn cli_gateway_uses_configured_path_for_verified_workers() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let temp = tempfile::tempdir().unwrap();
+    let plugin_dir = temp.path().join("plugin");
+    let worker = plugin_dir.join("worker.sh");
+    let inherited = temp.path().join("inherited");
+    let configured = temp.path().join("configured tools");
+    let marker = temp.path().join("helper-used");
+    let script = br#"#!/bin/sh
+relay-worker-path-test-helper > "$RELAY_PATH_TEST_MARKER.tmp"
+/bin/mv "$RELAY_PATH_TEST_MARKER.tmp" "$RELAY_PATH_TEST_MARKER"
+"#;
+    for directory in [&plugin_dir, &inherited, &configured] {
+        std::fs::create_dir(directory).unwrap();
+    }
+    std::fs::write(&worker, script).unwrap();
+    std::fs::set_permissions(&worker, std::fs::Permissions::from_mode(0o700)).unwrap();
+    for (directory, label) in [(&inherited, "inherited"), (&configured, "configured")] {
+        let helper = directory.join("relay-worker-path-test-helper");
+        std::fs::write(&helper, format!("#!/bin/sh\nprintf '%s' '{label}'\n")).unwrap();
+        std::fs::set_permissions(helper, std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    let digest = Sha256::digest(script)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    let digest = format!("sha256:{digest}");
+    std::fs::write(
+        plugin_dir.join("relay-plugin.toml"),
+        format!(
+            r#"manifest_version = 1
+[plugin]
+id = "fixture.worker_path"
+kind = "worker"
+[compat]
+relay = ">=1.1.0,<2.0"
+worker_protocol = "nvidia.nemo.relay.worker.v1"
+[defaults]
+enabled = false
+[capabilities]
+items = ["plugin_worker"]
+[source]
+artifact = "worker.sh"
+[integrity]
+sha256 = "{digest}"
+[load]
+runtime = "command"
+entrypoint = "worker.sh"
+forward_env = ["PATH", "RELAY_PATH_TEST_MARKER"]
+"#
+        ),
+    )
+    .unwrap();
+    let config = temp.path().join("config.toml");
+    std::fs::write(&config, "").unwrap();
+    std::fs::write(
+        temp.path().join("plugins.toml"),
+        format!(
+            r#"version = 1
+[plugins.policy.overrides."fixture.worker_path"]
+attestation = "integrity_only"
+artifact_sha256 = "{digest}"
+worker_path = [{}, {}]
+[[plugins.dynamic]]
+manifest = "plugin/relay-plugin.toml"
+"#,
+            toml_basic_string(temp.path().join("missing").to_str().unwrap()),
+            toml_basic_string(configured.to_str().unwrap())
+        ),
+    )
+    .unwrap();
+    let command = || {
+        let mut command = Command::new(gateway_bin());
+        command
+            .env_clear()
+            .current_dir(temp.path())
+            .arg("--config")
+            .arg(&config)
+            .env("HOME", temp.path())
+            .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+            .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1");
+        command
+    };
+    let enable = command()
+        .args(["plugins", "enable", "fixture.worker_path"])
+        .output()
+        .unwrap();
+    assert!(enable.status.success(), "{enable:?}");
+
+    let _gateway = spawn_until_marker(
+        command()
+            .args(["--bind", "127.0.0.1:0", "gateway", "start"])
+            .env("PATH", &inherited)
+            .env("RELAY_PATH_TEST_MARKER", &marker),
+        &marker,
+    );
+    assert_eq!(std::fs::read_to_string(&marker).unwrap(), "configured");
+}
+
 #[test]
 fn cli_gateway_reports_a_required_plugin_startup_failure_beside_its_ready_file() {
     let _implicit_config = ImplicitConfigEnvScope::without_test_hook();

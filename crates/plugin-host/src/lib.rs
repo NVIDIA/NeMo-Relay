@@ -73,8 +73,9 @@ mod builtins;
 pub use builtins::initialize_runtime;
 mod initialization;
 pub use initialization::{
-    WorkerSnapshotVerifier, initialize_exact, initialize_with_verified_specs,
-    initialize_with_worker_snapshot_verifiers,
+    VerifiedWorkerSnapshot, WorkerSnapshotVerifier, initialize_exact,
+    initialize_with_verified_specs, initialize_with_worker_snapshot_verifiers,
+    initialize_with_worker_snapshots,
 };
 pub mod composition;
 pub mod dynamic;

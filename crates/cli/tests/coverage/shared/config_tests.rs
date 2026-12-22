@@ -3669,6 +3669,29 @@ fn persistent_fingerprint_tracks_active_dynamic_plugin_and_file_identity() {
         "enable/disable or tombstone must conflict"
     );
 
+    let policy_file = temp.path().join("worker-path.toml");
+    let path = if cfg!(windows) {
+        "C:/relay/bin"
+    } else {
+        "/relay/bin"
+    };
+    std::fs::write(
+        &policy_file,
+        format!("[plugins.policy.defaults]\nworker_path = [{path:?}]\n"),
+    )
+    .unwrap();
+    let mut path_changed = resolved.clone();
+    apply_plugin_toml_config(
+        &mut path_changed,
+        load_plugin_toml_config_from_paths([policy_file]).unwrap(),
+    );
+    let path_changed =
+        persistent_bootstrap_fingerprint(&path_changed, std::slice::from_ref(&active)).unwrap();
+    assert_ne!(
+        enabled, path_changed,
+        "changing the worker search path must refresh the gateway"
+    );
+
     std::fs::write(plugin_dir.join("plugin.py"), b"changed artifact").unwrap();
     let artifact_changed =
         persistent_bootstrap_fingerprint(&resolved, std::slice::from_ref(&active)).unwrap();

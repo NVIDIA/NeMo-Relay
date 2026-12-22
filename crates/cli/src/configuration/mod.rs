@@ -55,7 +55,7 @@ use crate::plugins::lifecycle::{
     ActiveDynamicPluginComponent, active_dynamic_plugin_components_for_identity,
     dynamic_plugin_runtime_closure_digest, enforce_required_dynamic_plugin_startup,
 };
-use crate::plugins::policy::DynamicPluginHostPolicy;
+use crate::plugins::policy::{DynamicPluginHostPolicy, WorkerPathPolicy};
 use crate::process::RunOverrides;
 use crate::server::GatewayOverrides;
 
@@ -515,7 +515,7 @@ fn persistent_bootstrap_fingerprint_until(
     let idle_timeout_secs = crate::bootstrap::plugin_idle_timeout()
         .map_err(CliError::Config)?
         .as_secs();
-    let document = serde_json::json!({
+    let mut document = serde_json::json!({
         "bootstrap_protocol": crate::bootstrap::BOOTSTRAP_PROTOCOL_VERSION,
         "relay_version": env!("CARGO_PKG_VERSION"),
         "openai_base_url": gateway.openai_base_url,
@@ -540,6 +540,9 @@ fn persistent_bootstrap_fingerprint_until(
         "dynamic_plugins": dynamic_plugins,
         "dynamic_plugin_policy": format!("{:?}", resolved.dynamic_plugin_policy),
     });
+    if resolved.worker_paths != WorkerPathPolicy::default() {
+        document["worker_path_policy"] = serde_json::json!(format!("{:?}", resolved.worker_paths));
+    }
     let key = BootstrapChallengeKey::load_until(deadline)?;
     let mut digest = hmac::Context::with_key(&key.0);
     digest.update(
@@ -2296,6 +2299,7 @@ struct PluginTomlConfig {
     value: Option<Value>,
     dynamic_plugins: Vec<ResolvedDynamicPluginConfig>,
     dynamic_plugin_policy: DynamicPluginHostPolicy,
+    worker_paths: WorkerPathPolicy,
     contributing_sources: Vec<PathBuf>,
 }
 
@@ -2357,6 +2361,7 @@ where
     let paths = deduplicate_plugin_config_paths(paths);
     let mut dynamic_plugins = Vec::new();
     let mut dynamic_plugin_policy = DynamicPluginHostPolicy::default();
+    let mut worker_paths = WorkerPathPolicy::default();
     let mut dynamic_plugin_indices = HashMap::new();
     let mut contributing_sources = Vec::new();
     let mut runtime_documents = Vec::new();
@@ -2377,6 +2382,7 @@ where
         let resolved_plugins = resolve_dynamic_plugin_refs(path, &mut parsed)?;
         if !resolved_plugins.dynamic_plugins.is_empty()
             || resolved_plugins.dynamic_plugin_policy != DynamicPluginHostPolicy::default()
+            || resolved_plugins.worker_paths != WorkerPathPolicy::default()
         {
             contributing_sources.push(path.clone());
         }
@@ -2391,6 +2397,7 @@ where
             }
         }
         dynamic_plugin_policy.merge_from(resolved_plugins.dynamic_plugin_policy);
+        worker_paths.merge_from(resolved_plugins.worker_paths);
         runtime_documents.push((
             path.clone(),
             serde_json::to_value(remove_dynamic_plugin_sections(parsed))
@@ -2413,15 +2420,18 @@ where
                 value: plugin_toml_runtime_value(value),
                 dynamic_plugins,
                 dynamic_plugin_policy,
+                worker_paths,
                 contributing_sources,
             }))
         }
         None => Ok((!dynamic_plugins.is_empty()
-            || dynamic_plugin_policy != DynamicPluginHostPolicy::default())
+            || dynamic_plugin_policy != DynamicPluginHostPolicy::default()
+            || worker_paths != WorkerPathPolicy::default())
         .then_some(PluginTomlConfig {
             value: None,
             dynamic_plugins,
             dynamic_plugin_policy,
+            worker_paths,
             contributing_sources,
         })),
     }
@@ -2436,11 +2446,13 @@ fn apply_plugin_toml_config(resolved: &mut ResolvedConfig, plugin_toml: Option<P
     }
     resolved.dynamic_plugins = plugin_toml.dynamic_plugins;
     resolved.dynamic_plugin_policy = plugin_toml.dynamic_plugin_policy;
+    resolved.worker_paths = plugin_toml.worker_paths;
 }
 
 struct ResolvedDynamicPluginRefs {
     dynamic_plugins: Vec<ResolvedDynamicPluginConfig>,
     dynamic_plugin_policy: DynamicPluginHostPolicy,
+    worker_paths: WorkerPathPolicy,
 }
 
 fn resolve_dynamic_plugin_refs(
@@ -2451,6 +2463,7 @@ fn resolve_dynamic_plugin_refs(
         return Ok(ResolvedDynamicPluginRefs {
             dynamic_plugins: Vec::new(),
             dynamic_plugin_policy: DynamicPluginHostPolicy::default(),
+            worker_paths: WorkerPathPolicy::default(),
         });
     };
 
@@ -2459,6 +2472,7 @@ fn resolve_dynamic_plugin_refs(
         return Ok(ResolvedDynamicPluginRefs {
             dynamic_plugins: Vec::new(),
             dynamic_plugin_policy: DynamicPluginHostPolicy::default(),
+            worker_paths: WorkerPathPolicy::default(),
         });
     };
 
@@ -2506,9 +2520,14 @@ fn resolve_dynamic_plugin_refs(
             source: source.to_path_buf(),
         });
     }
+    let (dynamic_plugin_policy, worker_paths) = plugins
+        .policy
+        .map(|p| p.into_policies())
+        .unwrap_or_default();
     Ok(ResolvedDynamicPluginRefs {
         dynamic_plugins: resolved,
-        dynamic_plugin_policy: plugins.policy.map(Into::into).unwrap_or_default(),
+        dynamic_plugin_policy,
+        worker_paths,
     })
 }
 

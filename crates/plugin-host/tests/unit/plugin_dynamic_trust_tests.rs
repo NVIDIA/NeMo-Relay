@@ -239,7 +239,11 @@ fn pinned_python_worker_checks_the_source_module_named_by_its_entrypoint() {
     assert!(accepted.is_satisfied());
 
     let manifest_ref = manifest_ref.to_str().unwrap();
-    let mut trust = DynamicPluginLoadTrust { manifest, policy };
+    let mut trust = DynamicPluginLoadTrust {
+        manifest,
+        policy,
+        worker_path: None,
+    };
     let mut skipped = Vec::new();
     let error = trust
         .artifact_for_load(manifest_ref, None, &mut skipped)
@@ -326,6 +330,7 @@ fn signed_python_worker_retains_and_rechecks_only_the_verified_copy() {
     )
     .unwrap();
     let trust = DynamicPluginLoadTrust {
+        worker_path: None,
         manifest,
         policy: policy(
             true,
@@ -530,6 +535,7 @@ fn load_trust_retains_verified_metadata_and_rechecks_artifact_and_signature() {
     let manifest_ref = manifest_path.to_str().unwrap();
     std::fs::write(&manifest_path, toml::to_string(&original).unwrap()).unwrap();
     let context = DynamicPluginLoadTrust {
+        worker_path: None,
         manifest: original.clone(),
         policy: policy(
             true,

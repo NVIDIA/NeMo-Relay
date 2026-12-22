@@ -15,7 +15,7 @@ use super::{
     DynamicPluginCheckState, DynamicPluginFailure, DynamicPluginHostPolicy, DynamicPluginKind,
     DynamicPluginManifest, DynamicPluginRecord, DynamicPluginStartupClass,
     DynamicPluginValidationStatus, EvaluatedDynamicPluginHostPolicy, FileDynamicPluginHostPolicy,
-    evaluate_dynamic_plugin_host_policy, validate_dynamic_plugin_config_schema,
+    WorkerPathPolicy, evaluate_dynamic_plugin_host_policy, validate_dynamic_plugin_config_schema,
 };
 use crate::{
     PluginConfig, PluginError, Result, plugin_config_paths, resolve_plugin_config_documents,
@@ -433,7 +433,7 @@ impl PreparedPluginHostConfig {
             diagnostic_context,
         )?;
         diagnostics.extend(resolved.diagnostics.iter().cloned());
-        let (mut policy, declarations) = resolve_dynamic_plugin_declarations(files)?;
+        let (mut policy, worker_paths, declarations) = resolve_dynamic_plugin_declarations(files)?;
         let mut active = Vec::new();
         let mut native_artifacts = Vec::new();
         let mut load_trust = HashMap::new();
@@ -526,6 +526,7 @@ impl PreparedPluginHostConfig {
                     DynamicPluginLoadTrust {
                         manifest: manifest.clone(),
                         policy: evaluated_policy,
+                        worker_path: worker_paths.for_manifest(&manifest).map(<[String]>::to_vec),
                     },
                 );
                 active.push(super::VerifiedDynamicPluginSpec {
@@ -555,15 +556,19 @@ fn resolve_dynamic_plugin_declarations(
     files: Vec<PluginFileDocument>,
 ) -> Result<(
     DynamicPluginHostPolicy,
+    WorkerPathPolicy,
     Vec<ResolvedDynamicPluginDeclaration>,
 )> {
     let mut policy = DynamicPluginHostPolicy::default();
+    let mut worker_paths = WorkerPathPolicy::default();
     let mut declarations = Vec::new();
     let mut declaration_indices = HashMap::new();
 
     for PluginFileDocument { source, file, .. } in files {
         if let Some(file_policy) = file.plugins.policy {
-            policy.merge_from(file_policy.into());
+            let (trust_layer, path_layer) = file_policy.into_policies();
+            policy.merge_from(trust_layer);
+            worker_paths.merge_from(path_layer);
         }
         let mut seen_ids = HashSet::new();
         for declared in file.plugins.dynamic {
@@ -593,7 +598,7 @@ fn resolve_dynamic_plugin_declarations(
             }
         }
     }
-    Ok((policy, declarations))
+    Ok((policy, worker_paths, declarations))
 }
 
 pub(crate) fn sanitized_plugin_config(config: &PluginConfig) -> Json {

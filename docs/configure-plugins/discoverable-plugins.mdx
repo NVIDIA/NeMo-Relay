@@ -377,6 +377,30 @@ attestation = "signature_required"
 trusted_public_keys = ["ed25519:YPaSUvA6dPPrkDurLLIkzje1MtuXSkxUUSGqYpRgEmw="]
 ```
 
+### Set the Search Path for Plugin Workers
+
+If a worker runs helper programs by name, its search path normally comes from
+the process that started it. Set `worker_path` in `plugins.toml` to give
+workers the same `PATH` each time Relay starts them.
+
+```toml
+[plugins.policy.defaults]
+worker_path = ["/usr/local/bin", "/usr/bin", "/bin"]
+
+[plugins.policy.overrides."example.vendor.plugin"]
+worker_path = ["/opt/vendor/bin", "/usr/bin", "/bin"]
+```
+
+List absolute directories in search order. An entry cannot contain the `PATH`
+separator (`:` on Unix, `;` on Windows). On Windows, use TOML paths such as
+`'C:\Tools\bin'` inside the list.
+
+A matching rule can replace the default list, and a per-plugin override can
+replace both. The chosen list replaces the worker's inherited `PATH`, even if
+its manifest forwards `PATH`. Without a list, the worker inherits `PATH` as
+usual. Restart the gateway, daemon worker, or application running the plugin
+for changes to take effect.
+
 ### Choose Attestation and Startup Settings
 
 The gateway defaults to `startup = "required"` and
@@ -397,9 +421,9 @@ For a native plugin, it checks that `load.library` matches the verified digest.
 Use `[[plugins.policy.rules]]` to apply an effect by `match_kind` or
 `match_plugin_id`, and `[plugins.policy.overrides."plugin.id"]` for one
 specific plugin. Rules and overrides can set `allowed`, `startup`,
-`attestation`, `artifact_sha256`, and `trusted_public_keys`. If a later rule
-or override sets `attestation`, Relay uses the digest from that setting.
-Include `artifact_sha256` in that rule or override to keep the digest check
+`attestation`, `artifact_sha256`, `trusted_public_keys`, and `worker_path`.
+If a later rule or override sets `attestation`, Relay uses the digest from that
+setting. Include `artifact_sha256` in that rule or override to keep the digest check
 against your saved approval. When you set an artifact digest in the policy,
 Relay still requires signatures for bundled native libraries that the artifact
 links to.

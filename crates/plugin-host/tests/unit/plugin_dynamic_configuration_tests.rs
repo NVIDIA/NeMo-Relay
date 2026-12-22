@@ -459,7 +459,7 @@ entrypoint = "system-worker"
         },
     ];
 
-    let (_, declarations) = resolve_dynamic_plugin_declarations(files).unwrap();
+    let (_, _, declarations) = resolve_dynamic_plugin_declarations(files).unwrap();
 
     assert_eq!(declarations.len(), 1);
     assert_eq!(declarations[0].source, system_source);
