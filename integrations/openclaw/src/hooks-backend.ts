@@ -21,7 +21,6 @@ import {
   replayAgentEndMessages,
   replayPendingLlmOutputsForSession,
 } from './hook-replay/llm.js';
-import { ExecutionPolicy } from './execution-policy.js';
 import { replayAfterToolCall } from './hook-replay/tool.js';
 import {
   acceptsReplay,
@@ -49,7 +48,6 @@ import type {
   PluginHookBeforeAgentFinalizeEvent,
   PluginHookBeforeMessageWriteContext,
   PluginHookBeforeMessageWriteEvent,
-  PluginHookBeforeToolCallEvent,
   PluginHookGatewayContext,
   PluginHookGatewayStartEvent,
   PluginHookLlmInputEvent,
@@ -190,7 +188,8 @@ export class HookReplayBackend {
     replayAfterToolCall(this.sessionManager(), event, ctx);
   }
 
-  private trackedStack(input: SessionLookupInput) {
+  /** Look up an existing scope without creating a session for a policy hook. */
+  trackedStack(input: SessionLookupInput) {
     const owner = resolveSessionOwnerKey(this.stateValue, input);
     const session = owner === undefined ? undefined : this.stateValue.sessions.get(owner);
     // A fresh stack is safe only for an untracked request. Conflicting
@@ -200,19 +199,12 @@ export class HookReplayBackend {
           this.stateValue.sessionAliases.has(input.sessionKey))) {
       throw new Error('NeMo Relay session ownership is ambiguous');
     }
-    if (session?.rootHandle && !acceptsReplay(session)) throw new Error('NeMo Relay session cleanup is incomplete');
+    // A failed pop still owns a native scope. An isolated check would
+    // silently omit its local rules, so let the policy hook deny dispatch.
+    if (session?.rootHandle && !acceptsReplay(session)) {
+      throw new Error('NeMo Relay session cleanup is incomplete');
+    }
     return session?.closePromise || session?.rootClosed ? undefined : session?.stack;
-  }
-
-  /** Check the outgoing payload without creating telemetry for policy-only calls. */
-  async onBeforeModelRequest(payload: unknown, ctx: PluginHookAgentContext): Promise<() => void> {
-    return new ExecutionPolicy(this.nf).model(payload, this.trackedStack(ctx));
-  }
-
-  /** Run conditional-execution guardrails before OpenClaw invokes a tool. */
-  async onBeforeToolCall(event: PluginHookBeforeToolCallEvent, ctx: PluginHookToolContext): Promise<void> {
-    const stack = this.trackedStack({ ...ctx, runId: event.runId ?? ctx.runId });
-    await new ExecutionPolicy(this.nf).tool(event, stack);
   }
 
   /** Capture assistant message writes that may contain the clearest provider output. */

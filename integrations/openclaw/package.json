@@ -22,6 +22,7 @@
     "src/config.ts",
     "src/execution-policy.ts",
     "src/health.ts",
+    "examples/deny-canary.mjs",
     "src/hook-replay/attempt.ts",
     "src/hook-replay/correlation.ts",
     "src/hook-replay/llm.ts",

@@ -143,11 +143,6 @@ access, and place the OpenClaw plugin configuration under
             "includeResponses": true,
             "stripToolArgs": true,
             "stripToolResults": true
-          },
-          "correlation": {
-            "llmOutputGraceMs": 250,
-            "recordTtlMs": 600000,
-            "maxRecordsPerKey": 32
           }
         }
       }
@@ -193,9 +188,6 @@ do not use, or set their `enabled` fields to `false`.
   correlation key. Before upgrading, check that `llmOutputGraceMs` is at most
   2,147,483,647 ms (the Node.js timer limit). Larger values prevent the entire
   plugin from registering, including any configured tool checks.
-
-Active checks require JSON-compatible input. Relay blocks calls with custom
-`toJSON` functions or inputs that change during a check.
 
 Restart the gateway after changing plugin configuration:
 
@@ -276,6 +268,11 @@ If startup fails, restore the binding or correct the plugin configuration,
 restart the gateway and verify a harmless tool call. Retrying the tool alone
 does not restart Relay. Blocked calls are never queued for later execution.
 
+Active tool and model checks require JSON-compatible inputs. Relay omits
+undefined object fields and blocks unsupported values such as circular
+references, custom `toJSON` functions, big integers and nonfinite numbers.
+If the input changes while a check is pending, Relay blocks the call.
+
 Check `toolChecks.ready` and run a harmless tool. Confirm that `toolChecks.checks`
 increases. Inspect `toolChecks.blocked` for denials and unavailable checks.
 The `outputs` fields (`atof`, `atif`, `otel`, and `openInference`) reflect the
@@ -330,6 +327,53 @@ not filter the guardrail input. The hook leaves the payload unchanged.
 Relay can publish guardrail rejection reasons and errors to subscribers before
 the hook returns a generic denial. Use fixed, non-sensitive messages in all
 guardrails. Never include request data in errors, logs or rejection reasons.
+
+### Verify a real denial
+
+In an isolated test gateway, use the packaged `examples/deny-canary.mjs`
+to register a Relay component. Add this entry to
+`plugins.entries["nemo-relay"].config.plugins.components` alongside your
+existing components and enable the model grants above.
+
+```json
+{ "kind": "deny_canary", "enabled": true, "config": {} }
+```
+
+OpenClaw stages extensions before loading them. Keep the registration and
+the plugin in one extension so they share the same native policy registry.
+Create a test extension in a fresh directory with the published 1.1 packages.
+
+```bash
+extension="$(mktemp -d)"
+cd "$extension"
+echo '{"name":"nemo-relay-canary","type":"module","openclaw":{"extensions":["./index.mjs"]}}' > package.json
+npm install --save-exact nemo-relay-openclaw@1.1.0 nemo-relay-node@1.1.0
+cp node_modules/nemo-relay-openclaw/examples/deny-canary.mjs index.mjs
+cp node_modules/nemo-relay-openclaw/openclaw.plugin.json .
+pwd
+```
+
+Set `plugins.load.paths` to an array containing the printed directory in
+your test gateway. Load only this copy of `nemo-relay` and restart the gateway.
+
+Use fresh sessions for each test because the model check sees the full conversation.
+
+1. Confirm a harmless prompt succeeds and the read tool returns the contents
+   of an allowed test file.
+2. Send `RELAY_DENY_MODEL`. Check gateway stderr for `relay-canary denied model`
+   and confirm the provider received no request.
+3. Request a read of a test file named `relay-denied.txt`. Check gateway stderr
+   for `relay-canary denied read` and confirm the file contents stay private.
+
+The corresponding blocked counter must increase for each denial. A counter
+change without the matching log entry does not prove the rule ran.
+Remove the component and test extension together after testing.
+
+The example only tests these markers. Supply your own guardrails for production.
+
+Policy checks reuse existing session scopes when possible and work without
+a replay session. Failed plugin initialization makes checks unavailable.
+A subscriber flush error alone does not turn off enforcement.
 
 ### Capture limits
 
@@ -390,7 +434,9 @@ for writes that cannot be attributed safely.
 
 If a lifecycle restart cannot finish closing a session, the next hook retries
 cleanup before resuming replay. Tool checks block during shutdown and while
-cleanup is pending, even when `requireToolChecks` is off.
+cleanup is pending, even when `requireToolChecks` is off. Tool and model checks that
+resolve to a session awaiting a failed root close also block until cleanup
+succeeds.
 
 When a session key is reused during delivery or after a failed root close,
 include the new session ID on each hook that supports it until delivery
