@@ -908,3 +908,34 @@ fn atif_runtime_view_keeps_an_explicitly_empty_call_list_empty() {
         .unwrap();
     assert!(agent.tool_calls.is_none());
 }
+
+#[test]
+fn atif_runtime_view_projects_chat_reasoning_with_or_without_annotation() {
+    let _guard = crate::test_support::runtime_owner_test_mutex()
+        .lock()
+        .unwrap();
+    let output = json!({"choices": [{
+        "message": {"role": "assistant", "content": "42", "reasoning_content": "Six times seven."},
+        "finish_reason": "stop"
+    }]});
+    for annotated in [true, false] {
+        let exporter = crate::exporter::atif("session-1".into(), make_agent_info());
+        let mut end = event_builder(Uuid::now_v7(), EventType::End)
+            .name("openai.chat")
+            .scope_type(ScopeType::Llm)
+            .output(output.clone());
+        if annotated {
+            end.annotated_response =
+                Some(Arc::new(OpenAIChatCodec.decode_response(&output).unwrap()));
+        }
+        exporter.subscriber()(&end.build());
+        let trajectory = exporter.export().unwrap();
+        let step = &trajectory.steps[0];
+        assert_eq!(step.message, json!("42"));
+        assert_eq!(
+            step.reasoning_content.as_deref(),
+            Some("Six times seven."),
+            "annotated={annotated}"
+        );
+    }
+}
