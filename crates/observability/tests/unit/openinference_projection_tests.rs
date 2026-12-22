@@ -322,6 +322,91 @@ fn openclaw_hook_only_fallbacks_preserve_stripped_content_and_explicit_usage() {
 }
 
 #[test]
+fn completion_counts_reasoning_once_for_gemini_and_responses() {
+    for (api_specific, completion) in [
+        (
+            json!({"api": "gemini_generate_content", "thoughts_tokens": 30}),
+            20,
+        ),
+        (
+            json!({"api": "openai_responses", "output_tokens_details": {"reasoning_tokens": 30}}),
+            50,
+        ),
+    ] {
+        let attributes = reasoning_attributes(
+            json!({
+                "usage": {"prompt_tokens": 10, "completion_tokens": completion, "total_tokens": 60},
+                "api_specific": api_specific
+            }),
+            json!({}),
+        );
+        assert_attr(&attributes, "llm.token_count.prompt", "10");
+        assert_attr(&attributes, "llm.token_count.completion", "50");
+        assert_attr(
+            &attributes,
+            "llm.token_count.completion_details.reasoning",
+            "30",
+        );
+        assert_attr(&attributes, "llm.token_count.total", "60");
+    }
+}
+
+#[test]
+fn gemini_reasoning_uses_canonical_count_and_preserves_inclusive_manual_output() {
+    let response =
+        json!({"api_specific": {"api": "gemini_generate_content", "thoughts_tokens": 10}});
+    for (data, expected) in [
+        (json!({"gen_ai.usage.reasoning.output_tokens": 30}), "30"),
+        (
+            json!({"gen_ai.usage.reasoning.output_tokens": 30, "usage": {"output_tokens": 50}}),
+            "50",
+        ),
+    ] {
+        let attributes = reasoning_attributes(response.clone(), data);
+        assert_attr(&attributes, "llm.token_count.completion", expected);
+        assert_attr(
+            &attributes,
+            "llm.token_count.completion_details.reasoning",
+            "30",
+        );
+    }
+}
+
+#[test]
+fn gemini_completion_overflow_does_not_fall_back_to_candidates() {
+    let attributes = reasoning_attributes(
+        json!({
+            "usage": {"completion_tokens": u64::MAX},
+            "api_specific": {"api": "gemini_generate_content", "thoughts_tokens": 1}
+        }),
+        json!({}),
+    );
+    assert!(!attributes.contains_key("llm.token_count.completion"));
+    assert_attr(
+        &attributes,
+        "llm.token_count.completion_details.reasoning",
+        "1",
+    );
+}
+
+fn reasoning_attributes(response: Json, data: Json) -> HashMap<String, String> {
+    let event = make_scope_event_with_profile(
+        ScopeCategory::End,
+        Uuid::now_v7(),
+        None,
+        "chat",
+        ScopeType::Llm,
+        Some(data),
+        Some(
+            CategoryProfile::builder()
+                .annotated_response(Arc::new(serde_json::from_value(response).unwrap()))
+                .build(),
+        ),
+    );
+    attr_map(&end_attributes(&event))
+}
+
+#[test]
 fn un_annotated_anthropic_response_emits_codec_computed_total_tokens() {
     // Anthropic raw usage carries no total; the codec computes input + output.
     // The un-annotated path must surface that codec total rather than dropping

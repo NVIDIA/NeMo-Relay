@@ -14,6 +14,7 @@ use super::{
     push_top_level_json_attributes, total_tokens_including_cache,
 };
 use crate::normalization::EventView;
+use crate::otel_genai::{gen_ai_output_tokens, reasoning_output_tokens};
 use nemo_relay_types::Json;
 use nemo_relay_types::api::scope::ScopeType;
 use nemo_relay_types::codec::content::MessageView;
@@ -157,7 +158,7 @@ pub fn end_attributes(event: &EventView<'_>) -> Vec<KeyValue> {
     if is_llm {
         push_llm_usage_attributes(
             &mut attributes,
-            Some(event.name()),
+            event,
             normalized.as_deref(),
             usage.as_ref(),
         );
@@ -176,18 +177,36 @@ pub fn end_attributes(event: &EventView<'_>) -> Vec<KeyValue> {
 
 pub(crate) fn push_llm_usage_attributes(
     attributes: &mut Vec<KeyValue>,
-    provider: Option<&str>,
+    event: &EventView<'_>,
     response: Option<&AnnotatedLlmResponse>,
     usage: Option<&Usage>,
 ) {
+    if let Some(reasoning) = response.and_then(|r| reasoning_output_tokens(event, r)) {
+        attributes.push(KeyValue::new(
+            "llm.token_count.completion_details.reasoning",
+            reasoning,
+        ));
+    }
+    // Manual output counts already include reasoning. Only normalized Gemini
+    // candidate counts need the adjustment made by the GenAI helper.
+    let completion = if let Some(count) = usage.and_then(|u| u.completion_tokens)
+        && response
+            .and_then(|r| r.usage.as_ref()?.completion_tokens)
+            .is_none()
+    {
+        i64::try_from(count).ok()
+    } else {
+        response.and_then(|r| gen_ai_output_tokens(event, r))
+    };
+    if let Some(value) = completion {
+        attributes.push(KeyValue::new("llm.token_count.completion", value));
+    }
     let Some(usage) = usage else {
         return;
     };
+    let provider = Some(event.name());
     if let Some(v) = input_tokens_including_cache(provider, response, usage) {
         attributes.push(KeyValue::new("llm.token_count.prompt", v as i64));
-    }
-    if let Some(v) = usage.completion_tokens {
-        attributes.push(KeyValue::new("llm.token_count.completion", v as i64));
     }
     if let Some(v) = total_tokens_including_cache(provider, response, usage) {
         attributes.push(KeyValue::new("llm.token_count.total", v as i64));
