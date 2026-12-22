@@ -107,7 +107,10 @@ impl RawMessage {
 #[derive(Deserialize)]
 struct RawToolCall {
     id: Option<String>,
+    #[serde(default, rename = "type")]
+    kind: Json,
     function: Option<RawFunction>,
+    custom: Option<Json>,
 }
 
 #[derive(Deserialize)]
@@ -150,7 +153,7 @@ fn map_chat_finish_reason(reason: &str) -> FinishReason {
 /// Parse OpenAI tool call arguments from JSON string to [`Json`] value.
 ///
 /// Falls back to [`Json::String`] if parsing fails (malformed model output).
-fn parse_arguments(arguments: &str) -> Json {
+pub(crate) fn parse_arguments(arguments: &str) -> Json {
     serde_json::from_str(arguments).unwrap_or_else(|_| Json::String(arguments.to_string()))
 }
 
@@ -1179,9 +1182,7 @@ impl LlmResponseCodec for OpenAIChatCodec {
             .and_then(|c| c.message.as_mut())
             .and_then(RawMessage::take_content);
 
-        // Map tool calls, skipping entries that lack a usable function body.
-        // Some providers (proxies, vLLM, NIM) may return partial tool_calls
-        // entries where `function` or `function.name` is absent or null.
+        // Skip partial calls without discarding other calls in the same message.
         let tool_calls = choice
             .as_mut()
             .and_then(|c| c.message.as_mut())
@@ -1189,11 +1190,18 @@ impl LlmResponseCodec for OpenAIChatCodec {
             .map(|tcs| {
                 tcs.into_iter()
                     .filter_map(|tc| {
+                        if tc.function.is_none() && tc.kind == "custom" {
+                            let custom = tc.custom?;
+                            return Some(ResponseToolCall {
+                                id: tc.id.unwrap_or_default(),
+                                name: custom.get("name")?.as_str()?.to_owned(),
+                                arguments: Json::String(custom.get("input")?.as_str()?.to_owned()),
+                            });
+                        }
                         let func = tc.function?;
-                        let name = func.name?;
                         Some(ResponseToolCall {
                             id: tc.id.unwrap_or_default(),
-                            name,
+                            name: func.name?,
                             arguments: func
                                 .arguments
                                 .as_deref()
