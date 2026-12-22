@@ -254,11 +254,13 @@ fn split_legacy_reasoning<'a>(
         Some(ApiSpecificResponse::OpenAIResponses { .. }) => ProviderSurface::OpenAIResponses,
         Some(ApiSpecificResponse::AnthropicMessages { .. }) => ProviderSurface::AnthropicMessages,
         Some(ApiSpecificResponse::OCIGenAI { .. }) => ProviderSurface::OCIGenAI,
-        // Gemini omits the API-specific annotation when there is no candidate metadata.
         Some(ApiSpecificResponse::GeminiGenerateContent { .. }) => {
             ProviderSurface::GeminiGenerateContent
         }
-        None if raw["candidates"].is_array() => ProviderSurface::GeminiGenerateContent,
+        // A blocked Gemini prompt can have only promptFeedback and no candidate metadata.
+        None if ProviderSurface::GeminiGenerateContent.matches_response(raw) => {
+            ProviderSurface::GeminiGenerateContent
+        }
         _ => return (parts, fallback),
     };
     if let Some(fields) = sources(surface, raw)

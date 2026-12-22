@@ -474,9 +474,12 @@ reasoning item, ATIF uses the item's `text` if present and nonempty, then
 tries its `content` parts, then its `summary` parts. The text comes from the
 normalized annotation. When item boundaries are unavailable or no longer
 match the annotation, ATIF keeps all nonempty normalized parts in order.
-A nonempty top-level `reasoning` string serves as a fallback when there is
-no provider reasoning. If the codec included that fallback in the annotation,
-ATIF uses its normalized value. Clearing that value suppresses the fallback.
+
+When no provider reasoning remains, ATIF uses a nonempty top-level
+`reasoning` string as a fallback. If the codec included that fallback in
+`reasoning_parts`, ATIF uses the normalized value. Set the fallback part's
+`text` to `""` to suppress it. Removing the part entirely allows ATIF to
+use the original top-level `reasoning` string again.
 
 When an OpenAI Responses continuation supplies a result for a tool call on the
 active agent step, ATIF can use that result for the observation. Relay matches

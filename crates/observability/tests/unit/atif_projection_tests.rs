@@ -9658,3 +9658,25 @@ fn test_reasoning_content_uses_normalized_legacy_value_without_provider_text() {
         assert_eq!(trajectory.steps[0].reasoning_content.as_deref(), expected);
     }
 }
+
+#[test]
+fn test_reasoning_content_respects_blank_gemini_fallback_without_candidates() {
+    for feedback in [
+        json!({"blockReason": "SAFETY"}),
+        json!({"safetyRatings": []}),
+    ] {
+        let raw = json!({"promptFeedback": feedback, "reasoning": "Legacy"});
+        let mut annotation = nemo_relay_codecs::resolve::normalize_response(&raw).unwrap();
+        annotation.reasoning_parts[0] = ReasoningPart::Text(String::new());
+        let trajectory = export_annotated_response(annotation.clone(), raw.clone());
+        assert_eq!(trajectory.steps[0].reasoning_content, None, "{feedback}");
+
+        annotation.reasoning_parts.clear();
+        let trajectory = export_annotated_response(annotation, raw);
+        assert_eq!(
+            trajectory.steps[0].reasoning_content.as_deref(),
+            Some("Legacy"),
+            "{feedback}"
+        );
+    }
+}
