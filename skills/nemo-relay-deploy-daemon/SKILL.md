@@ -16,8 +16,8 @@ match the selected Relay release. The links below point to `latest`.
 
 | Deployment | Maintained guide |
 | --- | --- |
-| Local Linux user or system service | [Linux](https://docs.nvidia.com/nemo/relay/latest/daemon/linux) |
-| Local macOS LaunchAgent or LaunchDaemon | [macOS](https://docs.nvidia.com/nemo/relay/latest/daemon/macos) |
+| Local Linux user or system service | [Linux runbook](https://docs.nvidia.com/nemo/relay/latest/daemon/linux) ([User Service](https://docs.nvidia.com/nemo/relay/latest/daemon/linux#user-service) or [System Service](https://docs.nvidia.com/nemo/relay/latest/daemon/linux#system-service)) |
+| Local macOS LaunchAgent or LaunchDaemon | [macOS runbook](https://docs.nvidia.com/nemo/relay/latest/daemon/macos) ([User LaunchAgent](https://docs.nvidia.com/nemo/relay/latest/daemon/macos#user-launchagent) or [System LaunchDaemon](https://docs.nvidia.com/nemo/relay/latest/daemon/macos#system-launchdaemon)) |
 | Local Windows task or service | [Windows](https://docs.nvidia.com/nemo/relay/latest/daemon/windows) |
 | Remote Linux daemon on a private network | [Server](https://docs.nvidia.com/nemo/relay/latest/daemon/remote-server) and [clients](https://docs.nvidia.com/nemo/relay/latest/daemon/remote-clients) |
 | Kubernetes | [Deployment guidance](https://docs.nvidia.com/nemo/relay/latest/daemon/kubernetes) |
