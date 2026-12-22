@@ -6905,6 +6905,41 @@ fn invocation_diagnostic_cli_warns_with_default_logging() {
 }
 
 #[test]
+fn invocation_diagnostic_cli_keeps_stdout_empty_when_dry_run_cannot_build_plan() {
+    let temp = tempfile::tempdir().unwrap();
+    let output = Command::new(gateway_bin())
+        .current_dir(temp.path())
+        .env("HOME", temp.path())
+        .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
+        .env(
+            "NEMO_RELAY_TEST_SYSTEM_CONFIG_DIR",
+            temp.path().join("system"),
+        )
+        .env("PI_CODING_AGENT_DIR", temp.path().join("pi"))
+        .env_remove("NEMO_RELAY_PI_EXTENSION")
+        .env_remove("NEMO_RELAY_LOG_CONFIG_PATH")
+        .args(["--log-level", "warn", "pi", "--dry-run", "--", "pi"])
+        .output()
+        .unwrap();
+
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("could not locate the NeMo Relay pi extension"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("possible_duplicate_agent_executable"),
+        "{stderr}"
+    );
+    assert!(
+        output.stdout.is_empty(),
+        "{:?}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+}
+
+#[test]
 fn invocation_diagnostic_cli_warns_during_dry_run_without_rewriting_the_plan() {
     let temp = tempfile::tempdir().unwrap();
     let (logging_config, log_path) = write_jsonl_logging_config(temp.path());
