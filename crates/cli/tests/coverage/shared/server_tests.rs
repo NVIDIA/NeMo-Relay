@@ -9720,3 +9720,377 @@ async fn gateway_drops_the_inherited_query_key_when_an_intercept_replaces_only_t
     assert_eq!(requests[0]["query"], "alt=json");
     assert!(requests[0]["authorization"].is_null());
 }
+
+fn gemini_stream_chunk(text: &str, last: bool) -> Value {
+    let mut candidate =
+        json!({"content": {"role": "model", "parts": [{"text": text}]}, "index": 0});
+    let mut chunk = json!({"modelVersion": "gemini-2.5-flash"});
+    if last {
+        candidate["finishReason"] = json!("STOP");
+        chunk["usageMetadata"] =
+            json!({"promptTokenCount": 1, "candidatesTokenCount": 2, "totalTokenCount": 3});
+    }
+    chunk["candidates"] = json!([candidate]);
+    chunk
+}
+
+// Streams two Gemini chunks, as SSE when the request carries `alt=sse` and as a JSON array
+// otherwise. A model named `gemini-truncate` gets only the first chunk, without a finish reason.
+async fn spawn_gemini_stream_upstream() -> (TestServer, Arc<Mutex<Vec<Value>>>) {
+    async fn stream_generate(
+        State(captured): State<Arc<Mutex<Vec<Value>>>>,
+        request: Request<Body>,
+    ) -> axum::response::Response {
+        let path = request.uri().path().to_string();
+        let query = request.uri().query().map(str::to_owned);
+        let goog_key = request
+            .headers()
+            .get("x-goog-api-key")
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
+        let body = request.into_body().collect().await.unwrap().to_bytes();
+        let payload: Value = serde_json::from_slice(&body).unwrap();
+        let truncate = path.contains("gemini-truncate");
+        if path.contains("gemini-ratelimit") {
+            return (
+                StatusCode::TOO_MANY_REQUESTS,
+                Json(json!({"error": {"code": 429, "message": "quota exceeded", "status": "RESOURCE_EXHAUSTED"}})),
+            )
+                .into_response();
+        }
+        let sse = query
+            .as_deref()
+            .is_some_and(|query| query.contains("alt=sse"));
+        captured
+            .lock()
+            .unwrap()
+            .push(json!({"path": path, "query": query, "goog_key": goog_key, "body": payload}));
+        let first = gemini_stream_chunk("Hel", false).to_string();
+        let last = gemini_stream_chunk("lo", true).to_string();
+        let error_event =
+            json!({"error": {"code": 503, "status": "UNAVAILABLE", "message": "busy"}}).to_string();
+        let malformed = json!({"candidates": [{"index": "bad"}]}).to_string();
+        let events = if path.contains("gemini-error-first") {
+            vec![error_event]
+        } else if path.contains("gemini-malformed-first") {
+            vec![malformed]
+        } else if path.contains("gemini-error-after") {
+            vec![first.clone(), error_event]
+        } else if truncate {
+            vec![first.clone()]
+        } else {
+            vec![first.clone(), last]
+        };
+        let (content_type, body) = if sse {
+            (
+                "text/event-stream",
+                events
+                    .iter()
+                    .map(|event| format!("data: {event}\r\n\r\n"))
+                    .collect::<String>(),
+            )
+        } else if truncate {
+            ("application/json", format!("[{first}"))
+        } else {
+            (
+                "application/json",
+                format!("[{}]", events.join("\r\n,\r\n")),
+            )
+        };
+        ([(axum::http::header::CONTENT_TYPE, content_type)], body).into_response()
+    }
+
+    let captured = Arc::new(Mutex::new(Vec::new()));
+    let app = Router::new()
+        .fallback(stream_generate)
+        .with_state(captured.clone());
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let handle = tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+    (
+        TestServer {
+            url: format!("http://{address}"),
+            handle,
+        },
+        captured,
+    )
+}
+
+async fn send_gemini_stream(model: &str, query: &str) -> (StatusCode, String, Vec<u8>, Vec<Value>) {
+    let (upstream, captured) = spawn_gemini_stream_upstream().await;
+    let mut config = test_config();
+    config.gemini_base_url = upstream.url();
+    let response = router(config)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!(
+                    "/v1beta/models/{model}:streamGenerateContent{query}"
+                ))
+                .header("content-type", "application/json")
+                .header("x-goog-api-key", "caller-key")
+                .body(Body::from(
+                    json!({"contents": [{"role": "user", "parts": [{"text": "hi"}]}]}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let content_type = response
+        .headers()
+        .get("content-type")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_owned();
+    let body = response
+        .into_body()
+        .collect()
+        .await
+        .unwrap()
+        .to_bytes()
+        .to_vec();
+    let requests = captured.lock().unwrap().clone();
+    (status, content_type, body, requests)
+}
+
+fn sse_data_frames(body: &[u8]) -> Vec<Value> {
+    String::from_utf8_lossy(body)
+        .split("\n\n")
+        .filter_map(|frame| frame.trim().strip_prefix("data: ").map(str::to_owned))
+        .map(|data| serde_json::from_str(&data).unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn gateway_streams_gemini_responses_as_sse_with_alt_sse() {
+    let (status, content_type, body, requests) =
+        send_gemini_stream("gemini-2.5-flash", "?alt=sse").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        content_type.starts_with("text/event-stream"),
+        "{content_type}"
+    );
+    assert_eq!(
+        sse_data_frames(&body),
+        vec![
+            gemini_stream_chunk("Hel", false),
+            gemini_stream_chunk("lo", true)
+        ]
+    );
+    assert_eq!(requests.len(), 1);
+    assert_eq!(
+        requests[0]["path"],
+        "/v1beta/models/gemini-2.5-flash:streamGenerateContent"
+    );
+    assert_eq!(requests[0]["query"], "alt=sse");
+}
+
+#[tokio::test]
+async fn gateway_streams_gemini_responses_as_a_json_array_by_default() {
+    let (status, content_type, body, requests) = send_gemini_stream("gemini-2.5-flash", "").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        content_type.starts_with("application/json"),
+        "{content_type}"
+    );
+    let elements: Vec<Value> = serde_json::from_slice(&body).unwrap();
+    assert_eq!(
+        elements,
+        vec![
+            gemini_stream_chunk("Hel", false),
+            gemini_stream_chunk("lo", true)
+        ]
+    );
+    assert_eq!(requests.len(), 1);
+    assert!(requests[0]["query"].is_null());
+}
+
+#[tokio::test]
+async fn gateway_reports_truncated_gemini_streams_in_band_in_each_format() {
+    let (status, _, body, _) = send_gemini_stream("gemini-truncate", "?alt=sse").await;
+    assert_eq!(status, StatusCode::OK);
+    let frames = sse_data_frames(&body);
+    assert_eq!(frames.first(), Some(&gemini_stream_chunk("Hel", false)));
+    let error = &frames.last().unwrap()["error"];
+    assert_eq!(error["code"], 500);
+    assert_eq!(error["status"], "INTERNAL");
+
+    let (status, _, body, _) = send_gemini_stream("gemini-truncate", "").await;
+    assert_eq!(status, StatusCode::OK);
+    let elements: Vec<Value> = serde_json::from_slice(&body).unwrap();
+    assert_eq!(elements.first(), Some(&gemini_stream_chunk("Hel", false)));
+    let error = &elements.last().unwrap()["error"];
+    assert_eq!(error["code"], 500);
+    assert_eq!(error["status"], "INTERNAL");
+}
+
+#[tokio::test]
+async fn gateway_returns_an_upstream_rejection_before_a_gemini_stream_starts() {
+    for query in ["?alt=sse", ""] {
+        let (status, _, body, _) = send_gemini_stream("gemini-ratelimit", query).await;
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{query}");
+        let error: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(error["error"]["status"], "RESOURCE_EXHAUSTED", "{query}");
+    }
+}
+
+#[tokio::test]
+async fn gateway_drops_the_inherited_query_key_when_an_intercept_replaces_the_key_on_a_stream() {
+    let intercept_name = "server-gateway-gemini-stream-replaced-key";
+    let _ = deregister_llm_request_intercept(intercept_name);
+    let _cleanup = RequestInterceptCleanup(intercept_name);
+    register_llm_request_intercept(
+        intercept_name,
+        1,
+        false,
+        Arc::new(|_name, mut request, annotated| {
+            Box::pin(async move {
+                if request.headers.get("x-gemini-stream-replace").is_none() {
+                    return Ok(LlmRequestInterceptOutcome::new(request, annotated));
+                }
+                request
+                    .headers
+                    .insert("x-goog-api-key".into(), json!("replacement-key"));
+                Ok(LlmRequestInterceptOutcome::new(request, annotated))
+            })
+        }),
+    )
+    .unwrap();
+
+    let (upstream, captured) = spawn_gemini_stream_upstream().await;
+    let mut config = test_config();
+    config.gemini_base_url = upstream.url();
+    let response = router(config)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse&key=source-key")
+                .header("content-type", "application/json")
+                .header("x-gemini-stream-replace", "1")
+                .body(Body::from(
+                    json!({"contents": [{"role": "user", "parts": [{"text": "hi"}]}]}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(sse_data_frames(&body).len(), 2);
+    let requests = captured.lock().unwrap().clone();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0]["goog_key"], "replacement-key");
+    assert_eq!(requests[0]["query"], "alt=sse");
+}
+
+#[tokio::test]
+async fn gateway_classifies_gemini_error_and_malformed_first_events_as_upstream_failures() {
+    for model in ["gemini-error-first", "gemini-malformed-first"] {
+        for query in ["?alt=sse", ""] {
+            let (status, _, _, _) = send_gemini_stream(model, query).await;
+            assert_eq!(status, StatusCode::BAD_GATEWAY, "{model}{query}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn gateway_keeps_partial_gemini_output_when_an_error_event_follows() {
+    let (status, _, body, _) = send_gemini_stream("gemini-error-after", "?alt=sse").await;
+    assert_eq!(status, StatusCode::OK);
+    let frames = sse_data_frames(&body);
+    assert_eq!(frames.first(), Some(&gemini_stream_chunk("Hel", false)));
+    assert_eq!(frames.last().unwrap()["error"]["status"], "INTERNAL");
+
+    let (status, _, body, _) = send_gemini_stream("gemini-error-after", "").await;
+    assert_eq!(status, StatusCode::OK);
+    let elements: Vec<Value> = serde_json::from_slice(&body).unwrap();
+    assert_eq!(elements.first(), Some(&gemini_stream_chunk("Hel", false)));
+    assert_eq!(elements.last().unwrap()["error"]["status"], "INTERNAL");
+}
+
+#[tokio::test]
+async fn gateway_exposes_the_gemini_stream_mode_and_rejects_stream_edits() {
+    let intercept_name = "server-gateway-gemini-stream-mode";
+    let _ = deregister_llm_request_intercept(intercept_name);
+    let _cleanup = RequestInterceptCleanup(intercept_name);
+    let observed = Arc::new(Mutex::new(Vec::new()));
+    let seen = observed.clone();
+    register_llm_request_intercept(
+        intercept_name,
+        1,
+        false,
+        Arc::new(move |_name, request, annotated| {
+            let seen = seen.clone();
+            Box::pin(async move {
+                let Some(mode) = request
+                    .headers
+                    .get("x-gemini-stream-test")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+                else {
+                    return Ok(LlmRequestInterceptOutcome::new(request, annotated));
+                };
+                let mut annotated = annotated.expect("the Gemini route has a codec");
+                seen.lock().unwrap().push(annotated.stream);
+                if mode == "edit-stream" {
+                    annotated.stream = Some(false);
+                }
+                Ok(LlmRequestInterceptOutcome::new(request, Some(annotated)))
+            })
+        }),
+    )
+    .unwrap();
+
+    let send = |app: axum::Router, uri: &'static str, mode: &'static str| async move {
+        app.oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(uri)
+                .header("content-type", "application/json")
+                .header("x-goog-api-key", "caller-key")
+                .header("x-gemini-stream-test", mode)
+                .body(Body::from(
+                    json!({"contents": [{"role": "user", "parts": [{"text": "hi"}]}]}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+    };
+
+    let (stream_upstream, stream_requests) = spawn_gemini_stream_upstream().await;
+    let mut config = test_config();
+    config.gemini_base_url = stream_upstream.url();
+    let stream_app = router(config);
+    let stream_uri = "/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse";
+    let response = send(stream_app.clone(), stream_uri, "observe").await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let _ = response.into_body().collect().await.unwrap();
+    let response = send(stream_app, stream_uri, "edit-stream").await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+    let (buffered_upstream, buffered_requests) = spawn_gemini_capture_upstream().await;
+    let mut config = test_config();
+    config.gemini_base_url = buffered_upstream.url();
+    let response = send(
+        router(config),
+        "/v1beta/models/gemini-2.5-flash:generateContent",
+        "observe",
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+
+    assert_eq!(
+        observed.lock().unwrap().clone(),
+        vec![Some(true), Some(true), Some(false)]
+    );
+    let stream_requests = stream_requests.lock().unwrap().clone();
+    assert_eq!(stream_requests.len(), 1);
+    assert!(stream_requests[0]["body"].get("stream").is_none());
+    let buffered_requests = buffered_requests.lock().unwrap().clone();
+    assert_eq!(buffered_requests.len(), 1);
+    assert!(buffered_requests[0]["body"].get("stream").is_none());
+}
