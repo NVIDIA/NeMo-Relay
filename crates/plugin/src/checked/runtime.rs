@@ -75,6 +75,28 @@ impl PluginRuntime {
     ) -> Result<T> {
         decode(local(self.raw.call_sync(operation.into(), encode(args)?))?)
     }
+    pub(super) fn read_relay_version(&self) -> Option<String> {
+        let error = match self.call::<String>("host.relay_version", Json::Null) {
+            Ok(version) if !version.is_empty() => return Some(version),
+            Ok(_) => "expected a nonempty host build version".to_owned(),
+            // v1.0 hosts predate capability discovery and return this runtime error.
+            Err(error)
+                if error
+                    == "invalid argument: unsupported native runtime operation 'host.relay_version'" =>
+            {
+                return None;
+            }
+            Err(error) => error,
+        };
+        let _ = self.log(
+            PluginLogLevel::Warn,
+            "nemo_relay_plugin",
+            "Could not read the Relay host version",
+            Some(&json!({"error": error})),
+        );
+        None
+    }
+
     /// Capture the current scope stack, or return `None` when no stack is active.
     pub fn current_scope_stack_snapshot(&self) -> Result<Option<ScopeStackSnapshot>> {
         self.call("scope.snapshot", Json::Null)
