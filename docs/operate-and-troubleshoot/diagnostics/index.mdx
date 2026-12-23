@@ -484,6 +484,7 @@ integrations. It outlives individual plugin activations.
 | Built-in PII redaction | Records selector activity and classified LLM request or response publication omissions. See [Troubleshoot Missing LLM Requests and Responses](/configure-plugins/pii-redaction/redaction-behavior#troubleshoot-missing-llm-requests-and-responses). |
 | Logging adapter and sinks | Typed recording and optional log projection |
 | Common component activation | Registration failures and activation unwinds, recorded once at the owning operation when diagnostics are enabled and admission succeeds |
+| Shared adaptive runtime | Records run persistence, plan loading and refresh, hints lookup, tool scheduling, and learner failures in the selected context. See [adaptive operational failures](/configure-plugins/adaptive/configuration#inspect-operational-failures). |
 | Adaptive Cache Governor | Records request-fact, rewrite, state-loading, and learning failures in the selected context. See [ACG operational failures](/configure-plugins/adaptive/acg#inspect-operational-failures). |
 | Resource metrics polling | Records failed polls, process discovery failures, and polling thread panics. See [Inspect polling failures](/configure-plugins/resource-metrics#inspect-polling-failures). |
 | Automatic OTel exporter initialization | Nonfatal construction failures under bounded per-signal keys, recorded once per failed attempt when diagnostics are enabled and admission succeeds; legacy activation warnings remain independent |
@@ -540,8 +541,29 @@ The canonical catalogue does not emit a component-reenabled notice.
 CLI and daemon transport classifiers, native-status, dynamic trust/policy, and
 worker classifiers are integrated at their respective owning operations. Binding
 conversion does not classify or count an operation a second time. The integrated native/worker producers retain their owning boundaries.
-OTel failures, export successes, and context-expiration observations are not
-integrated into the canonical store.
+Hosted observability exporters record delivery failures into the selected
+diagnostics context. The component keys are `observability.atof.delivery`,
+`observability.atif.delivery`, and `observability.otel.<signal>.delivery`,
+where the signal is `traces`, `logs`, or `metrics`. Automatic and explicit
+OpenTelemetry destinations share a component for each signal in the same
+activation. The `exporter_delivery` codes identify the failed operation.
+They count one failed operation per attempt. ATOF `events_dropped` counts
+permanently discarded events, including the event that fails to serialize or
+write and subsequent events discarded by that sink before shutdown.
+OpenTelemetry `items_rejected` counts rejected items in decoded successful
+OTLP/HTTP responses. Relay ignores counts that exceed the number of spans,
+log records, or metric data points in the corresponding batch. These item
+counts have different units from attempt counts.
+
+Collection follows the host's diagnostics setting. If admission is full, a
+later failure that needs a missing registration can retry after one second
+per component. Established registrations continue recording. The core
+snapshot uses fixed, operation-specific evidence and classes drawn from
+typed causes. It omits destination addresses, paths, credentials, payloads,
+and trajectory identifiers. Existing exporter diagnostics and legacy reports
+remain available. Export successes, OpenTelemetry processor queue losses and
+context expirations, and manually constructed standalone exporters are
+outside this core delivery coverage.
 
 Rust readers access canonical JSON and can explicitly convert it into owned
 snapshots. Consuming a page never pins retained history. Detailed memory

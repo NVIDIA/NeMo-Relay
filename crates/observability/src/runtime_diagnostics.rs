@@ -4,7 +4,10 @@
 #![allow(missing_docs)]
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
+
+use crate::delivery_diagnostics::{DeliveryDiagnostics, Operation};
+use nemo_relay_diagnostics::FailureClass;
 
 #[doc(hidden)]
 pub const MAX_RUNTIME_DIAGNOSTICS: usize = 32;
@@ -59,6 +62,7 @@ pub struct ExporterRuntimeDiagnosticsRecorder {
     host: crate::host::HostCell,
     state: Arc<Mutex<RuntimeDiagnosticState>>,
     plugin_field: Option<String>,
+    delivery: Arc<OnceLock<DeliveryDiagnostics>>,
 }
 
 impl ExporterRuntimeDiagnosticsRecorder {
@@ -68,6 +72,29 @@ impl ExporterRuntimeDiagnosticsRecorder {
             host: crate::host::HostCell::default(),
             state: Arc::new(Mutex::new(RuntimeDiagnosticState::default())),
             plugin_field,
+            delivery: Arc::default(),
+        }
+    }
+
+    pub(crate) fn bind_delivery(&self, delivery: DeliveryDiagnostics) {
+        if delivery.is_enabled() {
+            let _ = self.delivery.set(delivery);
+        }
+    }
+
+    pub(crate) fn delivery(&self) -> Option<&DeliveryDiagnostics> {
+        self.delivery.get()
+    }
+
+    pub(crate) fn record_delivery(
+        &self,
+        operation: Operation,
+        class: FailureClass,
+        detail: &'static str,
+        count: u64,
+    ) {
+        if let Some(delivery) = self.delivery() {
+            delivery.record(operation, class, detail, count);
         }
     }
 

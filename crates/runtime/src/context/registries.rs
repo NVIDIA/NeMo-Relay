@@ -10,13 +10,13 @@
 use std::collections::HashMap;
 
 use crate::api::registry::{
-    EventMetadataInjector, ExecutionIntercept, Guardrail, Intercept, RuntimeRegistrationKind,
-    runtime_registration_is_enabled,
+    EventMetadataInjector, ExecutionIntercept, Guardrail, Intercept, LlmConditionalGuardrail,
+    RuntimeRegistrationKind, ToolConditionalGuardrail, runtime_registration_is_enabled,
 };
 use crate::api::runtime::{
-    EventSanitizeFn, EventSubscriberFn, LlmConditionalFn, LlmExecutionFn, LlmRequestInterceptFn,
-    LlmSanitizeRequestFn, LlmSanitizeResponseFn, LlmStreamExecutionFn, ToolConditionalFn,
-    ToolExecutionFn, ToolInterceptFn, ToolSanitizeFn,
+    EventSanitizeFn, EventSubscriberFn, LlmExecutionFn, LlmRequestInterceptFn,
+    LlmSanitizeRequestFn, LlmSanitizeResponseFn, LlmStreamExecutionFn, ToolExecutionFn,
+    ToolInterceptFn, ToolSanitizeFn,
 };
 use crate::registry::SortedRegistry;
 
@@ -41,7 +41,7 @@ pub(crate) struct ScopeLocalRegistries {
     /// Tool response sanitizers applied to emitted tool-end payloads.
     pub(crate) tool_sanitize_response_guardrails: SortedRegistry<Guardrail<ToolSanitizeFn>>,
     /// Tool guardrails that can reject execution before the callback runs.
-    pub(crate) tool_conditional_execution_guardrails: SortedRegistry<Guardrail<ToolConditionalFn>>,
+    pub(crate) tool_conditional_execution_guardrails: SortedRegistry<ToolConditionalGuardrail>,
     /// Tool request intercepts that can rewrite arguments before execution.
     pub(crate) tool_request_intercepts: SortedRegistry<Intercept<ToolInterceptFn>>,
     /// Tool execution intercepts that wrap or replace callback execution.
@@ -51,7 +51,7 @@ pub(crate) struct ScopeLocalRegistries {
     /// LLM response sanitizers applied to emitted LLM-end payloads.
     pub(crate) llm_sanitize_response_guardrails: SortedRegistry<Guardrail<LlmSanitizeResponseFn>>,
     /// LLM guardrails that can reject execution before the provider callback runs.
-    pub(crate) llm_conditional_execution_guardrails: SortedRegistry<Guardrail<LlmConditionalFn>>,
+    pub(crate) llm_conditional_execution_guardrails: SortedRegistry<LlmConditionalGuardrail>,
     /// LLM request intercepts that can rewrite or annotate requests.
     pub(crate) llm_request_intercepts: SortedRegistry<Intercept<LlmRequestInterceptFn>>,
     /// Non-streaming LLM execution intercepts that wrap callback execution.

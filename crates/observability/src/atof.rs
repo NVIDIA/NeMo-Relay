@@ -10,6 +10,10 @@
 //! canonical NeMo Relay Agent Trajectory Observability Format (ATOF) event as
 //! one JSON object per JSONL line.
 
+use crate::delivery_diagnostics::{
+    DeliveryDiagnostics, Operation, http_class, io_class, request_class,
+};
+use nemo_relay_diagnostics::FailureClass;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::Write;
@@ -19,7 +23,7 @@ use std::sync::{Arc, Mutex, mpsc as std_mpsc};
 use std::time::Duration;
 
 use chrono::Utc;
-use futures_util::{FutureExt, SinkExt, future::FusedFuture, stream};
+use futures_util::{SinkExt, stream};
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -414,15 +418,22 @@ pub struct AtofExporter {
 impl AtofExporter {
     /// Create a new exporter from config and open its output file.
     pub fn new(config: AtofExporterConfig) -> Result<Self> {
-        Self::new_with_plaintext_policy(config, &PlaintextPolicy::LoopbackOnly, None)
+        Self::new_with_plaintext_policy(
+            config,
+            &PlaintextPolicy::LoopbackOnly,
+            None,
+            DeliveryDiagnostics::default(),
+        )
     }
 
     pub(crate) fn new_with_plaintext_policy(
         config: AtofExporterConfig,
         plaintext: &PlaintextPolicy,
         diagnostic_field: Option<String>,
+        delivery: DeliveryDiagnostics,
     ) -> Result<Self> {
         let diagnostics = ExporterRuntimeDiagnosticsRecorder::new(diagnostic_field);
+        diagnostics.bind_delivery(delivery);
         let (path, writer, endpoints) = match config.sink {
             AtofSinkConfig::File(file_sink) => {
                 let path = file_sink.path();
@@ -475,27 +486,69 @@ impl AtofExporter {
     /// Return an event subscriber that writes one JSONL record per observed event.
     pub fn subscriber(&self) -> EventSubscriberFn {
         let state = Arc::clone(&self.state);
+        let diagnostics = self.diagnostics.clone();
         Arc::new(move |event: &Event| {
             let Ok(mut state) = state.lock() else {
                 return;
             };
-            if state.closed || state.last_error.is_some() {
+            if state.closed {
                 return;
             }
+            if state.last_error.is_some() {
+                diagnostics.record_delivery(
+                    Operation::DropEvents,
+                    FailureClass::InvalidState,
+                    "ATOF event discarded after a previous sink failure",
+                    1,
+                );
+                return;
+            }
+            let record_failure = |operation, class, detail| {
+                diagnostics.record_delivery(operation, class, detail, 1);
+                diagnostics.record_delivery(
+                    Operation::DropEvents,
+                    class,
+                    "ATOF event discarded because serialization or writing failed",
+                    1,
+                );
+            };
             let Ok(value) = event.try_to_json_value() else {
+                record_failure(
+                    Operation::Serialize,
+                    FailureClass::ExecutionFailed,
+                    "Could not serialize the ATOF event",
+                );
                 state.last_error = Some("failed to serialize ATOF event".to_string());
                 return;
             };
             if let Some(writer) = &mut state.writer
                 && let Err(error) = write_json_value(writer, &value)
             {
-                state.last_error = Some(error);
+                let (operation, class, detail) = match &error {
+                    AtofFileRecordError::Serialize(_) => (
+                        Operation::Serialize,
+                        FailureClass::ExecutionFailed,
+                        "Could not serialize the ATOF event",
+                    ),
+                    AtofFileRecordError::Write(source) => (
+                        Operation::Write,
+                        io_class(source),
+                        "Could not append the ATOF event to the local file",
+                    ),
+                };
+                record_failure(operation, class, detail);
+                state.last_error = Some(error.to_string());
                 return;
             }
             if state.endpoints.is_empty() {
                 return;
             }
             let Ok(raw_json) = serde_json::to_string(&value) else {
+                record_failure(
+                    Operation::Serialize,
+                    FailureClass::ExecutionFailed,
+                    "Could not serialize the ATOF event",
+                );
                 state.last_error = Some("failed to serialize ATOF event".to_string());
                 return;
             };
@@ -562,6 +615,14 @@ impl AtofExporter {
             .as_mut()
             .map(|writer| writer.flush())
             .transpose()
+            .inspect_err(|error| {
+                self.diagnostics.record_delivery(
+                    Operation::Flush,
+                    io_class(error),
+                    "Could not flush the local ATOF file",
+                    1,
+                );
+            })
             .map_err(|source| AtofExporterError::Flush {
                 path: self
                     .path
@@ -605,6 +666,14 @@ impl AtofExporter {
             .as_mut()
             .map(|writer| writer.flush())
             .transpose()
+            .inspect_err(|error| {
+                self.diagnostics.record_delivery(
+                    Operation::Flush,
+                    io_class(error),
+                    "Could not flush the local ATOF file",
+                    1,
+                );
+            })
             .map_err(|source| AtofExporterError::Flush {
                 path: self
                     .path
@@ -658,10 +727,21 @@ pub(crate) fn open_file(root: &Path, path: &Path, mode: AtofExporterMode) -> Res
     })
 }
 
-pub(crate) fn write_json_value(writer: &mut File, value: &Json) -> std::result::Result<(), String> {
-    let mut record = serde_json::to_vec(value).map_err(|error| error.to_string())?;
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum AtofFileRecordError {
+    #[error(transparent)]
+    Serialize(#[from] serde_json::Error),
+    #[error(transparent)]
+    Write(#[from] std::io::Error),
+}
+
+pub(crate) fn write_json_value(
+    writer: &mut File,
+    value: &Json,
+) -> std::result::Result<(), AtofFileRecordError> {
+    let mut record = serde_json::to_vec(value)?;
     record.push(b'\n');
-    writer.write_all(&record).map_err(|error| error.to_string())
+    Ok(writer.write_all(&record)?)
 }
 
 pub(crate) fn stored_failure_result(path: &Path, state: &AtofExporterState) -> Result<()> {
@@ -676,20 +756,81 @@ pub(crate) fn stored_failure_result(path: &Path, state: &AtofExporterState) -> R
 
 pub(crate) enum EndpointMessage {
     Event(String),
-    Flush(std_mpsc::Sender<()>),
-    Close(std_mpsc::Sender<()>),
+    Flush(ControlAck),
+    Close(ControlAck),
 }
 
 pub(crate) enum NdjsonBodyMessage {
     Event(Vec<u8>),
-    Flush(std_mpsc::Sender<()>),
+    Flush(NdjsonFlush),
 }
 
-impl NdjsonBodyMessage {
-    pub(crate) fn acknowledge_if_flush(self) {
-        if let Self::Flush(done) = self {
+/// A flush queued in an upload's body. If the upload ends before the body reaches it, dropping
+/// it still answers the caller and records the failed flush.
+pub(crate) struct NdjsonFlush {
+    index: usize,
+    done: Option<ControlAck>,
+    diagnostics: EndpointDiagnostics,
+}
+
+impl NdjsonFlush {
+    fn acknowledge(mut self) {
+        if let Some(done) = self.done.take() {
             let _ = done.send(());
         }
+    }
+}
+
+impl Drop for NdjsonFlush {
+    fn drop(&mut self) {
+        if let Some(done) = self.done.take() {
+            reject_ndjson_flush(self.index, "upload_ended", &self.diagnostics, &done);
+            let _ = done.send(());
+        }
+    }
+}
+
+// Caller and worker can both time out awaiting the same control operation.
+pub(crate) struct ControlAck {
+    sender: std_mpsc::Sender<()>,
+    reported: Option<Arc<std::sync::atomic::AtomicBool>>,
+}
+
+impl From<std_mpsc::Sender<()>> for ControlAck {
+    fn from(sender: std_mpsc::Sender<()>) -> Self {
+        Self {
+            sender,
+            reported: None,
+        }
+    }
+}
+
+impl ControlAck {
+    fn send(&self, value: ()) -> std::result::Result<(), std_mpsc::SendError<()>> {
+        self.sender.send(value)
+    }
+}
+
+fn record_control_failure(
+    diagnostics: &EndpointDiagnostics,
+    reported: Option<&std::sync::atomic::AtomicBool>,
+    operation: Operation,
+    failure: Unacknowledged,
+) {
+    if reported.is_some_and(|reported| !reported.swap(true, Ordering::Relaxed)) {
+        let (class, detail) = match failure {
+            Unacknowledged::WorkerStopped => (
+                FailureClass::Unavailable,
+                "ATOF worker stopped before acknowledging the operation",
+            ),
+            Unacknowledged::Timeout => (
+                FailureClass::Timeout,
+                "ATOF worker did not acknowledge the operation before its deadline",
+            ),
+        };
+        diagnostics
+            .recorder
+            .record_delivery(operation, class, detail, 1);
     }
 }
 
@@ -729,10 +870,22 @@ impl EndpointDiagnostics {
     }
 
     pub(crate) fn endpoint_disabled(&self, detail: &str) {
+        self.recorder.record_delivery(
+            Operation::ConfigureWorker,
+            FailureClass::Unavailable,
+            "ATOF endpoint worker became unavailable",
+            1,
+        );
         self.record(ATOF_STREAM_ENDPOINT_DISABLED, detail, 1);
     }
 
-    pub(crate) fn connection_failed(&self, detail: &str) {
+    pub(crate) fn connection_failed(&self, detail: &str, class: FailureClass) {
+        self.recorder.record_delivery(
+            Operation::Connect,
+            class,
+            "ATOF WebSocket connection failed",
+            1,
+        );
         self.record(ATOF_STREAM_CONNECTION_FAILED, detail, 1);
     }
 
@@ -741,6 +894,12 @@ impl EndpointDiagnostics {
     }
 
     pub(crate) fn events_dropped(&self, detail: &str, count: u64) {
+        self.recorder.record_delivery(
+            Operation::DropEvents,
+            FailureClass::Unavailable,
+            "Events permanently discarded by the ATOF delivery worker",
+            count,
+        );
         self.record(ATOF_STREAM_EVENTS_DROPPED, detail, count);
     }
 
@@ -763,9 +922,20 @@ impl AtofEndpointWorker {
 
     pub(crate) fn flush(&self) {
         let (tx, rx) = std_mpsc::channel();
-        let Err(failure) = self.send_and_wait(EndpointMessage::Flush(tx), &rx) else {
+        let reported = self.diagnostics.recorder.delivery().map(|_| Arc::default());
+        let ack = ControlAck {
+            sender: tx,
+            reported: reported.clone(),
+        };
+        let Err(failure) = self.send_and_wait(EndpointMessage::Flush(ack), &rx) else {
             return;
         };
+        record_control_failure(
+            &self.diagnostics,
+            reported.as_deref(),
+            Operation::Flush,
+            failure,
+        );
         log::warn!(
             target: "nemo_relay.observability",
             event = "endpoint_flush_failed",
@@ -781,9 +951,20 @@ impl AtofEndpointWorker {
 
     pub(crate) fn close(&self) {
         let (tx, rx) = std_mpsc::channel();
-        let Err(failure) = self.send_and_wait(EndpointMessage::Close(tx), &rx) else {
+        let reported = self.diagnostics.recorder.delivery().map(|_| Arc::default());
+        let ack = ControlAck {
+            sender: tx,
+            reported: reported.clone(),
+        };
+        let Err(failure) = self.send_and_wait(EndpointMessage::Close(ack), &rx) else {
             return;
         };
+        record_control_failure(
+            &self.diagnostics,
+            reported.as_deref(),
+            Operation::Close,
+            failure,
+        );
         log::warn!(
             target: "nemo_relay.observability",
             event = "endpoint_close_failed",
@@ -814,6 +995,7 @@ impl AtofEndpointWorker {
 }
 
 /// Why the endpoint worker did not acknowledge a flush or close request.
+#[derive(Clone, Copy)]
 pub(crate) enum Unacknowledged {
     WorkerStopped,
     Timeout,
@@ -1078,6 +1260,18 @@ pub(crate) async fn run_http_post_endpoint(
                 let headers = match resolve_header_files(&endpoint.config.header_file) {
                     Ok(headers) => headers,
                     Err(error) => {
+                        diagnostics.recorder.record_delivery(
+                            Operation::Export,
+                            FailureClass::ExecutionFailed,
+                            "Could not resolve an ATOF HTTP POST header file",
+                            1,
+                        );
+                        diagnostics.recorder.record_delivery(
+                            Operation::DropEvents,
+                            FailureClass::ExecutionFailed,
+                            "ATOF event discarded because an HTTP POST header file was unavailable",
+                            1,
+                        );
                         log::warn!(
                             target: "nemo_relay.observability",
                             event = "endpoint_delivery_failed",
@@ -1120,10 +1314,36 @@ pub(crate) async fn run_http_post_endpoint(
                     }
                     Ok(response) => {
                         let status = response.status();
+                        let class = http_class(status);
+                        diagnostics.recorder.record_delivery(
+                            Operation::Export,
+                            class,
+                            "ATOF HTTP POST receiver rejected an event",
+                            1,
+                        );
+                        diagnostics.recorder.record_delivery(
+                            Operation::DropEvents,
+                            class,
+                            "ATOF event discarded after HTTP POST rejection",
+                            1,
+                        );
                         log_http_error(index, "http_post", status);
                         diagnostics.delivery_failed(&format!("returned status {status}"), 1);
                     }
                     Err(error) => {
+                        let class = request_class(&error);
+                        diagnostics.recorder.record_delivery(
+                            Operation::Export,
+                            class,
+                            "ATOF HTTP POST request failed",
+                            1,
+                        );
+                        diagnostics.recorder.record_delivery(
+                            Operation::DropEvents,
+                            class,
+                            "ATOF event discarded after an HTTP POST request failed",
+                            1,
+                        );
                         log::warn!(
                             target: "nemo_relay.observability",
                             event = "endpoint_delivery_failed",
@@ -1165,7 +1385,13 @@ pub(crate) async fn run_websocket_endpoint(
             Some(socket)
         }
         Err(error) => {
-            retry.record_failure(index, diagnostics, &format!("could not connect: {error}"));
+            retry.record_failure(
+                index,
+                diagnostics,
+                &format!("could not connect: {error}"),
+                Operation::Connect,
+                error.class,
+            );
             None
         }
     };
@@ -1235,9 +1461,21 @@ impl WebSocketRetryState {
         index: usize,
         diagnostics: &EndpointDiagnostics,
         detail: &str,
+        operation: Operation,
+        class: FailureClass,
     ) {
         self.attempts = self.attempts.saturating_add(1);
-        diagnostics.connection_failed(detail);
+        if matches!(operation, Operation::Connect) {
+            diagnostics.connection_failed(detail, class);
+        } else {
+            diagnostics.recorder.record_delivery(
+                operation,
+                class,
+                "ATOF WebSocket could not deliver pending events",
+                1,
+            );
+            diagnostics.record(ATOF_STREAM_CONNECTION_FAILED, detail, 1);
+        }
         if !self.warning_emitted {
             log::warn!(
                 target: "nemo_relay.observability",
@@ -1304,6 +1542,8 @@ pub(crate) async fn drain_websocket_pending(
                     index,
                     diagnostics,
                     &format!("did not drain within {} ms", timeout.as_millis()),
+                    Operation::Export,
+                    FailureClass::Timeout,
                 );
             }
             false
@@ -1331,6 +1571,8 @@ pub(crate) async fn drain_websocket_pending_inner(
                         index,
                         diagnostics,
                         &format!("could not connect: {error}"),
+                        Operation::Connect,
+                        error.class,
                     );
                     tokio::time::sleep(Duration::from_millis(50)).await;
                     continue;
@@ -1355,6 +1597,8 @@ pub(crate) async fn drain_websocket_pending_inner(
                     index,
                     diagnostics,
                     &format!("could not send: {}", websocket_error_detail(&error)),
+                    Operation::Export,
+                    websocket_class(&error),
                 );
                 *socket = None;
                 tokio::time::sleep(Duration::from_millis(50)).await;
@@ -1366,13 +1610,13 @@ pub(crate) async fn drain_websocket_pending_inner(
 
 pub(crate) async fn connect_websocket(
     endpoint: &ActivatedAtofEndpoint,
-) -> std::result::Result<AtofWebSocket, String> {
+) -> std::result::Result<AtofWebSocket, WebSocketConnectError> {
     let mut request = endpoint
         .config
         .url
         .as_str()
         .into_client_request()
-        .map_err(|error| websocket_error_detail(&error))?;
+        .map_err(WebSocketConnectError::from_socket)?;
     for (name, value) in endpoint.headers.clone() {
         let Some(name) = name else {
             continue;
@@ -1380,12 +1624,14 @@ pub(crate) async fn connect_websocket(
         request.headers_mut().insert(name, value);
     }
     for (name, value) in resolve_header_files(&endpoint.config.header_file)
-        .map_err(|_| "header_file resolution failed".to_string())?
+        .map_err(|_| WebSocketConnectError::header("header_file resolution failed"))?
     {
-        let name = reqwest::header::HeaderName::from_bytes(name.as_bytes())
-            .map_err(|_| "header_file contains an invalid header name".to_string())?;
-        let value = reqwest::header::HeaderValue::from_str(&value)
-            .map_err(|_| "header_file contains an invalid header value".to_string())?;
+        let name = reqwest::header::HeaderName::from_bytes(name.as_bytes()).map_err(|_| {
+            WebSocketConnectError::header("header_file contains an invalid header name")
+        })?;
+        let value = reqwest::header::HeaderValue::from_str(&value).map_err(|_| {
+            WebSocketConnectError::header("header_file contains an invalid header value")
+        })?;
         request.headers_mut().insert(name, value);
     }
     tokio::time::timeout(
@@ -1393,14 +1639,59 @@ pub(crate) async fn connect_websocket(
         tokio_tungstenite::connect_async(request),
     )
     .await
-    .map_err(|_| {
-        format!(
+    .map_err(|_| WebSocketConnectError {
+        class: FailureClass::Timeout,
+        detail: format!(
             "did not connect within {} ms",
             endpoint.config.timeout_millis
-        )
+        ),
     })?
     .map(|(socket, _)| socket)
-    .map_err(|error| websocket_error_detail(&error))
+    .map_err(WebSocketConnectError::from_socket)
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("{detail}")]
+pub(crate) struct WebSocketConnectError {
+    class: FailureClass,
+    detail: String,
+}
+
+impl WebSocketConnectError {
+    fn from_socket(error: tokio_tungstenite::tungstenite::Error) -> Self {
+        Self {
+            class: websocket_class(&error),
+            detail: websocket_error_detail(&error),
+        }
+    }
+
+    fn header(detail: &str) -> Self {
+        Self {
+            class: FailureClass::ExecutionFailed,
+            detail: detail.to_owned(),
+        }
+    }
+}
+
+fn websocket_class(error: &tokio_tungstenite::tungstenite::Error) -> FailureClass {
+    use tokio_tungstenite::tungstenite::{Error, error::UrlError};
+    match error {
+        Error::Url(UrlError::UnableToConnect(_))
+        | Error::ConnectionClosed
+        | Error::AlreadyClosed => FailureClass::Unavailable,
+        Error::Io(error)
+            if matches!(
+                error.kind(),
+                std::io::ErrorKind::ConnectionRefused | std::io::ErrorKind::ConnectionReset
+            ) =>
+        {
+            FailureClass::Unavailable
+        }
+        Error::Io(error) => io_class(error),
+        Error::Http(response) => http_class(response.status()),
+        Error::Capacity(_) | Error::WriteBufferFull(_) => FailureClass::ResourceExhausted,
+        _ => FailureClass::ExecutionFailed,
+    }
 }
 
 /// Describe a WebSocket error without the endpoint URL.
@@ -1430,8 +1721,8 @@ pub(crate) async fn run_ndjson_endpoint(
     mut rx: tokio::sync::mpsc::UnboundedReceiver<EndpointMessage>,
     diagnostics: &EndpointDiagnostics,
 ) {
-    let client = match build_ndjson_client(&endpoint) {
-        Ok(client) => client,
+    let mut upload = match start_ndjson_upload(&endpoint) {
+        Ok(upload) => upload,
         Err(error) => {
             log::error!(
                 target: "nemo_relay.observability",
@@ -1448,60 +1739,68 @@ pub(crate) async fn run_ndjson_endpoint(
         }
     };
 
-    let (body_tx, body, written) = ndjson_body_channel();
-    let url = endpoint.config.url.clone();
-    let mut upload = tokio::spawn(async move {
-        client
-            .post(url)
-            .header(reqwest::header::CONTENT_TYPE, "application/x-ndjson")
-            .body(body)
-            .send()
-            .await
-    })
-    .fuse();
     let close_timeout = Duration::from_millis(endpoint.config.timeout_millis);
-    let mut queued: u64 = 0;
 
     loop {
         tokio::select! {
+            // Notice an ended upload before handing it another event.
+            biased;
+            outcome = &mut upload.response, if !upload.finished => {
+                upload.finished = true;
+                report_ndjson_upload(index, outcome, diagnostics, upload.queued, &upload.written);
+            }
             message = rx.recv() => {
                 let Some(message) = message else {
                     return;
                 };
                 match message {
                     EndpointMessage::Event(raw_json) => {
-                        if upload.is_terminated() {
-                            reject_ndjson_event(index, "upload_ended", diagnostics);
-                        } else if send_ndjson_event(
+                        // Each event gets one attempt: an outage loses the events sent during it,
+                        // and a failed upload counts every event it carried.
+                        if upload.finished {
+                            match start_ndjson_upload(&endpoint) {
+                                Ok(next) => upload = next,
+                                Err(error) => {
+                                    reject_ndjson_event(
+                                        index,
+                                        "client_initialization",
+                                        &format!("could not build its HTTP client: {error}"),
+                                        diagnostics,
+                                    );
+                                    continue;
+                                }
+                            }
+                        }
+                        if send_ndjson_event(
                             index,
-                            &body_tx,
+                            &upload.body,
                             endpoint_event_json(&endpoint.config, raw_json),
                             diagnostics,
                         ) {
-                            queued = queued.saturating_add(1);
+                            upload.queued = upload.queued.saturating_add(1);
                         }
                     }
                     EndpointMessage::Flush(done) => {
-                        if upload.is_terminated() {
-                            reject_ndjson_flush(index, "upload_ended", diagnostics);
+                        if upload.finished {
+                            reject_ndjson_flush(index, "upload_ended", diagnostics, &done);
                             let _ = done.send(());
                         } else {
-                            send_ndjson_flush(index, &body_tx, done, diagnostics);
+                            send_ndjson_flush(index, &upload.body, done, diagnostics);
                         }
                     }
                     EndpointMessage::Close(done) => {
-                        drop(body_tx);
-                        if upload.is_terminated() {
+                        drop(upload.body);
+                        if upload.finished {
                             let _ = done.send(());
                         } else {
                             finish_ndjson_upload(
                                 index,
-                                upload,
+                                upload.response,
                                 close_timeout,
                                 done,
                                 diagnostics,
-                                queued,
-                                &written,
+                                upload.queued,
+                                &upload.written,
                             )
                             .await;
                         }
@@ -1509,11 +1808,36 @@ pub(crate) async fn run_ndjson_endpoint(
                     }
                 }
             }
-            outcome = &mut upload, if !upload.is_terminated() => {
-                report_ndjson_upload(index, outcome, diagnostics, queued, &written);
-            }
         }
     }
+}
+
+/// One NDJSON request. It ends when the collector answers or the connection fails.
+struct NdjsonUpload {
+    body: tokio::sync::mpsc::UnboundedSender<NdjsonBodyMessage>,
+    response: tokio::task::JoinHandle<reqwest::Result<reqwest::Response>>,
+    finished: bool,
+    queued: u64,
+    written: Arc<AtomicU64>,
+}
+
+fn start_ndjson_upload(
+    endpoint: &ActivatedAtofEndpoint,
+) -> std::result::Result<NdjsonUpload, String> {
+    let client = build_ndjson_client(endpoint)?;
+    let (body_tx, body, written) = ndjson_body_channel();
+    let request = client
+        .post(&endpoint.config.url)
+        .header(reqwest::header::CONTENT_TYPE, "application/x-ndjson")
+        .body(body)
+        .send();
+    Ok(NdjsonUpload {
+        body: body_tx,
+        response: tokio::spawn(request),
+        finished: false,
+        queued: 0,
+        written,
+    })
 }
 
 pub(crate) fn build_ndjson_client(
@@ -1558,9 +1882,7 @@ pub(crate) fn ndjson_body_channel() -> (
                         written.fetch_add(1, Ordering::Relaxed);
                         return Some((Ok::<_, std::io::Error>(bytes), (body_rx, written)));
                     }
-                    NdjsonBodyMessage::Flush(done) => {
-                        let _ = done.send(());
-                    }
+                    NdjsonBodyMessage::Flush(flush) => flush.acknowledge(),
                 }
             }
         },
@@ -1580,7 +1902,12 @@ pub(crate) fn send_ndjson_event(
         ))
         .is_err()
     {
-        reject_ndjson_event(index, "body_channel_closed", diagnostics);
+        reject_ndjson_event(
+            index,
+            "body_channel_closed",
+            "ended its upload before an event was written",
+            diagnostics,
+        );
         return false;
     }
     true
@@ -1589,6 +1916,7 @@ pub(crate) fn send_ndjson_event(
 pub(crate) fn reject_ndjson_event(
     index: usize,
     reason: &'static str,
+    detail: &str,
     diagnostics: &EndpointDiagnostics,
 ) {
     log::warn!(
@@ -1600,14 +1928,27 @@ pub(crate) fn reject_ndjson_event(
         reason = reason;
         "ATOF endpoint delivery failed"
     );
-    diagnostics.delivery_failed("ended its upload before an event was written", 1);
+    diagnostics.recorder.record_delivery(
+        Operation::DropEvents,
+        FailureClass::Unavailable,
+        "ATOF event discarded because the NDJSON upload was unavailable",
+        1,
+    );
+    diagnostics.delivery_failed(detail, 1);
 }
 
 pub(crate) fn reject_ndjson_flush(
     index: usize,
     reason: &'static str,
     diagnostics: &EndpointDiagnostics,
+    done: &ControlAck,
 ) {
+    record_control_failure(
+        diagnostics,
+        done.reported.as_deref(),
+        Operation::Flush,
+        Unacknowledged::WorkerStopped,
+    );
     log::warn!(
         target: "nemo_relay.observability",
         event = "endpoint_flush_failed",
@@ -1623,13 +1964,15 @@ pub(crate) fn reject_ndjson_flush(
 pub(crate) fn send_ndjson_flush(
     index: usize,
     body_tx: &tokio::sync::mpsc::UnboundedSender<NdjsonBodyMessage>,
-    done: std_mpsc::Sender<()>,
+    done: ControlAck,
     diagnostics: &EndpointDiagnostics,
 ) {
-    if let Err(error) = body_tx.send(NdjsonBodyMessage::Flush(done)) {
-        reject_ndjson_flush(index, "body_channel_closed", diagnostics);
-        error.0.acknowledge_if_flush();
-    }
+    // A closed body drops the flush at once, which answers it as failed.
+    let _ = body_tx.send(NdjsonBodyMessage::Flush(NdjsonFlush {
+        index,
+        done: Some(done),
+        diagnostics: diagnostics.clone(),
+    }));
 }
 
 pub(crate) type NdjsonUploadOutcome =
@@ -1637,16 +1980,33 @@ pub(crate) type NdjsonUploadOutcome =
 
 pub(crate) async fn finish_ndjson_upload(
     index: usize,
-    upload: impl std::future::Future<Output = NdjsonUploadOutcome>,
+    mut upload: tokio::task::JoinHandle<reqwest::Result<reqwest::Response>>,
     close_timeout: Duration,
-    done: std_mpsc::Sender<()>,
+    done: ControlAck,
     diagnostics: &EndpointDiagnostics,
     queued: u64,
     written: &AtomicU64,
 ) {
-    match tokio::time::timeout(close_timeout, upload).await {
+    match tokio::time::timeout(close_timeout, &mut upload).await {
         Ok(outcome) => report_ndjson_upload(index, outcome, diagnostics, queued, written),
         Err(_) => {
+            // Dropping the handle would detach the upload. Stop it before counting
+            // events the HTTP client never consumed.
+            upload.abort();
+            let _ = upload.await;
+            let unwritten = queued.saturating_sub(written.load(Ordering::Relaxed));
+            diagnostics.recorder.record_delivery(
+                Operation::DropEvents,
+                FailureClass::Timeout,
+                "ATOF events left unread when the NDJSON upload timed out",
+                unwritten,
+            );
+            record_control_failure(
+                diagnostics,
+                done.reported.as_deref(),
+                Operation::Close,
+                Unacknowledged::Timeout,
+            );
             log::warn!(
                 target: "nemo_relay.observability",
                 event = "endpoint_close_failed",
@@ -1693,7 +2053,7 @@ pub(crate) fn report_ndjson_upload(
         Ok(Ok(response)) => {
             let status = response.status();
             log_http_error(index, "ndjson", status);
-            Some(format!("returned status {status}"))
+            Some((http_class(status), format!("returned status {status}")))
         }
         Ok(Err(error)) => {
             log::warn!(
@@ -1705,9 +2065,9 @@ pub(crate) fn report_ndjson_upload(
                 reason = "upload_failed";
                 "ATOF endpoint upload failed"
             );
-            Some(format!(
-                "could not complete its upload: {}",
-                error.without_url()
+            Some((
+                request_class(&error),
+                format!("could not complete its upload: {}", error.without_url()),
             ))
         }
         Err(error) => {
@@ -1720,14 +2080,29 @@ pub(crate) fn report_ndjson_upload(
                 reason = "task_failed";
                 "ATOF endpoint task failed"
             );
-            Some(format!("lost its upload task: {error}"))
+            Some((
+                FailureClass::Internal,
+                format!("lost its upload task: {error}"),
+            ))
         }
     };
     // Queued events are lost when upload fails.
-    if let Some(detail) = failed_upload
-        && queued > 0
-    {
-        diagnostics.delivery_failed(&detail, queued);
+    if let Some((class, detail)) = failed_upload {
+        diagnostics.recorder.record_delivery(
+            Operation::Export,
+            class,
+            "ATOF NDJSON upload failed",
+            1,
+        );
+        diagnostics.recorder.record_delivery(
+            Operation::DropEvents,
+            class,
+            "ATOF events discarded after the NDJSON upload failed",
+            queued,
+        );
+        if queued > 0 {
+            diagnostics.delivery_failed(&detail, queued);
+        }
     }
 }
 

@@ -26,6 +26,10 @@ required-features = ["__skip-implicit-config"]
 name = "plugin_contract"
 required-features = ["__skip-implicit-config"]
 
+[[test]]
+name = "plugin_worker_path"
+required-features = ["__skip-implicit-config"]
+
 [lints]
 workspace = true
 
@@ -46,6 +50,7 @@ opentelemetry_sdk = { workspace = true, features = ["trace"] }
 
 [dev-dependencies]
 serde_json.workspace = true
+sha2.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync"] }
 tokio-stream.workspace = true

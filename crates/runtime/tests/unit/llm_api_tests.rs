@@ -2940,6 +2940,181 @@ fn expected_llm_option_stages(
 }
 
 #[test]
+fn scope_local_llm_guardrail_registration_metadata_is_added_to_guardrail_scopes() {
+    use crate::api::registry::scope_register_llm_conditional_execution_guardrail_with_metadata;
+    let _guard = lock_global_runtime();
+    reset_global();
+    set_thread_scope_stack(create_scope_stack());
+
+    let guardrail_metadata = Arc::new(Mutex::new(Vec::<Option<Json>>::new()));
+    let captured = guardrail_metadata.clone();
+    register_subscriber(
+        "llm-guardrail-metadata",
+        Arc::new(move |event| {
+            if event.name() == "model-policy" {
+                captured.lock().unwrap().push(event.metadata().cloned());
+            }
+        }),
+    )
+    .unwrap();
+    let scope = push_scope(
+        PushScopeParams::builder()
+            .name("request")
+            .scope_type(ScopeType::Agent)
+            .build(),
+    )
+    .unwrap();
+    scope_register_llm_conditional_execution_guardrail_with_metadata(
+        &scope.uuid,
+        "model-policy",
+        0,
+        Arc::new(|_| Box::pin(async { Ok(Some("model not allowed".to_string())) })),
+        Some(json!({"policy.id": "model-policy", "policy.version": 3})),
+    )
+    .unwrap();
+
+    let error = tokio::runtime::Runtime::new()
+        .unwrap()
+        .block_on(llm_call_execute(
+            LlmCallExecuteParams::builder()
+                .name("blocked-llm")
+                .request(request())
+                .func(Arc::new(|_| panic!("rejected LLM call executed")))
+                .build(),
+        ))
+        .unwrap_err();
+    assert!(matches!(error, FlowError::GuardrailRejected(_)));
+    pop_scope(PopScopeParams::builder().handle_uuid(&scope.uuid).build()).unwrap();
+    flush_subscribers().unwrap();
+    assert!(deregister_subscriber("llm-guardrail-metadata").unwrap());
+
+    // The rejected end event keeps the labels next to the runtime's status keys.
+    let labels = json!({"policy.id": "model-policy", "policy.version": 3});
+    let rejected = json!({
+        "policy.id": "model-policy",
+        "policy.version": 3,
+        "otel.status_code": "ERROR",
+        "error.type": "guardrail_rejected",
+        (crate::api::event::GUARDRAIL_OUTCOME_METADATA_KEY): crate::api::event::GUARDRAIL_OUTCOME_REJECTED,
+    });
+    assert_eq!(
+        *guardrail_metadata.lock().unwrap(),
+        vec![Some(labels), Some(rejected)]
+    );
+}
+
+#[test]
+fn llm_guardrail_registration_metadata_is_validated_on_global_and_scope_local_paths() {
+    use crate::api::registry::{
+        register_llm_conditional_execution_guardrail_with_metadata,
+        scope_register_llm_conditional_execution_guardrail_with_metadata,
+    };
+    let _guard = lock_global_runtime();
+    reset_global();
+    set_thread_scope_stack(create_scope_stack());
+    let scope = push_scope(
+        PushScopeParams::builder()
+            .name("request")
+            .scope_type(ScopeType::Agent)
+            .build(),
+    )
+    .unwrap();
+
+    // A non-object value and one key from each reserved group.
+    for (metadata, expected) in [
+        (json!("model-policy"), "JSON object"),
+        (json!({"error.type": "policy"}), "'error.type'"),
+        (json!({"agent_kind": "planner"}), "'agent_kind'"),
+        (
+            json!({"request": {"policy.id": "model-policy"}}),
+            "'request'",
+        ),
+    ] {
+        let global = register_llm_conditional_execution_guardrail_with_metadata(
+            "model-policy",
+            0,
+            Arc::new(|_| Box::pin(async { Ok(None) })),
+            Some(metadata.clone()),
+        )
+        .unwrap_err();
+        let scope_local = scope_register_llm_conditional_execution_guardrail_with_metadata(
+            &scope.uuid,
+            "model-policy",
+            0,
+            Arc::new(|_| Box::pin(async { Ok(None) })),
+            Some(metadata.clone()),
+        )
+        .unwrap_err();
+        for error in [global, scope_local] {
+            assert!(matches!(error, FlowError::InvalidArgument(_)), "{error}");
+            assert!(error.to_string().contains(expected), "{metadata}: {error}");
+        }
+    }
+    pop_scope(PopScopeParams::builder().handle_uuid(&scope.uuid).build()).unwrap();
+}
+
+#[test]
+fn llm_guardrail_registration_metadata_never_replaces_call_metadata() {
+    use crate::api::registry::register_llm_conditional_execution_guardrail_with_metadata;
+    let _guard = lock_global_runtime();
+
+    let labels = json!({"policy.id": "model-policy", "policy.version": 3});
+    for (call_metadata, expected) in [
+        // Call keys win; the labels only add keys the call did not set.
+        (
+            json!({"policy.id": "from-call", "caller": "support"}),
+            json!({"policy.id": "from-call", "policy.version": 3, "caller": "support"}),
+        ),
+        // Null call metadata counts as absent, so the labels apply.
+        (json!(null), labels.clone()),
+        // Other non-object call metadata is the caller's payload.
+        (json!(["caller-payload"]), json!(["caller-payload"])),
+    ] {
+        reset_global();
+        set_thread_scope_stack(create_scope_stack());
+        let guardrail_metadata = Arc::new(Mutex::new(Vec::<Option<Json>>::new()));
+        let captured = guardrail_metadata.clone();
+        register_subscriber(
+            "llm-guardrail-call-payload",
+            Arc::new(move |event| {
+                if event.name() == "model-policy" {
+                    captured.lock().unwrap().push(event.metadata().cloned());
+                }
+            }),
+        )
+        .unwrap();
+        register_llm_conditional_execution_guardrail_with_metadata(
+            "model-policy",
+            0,
+            Arc::new(|_| Box::pin(async { Ok(None) })),
+            Some(labels.clone()),
+        )
+        .unwrap();
+
+        tokio::runtime::Runtime::new()
+            .unwrap()
+            .block_on(llm_call_execute(
+                LlmCallExecuteParams::builder()
+                    .name("allowed-llm")
+                    .request(request())
+                    .func(Arc::new(|_| Box::pin(async { Ok(json!({"ok": true})) })))
+                    .metadata(call_metadata.clone())
+                    .build(),
+            ))
+            .unwrap();
+        flush_subscribers().unwrap();
+        assert!(deregister_subscriber("llm-guardrail-call-payload").unwrap());
+
+        // Start and end carry the same metadata.
+        assert_eq!(
+            *guardrail_metadata.lock().unwrap(),
+            vec![Some(expected); 2],
+            "call metadata {call_metadata}"
+        );
+    }
+}
+
+#[test]
 fn llm_guardrail_rejection_and_failure_mark_guardrail_scope_end_as_error() {
     use crate::api::event::{
         GUARDRAIL_OUTCOME_FAILED, GUARDRAIL_OUTCOME_METADATA_KEY, GUARDRAIL_OUTCOME_REJECTED,

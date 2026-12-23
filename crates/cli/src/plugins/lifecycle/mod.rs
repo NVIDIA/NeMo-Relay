@@ -864,9 +864,14 @@ pub(crate) struct DynamicPluginActivationSnapshot {
     identity_files: HashMap<PathBuf, PathBuf>,
     closure_digest: String,
     verification_digest: String,
+    worker_path: Option<Vec<String>>,
 }
 
 impl DynamicPluginActivationSnapshot {
+    pub(crate) fn worker_path(&self) -> Option<Vec<String>> {
+        self.worker_path.clone()
+    }
+
     #[cfg(test)]
     fn create(
         manifest_ref: &str,
@@ -881,6 +886,7 @@ impl DynamicPluginActivationSnapshot {
             expected_kind,
             environment_ref,
             host_policy,
+            &crate::plugins::policy::WorkerPathPolicy::default(),
             &[],
         )
     }
@@ -892,6 +898,7 @@ impl DynamicPluginActivationSnapshot {
         expected_kind: DynamicPluginKind,
         environment_ref: Option<&str>,
         host_policy: &crate::plugins::policy::DynamicPluginHostPolicy,
+        worker_paths: &crate::plugins::policy::WorkerPathPolicy,
         snapshot_source_directories: &[PathBuf],
     ) -> Result<Arc<Self>, CliError> {
         let (mut manifest, original_manifest_ref, manifest_bytes) =
@@ -1113,6 +1120,7 @@ impl DynamicPluginActivationSnapshot {
             identity_files,
             closure_digest,
             verification_digest,
+            worker_path: worker_paths.for_manifest(&manifest).map(<[String]>::to_vec),
         }))
     }
 
@@ -1764,6 +1772,7 @@ fn active_dynamic_plugin_components_from_scopes(
                         record.metadata.kind,
                         record.source.environment_ref.as_deref(),
                         &resolved.dynamic_plugin_policy,
+                        &resolved.worker_paths,
                         &snapshot_source_directories,
                     )
                 })

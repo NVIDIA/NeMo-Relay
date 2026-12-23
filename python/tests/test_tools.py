@@ -760,6 +760,105 @@ class TestToolGuardrails:
         assert error.value.tool_name is None
         assert error.value.tool_call_id is None
 
+    def test_conditional_execution_registration_metadata(self) -> None:
+        events = []
+        subscribers.register("py_cond_metadata_sub", events.append)
+        guardrails.register_tool_conditional_execution(
+            "py_cond_metadata",
+            1,
+            lambda name, args: "blocked by policy",
+            metadata={"policy.id": "refund-policy", "policy.version": 2},
+        )
+        try:
+            with pytest.raises(guardrails.GuardrailRejectedError):
+                tools.conditional_execution("refund", {})
+        finally:
+            guardrails.deregister_tool_conditional_execution("py_cond_metadata")
+            subscribers.flush()
+            subscribers.deregister("py_cond_metadata_sub")
+        guardrail_metadata = [event.metadata for event in events if event.name == "py_cond_metadata"]
+        labels = {"policy.id": "refund-policy", "policy.version": 2}
+        # The rejected end event keeps the labels next to the runtime's status keys.
+        rejected = {
+            **labels,
+            "otel.status_code": "ERROR",
+            "error.type": "guardrail_rejected",
+            "nemo_relay.guardrail.outcome": "rejected",
+        }
+        assert guardrail_metadata == [labels, rejected]
+
+    def test_conditional_registration_keeps_runtime_error_for_runtime_owner_failures(self) -> None:
+        # Only metadata validation raises ValueError. Another binding owning the
+        # process still raises RuntimeError, with or without metadata.
+        script = textwrap.dedent(
+            """
+            import os
+
+            from nemo_relay import ScopeType, guardrails, scope, scope_local
+
+            with scope.scope("owner-check", ScopeType.Agent) as handle:
+                token = os.environ["NEMO_RELAY_RUNTIME_OWNER"]
+                os.environ["NEMO_RELAY_RUNTIME_OWNER"] = (
+                    f"pid={os.getpid()};binding=other;version={token.rsplit('version=', 1)[1]}"
+                )
+                registrations = {
+                    "global tool": lambda **kwargs: guardrails.register_tool_conditional_execution(
+                        "policy", 1, lambda name, args: None, **kwargs
+                    ),
+                    "global llm": lambda **kwargs: guardrails.register_llm_conditional_execution(
+                        "policy", 1, lambda request: None, **kwargs
+                    ),
+                    "scope tool": lambda **kwargs: scope_local.register_tool_conditional_execution(
+                        handle, "policy", 1, lambda name, args: None, **kwargs
+                    ),
+                    "scope llm": lambda **kwargs: scope_local.register_llm_conditional_execution(
+                        handle, "policy", 1, lambda request: None, **kwargs
+                    ),
+                }
+                for label, register in registrations.items():
+                    for kwargs, expected in (
+                        ({}, RuntimeError),
+                        ({"metadata": {"policy.id": "refund-policy"}}, RuntimeError),
+                        ({"metadata": {"error.type": "policy"}}, ValueError),
+                    ):
+                        try:
+                            register(**kwargs)
+                        except Exception as error:
+                            assert type(error) is expected, (label, kwargs, type(error), error)
+                        else:
+                            raise AssertionError((label, kwargs, "registered"))
+                os.environ["NEMO_RELAY_RUNTIME_OWNER"] = token
+            print("ok")
+            """
+        )
+        completed = subprocess.run(
+            [sys.executable, "-c", script],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert completed.returncode == 0, completed.stderr
+        assert completed.stdout.splitlines() == ["ok"]
+
+    @pytest.mark.parametrize(
+        "metadata",
+        [
+            "refund-policy",
+            ["refund-policy"],
+            {"otel.status_code": "ERROR"},
+            {"session_id": "s-1"},
+            {"agent_kind": "planner"},
+            {"request": {"conversation_id": "c-1"}},
+        ],
+    )
+    def test_conditional_execution_registration_metadata_is_validated(self, metadata: Json) -> None:
+        with pytest.raises(ValueError, match="conditional guardrail metadata"):
+            guardrails.register_tool_conditional_execution(
+                "py_cond_invalid_metadata", 1, lambda name, args: None, metadata=metadata
+            )
+        assert not guardrails.deregister_tool_conditional_execution("py_cond_invalid_metadata")
+
     def test_duplicate_guardrail_raises(self) -> None:
         guardrails.register_tool_sanitize_request("py_dup_guard", 1, lambda n, a: a)
         with pytest.raises(RuntimeError):

@@ -11,7 +11,7 @@ use serde_json::{Map, json};
 
 use super::*;
 use crate::api::registry::{RegistryRecord, RequestIntercept};
-use crate::api::runtime::EventMetadataInjectorFn;
+use crate::api::runtime::{EventMetadataInjectorFn, LlmConditionalFn, ToolConditionalFn};
 
 #[tokio::test]
 async fn event_metadata_injection_accepts_flat_otel_values_and_empty_output() {
@@ -319,7 +319,7 @@ async fn sanitizer_snapshot_chains_fail_closed_on_callback_panics() {
         &[RegistryRecord::new(
             "tool-conditional-panic",
             0,
-            tool_conditional,
+            tool_conditional.into(),
         )],
         &[],
         None,
@@ -339,7 +339,7 @@ async fn sanitizer_snapshot_chains_fail_closed_on_callback_panics() {
         &[RegistryRecord::new(
             "llm-conditional-panic",
             0,
-            llm_conditional,
+            llm_conditional.into(),
         )],
         &[],
         None,

@@ -20,6 +20,7 @@ use crate::context_helpers::{
     extract_scope_path, read_manual_latency_sensitivity, resolve_agent_id,
 };
 use crate::intercepts::AGENT_HINTS_HEADER_KEY;
+use crate::runtime_diagnostics::{Operation, RuntimeDiagnostics};
 use crate::trie::builder::SensitivityConfig;
 use crate::trie::lookup::PredictionTrieLookup;
 use crate::types::cache::HotCache;
@@ -118,10 +119,11 @@ fn inject_agent_hints(
     annotated: &mut Option<AnnotatedLlmRequest>,
     hints: &AgentHints,
     injection: &HintInjection,
-) {
+) -> bool {
     let Ok(serialized_hints) = serde_json::to_value(hints) else {
-        return;
+        return false;
     };
+    let mut wrote_body = false;
 
     let path = injection.body_path.as_slice();
     let root = match annotated.as_mut() {
@@ -150,6 +152,7 @@ fn inject_agent_hints(
         }
         if let Some(target) = target {
             target.insert(field.clone(), serialized_hints.clone());
+            wrote_body = true;
         }
     }
 
@@ -158,6 +161,7 @@ fn inject_agent_hints(
             .headers
             .insert(AGENT_HINTS_HEADER_KEY.to_string(), serialized_hints);
     }
+    wrote_body || injection.header
 }
 
 /// Opt-in LLM request intercept that injects [`AgentHints`] into request
@@ -171,6 +175,7 @@ pub struct AdaptiveHintsIntercept {
     agent_id: String,
     call_counter: AtomicU32,
     injection: HintInjection,
+    diagnostics: RuntimeDiagnostics,
 }
 
 impl AdaptiveHintsIntercept {
@@ -182,6 +187,7 @@ impl AdaptiveHintsIntercept {
             agent_id,
             call_counter: AtomicU32::new(1),
             injection: HintInjection::default(),
+            diagnostics: RuntimeDiagnostics::default(),
         }
     }
 
@@ -189,6 +195,11 @@ impl AdaptiveHintsIntercept {
     /// are written to.
     pub fn with_injection(mut self, inject_header: bool, inject_body_path: &str) -> Self {
         self.injection = HintInjection::new(inject_header, inject_body_path);
+        self
+    }
+
+    pub(crate) fn with_diagnostics(mut self, diagnostics: RuntimeDiagnostics) -> Self {
+        self.diagnostics = diagnostics;
         self
     }
 
@@ -203,8 +214,16 @@ impl AdaptiveHintsIntercept {
         call_index: u32,
         scope_depth: usize,
     ) -> Option<AgentHints> {
-        let Ok(cache_guard) = self.hot_cache.read() else {
-            return None;
+        let cache_guard = match self.hot_cache.read() {
+            Ok(guard) => guard,
+            Err(error) => {
+                drop(error);
+                self.diagnostics.poisoned_cache(
+                    Operation::HintsLookup,
+                    "Could not read cached adaptive hints because the hot-cache lock is poisoned",
+                );
+                return None;
+            }
         };
 
         if let Some(ref trie) = cache_guard.trie {
@@ -249,8 +268,14 @@ impl AdaptiveHintsIntercept {
                     scope_depth,
                 );
 
-                if let Some(hints) = final_hints {
-                    inject_agent_hints(&mut request, &mut annotated, &hints, &this.injection);
+                if let Some(hints) = final_hints
+                    && (this.injection.header || !this.injection.body_path.is_empty())
+                    && !inject_agent_hints(&mut request, &mut annotated, &hints, &this.injection)
+                {
+                    this.diagnostics.failed(
+                        Operation::HintsInjection,
+                        "Could not inject adaptive hints into any configured request destination",
+                    );
                 }
 
                 let outcome = nemo_relay_runtime::api::llm::LlmRequestInterceptOutcome::new(
