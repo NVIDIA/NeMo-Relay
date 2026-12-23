@@ -1,0 +1,89 @@
+---
+title: "Struct Json Array Event Decoder"
+sidebar-title: "JsonArrayEventDecoder"
+noindex: true
+description: "Incremental decoder for a streamed JSON array of objects, such as Gemini's default `streamGenerateContent` response (`[{...}, {...}]`), yielding one JSON object per element."
+position: 1
+---
+{/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+SPDX-License-Identifier: Apache-2.0 */}
+
+Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnostics -p nemo-relay-logging -p nemo-relay-plugin-host -p nemo-relay-codecs -p nemo-relay -p nemo-relay-runtime -p nemo-relay-model-pricing -p nemo-relay-resource-metrics -p nemo-relay-observability -p nemo-relay-adaptive -p nemo-relay-pii-redaction -p nemo-relay-ffi -p nemo-relay-types -p nemo-relay-plugin -p nemo-relay-worker-proto -p nemo-relay-worker`.
+
+```rust
+pub struct JsonArrayEventDecoder { /* private fields */ }
+```
+
+Incremental decoder for a streamed JSON array of objects, such as Gemini's default `streamGenerateContent` response (`[{...}, {...}]`), yielding one JSON object per element.
+
+Like [`SseEventDecoder`](/reference/api/rust-library-reference/nemo-relay-codecs/streaming/struct-sseeventdecoder), it accumulates partial input across chunks, examines each byte once, and emits an element only when its closing brace arrives. It tracks the nesting depth and the string state of the element being read, so brackets, braces, and commas inside strings do not end it. Outside elements, only whitespace, the opening `[`, the separating `,`, and the closing `]` are accepted. The buffer holds only the element being read, up to a maximum size, so an upstream that never closes an element cannot make it grow without bound.
+
+## Implementations
+
+### `impl JsonArrayEventDecoder`
+
+```rust
+impl JsonArrayEventDecoder
+```
+
+Referenced types: [JsonArrayEventDecoder](/reference/api/rust-library-reference/nemo-relay-codecs/streaming/struct-jsonarrayeventdecoder)
+
+#### `new`
+
+```rust
+pub fn new() -> Self
+```
+
+Creates a new decoder that expects the opening `[` of the array and limits each element to [`DEFAULT_MAX_JSON_ARRAY_ELEMENT_BYTES`](/reference/api/rust-library-reference/nemo-relay-codecs/streaming/constant-default-max-json-array-element-bytes).
+
+#### `with_max_element_bytes`
+
+```rust
+pub fn with_max_element_bytes(max_element_bytes: usize) -> Self
+```
+
+Referenced types: [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
+
+Creates a new decoder that rejects any element larger than `max_element_bytes`.
+
+#### `push_bytes_results`
+
+```rust
+pub fn push_bytes_results(&mut self, bytes: &[u8]) -> Vec<Result<Json>>
+```
+
+Referenced types: [u8](https://doc.rust-lang.org/1.96.1/std/primitive.u8.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json)
+
+Appends `bytes` and returns each completed element's result in wire order.
+
+Successful elements that precede a malformed one in the same batch are preserved. Decoding stops after the first error, and later input is ignored, so callers can emit the preceding elements, surface the error, and terminate the stream.
+
+#### `finish`
+
+```rust
+pub fn finish(self) -> Result<()>
+```
+
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+
+Checks that the array was closed at end of stream.
+
+A stream that ends before its closing `]`, including one that ends inside an element, is reported as an error so a truncated response is not mistaken for a complete one.
+
+## Trait Implementations
+
+### `impl Default for JsonArrayEventDecoder`
+
+```rust
+impl Default for JsonArrayEventDecoder
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [JsonArrayEventDecoder](/reference/api/rust-library-reference/nemo-relay-codecs/streaming/struct-jsonarrayeventdecoder)
+
+#### `default`
+
+```rust
+fn default() -> Self
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default)
