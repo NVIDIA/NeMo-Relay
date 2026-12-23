@@ -78,20 +78,26 @@ const BUILTIN_DETECTOR_SPECS: &[BuiltinDetectorSpec] = &[
         // Addresses with an embedded IPv4 tail, such as `::ffff:192.0.2.1`, must come before
         // the forms that would stop at the first octet.
         // Keep the existing captures for full addresses and addresses ending in `::`.
+        // The half boundaries keep `::` in code such as `std::collections` from matching.
+        // They are ASCII-only so an address next to text without spaces still matches.
         regex_pattern: r"(?x)
+            (?-u:\b{start-half})
             (?:
-                (?:[A-Fa-f0-9]{1,4}:){6}
-                | (?:(?:[A-Fa-f0-9]{1,4}:){1,5}|:):(?:[A-Fa-f0-9]{1,4}:){0,5}
-            )(?:\d{1,3}\.){3}\d{1,3}\b
-            | ([A-Fa-f0-9]{1,4}:){7}[A-Fa-f0-9]{1,4}
-            | [A-Fa-f0-9]{1,4}:(?::[A-Fa-f0-9]{1,4}){1,6}
-            | (?:[A-Fa-f0-9]{1,4}:){1,2}(?::[A-Fa-f0-9]{1,4}){1,5}
-            | (?:[A-Fa-f0-9]{1,4}:){1,3}(?::[A-Fa-f0-9]{1,4}){1,4}
-            | (?:[A-Fa-f0-9]{1,4}:){1,4}(?::[A-Fa-f0-9]{1,4}){1,3}
-            | (?:[A-Fa-f0-9]{1,4}:){1,5}(?::[A-Fa-f0-9]{1,4}){1,2}
-            | (?:[A-Fa-f0-9]{1,4}:){1,6}:[A-Fa-f0-9]{1,4}
-            | ([A-Fa-f0-9]{1,4}:){1,7}:
-            | :(?:(?::[A-Fa-f0-9]{1,4}){1,7}|:)",
+                (?:
+                    (?:[A-Fa-f0-9]{1,4}:){6}
+                    | (?:(?:[A-Fa-f0-9]{1,4}:){1,5}|:):(?:[A-Fa-f0-9]{1,4}:){0,5}
+                )(?:\d{1,3}\.){3}\d{1,3}
+                | ([A-Fa-f0-9]{1,4}:){7}[A-Fa-f0-9]{1,4}
+                | [A-Fa-f0-9]{1,4}:(?::[A-Fa-f0-9]{1,4}){1,6}
+                | (?:[A-Fa-f0-9]{1,4}:){1,2}(?::[A-Fa-f0-9]{1,4}){1,5}
+                | (?:[A-Fa-f0-9]{1,4}:){1,3}(?::[A-Fa-f0-9]{1,4}){1,4}
+                | (?:[A-Fa-f0-9]{1,4}:){1,4}(?::[A-Fa-f0-9]{1,4}){1,3}
+                | (?:[A-Fa-f0-9]{1,4}:){1,5}(?::[A-Fa-f0-9]{1,4}){1,2}
+                | (?:[A-Fa-f0-9]{1,4}:){1,6}:[A-Fa-f0-9]{1,4}
+                | ([A-Fa-f0-9]{1,4}:){1,7}:
+                | :(?:(?::[A-Fa-f0-9]{1,4}){1,7}|:)
+            )
+            (?-u:\b{end-half})",
     },
     BuiltinDetectorSpec {
         detector: BuiltinDetector::Url,
