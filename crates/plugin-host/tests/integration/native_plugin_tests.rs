@@ -97,6 +97,10 @@ async fn native_registration_preserves_task_scope_after_await() {
         .find(|event| event.name() == "fixture-registration-mark")
         .expect("registration emitted its mark");
     assert_eq!(mark.parent_uuid(), Some(parent));
+    assert_eq!(
+        mark.data().unwrap()["relay_version"],
+        env!("CARGO_PKG_VERSION")
+    );
 }
 
 struct ReplacementRegistryPlugin;

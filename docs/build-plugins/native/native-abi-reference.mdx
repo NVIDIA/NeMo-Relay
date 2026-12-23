@@ -46,6 +46,11 @@ through versioned modules; breaking layout or dependency ABI changes require a
 new native major as appropriate. Dependency updates must pass the binary
 compatibility tests.
 
+During native plugin registration, `PluginContext::relay_version()` returns the
+running Relay host's package version as `Option<&str>`, including any prerelease
+suffix. The SDK reads the optional `host.relay_version` operation once through
+the existing runtime handle.
+
 ## Values and Capabilities
 
 The adapters convert Rust strings, vectors, options, and results to frozen C
