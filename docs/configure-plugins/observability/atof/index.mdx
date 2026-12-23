@@ -197,16 +197,17 @@ which timed out drained or closed.
 Use `http_post` for low event volume or a collector that responds quickly. It
 works with ordinary HTTP endpoints and proxies. It waits for each response
 before it sends the next event. If each response takes 100 milliseconds, the
-sink sends at most 10 events per second and queues the rest. When the sink
-closes, Relay waits up to `timeout_millis` for the queue to empty. Events left
-after that can be lost.
+sink sends at most 10 events per second and queues the rest. Relay does not
+retry a failed request, so its event can be lost. When the sink closes, Relay
+waits up to `timeout_millis` for the queue to empty. Events left after that can
+be lost.
 
 Use `ndjson` for busy gateways, many parallel tool calls, or a collector that
 responds slowly. It sends events without waiting for a response. The collector
 and every proxy in front of it must stream the request body while the upload
 stays open. Some proxies, such as NGINX, buffer the whole body by default. The
 collector then receives no events until the upload ends. If that proxy rejects a
-long or idle upload, the events in it are lost.
+large or idle upload, the events in it are lost.
 
 Use `websocket` for the same cases when the collector and every proxy accept
 WebSocket connections. If the connection drops, Relay retries unsent events.
