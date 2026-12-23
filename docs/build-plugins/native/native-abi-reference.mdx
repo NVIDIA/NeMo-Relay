@@ -49,8 +49,7 @@ compatibility tests.
 During native plugin registration, `PluginContext::relay_version()` returns the
 running Relay host's package version as `Option<&str>`, including any prerelease
 suffix. The SDK reads the optional `host.relay_version` operation once through
-the existing runtime handle. On earlier v1.0 hosts the accessor returns `None`
-and registration continues.
+the existing runtime handle.
 
 ## Values and Capabilities
 
