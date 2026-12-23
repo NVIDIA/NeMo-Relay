@@ -60,7 +60,9 @@ for the rules on keeping provider fields.
 The `nemo-relay` gateway enables request codecs for the generation routes
 `/v1/messages`, `/v1/chat/completions`, and `/v1/responses`, including streaming
 requests, and for Gemini `/v1beta/models/{model}:generateContent` and
-`:streamGenerateContent` requests. Interceptors written for those routes must migrate provider-body
+`:streamGenerateContent` requests. For Gemini, `annotated_request.model` and
+`annotated_request.stream` come from the URL, and an intercept that changes
+either is rejected. Interceptors written for those routes must migrate provider-body
 mutation from `request.content` to `annotated_request`. Count-token, model,
 probe, and non-LLM passthrough routes retain raw-body authority.
 
