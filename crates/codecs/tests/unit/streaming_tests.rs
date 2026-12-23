@@ -270,6 +270,7 @@ fn json_array_decoder_rejects_malformed_streams_and_keeps_earlier_elements() {
         "[{\"a\": 1}{\"b\": 2}]",
         "[{\"a\": 1}] x",
         "[{\"a\": }]",
+        "[{}\x0c]",
     ] {
         let (results, _) = decode_json_array(&[input.as_bytes()]);
         assert!(results.last().is_some_and(Result::is_err), "{input}");

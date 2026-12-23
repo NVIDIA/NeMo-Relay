@@ -1211,6 +1211,20 @@ async fn run_managed_streaming(
     });
     let collector = streaming_codec.collector();
     let borrowed_collector = streaming_codec.borrowed_collector();
+    // Gemini's collector rejects provider error events and malformed chunks. They are provider
+    // failures, so they are classified as upstream errors, like errors from the stream itself.
+    let (collector, borrowed_collector) = if provider_route.is_gemini() {
+        let mut collector = collector;
+        let collector: nemo_relay_types::api::runtime::LlmCollectorFn =
+            Box::new(move |event| collector(event).map_err(provider_event_error));
+        let borrowed_collector = borrowed_collector.map(|mut borrowed| {
+            Box::new(move |event: &Value| borrowed(event).map_err(provider_event_error))
+                as nemo_relay_types::api::runtime::LlmBorrowedCollectorFn
+        });
+        (collector, borrowed_collector)
+    } else {
+        (collector, borrowed_collector)
+    };
     let finalizer = streaming_codec.finalizer();
 
     let GatewayCallPrep {
@@ -2166,18 +2180,19 @@ fn effective_dispatch_request(
         return source_request(body_bytes, headers, url, route);
     };
     let body_unchanged = source_body.is_some_and(|source| source.matches(&request.content));
-    // The gateway adds Gemini's path model to the content intercepts see. When the resolved target
-    // is still Gemini, which does not accept it in the body, it is removed before re-encoding; a
-    // request translated to another provider keeps the model that provider requires.
+    // The gateway adds Gemini's path model and stream mode to the content intercepts see. When the
+    // resolved target is still Gemini, which accepts neither in the body, they are removed before
+    // re-encoding; a request translated to another provider keeps the model that provider requires.
     let target_route = dispatch_overrides(&request.headers).route.unwrap_or(route);
     let without_model;
     let request = if route.is_gemini()
         && target_route.is_gemini()
-        && request.content.get("model").is_some()
+        && (request.content.get("model").is_some() || request.content.get("stream").is_some())
     {
         let mut copy = request.clone();
         if let Some(object) = copy.content.as_object_mut() {
             object.remove("model");
+            object.remove("stream");
         }
         without_model = copy;
         &without_model
@@ -2309,11 +2324,11 @@ fn validate_dispatch_target(
     } else {
         source_stream.map(|_| request::StreamFormat::Sse)
     };
-    // A Gemini request selects streaming through its URL, which a body translated for another
-    // provider does not carry, so a Gemini stream can only be sent to a Gemini streaming target.
-    if source_route.is_gemini() && source_stream.is_some() && !effective.target_route.is_gemini() {
+    // Gemini selects streaming through its URL and frames its events differently from other
+    // providers, so a stream cannot be redirected between Gemini and another provider.
+    if source_stream.is_some() && source_route.is_gemini() != effective.target_route.is_gemini() {
         return Err(CliError::InvalidPayload(
-            "a request intercept sent a Gemini stream to a non-Gemini target".into(),
+            "a request intercept redirected a stream between Gemini and another provider".into(),
         ));
     }
     if target_stream != source_stream {
@@ -2804,6 +2819,22 @@ fn provider_error_reason(body: &[u8]) -> String {
 // Provider stream validation runs inside the gateway callback, before middleware sees
 // its output. Malformed events, explicit provider errors, and incomplete completion
 // are upstream failures, but must not trigger retries after output has been forwarded.
+// Classifies a codec's rejection of a provider event, such as an error event or a malformed chunk,
+// as an upstream failure rather than a gateway or caller error.
+fn provider_event_error(error: FlowError) -> FlowError {
+    match error {
+        FlowError::Internal(message) | FlowError::InvalidArgument(message) => {
+            FlowError::Upstream(UpstreamFailure {
+                status: None,
+                body: bounded_error_body(message.as_bytes()),
+                headers: BTreeMap::new(),
+                class: UpstreamFailureClass::Other,
+            })
+        }
+        other => other,
+    }
+}
+
 fn upstream_stream_error(error: FlowError) -> FlowError {
     match error {
         FlowError::Internal(message) => FlowError::Upstream(UpstreamFailure {

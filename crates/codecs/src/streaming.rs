@@ -311,7 +311,7 @@ impl JsonArrayEventDecoder {
             }
             return Ok(());
         }
-        if byte.is_ascii_whitespace() {
+        if matches!(byte, b' ' | b'\t' | b'\r' | b'\n') {
             return Ok(());
         }
         self.state = match (self.state, byte) {

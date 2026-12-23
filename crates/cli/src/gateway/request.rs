@@ -383,14 +383,20 @@ pub(super) fn build_llm_gateway_start_from_parts(
     }
 }
 
-// Gemini names the model in the URL, not the body. The gateway adds it to the content that request
-// intercepts decode, then removes it before dispatch and rejects an intercept that changes it.
+// Gemini names the model and the stream mode in the URL, not the body. The gateway adds both to the
+// content that request intercepts decode, so `annotated_request.model` and `annotated_request.stream`
+// are set, then removes them before dispatch. The gateway rejects an intercept that changes the
+// model, and the Gemini codec rejects one that changes the stream mode.
 fn with_gemini_path_model(provider: ProviderRoute, path: &str, mut content: Value) -> Value {
     if provider.is_gemini()
-        && let Some(model) = super::routes::gemini_generate_content_model(path)
+        && let Some((model, action)) = super::routes::gemini_model_and_action(path)
         && let Some(object) = content.as_object_mut()
     {
         object.insert("model".into(), Value::String(model.to_owned()));
+        object.insert(
+            "stream".into(),
+            Value::Bool(action == super::routes::GeminiAction::Stream),
+        );
     }
     content
 }

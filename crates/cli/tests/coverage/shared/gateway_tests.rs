@@ -7557,3 +7557,65 @@ fn streams_from_other_providers_keep_their_redirect_rules() {
         .is_ok()
     );
 }
+
+#[test]
+fn streams_cannot_be_redirected_from_other_providers_to_gemini() {
+    let source = "https://api.openai.com/v1/chat/completions";
+    let request = LlmRequest {
+        headers: Map::from_iter([
+            (
+                INTERNAL_DISPATCH_URL_HEADER.to_string(),
+                json!(
+                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse"
+                ),
+            ),
+            (
+                INTERNAL_DISPATCH_ROUTE_HEADER.to_string(),
+                json!("gemini.generate_content"),
+            ),
+        ]),
+        content: json!({"model": "gpt-test", "messages": [], "stream": true}),
+    };
+    let effective = effective_dispatch_request(
+        &Bytes::from_static(b"{}"),
+        &HeaderMap::new(),
+        Some(&request),
+        source,
+        ProviderRoute::OpenAiChatCompletions,
+        None,
+    );
+    assert!(
+        validate_dispatch_target(
+            ProviderRoute::OpenAiChatCompletions,
+            &effective,
+            Some(&request),
+            Some(request::StreamFormat::Sse)
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn gemini_dispatch_body_never_carries_the_exposed_stream_mode() {
+    let source = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse";
+    let request = LlmRequest {
+        headers: Map::new(),
+        content: json!({
+            "model": "gemini-2.5-flash",
+            "stream": true,
+            "contents": [{"role": "user", "parts": [{"text": "edited"}]}]
+        }),
+    };
+    let effective = effective_dispatch_request(
+        &Bytes::from_static(br#"{"contents":[]}"#),
+        &HeaderMap::new(),
+        Some(&request),
+        source,
+        ProviderRoute::GeminiGenerateContent,
+        None,
+    );
+    let sent: Value = serde_json::from_slice(&effective.body_bytes).unwrap();
+    assert!(sent.get("stream").is_none());
+    assert!(sent.get("model").is_none());
+    assert_eq!(sent["contents"][0]["parts"][0]["text"], "edited");
+}

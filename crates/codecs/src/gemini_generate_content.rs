@@ -161,6 +161,7 @@ const MODELED_REQUEST_KEYS: &[&str] = &[
     "tools",
     "generationConfig",
     "model",
+    "stream",
 ];
 
 /// Map Gemini `finishReason` (and presence of `functionCall` parts) to [`FinishReason`].
@@ -1474,7 +1475,7 @@ impl LlmCodec for GeminiGenerateContentCodec {
             max_output_tokens: None,
             max_tool_calls: None,
             top_logprobs: None,
-            stream: None,
+            stream: super::optional_bool(obj, "stream", "Gemini")?,
             api_specific: None,
             extra,
         })
