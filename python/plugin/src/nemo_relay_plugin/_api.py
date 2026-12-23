@@ -1510,10 +1510,16 @@ class PluginContext:
         }
     )
 
-    def __init__(self, runtime: PluginRuntime | None = None) -> None:
+    def __init__(self, runtime: PluginRuntime | None = None, *, relay_version: str | None = None) -> None:
+        self._relay_version = relay_version
         self._runtime = runtime
         self._handlers = _Handlers.empty()
         self._restored_middleware_gates: tuple[RestoredMiddlewareGate, ...] = ()
+
+    @property
+    def relay_version(self) -> str | None:
+        """Return the host build version supplied during the worker handshake."""
+        return self._relay_version
 
     @property
     def restored_middleware_gates(self) -> tuple[RestoredMiddlewareGate, ...]:
@@ -2970,6 +2976,7 @@ class _WorkerService(worker_grpc.PluginWorkerServiceServicer):
         self._runtime = runtime
         self._shutdown_event = shutdown_event
         self._handlers = _Handlers.empty()
+        self._relay_version: str | None = None
         self._registered_config: Json | object = _UNREGISTERED
         self._registration_lock = asyncio.Lock()
         self._active_invocations: dict[str, _ActiveInvocation] = {}
@@ -2983,6 +2990,7 @@ class _WorkerService(worker_grpc.PluginWorkerServiceServicer):
             or request.protocol.version != _protocol.VERSION
         ):
             await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "worker identity or protocol mismatch")
+        self._relay_version = request.relay_version or None
         return worker_pb.HandshakeResponse(
             identity=self._identity(),
             allows_multiple_components=bool(getattr(self._plugin, "allows_multiple_components", False)),
@@ -3053,7 +3061,7 @@ class _WorkerService(worker_grpc.PluginWorkerServiceServicer):
                 )
             try:
                 registered_config = copy.deepcopy(config)
-                ctx = PluginContext(runtime=self._runtime)
+                ctx = PluginContext(runtime=self._runtime, relay_version=self._relay_version)
                 ctx._restored_middleware_gates = tuple(
                     RestoredMiddlewareGate(
                         name=entry.registration.name,
