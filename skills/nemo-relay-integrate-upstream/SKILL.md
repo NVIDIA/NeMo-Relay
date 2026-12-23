@@ -31,9 +31,10 @@ to implementation.
    [Qualify The Integration](references/qualify-integration.md).
 
 If the host already has a maintained Relay integration, treat it as the
-starting point and verify its coverage against the requested outcome. Use it
-when it owns the required boundaries. When it does not, identify the missing
-ownership and evaluate whether to extend the existing integration, combine it
+starting point and verify its coverage against the requested outcome. For
+setup and first verification on a maintained route, use
+`nemo-relay-get-started`. When the maintained route falls short, identify the
+missing ownership and evaluate whether to extend the integration, combine it
 with another attachment method, or move a named boundary deeper into host core.
 Do not create a competing adapter without first proving that gap. Moving from a
 host plugin to core may be appropriate when requirements need deeper execution

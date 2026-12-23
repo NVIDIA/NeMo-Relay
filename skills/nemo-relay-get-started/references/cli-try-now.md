@@ -5,17 +5,7 @@ SPDX-License-Identifier: Apache-2.0
 
 # CLI Trial Routing
 
-Read the current [quick-start index](https://docs.nvidia.com/nemo/relay/getting-started/quick-start)
-and the selected host's guide:
-
-- [Codex](https://docs.nvidia.com/nemo/relay/getting-started/quick-start/codex)
-- [Claude Code](https://docs.nvidia.com/nemo/relay/getting-started/quick-start/claude-code)
-- [pi](https://docs.nvidia.com/nemo/relay/getting-started/quick-start/pi)
-
-Use the guide compatible with the installed stable Relay release. Derive host
-requirements, authentication, provider protocols, extension setup, configuration,
-launch options, and event checks from that guide. Do not keep copied commands,
-prompts, or version pins in this reference.
+Choose the host's setup guide from [Supported Integration Trials](built-in-integrations-try-now.md#cli-harnesses).
 
 Preserve the selected host. When several fit and the user delegates the choice,
 choose one and explain why; otherwise resolve the choice once. Do not configure

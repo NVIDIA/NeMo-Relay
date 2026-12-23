@@ -5,14 +5,7 @@ SPDX-License-Identifier: Apache-2.0
 
 # Agent Runtime Trial Routing
 
-Use the runtime that owns execution and read its current guide:
-
-- [Hermes](https://docs.nvidia.com/nemo/relay/getting-started/quick-start/hermes)
-- [OpenClaw](https://docs.nvidia.com/nemo/relay/getting-started/quick-start/openclaw)
-
-Confirm the guide applies to the installed Relay and host combination. Derive
-all commands, configuration fields, package requirements, capture controls,
-and event checks from that source.
+Choose the runtime's setup guide from [Supported Integration Trials](built-in-integrations-try-now.md#agent-runtimes).
 
 ## Hermes
 
@@ -24,6 +17,10 @@ at readiness; for a quick start, continue through the guide's observable proof.
 Use the guide's current diagnostics to distinguish relevant Relay failures
 from unrelated optional-service warnings. Native availability alone is not
 proof that events were captured.
+
+If the installed Hermes version has no matching Relay quick start, start from
+the [Hermes integration guide](https://hermes-agent.nousresearch.com/docs/integrations/nemo-relay)
+and use the instructions that match the installed Hermes release.
 
 ## OpenClaw
 
@@ -37,6 +34,9 @@ retain an older workaround after the guide replaces it. Package installation,
 plugin registration, and runtime activation are distinct checks.
 
 Follow the guide's output locations and gateway finalization before verification.
-Inspect current integration capability limits before suggesting a next plugin.
+Before suggesting model blocking, check that the matched release documents it
+and that the gateway invokes the opt-in hook with the required grants and
+Relay last in the handler order. Use the guide's limits when suggesting a
+next plugin.
 
 For both runtimes, use [Guide-Based First-Value Checks](first-value.md).
