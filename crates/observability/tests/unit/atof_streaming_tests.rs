@@ -1361,6 +1361,124 @@ fn ndjson_rejection_while_open_records_queued_events_before_close() {
     );
 }
 
+/// Accepts the next WebSocket connection of a test collector.
+async fn accept_websocket(
+    listener: &tokio::net::TcpListener,
+) -> tokio_tungstenite::WebSocketStream<tokio::net::TcpStream> {
+    let (stream, _) = listener.accept().await.unwrap();
+    tokio_tungstenite::accept_async(stream).await.unwrap()
+}
+
+/// Collectors ping their clients and drop one that does not answer, so the sink has to answer
+/// while it has no event to send.
+#[test]
+fn websocket_answers_a_ping_while_it_waits_for_events() {
+    use tokio_tungstenite::tungstenite::Message;
+
+    enable_operational_logs();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let url = format!("ws://{}", listener.local_addr().unwrap());
+    let server = std::thread::spawn(move || {
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            let listener = tokio::net::TcpListener::from_std(listener).unwrap();
+            let mut socket = accept_websocket(&listener).await;
+            socket.send(Message::Ping("ping".into())).await.unwrap();
+            tokio::time::timeout(std::time::Duration::from_secs(5), socket.next()).await
+        })
+    });
+
+    let endpoint = validate_endpoint_config(
+        AtofEndpointConfig::new(url, AtofEndpointTransport::Websocket).with_timeout_millis(5_000),
+    )
+    .unwrap();
+    let (diagnostics, _recorder) = test_endpoint_diagnostics(AtofEndpointTransport::Websocket);
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let worker = std::thread::spawn(move || run_endpoint_worker(0, endpoint, rx, diagnostics));
+
+    let answer = server.join().unwrap();
+    assert!(
+        matches!(&answer, Ok(Some(Ok(Message::Pong(payload)))) if payload.as_ref() == b"ping"),
+        "{answer:?}"
+    );
+    drop(tx);
+    worker.join().unwrap();
+}
+
+/// A send into a connection the collector has closed can still succeed locally, so the sink has to
+/// notice the close first, even when the next event is already waiting.
+#[test]
+fn websocket_loses_no_event_when_the_collector_closes_after_each_one() {
+    const EVENTS: u64 = 20;
+
+    enable_operational_logs();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let url = format!("ws://{}", listener.local_addr().unwrap());
+    let (received_tx, received_rx) = std::sync::mpsc::channel();
+    let (close_tx, close_rx) = std::sync::mpsc::channel();
+    let (closed_tx, closed_rx) = std::sync::mpsc::channel();
+    let server = std::thread::spawn(move || {
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            let listener = tokio::net::TcpListener::from_std(listener).unwrap();
+            for _ in 0..EVENTS {
+                let mut socket = accept_websocket(&listener).await;
+                let event = socket.next().await.unwrap().unwrap();
+                received_tx
+                    .send(event.into_text().unwrap().to_string())
+                    .unwrap();
+                close_rx.recv().unwrap();
+                drop(socket);
+                closed_tx.send(()).unwrap();
+            }
+        })
+    });
+
+    let endpoint = validate_endpoint_config(
+        AtofEndpointConfig::new(url, AtofEndpointTransport::Websocket).with_timeout_millis(5_000),
+    )
+    .unwrap();
+    let (diagnostics, recorder) = test_endpoint_diagnostics(AtofEndpointTransport::Websocket);
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    // The sink shares this thread, so the loop below can hold it still.
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let worker = tokio::spawn(async move {
+            run_websocket_endpoint(0, endpoint, rx, &diagnostics).await;
+        });
+        for event in 0..EVENTS {
+            tx.send(EndpointMessage::Event(event.to_string())).unwrap();
+            let received = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+                loop {
+                    if let Ok(received) = received_rx.try_recv() {
+                        return received;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+                }
+            })
+            .await
+            .unwrap_or_else(|_| panic!("event {event} was lost"));
+            assert_eq!(received, event.to_string());
+            // Hold the sink still while the collector closes. The timer is due by then, so the
+            // runtime sees the close in the same step that lets this loop queue the next event.
+            let due = tokio::time::sleep(std::time::Duration::from_millis(1));
+            tokio::pin!(due);
+            assert!(due.as_mut().now_or_never().is_none());
+            close_tx.send(()).unwrap();
+            closed_rx.recv().unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            due.await;
+        }
+        drop(tx);
+        worker.await.unwrap();
+    });
+    server.join().unwrap();
+    assert!(diagnostic_count(&recorder, "atof.stream_connection_failed") >= EVENTS - 1);
+}
+
 #[test]
 fn websocket_error_detail_omits_the_endpoint_url() {
     use tokio_tungstenite::tungstenite::Error;
