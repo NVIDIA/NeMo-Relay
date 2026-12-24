@@ -126,12 +126,6 @@ fn test_gemini_response_helpers_cover_prompt_feedback_and_provider_reasons() {
             Some(FinishReason::ContentFilter)
         );
     }
-    assert_eq!(map_prompt_block_reason(None), None);
-    assert_eq!(map_prompt_block_reason(Some("")), None);
-    assert_eq!(
-        map_prompt_block_reason(Some("future")),
-        Some(FinishReason::Unknown("future".into()))
-    );
 
     let response = json!({"candidates": []});
     assert!(detect_gemini_response(response.as_object().unwrap()));
@@ -148,6 +142,22 @@ fn test_gemini_response_helpers_cover_prompt_feedback_and_provider_reasons() {
         json!({"promptFeedback": {"blockReason": 1}}),
     ] {
         assert!(prompt_feedback_block_reason(invalid.as_object().unwrap()).is_err());
+    }
+}
+
+#[test]
+fn test_map_prompt_block_reason_table() {
+    for (reason, expected) in [
+        (None, None),
+        (Some(""), None),
+        (Some("BLOCK_REASON_UNSPECIFIED"), None),
+        (Some("BLOCKED_REASON_UNSPECIFIED"), None),
+        (Some("MODEL_ARMOR"), Some(FinishReason::ContentFilter)),
+        (Some("JAILBREAK"), Some(FinishReason::ContentFilter)),
+        (Some("OTHER"), Some(FinishReason::Unknown("OTHER".into()))),
+        (Some("future"), Some(FinishReason::Unknown("future".into()))),
+    ] {
+        assert_eq!(map_prompt_block_reason(reason), expected, "{reason:?}");
     }
 }
 
@@ -1685,6 +1695,7 @@ fn test_decode_response_finish_reason_table() {
         ),
         ("IMAGE_RECITATION", Some(FinishReason::ContentFilter)),
         ("ESCALATION", Some(FinishReason::ContentFilter)),
+        ("MODEL_ARMOR", Some(FinishReason::ContentFilter)),
         // Unspecified / not-yet-finished must map to None.
         ("FINISH_REASON_UNSPECIFIED", None),
         // Unknown future values map to Unknown.

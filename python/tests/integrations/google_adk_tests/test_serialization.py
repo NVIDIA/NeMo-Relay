@@ -968,6 +968,7 @@ def test_url_context_rides_on_the_payload_and_is_dropped_from_a_rebuilt_response
         ("MAX_TOKENS", "length"),
         ("SAFETY", "content_filter"),
         ("LANGUAGE", "content_filter"),
+        ("MODEL_ARMOR", "content_filter"),
         ("FINISH_REASON_UNSPECIFIED", None),
         ("OTHER", "OTHER"),
     ],
