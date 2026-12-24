@@ -1199,7 +1199,8 @@ pub(crate) async fn run_websocket_endpoint(
                 socket = None;
                 continue;
             }
-            message = rx.recv() => message,
+            // Reading can use up the task's budget, which must not hold back a queued event.
+            message = tokio::task::unconstrained(rx.recv()) => message,
         };
         let Some(message) = message else {
             return;
@@ -1263,11 +1264,16 @@ async fn websocket_disconnected(socket: &mut Option<AtofWebSocket>) -> String {
         return std::future::pending().await;
     };
     loop {
-        match socket.next().await {
-            Some(Ok(_)) => {}
-            Some(Err(error)) => return websocket_error_detail(&error),
-            None => return "the collector closed it".to_string(),
+        // Enough to find a close behind the replies of a collector that answers every event.
+        for _ in 0..4_096 {
+            match socket.next().await {
+                Some(Ok(_)) => {}
+                Some(Err(error)) => return websocket_error_detail(&error),
+                None => return "the collector closed it".to_string(),
+            }
         }
+        // Let queued events go out even if the collector never stops sending.
+        tokio::task::yield_now().await;
     }
 }
 

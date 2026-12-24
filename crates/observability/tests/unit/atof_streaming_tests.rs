@@ -1409,6 +1409,8 @@ fn websocket_answers_a_ping_while_it_waits_for_events() {
 /// notice the close first, even when the next event is already waiting.
 #[test]
 fn websocket_loses_no_event_when_the_collector_closes_after_each_one() {
+    use tokio_tungstenite::tungstenite::Message;
+
     const EVENTS: u64 = 20;
 
     enable_operational_logs();
@@ -1421,13 +1423,17 @@ fn websocket_loses_no_event_when_the_collector_closes_after_each_one() {
     let server = std::thread::spawn(move || {
         tokio::runtime::Runtime::new().unwrap().block_on(async {
             let listener = tokio::net::TcpListener::from_std(listener).unwrap();
-            for _ in 0..EVENTS {
+            for event in 0..EVENTS {
                 let mut socket = accept_websocket(&listener).await;
-                let event = socket.next().await.unwrap().unwrap();
+                let received = socket.next().await.unwrap().unwrap();
                 received_tx
-                    .send(event.into_text().unwrap().to_string())
+                    .send(received.into_text().unwrap().to_string())
                     .unwrap();
                 close_rx.recv().unwrap();
+                // Every other time, the sink has messages to read before it gets to the close.
+                for _ in 0..1_000 * (event % 2) {
+                    socket.send(Message::Text("ok".into())).await.unwrap();
+                }
                 drop(socket);
                 closed_tx.send(()).unwrap();
             }
@@ -1477,6 +1483,55 @@ fn websocket_loses_no_event_when_the_collector_closes_after_each_one() {
     });
     server.join().unwrap();
     assert!(diagnostic_count(&recorder, "atof.stream_connection_failed") >= EVENTS - 1);
+}
+
+/// The sink reads what the collector sends, but a collector that never stops sending must not hold
+/// up the sink's own events or its close.
+#[test]
+fn websocket_sends_events_while_the_collector_keeps_sending() {
+    enable_operational_logs();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("ws://{}", listener.local_addr().unwrap());
+    let (flooding_tx, flooding_rx) = std::sync::mpsc::channel();
+    let (received_tx, received_rx) = std::sync::mpsc::channel();
+    let server = std::thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        let mut flood = stream.try_clone().unwrap();
+        let mut socket = tokio_tungstenite::tungstenite::accept(stream).unwrap();
+        let sender = std::thread::spawn(move || {
+            // One-byte text frames.
+            let frames = [0x81, 1, b'x'].repeat(64 * 1024);
+            while flood.write_all(&frames).is_ok() {
+                let _ = flooding_tx.send(());
+            }
+        });
+        let event = socket.read().unwrap();
+        received_tx
+            .send(event.into_text().unwrap().to_string())
+            .unwrap();
+        drop(socket);
+        sender.join().unwrap();
+    });
+
+    let endpoint = validate_endpoint_config(
+        AtofEndpointConfig::new(url, AtofEndpointTransport::Websocket).with_timeout_millis(5_000),
+    )
+    .unwrap();
+    let (diagnostics, _recorder) = test_endpoint_diagnostics(AtofEndpointTransport::Websocket);
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let worker = std::thread::spawn(move || run_endpoint_worker(0, endpoint, rx, diagnostics));
+
+    let timeout = std::time::Duration::from_secs(5);
+    for _ in 0..10 {
+        flooding_rx.recv_timeout(timeout).unwrap();
+    }
+    tx.send(EndpointMessage::Event("1".into())).unwrap();
+    assert_eq!(received_rx.recv_timeout(timeout).unwrap(), "1");
+    let (close_tx, close_rx) = std::sync::mpsc::channel();
+    tx.send(EndpointMessage::Close(close_tx)).unwrap();
+    close_rx.recv_timeout(timeout).unwrap();
+    worker.join().unwrap();
+    server.join().unwrap();
 }
 
 #[test]
