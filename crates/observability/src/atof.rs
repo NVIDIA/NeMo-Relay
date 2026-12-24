@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex, mpsc as std_mpsc};
 use std::time::Duration;
 
 use chrono::Utc;
-use futures_util::{FutureExt, SinkExt, future::FusedFuture, stream};
+use futures_util::{FutureExt, SinkExt, StreamExt, future::FusedFuture, stream};
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -1186,7 +1186,24 @@ pub(crate) async fn run_websocket_endpoint(
             None
         }
     };
-    while let Some(message) = rx.recv().await {
+    loop {
+        let message = tokio::select! {
+            // Notice a closed connection before sending another event into it.
+            biased;
+            detail = websocket_disconnected(&mut socket) => {
+                retry.record_failure(
+                    index,
+                    diagnostics,
+                    &format!("lost its connection: {detail}"),
+                );
+                socket = None;
+                continue;
+            }
+            message = rx.recv() => message,
+        };
+        let Some(message) = message else {
+            return;
+        };
         match message {
             EndpointMessage::Event(raw_json) => {
                 pending.push_back(endpoint_event_json(&endpoint.config, raw_json));
@@ -1238,6 +1255,21 @@ pub(crate) async fn run_websocket_endpoint(
 
 pub(crate) type AtofWebSocket =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+/// Reads until the connection ends and returns why. Reading is also what answers the collector's
+/// pings. Waits forever when there is no connection.
+async fn websocket_disconnected(socket: &mut Option<AtofWebSocket>) -> String {
+    let Some(socket) = socket else {
+        return std::future::pending().await;
+    };
+    loop {
+        match socket.next().await {
+            Some(Ok(_)) => {}
+            Some(Err(error)) => return websocket_error_detail(&error),
+            None => return "the collector closed it".to_string(),
+        }
+    }
+}
 
 #[derive(Default)]
 pub(crate) struct WebSocketRetryState {
