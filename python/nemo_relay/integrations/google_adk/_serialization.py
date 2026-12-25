@@ -87,6 +87,8 @@ _FINISH_REASONS: Final[Mapping[str, _FinishReason]] = dict[str, _FinishReason](
         (types.FinishReason.IMAGE_SAFETY.value, "content_filter"),
         (types.FinishReason.IMAGE_PROHIBITED_CONTENT.value, "content_filter"),
         (types.FinishReason.IMAGE_RECITATION.value, "content_filter"),
+        # Vertex AI returns this one. The genai enum has no member for it.
+        ("MODEL_ARMOR", "content_filter"),
     ]
 )
 _ToolChoice: TypeAlias = Literal["auto", "none", "required"]

@@ -1395,6 +1395,7 @@ def test_langchain_model_response_codec_decodes_text_and_tool_calls() -> None:
         ("finish_reason", "STOP", "complete"),
         ("finish_reason", "MAX_TOKENS", "length"),
         ("finish_reason", "SAFETY", "content_filter"),
+        ("finish_reason", "MODEL_ARMOR", "content_filter"),
         ("finish_reason", "MALFORMED_FUNCTION_CALL", "MALFORMED_FUNCTION_CALL"),
     ],
 )
