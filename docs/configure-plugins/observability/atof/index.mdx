@@ -213,6 +213,9 @@ Use `websocket` for the same cases when the collector and every proxy accept
 WebSocket connections. If the connection drops, Relay retries unsent events.
 Events sent before Relay notices the drop can be lost.
 
+Relay ignores messages that the collector sends back over `websocket`. It closes
+the connection if the collector sends a message larger than 256 KiB.
+
 ## Runtime Diagnostics
 
 Stream sinks record a runtime diagnostic when delivery fails, drops, or times
