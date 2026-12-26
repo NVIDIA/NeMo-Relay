@@ -1786,7 +1786,7 @@ fn websocket_keeps_a_collector_that_reads_its_pongs() {
         received_tx
             .send(ping_during_event(&mut socket, LARGE))
             .unwrap();
-        // One ping short of the limit again, and then an event goes out.
+        // At most one ping short of the limit, and then an event goes out.
         exchange_pings(&mut socket, 4_094);
         ready_tx.send(()).unwrap();
         received_tx.send(read_event(&mut socket, 1)).unwrap();
@@ -1826,6 +1826,55 @@ fn websocket_keeps_a_collector_that_reads_its_pongs() {
     drop(tx);
     worker.join().unwrap();
     server.join().unwrap();
+}
+
+/// The count of queued pongs may only restart when they are known to have gone out. Starting it
+/// again too early would let them pile up.
+#[test]
+fn websocket_pong_count_restarts_only_after_a_finished_send() {
+    enable_operational_logs();
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("ws://{}", listener.local_addr().unwrap());
+        // Reads two events, and then keeps the connection open without reading.
+        let server = tokio::spawn(async move {
+            let mut socket = accept_websocket(&listener).await;
+            for _ in 0..2 {
+                socket.next().await.unwrap().unwrap();
+            }
+            std::future::pending::<()>().await;
+        });
+        let endpoint = validate_endpoint_config(
+            AtofEndpointConfig::new(url, AtofEndpointTransport::Websocket)
+                .with_timeout_millis(1_000),
+        )
+        .unwrap();
+        let (diagnostics, _recorder) = test_endpoint_diagnostics(AtofEndpointTransport::Websocket);
+        let mut socket = Some(connect_websocket(&endpoint).await.unwrap());
+        let large = format!("\"{}\"", "x".repeat(15 * 1024 * 1024));
+        for (events, drained, queued_pongs) in [
+            (vec![], true, 5),
+            (vec!["1".to_string(), "2".to_string()], true, 0),
+            (vec![large], false, 5),
+        ] {
+            let mut retry = WebSocketRetryState {
+                queued_pongs: 5,
+                ..Default::default()
+            };
+            let mut pending = std::collections::VecDeque::from(events);
+            let result = drain_websocket_pending(
+                0,
+                &endpoint,
+                &mut socket,
+                &mut pending,
+                &mut retry,
+                &diagnostics,
+            )
+            .await;
+            assert_eq!((result, retry.queued_pongs), (drained, queued_pongs));
+        }
+        server.abort();
+    });
 }
 
 #[test]

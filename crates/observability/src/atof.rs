@@ -1176,7 +1176,6 @@ pub(crate) async fn run_websocket_endpoint(
     diagnostics: &EndpointDiagnostics,
 ) {
     let mut pending = std::collections::VecDeque::new();
-    let mut queued_pongs = 0;
     let mut retry = WebSocketRetryState::default();
     let mut socket = match connect_websocket(&endpoint).await {
         Ok(socket) => {
@@ -1192,14 +1191,13 @@ pub(crate) async fn run_websocket_endpoint(
         let message = tokio::select! {
             // Notice a closed connection before sending another event into it.
             biased;
-            detail = websocket_disconnected(&mut socket, &mut queued_pongs) => {
+            detail = websocket_disconnected(&mut socket, &mut retry.queued_pongs) => {
                 retry.record_failure(
                     index,
                     diagnostics,
                     &format!("lost its connection: {detail}"),
                 );
                 socket = None;
-                queued_pongs = 0;
                 continue;
             }
             // Reading can use up the task's budget, which must not hold back a queued event.
@@ -1211,7 +1209,7 @@ pub(crate) async fn run_websocket_endpoint(
         match message {
             EndpointMessage::Event(raw_json) => {
                 pending.push_back(endpoint_event_json(&endpoint.config, raw_json));
-                if drain_websocket_pending(
+                let _ = drain_websocket_pending(
                     index,
                     &endpoint,
                     &mut socket,
@@ -1219,11 +1217,7 @@ pub(crate) async fn run_websocket_endpoint(
                     &mut retry,
                     diagnostics,
                 )
-                .await
-                {
-                    // A finished send also sends the pongs.
-                    queued_pongs = 0;
-                }
+                .await;
             }
             EndpointMessage::Flush(done) => {
                 let _ = drain_websocket_pending(
@@ -1266,9 +1260,6 @@ pub(crate) type AtofWebSocket =
 
 /// Reads until the connection ends and returns why. Reading is also what answers the collector's
 /// pings. Waits forever when there is no connection.
-///
-/// `queued_pongs` counts pings until an event has gone out or the count is checked, so it can be
-/// higher than the number of pongs that still wait.
 async fn websocket_disconnected(
     socket: &mut Option<AtofWebSocket>,
     queued_pongs: &mut usize,
@@ -1308,6 +1299,9 @@ pub(crate) struct WebSocketRetryState {
     pub attempts: u64,
     pub warning_emitted: bool,
     pub access_validated: bool,
+    /// Pings read since the last connect, finished send or `MAX_QUEUED_PONGS` check. Pongs that
+    /// went out in between still count.
+    pub queued_pongs: usize,
 }
 
 impl WebSocketRetryState {
@@ -1405,6 +1399,7 @@ pub(crate) async fn drain_websocket_pending_inner(
             match connect_websocket(endpoint).await {
                 Ok(ws) => {
                     *socket = Some(ws);
+                    retry.queued_pongs = 0;
                     retry.record_recovered(index);
                 }
                 Err(error) => {
@@ -1430,6 +1425,8 @@ pub(crate) async fn drain_websocket_pending_inner(
         {
             Ok(()) => {
                 pending.pop_front();
+                // A finished send also sends the pongs.
+                retry.queued_pongs = 0;
             }
             Err(error) => {
                 retry.record_failure(
