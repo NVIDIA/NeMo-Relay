@@ -213,6 +213,9 @@ Use `websocket` for the same cases when the collector and every proxy accept
 WebSocket connections. If the connection drops, Relay retries unsent events.
 Events sent before Relay notices the drop can be lost.
 
+Relay ignores messages that the collector sends back over `websocket`. It closes
+the connection if the collector sends a message larger than 256 KiB.
+
 ## Runtime Diagnostics
 
 Stream sinks record a runtime diagnostic when delivery fails, drops, or times
@@ -223,7 +226,7 @@ The following table lists diagnostic codes and when Relay records them:
 | Code | Recorded when |
 |---|---|
 | `atof.stream_endpoint_disabled` | Sink cannot start. Relay drops later events. |
-| `atof.stream_connection_failed` | WebSocket connect, send, or drain fails. Relay keeps pending events and retries. |
+| `atof.stream_connection_failed` | WebSocket connect, send, or drain fails, or the connection ends. Relay keeps pending events and retries. |
 | `atof.stream_delivery_failed` | HTTP `POST` fails or returns non-`2xx`, header file cannot be read, or NDJSON upload with queued events fails. Count is queued events. Relay does not retry. |
 | `atof.stream_events_dropped` | WebSocket sink closes with undelivered events, NDJSON uploads end with events queued, or disabled or stopped sink receives an event. Relay does not deliver them. |
 | `atof.stream_flush_failed` | Sink does not confirm flush within `timeout_millis`, worker stopped, or NDJSON upload ended before the flush. |

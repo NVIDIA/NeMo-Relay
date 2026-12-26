@@ -19,10 +19,11 @@ use std::sync::{Arc, Mutex, mpsc as std_mpsc};
 use std::time::Duration;
 
 use chrono::Utc;
-use futures_util::{FutureExt, SinkExt, future::FusedFuture, stream};
+use futures_util::{FutureExt, SinkExt, StreamExt, future::FusedFuture, stream};
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 
 use super::header_file::{HeaderFiles, PlaintextPolicy};
 use super::header_file::{
@@ -1186,7 +1187,25 @@ pub(crate) async fn run_websocket_endpoint(
             None
         }
     };
-    while let Some(message) = rx.recv().await {
+    loop {
+        let message = tokio::select! {
+            // Notice a closed connection before sending another event into it.
+            biased;
+            detail = websocket_disconnected(&mut socket, &mut retry.queued_pongs) => {
+                retry.record_failure(
+                    index,
+                    diagnostics,
+                    &format!("lost its connection: {detail}"),
+                );
+                socket = None;
+                continue;
+            }
+            // Reading can use up the task's budget, which must not hold back a queued event.
+            message = tokio::task::unconstrained(rx.recv()) => message,
+        };
+        let Some(message) = message else {
+            return;
+        };
         match message {
             EndpointMessage::Event(raw_json) => {
                 pending.push_back(endpoint_event_json(&endpoint.config, raw_json));
@@ -1239,11 +1258,50 @@ pub(crate) async fn run_websocket_endpoint(
 pub(crate) type AtofWebSocket =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
+/// Reads until the connection ends and returns why. Reading is also what answers the collector's
+/// pings. Waits forever when there is no connection.
+async fn websocket_disconnected(
+    socket: &mut Option<AtofWebSocket>,
+    queued_pongs: &mut usize,
+) -> String {
+    let Some(socket) = socket else {
+        return std::future::pending().await;
+    };
+    loop {
+        // Enough to find a close behind the replies of a collector that answers every event.
+        for _ in 0..4_096 {
+            match socket.next().await {
+                Some(Ok(message)) if message.is_ping() => {
+                    *queued_pongs += 1;
+                    if *queued_pongs == MAX_QUEUED_PONGS {
+                        *queued_pongs = 0;
+                        // Do not wait for the pongs to go out. The collector may be waiting for
+                        // the sink to read.
+                        match tokio::task::unconstrained(socket.flush()).now_or_never() {
+                            Some(Ok(())) => {}
+                            Some(Err(error)) => return websocket_error_detail(&error),
+                            None => return "the collector does not read its pongs".to_string(),
+                        }
+                    }
+                }
+                Some(Ok(_)) => {}
+                Some(Err(error)) => return websocket_error_detail(&error),
+                None => return "the collector closed it".to_string(),
+            }
+        }
+        // Let queued events go out even if the collector never stops sending.
+        tokio::task::yield_now().await;
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct WebSocketRetryState {
     pub attempts: u64,
     pub warning_emitted: bool,
     pub access_validated: bool,
+    /// Pings read since the last connect, finished send or `MAX_QUEUED_PONGS` check. Pongs that
+    /// went out in between still count.
+    pub queued_pongs: usize,
 }
 
 impl WebSocketRetryState {
@@ -1341,6 +1399,7 @@ pub(crate) async fn drain_websocket_pending_inner(
             match connect_websocket(endpoint).await {
                 Ok(ws) => {
                     *socket = Some(ws);
+                    retry.queued_pongs = 0;
                     retry.record_recovered(index);
                 }
                 Err(error) => {
@@ -1366,6 +1425,8 @@ pub(crate) async fn drain_websocket_pending_inner(
         {
             Ok(()) => {
                 pending.pop_front();
+                // A finished send also sends the pongs.
+                retry.queued_pongs = 0;
             }
             Err(error) => {
                 retry.record_failure(
@@ -1380,6 +1441,13 @@ pub(crate) async fn drain_websocket_pending_inner(
     }
     true
 }
+
+/// The largest message a collector may send. The sink ignores them, so this only bounds the memory
+/// that reading them can take.
+const MAX_COLLECTOR_MESSAGE_BYTES: usize = 256 * 1024;
+
+/// How many pongs may wait in memory for a collector that does not read them.
+const MAX_QUEUED_PONGS: usize = 4_096;
 
 pub(crate) async fn connect_websocket(
     endpoint: &ActivatedAtofEndpoint,
@@ -1405,9 +1473,12 @@ pub(crate) async fn connect_websocket(
             .map_err(|_| "header_file contains an invalid header value".to_string())?;
         request.headers_mut().insert(name, value);
     }
+    let config = WebSocketConfig::default()
+        .max_message_size(Some(MAX_COLLECTOR_MESSAGE_BYTES))
+        .max_frame_size(Some(MAX_COLLECTOR_MESSAGE_BYTES));
     tokio::time::timeout(
         Duration::from_millis(endpoint.config.timeout_millis),
-        tokio_tungstenite::connect_async(request),
+        tokio_tungstenite::connect_async_with_config(request, Some(config), false),
     )
     .await
     .map_err(|_| {
