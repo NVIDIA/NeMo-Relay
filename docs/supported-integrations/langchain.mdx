@@ -169,6 +169,59 @@ For agents that run in LangGraph, use the same middleware order. Refer to
 for callback setup. For Deep Agents, use the
 [middleware position option](/supported-integrations/deepagents#middleware-ordering).
 
+### Human Review of Tool Calls
+
+LangChain's `HumanInTheLoopMiddleware` can let a reviewer edit a tool call
+before it runs. The edit changes the request: the tool name or its arguments.
+The earlier `AddStatusMiddleware` example changes the result that the tool returns.
+These two cases need different orders.
+
+Relay checks a request when the request reaches the Relay wrapper. Inner middleware
+can still change the request after that check. To check and record the edited
+arguments, list `HumanInTheLoopMiddleware` before `NemoRelayMiddleware()`. Relay
+[conditional-execution guardrails](/about-nemo-relay/concepts/middleware#conditional-execution)
+then check the edited arguments, and the tool start event records them.
+This example asks for a review before each refund:
+
+```python
+from langchain.agents import create_agent
+from langchain.agents.middleware import HumanInTheLoopMiddleware
+from langchain_core.tools import tool
+from langgraph.checkpoint.memory import InMemorySaver
+from nemo_relay.integrations.langchain import NemoRelayMiddleware
+
+@tool
+def issue_refund(amount: int) -> str:
+    """Refund an amount to the customer."""
+    return f"Refunded {amount}"
+
+agent = create_agent(
+    model="nvidia:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+    tools=[issue_refund],
+    middleware=[
+        HumanInTheLoopMiddleware(interrupt_on={"issue_refund": True}),
+        NemoRelayMiddleware(),
+    ],
+    checkpointer=InMemorySaver(),
+)
+```
+
+If you list `NemoRelayMiddleware()` first, then with LangChain 1.4.2 or later,
+guardrails and the tool start event use the tool name and arguments from before
+the edit. If the check passes, the edited call runs. A guardrail can miss an
+unsafe edit, or reject a call that the reviewer already fixed.
+
+The order also affects the recorded result. After an edit, LangChain 1.4.2 or
+later adds a note to the tool result. The note tells the model that a reviewer
+replaced the call. With the recommended order, the model still gets this note,
+but Relay's end event has only the tool's own result.
+
+If the review middleware uses `interrupt_mode="per_call"`, this order also avoids
+a second guardrail check and start event for the same call.
+
+This setup is for review by middleware. For tools that call `interrupt()`
+themselves, refer to [Human Approval in Tools](#human-approval-in-tools).
+
 ## Human Approval in Tools
 
 `NemoRelayMiddleware` supports tools that pause for human approval with both

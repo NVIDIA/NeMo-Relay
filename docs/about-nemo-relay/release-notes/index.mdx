@@ -445,6 +445,12 @@ Review these limits when you plan an upgrade.
   Refer to [Model Pricing](/configure-plugins/model-pricing).
 - Python request middleware returns a new `LLMRequest` to change content.
   Flush native subscribers before reading output from their async callbacks.
+- Deep Agents runs its built-in human review inside Relay for both `position`
+  values. This applies to `interrupt_on` and to permission rules with
+  `mode="interrupt"`. With LangChain 1.4.2 or later, guardrails and tool start
+  events use the tool arguments from before a reviewer's edit. For a setup that
+  avoids this limit, refer to
+  [Human Review of Tool Calls](/supported-integrations/deepagents#human-review-of-tool-calls).
 
 ## Previous Releases
 

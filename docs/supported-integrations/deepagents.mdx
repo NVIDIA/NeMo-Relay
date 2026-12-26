@@ -115,6 +115,9 @@ agent = create_deep_agent(
 )
 ```
 
+This advice is about text in tool results. If a reviewer can edit tool arguments,
+refer to [Human Review of Tool Calls](#human-review-of-tool-calls) instead.
+
 Refer to the
 [LangChain middleware example](/supported-integrations/langchain#middleware-ordering)
 for a status wrapper with sync and async methods. The same wrapper order applies
@@ -148,6 +151,78 @@ before inner wrappers change it. It records a response after they return.
 Refer to
 [LangChain middleware ordering](/supported-integrations/langchain#middleware-ordering)
 for guidance on retries and caches.
+
+### Human Review of Tool Calls
+
+Deep Agents adds a built-in review step when you set `interrupt_on`, or use a
+`FilesystemPermission` rule with `mode="interrupt"`. This step runs inside
+Relay for both `position` values. With LangChain 1.4.2 or later, when a
+reviewer edits a call, Relay
+[conditional-execution guardrails](/about-nemo-relay/concepts/middleware#conditional-execution)
+and the tool start event use the tool name and arguments from before the edit.
+If the check passes, the edited call runs.
+
+Follow these steps to have Relay check and record the edited arguments:
+
+1. Remove the agent's `interrupt_on` option and any permission rule with
+   `mode="interrupt"`. Do the same for each subagent.
+2. Pass your own `HumanInTheLoopMiddleware` in `middleware`. List each tool to
+   review, including file tools that a removed rule covered.
+3. Keep `position="inner"`, the default. With `"outer"`, Relay runs outside your
+   review middleware.
+4. Add review middleware to each dictionary subagent. Define your own
+   `general-purpose` subagent as one of them.
+
+<Warning>
+
+Do not combine your own review middleware with the `interrupt_on` option or a
+`mode="interrupt"` rule. On the main agent, yours replaces the built-in review
+step, still inside Relay. Tools that only those settings covered then run without
+review. You might not see an error.
+
+</Warning>
+
+By default, subagents do not inherit your review middleware. The automatic
+`general-purpose` subagent gets neither your review middleware nor Relay. This
+example replaces it with a dictionary subagent of the same name:
+
+```python
+from deepagents import create_deep_agent
+from langchain.agents.middleware import HumanInTheLoopMiddleware
+from langchain_core.tools import tool
+from langgraph.checkpoint.memory import InMemorySaver
+from nemo_relay.integrations.deepagents import add_nemo_relay_integration
+
+@tool
+def issue_refund(amount: int) -> str:
+    """Refund an amount to the customer."""
+    return f"Refunded {amount}"
+
+def review_middleware():
+    return HumanInTheLoopMiddleware(interrupt_on={"issue_refund": True})
+
+general_purpose = {
+    "name": "general-purpose",
+    "description": "Handles delegated tasks.",
+    "system_prompt": "Complete the delegated task.",
+    "tools": [issue_refund],
+    "middleware": [review_middleware()],
+}
+
+agent = create_deep_agent(
+    **add_nemo_relay_integration(
+        model="nvidia:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+        tools=[issue_refund],
+        middleware=[review_middleware()],
+        subagents=[general_purpose],
+        name="main-agent",
+    ),
+    checkpointer=InMemorySaver(),
+)
+```
+
+For how this order affects the recorded tool result, refer to
+[LangChain human review](/supported-integrations/langchain#human-review-of-tool-calls).
 
 ## Verify the Integration
 
