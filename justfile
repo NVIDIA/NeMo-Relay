@@ -1589,7 +1589,8 @@ test-rust:
 
     export_uv_python_runtime
     cd "$NEMO_RELAY_REPO_ROOT"
-    nextest_args=(--locked --workspace --exclude nemo-relay-python --exclude nemo-relay-node --features nemo-relay/__skip-implicit-config,nemo-relay-cli/__test-cli-port-override,nemo-relay-cli/__skip-implicit-config --profile ci)
+    nextest_build_args=(--locked --workspace --exclude nemo-relay-python --exclude nemo-relay-node --features nemo-relay/__skip-implicit-config,nemo-relay-cli/__test-cli-port-override,nemo-relay-cli/__skip-implicit-config)
+    nextest_args=("${nextest_build_args[@]}" --profile ci)
     run_windows_symlink_cleanup_test() {
         if [[ "$is_windows" != true ]]; then
             return
@@ -1617,7 +1618,9 @@ test-rust:
     PY
         case "$probe_status" in
             0)
-                "${nextest_command[@]}" run --locked -p nemo-relay-cli --lib --features __test-cli-port-override,__skip-implicit-config --run-ignored only --profile default -E 'test(windows_managed_environment_cleanup_unlinks_directory_and_file_symlinks)'
+                # Filter after Cargo resolves workspace features so we reuse the CLI test binary.
+                "${nextest_command[@]}" run "${nextest_build_args[@]}" --run-ignored only --profile default \
+                    -E 'package(=nemo-relay-cli) & kind(lib) & test(windows_managed_environment_cleanup_unlinks_directory_and_file_symlinks)'
                 ;;
             77) ;; # The main run already reports this test as ignored.
             *) return "$probe_status" ;;
