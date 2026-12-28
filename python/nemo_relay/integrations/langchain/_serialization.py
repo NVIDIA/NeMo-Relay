@@ -69,6 +69,7 @@ _FINISH_REASON_MAP = {
     "IMAGE_SAFETY": "content_filter",
     "IMAGE_PROHIBITED_CONTENT": "content_filter",
     "IMAGE_RECITATION": "content_filter",
+    "MODEL_ARMOR": "content_filter",
 }
 # Values that LangChain providers set on ``normalized_finish_reason``.
 _NORMALIZED_FINISH_REASON_MAP = {
