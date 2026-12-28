@@ -27,7 +27,8 @@ from typing import TypeAlias
 ROOT = Path(__file__).resolve().parents[2]
 UNIT_TEST_KINDS = frozenset({"bin", "example", "lib", "proc-macro"})
 INTEGRATION_TEST_KINDS = frozenset({"bench", "test"})
-SKIPPED_DIRECTORIES = frozenset({".fingerprint", "build", "incremental"})
+# Cargo layout v2 puts test binaries in build/<package>/<hash>/out/.
+SKIPPED_DIRECTORIES = frozenset({".fingerprint", "incremental"})
 SKIPPED_SUFFIXES = frozenset({".d", ".rlib", ".rmeta"})
 WINDOWS_OBJECT_SUFFIXES = frozenset({".dll", ".exe"})
 ERE_SPECIAL_CHARACTERS = frozenset("\\.^$*+?{}[]|()")
