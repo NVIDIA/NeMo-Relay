@@ -179,7 +179,7 @@ jobs:
           node-version: ${{ steps.ci-config.outputs.node_version }}
 
       - name: Set up Protoc
-        uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
+        uses: taiki-e/install-action@c070f87102a1c75b3183910f391c1cb887fe13c8 # v2.77.6
         with:
           tool: protoc@${{ steps.ci-config.outputs.protoc_version }}
 
@@ -204,12 +204,12 @@ jobs:
           save-if: false
 
       - name: Install cargo-deny and just
-        uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
+        uses: taiki-e/install-action@c070f87102a1c75b3183910f391c1cb887fe13c8 # v2.77.6
         with:
           tool: cargo-deny@${{ steps.ci-config.outputs.cargo_deny_version }},just@${{ steps.ci-config.outputs.just_version }}
 
       - name: Install cargo-about
-        uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
+        uses: taiki-e/install-action@c070f87102a1c75b3183910f391c1cb887fe13c8 # v2.77.6
         with:
           tool: cargo-about@${{ steps.ci-config.outputs.cargo_about_version }}
 

@@ -110,8 +110,11 @@ jobs:
         id: ci-config
         uses: ./.github/actions/load-ci-tool-versions
 
+      - uses: ./.github/actions/setup-windows-unzip
+        if: ${{ runner.os == 'Windows' }}
+
       - name: Set up Protoc
-        uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
+        uses: taiki-e/install-action@c070f87102a1c75b3183910f391c1cb887fe13c8 # v2.77.6
         with:
           tool: protoc@${{ steps.ci-config.outputs.protoc_version }}
 
@@ -146,12 +149,14 @@ jobs:
         with:
           python-version: ${{ steps.ci-config.outputs.default_python_version }}
 
-      - uses: ./.github/actions/setup-windows-unzip
-        if: ${{ runner.os == 'Windows' }}
-
-      - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
+      - uses: taiki-e/install-action@c070f87102a1c75b3183910f391c1cb887fe13c8 # v2.77.6
         with:
-          tool: cargo-llvm-cov@${{ steps.ci-config.outputs.cargo_llvm_cov_version }},cargo-nextest@${{ steps.ci-config.outputs.cargo_nextest_version }},just@${{ steps.ci-config.outputs.just_version }}
+          tool: cargo-llvm-cov@${{ steps.ci-config.outputs.cargo_llvm_cov_version }},cargo-binstall@1.18.1,just@${{ steps.ci-config.outputs.just_version }}
+
+      - name: Install cargo-nextest
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: cargo binstall --no-confirm --locked --disable-strategies compile cargo-nextest@${{ steps.ci-config.outputs.cargo_nextest_version }}
 
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
@@ -297,8 +302,11 @@ jobs:
         id: ci-config
         uses: ./.github/actions/load-ci-tool-versions
 
+      - uses: ./.github/actions/setup-windows-unzip
+        if: ${{ runner.os == 'Windows' }}
+
       - name: Set up Protoc
-        uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
+        uses: taiki-e/install-action@c070f87102a1c75b3183910f391c1cb887fe13c8 # v2.77.6
         with:
           tool: protoc@${{ steps.ci-config.outputs.protoc_version }}
 
@@ -341,14 +349,11 @@ jobs:
         with:
           python-version: ${{ steps.ci-config.outputs.default_python_version }}
 
-      - uses: ./.github/actions/setup-windows-unzip
-        if: ${{ runner.os == 'Windows' }}
-
-      - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
+      - uses: taiki-e/install-action@c070f87102a1c75b3183910f391c1cb887fe13c8 # v2.77.6
         with:
           tool: just@${{ steps.ci-config.outputs.just_version }}
 
-      - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
+      - uses: taiki-e/install-action@c070f87102a1c75b3183910f391c1cb887fe13c8 # v2.77.6
         if: ${{ matrix.node_build_strategy == 'zig' }}
         with:
           tool: cargo-zigbuild@${{ steps.ci-config.outputs.cargo_zigbuild_version }}
@@ -409,7 +414,7 @@ jobs:
         uses: ./.github/actions/load-ci-tool-versions
 
       - name: Set up Protoc
-        uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
+        uses: taiki-e/install-action@c070f87102a1c75b3183910f391c1cb887fe13c8 # v2.77.6
         with:
           tool: protoc@${{ steps.ci-config.outputs.protoc_version }}
 
@@ -436,7 +441,7 @@ jobs:
         with:
           node-version: ${{ steps.ci-config.outputs.node_version }}
 
-      - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
+      - uses: taiki-e/install-action@c070f87102a1c75b3183910f391c1cb887fe13c8 # v2.77.6
         with:
           tool: just@${{ steps.ci-config.outputs.just_version }}
 
