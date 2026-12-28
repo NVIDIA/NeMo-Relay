@@ -213,8 +213,10 @@ Use `websocket` for the same cases when the collector and every proxy accept
 WebSocket connections. If the connection drops, Relay retries unsent events.
 Events sent before Relay notices the drop can be lost.
 
-Relay ignores messages that the collector sends back over `websocket`. It closes
-the connection if the collector sends a message larger than 256 KiB.
+Relay ignores messages that the collector sends back over `websocket`. Each of
+those messages can be at most 256 KiB. The limit does not apply to the events
+that Relay sends. If the collector echoes back a larger event, Relay closes the
+connection, and events in flight can be lost.
 
 ## Runtime Diagnostics
 

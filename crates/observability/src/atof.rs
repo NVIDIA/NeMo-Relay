@@ -119,6 +119,9 @@ pub enum AtofEndpointTransport {
     #[default]
     HttpPost,
     /// Send each event as one WebSocket JSON text message.
+    ///
+    /// With WebSocket transport, Relay closes the connection if it receives a message larger than
+    /// 256 KiB from the collector.
     Websocket,
     /// Stream events over one long-lived HTTP NDJSON upload.
     Ndjson,
