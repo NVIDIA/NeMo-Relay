@@ -5,6 +5,8 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
@@ -23,6 +25,10 @@ def _run_nemo_relay(
     for name in _LOG_ENVIRONMENT:
         environment.pop(name, None)
     environment.update(logging_environment)
+    if profile := environment.get("LLVM_PROFILE_FILE"):
+        # Keep LLVM merge diagnostics out of stderr when Windows reuses a process ID.
+        path = Path(profile)
+        environment["LLVM_PROFILE_FILE"] = str(path.with_name(f"{uuid4().hex}-{path.name}"))
     return subprocess.run(
         [sys.executable, "-c", source, *args],
         check=False,
