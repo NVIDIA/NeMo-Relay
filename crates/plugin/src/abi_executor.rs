@@ -139,7 +139,7 @@ impl<T: Send> DirectTask for DirectState<T> {
     fn cancel(&self, component: bool) {
         let first = self
             .cancelled
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |state| {
                 (state & CANCELLATION == 0).then_some(state | if component { 1 } else { 2 })
             });
         // An active poll owns cleanup until it atomically clears POLLING after

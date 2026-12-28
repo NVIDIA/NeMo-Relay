@@ -36,7 +36,9 @@ Go and the raw FFI surface are currently experimental and remain source-first.
 
 Install these tools before you start:
 
-- **Rust** (stable toolchain) -- install with [rustup](https://rustup.rs/)
+- **Rust 1.100.0** for development and CI. Install [rustup](https://rustup.rs/)
+  to use the version pinned in `rust-toolchain.toml` automatically. The published
+  crates support Rust 1.95 or later.
 - **Protocol Buffers compiler** (`protoc`) 31.1 or later -- needed to build worker validation code
 - **Buf** 1.75.0 or later -- downloads the worker validation schema version recorded in `buf.lock`
 - **Python** >= 3.11 -- use [uv](https://docs.astral.sh/uv/) for environment management

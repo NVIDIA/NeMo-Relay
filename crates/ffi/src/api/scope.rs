@@ -507,18 +507,12 @@ fn parse_metric_measurement(
     let unit = if measurement.unit.is_null() {
         None
     } else {
-        match c_str_to_string(measurement.unit) {
-            Ok(value) => Some(value),
-            Err(status) => return Err(status),
-        }
+        Some(c_str_to_string(measurement.unit)?)
     };
     let description = if measurement.description.is_null() {
         None
     } else {
-        match c_str_to_string(measurement.description) {
-            Ok(value) => Some(value),
-            Err(status) => return Err(status),
-        }
+        Some(c_str_to_string(measurement.description)?)
     };
     let attributes = match c_str_to_opt_json(measurement.attributes_json) {
         Some(value) => value,
