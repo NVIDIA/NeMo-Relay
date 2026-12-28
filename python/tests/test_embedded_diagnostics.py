@@ -49,6 +49,30 @@ def test_reader_rejects_malformed_unicode_queries(method, query):
     assert native.mock_calls == []
 
 
+@pytest.mark.parametrize(
+    "query",
+    [
+        {"after_sequence": -1},
+        {"after_sequence": 2**64},
+        {"component_key": []},
+        {str(i): i for i in range(MAX_QUERY_OBJECT_FIELDS + 1)},
+        {1: "invalid key"},
+    ],
+)
+def test_reader_rejects_invalid_query_shapes_before_native_calls(query):
+    native = Mock()
+    with pytest.raises(DiagnosticsError) as error:
+        DiagnosticsReader(native).snapshot(query)
+    assert error.value.reason == "invalid_query"
+    assert native.mock_calls == []
+
+
+def test_reader_encodes_maximum_sequence_without_precision_loss():
+    native = Mock()
+    DiagnosticsReader(native).snapshot({"after_sequence": 2**64 - 1})
+    native.snapshot.assert_called_once_with('{"after_sequence":"18446744073709551615"}')
+
+
 class _EncodeForbidden(str):
     def encode(self, *args, **kwargs):
         pytest.fail("query input was encoded before admission")
@@ -92,11 +116,11 @@ def test_reader_preserves_multibyte_query_at_encoded_size_limit(method):
     assert json.loads(encoded) == query
 
 
-@pytest.mark.parametrize("method", ["inspect_memory", "inspect_memory_json"])
+@pytest.mark.parametrize("method", ["snapshot", "snapshot_json", "inspect_memory", "inspect_memory_json", "info"])
 @pytest.mark.parametrize(
     "reason", ["disabled", "query_disabled", "busy", "invalid_cursor", "snapshot_capacity", "unsupported_schema", None]
 )
-def test_memory_reader_preserves_safe_native_failure_reasons(method, reason):
+def test_reader_preserves_safe_native_failure_reasons(method, reason):
     native = Mock()
     failure = RuntimeError("restricted native detail")
     if reason is not None:
@@ -106,7 +130,10 @@ def test_memory_reader_preserves_safe_native_failure_reasons(method, reason):
         getattr(DiagnosticsReader(native), method)()
     assert error.value.reason == (reason or "unavailable")
     assert "restricted" not in str(error.value)
-    getattr(native, method).assert_called_once_with("{}")
+    if method == "info":
+        native.info.assert_called_once_with()
+    else:
+        getattr(native, method).assert_called_once_with("{}")
 
 
 def test_configured_diagnostics_outlives_plugins(tmp_path):
