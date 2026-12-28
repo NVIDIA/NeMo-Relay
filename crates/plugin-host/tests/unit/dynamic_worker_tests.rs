@@ -3473,7 +3473,8 @@ async fn adapter_register_rejects_config_drift_even_without_validation_call() {
     assert!(error.to_string().contains("config changed"), "{error}");
 }
 
-#[tokio::test]
+// The fake server must keep serving the shutdown RPC while the instance drops synchronously.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn install_registrations_requires_a_prepared_plan() {
     enable_operational_logs();
     let (mut instance, _shutdown) = fake_worker_instance(Vec::new()).await;
@@ -3492,7 +3493,7 @@ async fn install_registrations_requires_a_prepared_plan() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn adapter_registration_requests_the_deferred_plan_once() {
     enable_operational_logs();
     let (client, _worker_shutdown, _cancel_rx, register_calls) = fake_worker_client_with_handlers(
