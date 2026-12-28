@@ -656,7 +656,9 @@ fn llm_request_event_input(request: LlmRequest) -> Json {
 /// Header-name segments that mark a credential, such as `x-custom-auth` or
 /// `x-amz-security-token`. Names are split on `-` and `_` and compared whole,
 /// so `x-author` or `x-tokenizer` are kept.
-const OBSERVABILITY_CREDENTIAL_HEADER_SEGMENTS: [&str; 11] = [
+const OBSERVABILITY_CREDENTIAL_HEADER_SEGMENTS: [&str; 13] = [
+    "key",
+    "apikey",
     "auth",
     "authorization",
     "oauth",
@@ -677,13 +679,9 @@ fn is_observability_credential_header(name: &str) -> bool {
     {
         return true;
     }
-    let name = name.to_ascii_lowercase();
-    let segments: Vec<&str> = name.split(['-', '_']).collect();
-    segments
-        .iter()
-        .any(|segment| OBSERVABILITY_CREDENTIAL_HEADER_SEGMENTS.contains(segment))
-        || segments.contains(&"apikey")
-        || segments.windows(2).any(|pair| pair == ["api", "key"])
+    name.to_ascii_lowercase()
+        .split(['-', '_'])
+        .any(|segment| OBSERVABILITY_CREDENTIAL_HEADER_SEGMENTS.contains(&segment))
 }
 
 fn remove_observability_credential_headers(mut request: LlmRequest) -> LlmRequest {
@@ -961,13 +959,11 @@ fn emit_optimization_marks_with<F>(
 ///
 /// # Notes
 /// The runtime removes credential headers from the event-only request copy
-/// before sanitize-request guardrails run: the standard names
-/// (`authorization`, `proxy-authorization`, `cookie`, `x-api-key`, `api-key`,
-/// `anthropic-api-key`, and `x-goog-api-key`) and any name with a `-`/`_`
-/// segment such as `auth`, `token`, `secret`, `password`, `cookie`,
-/// `credential`, `signature` or `api-key` (for example `x-custom-auth` or
-/// `x-amz-security-token`). This does not change the
-/// caller-owned [`LlmRequest`]. By default, Relay records the full request
+/// before sanitize-request guardrails run. Relay splits header names on
+/// hyphens and underscores and matches whole segments such as `auth`, `token`,
+/// `key`, and `apikey` regardless of case. For example, Relay removes
+/// `X-Api-Key` and `x_key_id` and keeps `x-keyboard`. This leaves the
+/// caller-owned [`LlmRequest`] unchanged. By default, Relay records the full request
 /// history for the first LLM call in an agent scope and the first call after
 /// compaction. For later calls, Relay limits the request annotation to the
 /// current user turn. With a request codec, Relay applies the same limit to the
