@@ -299,7 +299,8 @@ pub enum TrafficDecision {
         /// Edited decoded request.
         request: Box<AnnotatedLlmRequest>,
     },
-    /// Inspect HTTP body chunks. Mutable streams permit replacements.
+    /// Inspect HTTP response body chunks when preflight provides a duplex chunk limit.
+    /// Mutable streams permit replacements.
     InspectStream {
         /// Whether the check may change streamed bytes.
         mutable: bool,
@@ -308,9 +309,10 @@ pub enum TrafficDecision {
     InspectMessages,
     /// Reject the request, block response delivery, or deny an upgrade or message.
     Deny,
-    /// Replace a whole body or chunk, or emit final bytes at streaming end.
+    /// Replace a whole HTTP body, a mutable response chunk, or a WebSocket binary message.
+    /// At the end of a mutable response stream, emit final bytes.
     ReplaceBytes {
-        /// Replacement bytes, with an empty vector representing deletion.
+        /// Replacement bytes. An empty vector removes HTTP body bytes or sends an empty binary message.
         data: Vec<u8>,
     },
     /// Replace an outbound text message.

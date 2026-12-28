@@ -212,6 +212,10 @@ a decoded request or `input = "provider_json"` for a provider JSON check.
 http_request = { legacy_intercept = "existing-check", input = "decoded" }
 ```
 
+The reused intercept can edit only the request body. Relay rejects the hook
+call if the intercept returns header edits, pending marks, or optimization
+contributions.
+
 This replaces `--check` and `--raw-json` for existing intercepts. The named
 hook settings replace `--http-request-check`, `--http-response-check`, and
 `--websocket-check`. Existing flags still work when the same hook has no

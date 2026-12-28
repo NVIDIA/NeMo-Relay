@@ -1205,6 +1205,32 @@ http_request = { legacy_intercept = "system-request", input = "decoded" }
 }
 
 #[test]
+fn openshell_middleware_config_rejects_invalid_hook_selections() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("config.toml");
+    for (case, selection) in [
+        ("unknown hook", r#"http_reponse = "response-check""#),
+        (
+            "invalid legacy input",
+            r#"http_request = { legacy_intercept = "request-check", input = "raw" }"#,
+        ),
+        (
+            "missing legacy input",
+            r#"http_request = { legacy_intercept = "request-check" }"#,
+        ),
+    ] {
+        std::fs::write(&path, format!("[openshell_middleware]\n{selection}\n")).unwrap();
+
+        let result = load_config_from_paths(vec![(path.clone(), true)], vec![], |_| Ok(()));
+
+        assert!(
+            matches!(result, Err(CliError::Config(_))),
+            "{case}: {result:?}"
+        );
+    }
+}
+
+#[test]
 fn stale_hermes_agent_config_is_reported_as_unknown() {
     // Configuration is fail-open (#1510): the stale table is reported, not rejected.
     let value = toml::from_str::<toml::Value>(

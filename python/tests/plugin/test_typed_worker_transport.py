@@ -288,6 +288,83 @@ async def test_typed_named_traffic_callback_retains_original_bytes_and_decoded_e
 
 
 @pytest.mark.parametrize(
+    ("scenario", "error_code", "error_message"),
+    [
+        ("array_input", "worker.sdk_error", "traffic check input must be an object"),
+        ("non_object_outcome", "worker.sdk_error", "traffic check outcome must be an object"),
+        ("unknown_check", "worker.sdk_error", "handler 'unknown-check' is not registered"),
+        ("callback_exception", "worker.error", "traffic callback failed"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_typed_traffic_errors_release_the_invocation_id(scenario, error_code, error_message):
+    valid_input = {
+        "context": {"hook": "http_request", "request_id": "request-a"},
+        "event": {"phase": "http_head"},
+        "state": [],
+    }
+    expected_outcome = {"decision": {"action": "allow"}, "state": []}
+
+    class RecoveringTrafficPlugin(WorkerPlugin):
+        plugin_id = "test.recovering-traffic"
+
+        def register(self, ctx, config):
+            def check(value):
+                if value["state"] == [1]:
+                    return value["state"]
+                if value["state"] == [2]:
+                    raise RuntimeError("traffic callback failed")
+                return expected_outcome
+
+            ctx.register_traffic_check("recoverable-check", check)
+
+    plugin = RecoveringTrafficPlugin()
+    credentials = common_pb.Credentials(activation_id="act", auth_token="token")
+    service = _WorkerService(
+        plugin, PluginRuntime(activation_id="act", auth_token="token", host_stub=None), asyncio.Event()
+    )
+    server = grpc.aio.server()
+    worker_grpc.add_PluginWorkerServiceServicer_to_server(service, server)
+    port = server.add_insecure_port("127.0.0.1:0")
+    await server.start()
+    try:
+        async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
+            stub = worker_grpc.PluginWorkerServiceStub(channel)
+            registration = await stub.Register(
+                worker_pb.RegisterRequest(
+                    credentials=credentials, plugin_id=plugin.plugin_id, config=pack(common_pb.JsonValue, None)
+                ),
+                timeout=5,
+            )
+            [registered_check] = registration.plan.registrations
+            request = worker_pb.InvokeRequest(credentials=credentials, invocation_id="recoverable-invocation")
+            invalid_name, invalid_input = {
+                "array_input": (registered_check.local_name, []),
+                "non_object_outcome": (registered_check.local_name, {**valid_input, "state": [1]}),
+                "unknown_check": ("unknown-check", valid_input),
+                "callback_exception": (registered_check.local_name, {**valid_input, "state": [2]}),
+            }[scenario]
+            request.registration_name = invalid_name
+            request.traffic_check.CopyFrom(pack(common_pb.JsonValue, invalid_input))
+
+            failure = await stub.Invoke(request, timeout=5)
+            validate(failure)
+            assert failure.WhichOneof("result") == "error"
+            assert failure.error.code == error_code
+            assert failure.error.message == error_message
+            assert not failure.error.retryable
+
+            request.registration_name = registered_check.local_name
+            request.traffic_check.CopyFrom(pack(common_pb.JsonValue, valid_input))
+            recovered = await stub.Invoke(request, timeout=5)
+            validate(recovered)
+            assert recovered.WhichOneof("result") == "traffic_outcome"
+            assert unpack(recovered.traffic_outcome) == expected_outcome
+    finally:
+        await server.stop(0)
+
+
+@pytest.mark.parametrize(
     "name,fixture",
     [
         (diagnostics_pb.DiagnosticSnapshot, "diagnostics/diagnostic-snapshot-schema-1.json"),
