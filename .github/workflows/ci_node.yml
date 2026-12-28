@@ -151,7 +151,7 @@ jobs:
 
       - uses: taiki-e/install-action@c070f87102a1c75b3183910f391c1cb887fe13c8 # v2.77.6
         with:
-          tool: cargo-llvm-cov@${{ steps.ci-config.outputs.cargo_llvm_cov_version }},cargo-binstall@1.18.1,just@${{ steps.ci-config.outputs.just_version }}
+          tool: cargo-llvm-cov@${{ steps.ci-config.outputs.cargo_llvm_cov_version }},cargo-binstall,just@${{ steps.ci-config.outputs.just_version }}
 
       - name: Install cargo-nextest
         env:
