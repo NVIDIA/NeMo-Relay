@@ -3211,7 +3211,10 @@ async fn provider_stream_adapters_delegate_lifecycle() {
     let observed = Arc::new(Mutex::new(Vec::new()));
     let record = Arc::clone(&observed);
     let mut tapped = FirstEventTap::wrap(
-        LlmJsonStream::from_closeable(ProviderStreamErrors { inner }),
+        LlmJsonStream::from_closeable(ProviderStreamErrors {
+            gemini: false,
+            inner,
+        }),
         Box::new(move |event| record.lock().unwrap().push(event.clone())),
     );
 

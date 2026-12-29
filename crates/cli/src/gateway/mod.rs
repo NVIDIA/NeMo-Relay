@@ -736,6 +736,8 @@ impl LlmStreamInner for FirstEventTap {
 /// Classifies provider validation errors while forwarding stream cleanup.
 struct ProviderStreamErrors {
     inner: LlmJsonStream,
+    // Gemini stream failures are described without the provider's own text.
+    gemini: bool,
 }
 
 impl futures_util::Stream for ProviderStreamErrors {
@@ -745,9 +747,15 @@ impl futures_util::Stream for ProviderStreamErrors {
         self: std::pin::Pin<&mut Self>,
         cx: &mut std::task::Context<'_>,
     ) -> std::task::Poll<Option<Self::Item>> {
-        std::pin::Pin::new(&mut self.get_mut().inner)
+        let this = self.get_mut();
+        let classify: fn(FlowError) -> FlowError = if this.gemini {
+            provider_event_error
+        } else {
+            upstream_stream_error
+        };
+        std::pin::Pin::new(&mut this.inner)
             .poll_next(cx)
-            .map(|item| item.map(|item| item.map_err(upstream_stream_error)))
+            .map(|item| item.map(|item| item.map_err(classify)))
     }
 }
 
@@ -1211,6 +1219,7 @@ async fn run_managed_streaming(
             // Only provider/codec errors are classified here; middleware errors outside
             // this callback retain their original runtime classification.
             Ok(LlmJsonStream::from_closeable(ProviderStreamErrors {
+                gemini: provider_route.is_gemini(),
                 inner: codec.validate_stream(future.await?),
             }))
         })
@@ -2825,14 +2834,15 @@ fn provider_error_reason(body: &[u8]) -> String {
 // Provider stream validation runs inside the gateway callback, before middleware sees
 // its output. Malformed events, explicit provider errors, and incomplete completion
 // are upstream failures, but must not trigger retries after output has been forwarded.
-// Classifies a codec's rejection of a provider event, such as an error event or a malformed chunk,
-// as an upstream failure rather than a gateway or caller error.
+// Classifies a Gemini stream failure, such as a provider error event, a malformed chunk, or a stream
+// that ends early, as an upstream failure rather than a gateway or caller error. The description
+// omits the provider's own text, which can echo request content or credentials.
 fn provider_event_error(error: FlowError) -> FlowError {
     match error {
-        FlowError::Internal(message) | FlowError::InvalidArgument(message) => {
+        FlowError::Internal(_) | FlowError::InvalidArgument(_) => {
             FlowError::Upstream(UpstreamFailure {
                 status: None,
-                body: bounded_error_body(message.as_bytes()),
+                body: "the Gemini stream failed".into(),
                 headers: BTreeMap::new(),
                 class: UpstreamFailureClass::Other,
             })

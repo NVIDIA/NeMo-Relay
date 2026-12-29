@@ -4447,7 +4447,12 @@ async fn spawn_gemini_worker_provider()
                     .push((path_and_query.clone(), request.headers().clone()));
                 let first = gemini_worker_chunk("Hel", false).to_string();
                 let last = gemini_worker_chunk("lo", true).to_string();
-                let (content_type, body) = if path_and_query.contains(":streamGenerateContent") {
+                let error = r#"{"error":{"code":503,"status":"UNAVAILABLE","message":"provider-secret-text"}}"#;
+                let (content_type, body) = if path_and_query.contains("gemini-truncated") {
+                    ("text/event-stream", format!("data: {first}\r\n\r\n"))
+                } else if path_and_query.contains("gemini-error-after") {
+                    ("text/event-stream", format!("data: {first}\r\n\r\ndata: {error}\r\n\r\n"))
+                } else if path_and_query.contains(":streamGenerateContent") {
                     if path_and_query.contains("alt=sse") {
                         (
                             "text/event-stream",
@@ -4489,7 +4494,20 @@ fn gemini_worker_request(path_and_query: &str) -> Request<Body> {
 
 #[tokio::test]
 async fn managed_runtime_routes_gemini_through_the_gateway_without_middleware() {
+    use nemo_relay_runtime::api::event::{Event, ScopeCategory};
+    use nemo_relay_runtime::api::subscriber::{flush_subscribers, register_subscriber};
     let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    const SUBSCRIBER: &str = "daemon-worker-gemini-events";
+    let _subscriber = LlmGuardrailRegistration(SUBSCRIBER);
+    let recorded = Arc::new(std::sync::Mutex::new(Vec::<Event>::new()));
+    register_subscriber(
+        SUBSCRIBER,
+        Arc::new({
+            let recorded = recorded.clone();
+            move |event| recorded.lock().unwrap().push(event.clone())
+        }),
+    )
+    .unwrap();
     let (origin, captured, provider) = spawn_gemini_worker_provider().await;
     let config = GatewayConfig {
         gemini_base_url: origin,
@@ -4588,6 +4606,28 @@ async fn managed_runtime_routes_gemini_through_the_gateway_without_middleware() 
         assert_eq!(headers["x-goog-api-key"], "caller-key");
         assert!(!headers.contains_key("authorization"));
     }
+    let count = |scope| {
+        recorded
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|event| {
+                event.name() == "gemini.generate_content" && event.scope_category() == Some(scope)
+            })
+            .count()
+    };
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            flush_subscribers().unwrap();
+            if count(ScopeCategory::End) == 3 {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the three Gemini calls are recorded");
+    assert_eq!(count(ScopeCategory::Start), 3);
     runtime.close().await.expect("close managed runtime");
     provider.abort();
 }
@@ -4657,6 +4697,175 @@ async fn managed_gemini_responses_never_carry_relay_control_headers() {
         );
         response.into_body().collect().await.expect("body");
     }
+    runtime.close().await.expect("close managed runtime");
+    provider.abort();
+}
+
+#[tokio::test]
+async fn managed_gemini_stream_failures_are_recorded_safely() {
+    use nemo_relay_runtime::api::event::{Event, ScopeCategory};
+    use nemo_relay_runtime::api::subscriber::{flush_subscribers, register_subscriber};
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    const SUBSCRIBER: &str = "daemon-worker-gemini-failure-events";
+    let _subscriber = LlmGuardrailRegistration(SUBSCRIBER);
+    let recorded = Arc::new(std::sync::Mutex::new(Vec::<Event>::new()));
+    register_subscriber(
+        SUBSCRIBER,
+        Arc::new({
+            let recorded = recorded.clone();
+            move |event| recorded.lock().unwrap().push(event.clone())
+        }),
+    )
+    .unwrap();
+    let (origin, _captured, provider) = spawn_gemini_worker_provider().await;
+    let runtime = ManagedRuntime::initialize(
+        GatewayConfig {
+            gemini_base_url: origin,
+            ..GatewayConfig::default()
+        },
+        Vec::new(),
+        "machine-owner".into(),
+    )
+    .await
+    .expect("initialize managed runtime");
+    let response = runtime
+        .proxy_provider(
+            pooled_client().expect("provider client"),
+            gemini_worker_request(
+                "/v1beta/models/gemini-error-after:streamGenerateContent?alt=sse",
+            ),
+            ProviderRoute::Gemini,
+        )
+        .await
+        .expect("Gemini stream");
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response
+        .into_body()
+        .collect()
+        .await
+        .expect("body")
+        .to_bytes();
+    let text = String::from_utf8_lossy(&body).into_owned();
+    assert!(
+        text.contains(r#""text":"Hel""#),
+        "the first chunk is kept: {text}"
+    );
+    assert!(
+        text.contains(r#""status":"INTERNAL""#),
+        "the stream ends with a Gemini error: {text}"
+    );
+    assert!(!text.contains("provider-secret-text"));
+
+    let end = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            flush_subscribers().unwrap();
+            if let Some(event) = recorded.lock().unwrap().iter().find(|event| {
+                event.name() == "gemini.generate_content"
+                    && event.scope_category() == Some(ScopeCategory::End)
+            }) {
+                break event.to_json_value();
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the failed Gemini call is recorded");
+    let metadata = &end["metadata"];
+    assert_eq!(metadata["error.type"], "upstream_error", "{end}");
+    let description = metadata["otel.status_description"]
+        .as_str()
+        .unwrap_or_default();
+    assert!(!description.is_empty(), "{end}");
+    assert!(
+        !description.contains("provider-secret-text"),
+        "{description}"
+    );
+    assert!(!description.contains("caller-key"), "{description}");
+    runtime.close().await.expect("close managed runtime");
+    provider.abort();
+}
+
+#[tokio::test]
+async fn managed_gemini_truncated_streams_are_recorded_safely() {
+    use nemo_relay_runtime::api::event::{Event, ScopeCategory};
+    use nemo_relay_runtime::api::subscriber::{flush_subscribers, register_subscriber};
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    const SUBSCRIBER: &str = "daemon-worker-gemini-truncation-events";
+    let _subscriber = LlmGuardrailRegistration(SUBSCRIBER);
+    let recorded = Arc::new(std::sync::Mutex::new(Vec::<Event>::new()));
+    register_subscriber(
+        SUBSCRIBER,
+        Arc::new({
+            let recorded = recorded.clone();
+            move |event| recorded.lock().unwrap().push(event.clone())
+        }),
+    )
+    .unwrap();
+    let (origin, _captured, provider) = spawn_gemini_worker_provider().await;
+    let runtime = ManagedRuntime::initialize(
+        GatewayConfig {
+            gemini_base_url: origin,
+            ..GatewayConfig::default()
+        },
+        Vec::new(),
+        "machine-owner".into(),
+    )
+    .await
+    .expect("initialize managed runtime");
+    let response = runtime
+        .proxy_provider(
+            pooled_client().expect("provider client"),
+            gemini_worker_request("/v1beta/models/gemini-truncated:streamGenerateContent?alt=sse"),
+            ProviderRoute::Gemini,
+        )
+        .await
+        .expect("Gemini stream");
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response
+        .into_body()
+        .collect()
+        .await
+        .expect("body")
+        .to_bytes();
+    let text = String::from_utf8_lossy(&body).into_owned();
+    assert!(
+        text.contains(r#""text":"Hel""#),
+        "the first chunk is kept: {text}"
+    );
+    assert!(
+        text.contains(r#""status":"INTERNAL""#),
+        "the stream ends with a Gemini error: {text}"
+    );
+    assert!(!text.contains("provider-secret-text"));
+
+    let end = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            flush_subscribers().unwrap();
+            if let Some(event) = recorded.lock().unwrap().iter().find(|event| {
+                event.name() == "gemini.generate_content"
+                    && event.scope_category() == Some(ScopeCategory::End)
+            }) {
+                break event.to_json_value();
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the failed Gemini call is recorded");
+    let metadata = &end["metadata"];
+    assert_eq!(metadata["error.type"], "upstream_error", "{end}");
+    let description = metadata["otel.status_description"]
+        .as_str()
+        .unwrap_or_default();
+    assert!(
+        description.contains("the Gemini stream failed"),
+        "{description}"
+    );
+    assert!(
+        !description.contains("provider-secret-text"),
+        "{description}"
+    );
+    assert!(!description.contains("caller-key"), "{description}");
     runtime.close().await.expect("close managed runtime");
     provider.abort();
 }
