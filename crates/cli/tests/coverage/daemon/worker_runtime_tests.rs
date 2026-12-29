@@ -1634,3 +1634,93 @@ async fn monitor_control_closes_at_once_when_the_release_is_rejected() {
         .expect("the fixture rejected a Release");
     daemon.abort();
 }
+
+#[tokio::test]
+async fn worker_accepts_only_post_and_the_caller_key_for_gemini() {
+    let captured: Arc<std::sync::Mutex<Vec<(String, axum::http::HeaderMap)>>> =
+        Arc::new(std::sync::Mutex::new(Vec::new()));
+    let provider = axum::Router::new().route(
+        "/v1beta/models/{model_action}",
+        axum::routing::any({
+            let captured = Arc::clone(&captured);
+            move |request: Request<Body>| {
+                let captured = Arc::clone(&captured);
+                async move {
+                    captured
+                        .lock()
+                        .unwrap()
+                        .push((request.method().to_string(), request.headers().clone()));
+                    "{}"
+                }
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let state = state_with_config(GatewayConfig {
+        gemini_base_url: origin.clone(),
+        openai_auth_header: Some("Bearer daemon-held-secret".into()),
+        ..GatewayConfig::default()
+    });
+    let server = tokio::spawn(async move { axum::serve(listener, provider).await.unwrap() });
+    let app = router(Arc::clone(&state));
+    let path = "/v1beta/models/gemini-2.5-flash:generateContent";
+
+    let response = app
+        .clone()
+        .oneshot(
+            Request::get(path)
+                .header(WORKER_TOKEN_HEADER, "data-secret")
+                .header("x-goog-api-key", "caller-key")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        response.status(),
+        axum::http::StatusCode::METHOD_NOT_ALLOWED
+    );
+
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post(path)
+                .header(WORKER_TOKEN_HEADER, "data-secret")
+                .header("x-goog-api-key", "caller-key")
+                .header("authorization", "Bearer named-upstream-key")
+                .header(
+                    crate::agents::pi::alignment::UPSTREAM_BASE_URL_HEADER,
+                    &origin,
+                )
+                .body(Body::from("{}"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), axum::http::StatusCode::BAD_REQUEST);
+    assert!(
+        captured.lock().unwrap().is_empty(),
+        "provider must receive nothing"
+    );
+
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post(path)
+                .header(WORKER_TOKEN_HEADER, "data-secret")
+                .header("x-goog-api-key", "caller-key")
+                .header("authorization", "Bearer unrelated")
+                .body(Body::from("{}"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), axum::http::StatusCode::OK);
+    let requests = captured.lock().unwrap().clone();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].0, "POST");
+    assert_eq!(requests[0].1["x-goog-api-key"], "caller-key");
+    assert!(!requests[0].1.contains_key("authorization"));
+    server.abort();
+}

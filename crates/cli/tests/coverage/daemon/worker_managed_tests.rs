@@ -4410,3 +4410,184 @@ async fn pre_header_failures_log_safe_transport_causes() {
     server.abort();
     logging.shutdown();
 }
+
+type GeminiWorkerRequests = Arc<std::sync::Mutex<Vec<(String, axum::http::HeaderMap)>>>;
+
+fn gemini_worker_chunk(text: &str, last: bool) -> Value {
+    let mut candidate =
+        serde_json::json!({"content": {"role": "model", "parts": [{"text": text}]}, "index": 0});
+    let mut chunk = serde_json::json!({"modelVersion": "gemini-2.5-flash"});
+    if last {
+        candidate["finishReason"] = serde_json::json!("STOP");
+        chunk["usageMetadata"] = serde_json::json!(
+            {"promptTokenCount": 1, "candidatesTokenCount": 2, "totalTokenCount": 3}
+        );
+    }
+    chunk["candidates"] = serde_json::json!([candidate]);
+    chunk
+}
+
+async fn spawn_gemini_worker_provider()
+-> (String, GeminiWorkerRequests, tokio::task::JoinHandle<()>) {
+    let captured: GeminiWorkerRequests = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let state = Arc::clone(&captured);
+    let app = Router::new().route(
+        "/v1beta/models/{model_action}",
+        post(move |request: Request<Body>| {
+            let captured = Arc::clone(&state);
+            async move {
+                let path_and_query = request
+                    .uri()
+                    .path_and_query()
+                    .map(|value| value.as_str().to_owned())
+                    .unwrap_or_default();
+                captured
+                    .lock()
+                    .unwrap()
+                    .push((path_and_query.clone(), request.headers().clone()));
+                let first = gemini_worker_chunk("Hel", false).to_string();
+                let last = gemini_worker_chunk("lo", true).to_string();
+                let (content_type, body) = if path_and_query.contains(":streamGenerateContent") {
+                    if path_and_query.contains("alt=sse") {
+                        (
+                            "text/event-stream",
+                            format!("data: {first}\r\n\r\ndata: {last}\r\n\r\n"),
+                        )
+                    } else {
+                        ("application/json", format!("[{first},\r\n{last}]"))
+                    }
+                } else {
+                    ("application/json", last)
+                };
+                Response::builder()
+                    .header(CONTENT_TYPE, content_type)
+                    .body(Body::from(body))
+                    .expect("provider response")
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind provider");
+    let address = listener.local_addr().expect("provider address");
+    let task = tokio::spawn(async move {
+        axum::serve(listener, app).await.expect("serve provider");
+    });
+    (format!("http://{address}"), captured, task)
+}
+
+fn gemini_worker_request(path_and_query: &str) -> Request<Body> {
+    Request::post(path_and_query)
+        .header("x-goog-api-key", "caller-key")
+        .header("authorization", "Bearer unrelated")
+        .header(CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            r#"{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}"#,
+        ))
+        .expect("provider request")
+}
+
+#[tokio::test]
+async fn managed_runtime_routes_gemini_through_the_gateway_without_middleware() {
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let (origin, captured, provider) = spawn_gemini_worker_provider().await;
+    let config = GatewayConfig {
+        gemini_base_url: origin,
+        openai_auth_header: Some("Bearer daemon-held-secret".into()),
+        ..GatewayConfig::default()
+    };
+    let runtime = ManagedRuntime::initialize(config, Vec::new(), "machine-owner".into())
+        .await
+        .expect("initialize managed runtime");
+    assert!(
+        !runtime
+            .provider_middleware_requirements()
+            .unwrap()
+            .managed_execution_required
+    );
+
+    // The gateway's Gemini rules apply; a native proxy mode would have forwarded this request.
+    let rejected = runtime
+        .proxy_provider(
+            pooled_client().expect("provider client"),
+            gemini_worker_request("/v1beta/models/gemini-2.5-flash:generateContent?alt=proto"),
+            ProviderRoute::Gemini,
+        )
+        .await;
+    assert!(rejected.is_err());
+    assert!(captured.lock().unwrap().is_empty());
+
+    let response = runtime
+        .proxy_provider(
+            pooled_client().expect("provider client"),
+            gemini_worker_request("/v1beta/models/gemini-2.5-flash:generateContent"),
+            ProviderRoute::Gemini,
+        )
+        .await
+        .expect("buffered Gemini");
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response
+        .into_body()
+        .collect()
+        .await
+        .expect("body")
+        .to_bytes();
+    let value: Value = serde_json::from_slice(&body).expect("buffered JSON");
+    assert_eq!(value["candidates"][0]["finishReason"], "STOP");
+
+    let response = runtime
+        .proxy_provider(
+            pooled_client().expect("provider client"),
+            gemini_worker_request("/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse"),
+            ProviderRoute::Gemini,
+        )
+        .await
+        .expect("SSE Gemini");
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(
+        response.headers()[CONTENT_TYPE]
+            .to_str()
+            .unwrap()
+            .starts_with("text/event-stream")
+    );
+    let body = response
+        .into_body()
+        .collect()
+        .await
+        .expect("body")
+        .to_bytes();
+    assert_eq!(String::from_utf8_lossy(&body).matches("data: ").count(), 2);
+
+    let response = runtime
+        .proxy_provider(
+            pooled_client().expect("provider client"),
+            gemini_worker_request("/v1beta/models/gemini-2.5-flash:streamGenerateContent"),
+            ProviderRoute::Gemini,
+        )
+        .await
+        .expect("JSON-array Gemini");
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(
+        response.headers()[CONTENT_TYPE]
+            .to_str()
+            .unwrap()
+            .starts_with("application/json")
+    );
+    let body = response
+        .into_body()
+        .collect()
+        .await
+        .expect("body")
+        .to_bytes();
+    let elements: Vec<Value> = serde_json::from_slice(&body).expect("JSON array");
+    assert_eq!(elements.len(), 2);
+
+    let requests = captured.lock().unwrap().clone();
+    assert_eq!(requests.len(), 3);
+    for (_, headers) in &requests {
+        assert_eq!(headers["x-goog-api-key"], "caller-key");
+        assert!(!headers.contains_key("authorization"));
+    }
+    runtime.close().await.expect("close managed runtime");
+    provider.abort();
+}
