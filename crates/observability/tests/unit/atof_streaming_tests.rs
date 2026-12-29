@@ -1828,6 +1828,77 @@ fn websocket_keeps_a_collector_that_reads_its_pongs() {
     server.join().unwrap();
 }
 
+/// Pongs that cannot go out also hold back the close frame. The worker has to exit anyway, while the
+/// collector keeps the connection open.
+#[test]
+fn websocket_worker_exits_when_the_collector_does_not_read_its_pongs() {
+    enable_operational_logs();
+    assert_worker_exits_while_the_collector_does_not_read(None);
+}
+
+/// Some systems have room for all pongs in the send buffer. No send buffer holds this event and the
+/// close frame.
+#[test]
+fn websocket_worker_exits_when_the_collector_does_not_read_an_event() {
+    enable_operational_logs();
+    let event = format!("\"{}\"", "x".repeat(15 * 1024 * 1024));
+    assert_worker_exits_while_the_collector_does_not_read(Some(event));
+}
+
+fn assert_worker_exits_while_the_collector_does_not_read(event: Option<String>) {
+    // The sink's connection inherits the small receive buffer.
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let listener = runtime.block_on(async {
+        let socket = tokio::net::TcpSocket::new_v4().unwrap();
+        socket.set_recv_buffer_size(4 * 1024).unwrap();
+        socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        socket.listen(16).unwrap().into_std().unwrap()
+    });
+    listener.set_nonblocking(false).unwrap();
+    let url = format!("ws://{}", listener.local_addr().unwrap());
+    let (pinged_tx, pinged_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+    let server = std::thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        stream.set_nonblocking(false).unwrap();
+        let mut socket = tokio_tungstenite::tungstenite::accept(stream).unwrap();
+        // One ping short of the limit that makes the sink hang up.
+        let mut ping = vec![0x89, 125];
+        ping.resize(127, b'x');
+        socket.get_mut().write_all(&ping.repeat(4_095)).unwrap();
+        pinged_tx.send(()).unwrap();
+        let _ = release_rx.recv();
+    });
+
+    let endpoint = validate_endpoint_config(
+        AtofEndpointConfig::new(url, AtofEndpointTransport::Websocket).with_timeout_millis(3_000),
+    )
+    .unwrap();
+    let (diagnostics, _recorder) = test_endpoint_diagnostics(AtofEndpointTransport::Websocket);
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let (exited_tx, exited_rx) = std::sync::mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        run_endpoint_worker(0, endpoint, rx, diagnostics);
+        exited_tx.send(()).unwrap();
+    });
+    pinged_rx
+        .recv_timeout(std::time::Duration::from_secs(30))
+        .unwrap();
+    // Let the sink read the last pings.
+    std::thread::sleep(std::time::Duration::from_millis(500));
+
+    if let Some(event) = event {
+        tx.send(EndpointMessage::Event(event)).unwrap();
+    }
+    let (close_tx, _close_rx) = std::sync::mpsc::channel();
+    tx.send(EndpointMessage::Close(close_tx)).unwrap();
+    let exited = exited_rx.recv_timeout(std::time::Duration::from_secs(30));
+    drop(release_tx);
+    assert!(exited.is_ok(), "the worker waited for the collector");
+    worker.join().unwrap();
+    server.join().unwrap();
+}
+
 /// The count of queued pongs may only restart when they are known to have gone out. Starting it
 /// again too early would let them pile up.
 #[test]
@@ -1851,11 +1922,14 @@ fn websocket_pong_count_restarts_only_after_a_finished_send() {
         .unwrap();
         let (diagnostics, _recorder) = test_endpoint_diagnostics(AtofEndpointTransport::Websocket);
         let mut socket = Some(connect_websocket(&endpoint).await.unwrap());
-        let large = format!("\"{}\"", "x".repeat(15 * 1024 * 1024));
-        for (events, drained, queued_pongs) in [
-            (vec![], true, 5),
-            (vec!["1".to_string(), "2".to_string()], true, 0),
-            (vec![large], false, 5),
+        // Windows takes a write of any size while its send buffer has room, so this one can finish.
+        // The connection has no room left after it, and the next event can't go out.
+        let filler = format!("\"{}\"", "x".repeat(15 * 1024 * 1024));
+        for (events, expected) in [
+            (vec![], Some((true, 5))),
+            (vec!["1".to_string(), "2".to_string()], Some((true, 0))),
+            (vec![filler], None),
+            (vec!["3".to_string()], Some((false, 5))),
         ] {
             let mut retry = WebSocketRetryState {
                 queued_pongs: 5,
@@ -1871,7 +1945,10 @@ fn websocket_pong_count_restarts_only_after_a_finished_send() {
                 &diagnostics,
             )
             .await;
-            assert_eq!((result, retry.queued_pongs), (drained, queued_pongs));
+            if let Some(expected) = expected {
+                assert_eq!((result, retry.queued_pongs), expected);
+            }
+            assert!(socket.is_some(), "the connection ended");
         }
         server.abort();
     });

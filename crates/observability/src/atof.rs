@@ -1235,6 +1235,8 @@ pub(crate) async fn run_websocket_endpoint(
                 let _ = done.send(());
             }
             EndpointMessage::Close(done) => {
+                let deadline = tokio::time::Instant::now()
+                    + Duration::from_millis(endpoint.config.timeout_millis);
                 let _ = drain_websocket_pending(
                     index,
                     &endpoint,
@@ -1249,7 +1251,8 @@ pub(crate) async fn run_websocket_endpoint(
                         .events_dropped("closed with undelivered events", pending.len() as u64);
                 }
                 if let Some(mut ws) = socket.take() {
-                    let _ = ws.close(None).await;
+                    // A collector that does not read can hold back the close frame.
+                    let _ = tokio::time::timeout_at(deadline, ws.close(None)).await;
                 }
                 let _ = done.send(());
                 return;
