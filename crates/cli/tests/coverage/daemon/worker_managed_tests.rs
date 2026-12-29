@@ -4566,6 +4566,7 @@ async fn managed_runtime_routes_gemini_through_the_gateway_without_middleware() 
         .to_bytes();
     let value: Value = serde_json::from_slice(&body).expect("buffered JSON");
     assert_eq!(value["candidates"][0]["finishReason"], "STOP");
+    assert_eq!(value["candidates"][0]["content"]["parts"][0]["text"], "lo");
 
     let response = runtime
         .proxy_provider(
@@ -4588,7 +4589,12 @@ async fn managed_runtime_routes_gemini_through_the_gateway_without_middleware() 
         .await
         .expect("body")
         .to_bytes();
-    assert_eq!(String::from_utf8_lossy(&body).matches("data: ").count(), 2);
+    let frames: Vec<Value> = String::from_utf8_lossy(&body)
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("data: ").map(str::to_owned))
+        .map(|data| serde_json::from_str(&data).expect("SSE JSON"))
+        .collect();
+    assert_gemini_worker_chunks(&frames);
 
     let response = runtime
         .proxy_provider(
@@ -4612,7 +4618,7 @@ async fn managed_runtime_routes_gemini_through_the_gateway_without_middleware() 
         .expect("body")
         .to_bytes();
     let elements: Vec<Value> = serde_json::from_slice(&body).expect("JSON array");
-    assert_eq!(elements.len(), 2);
+    assert_gemini_worker_chunks(&elements);
 
     let requests = captured.lock().unwrap().clone();
     assert_eq!(requests.len(), 3);
@@ -4938,4 +4944,18 @@ async fn managed_gemini_streams_stop_when_function_arguments_exceed_the_limit() 
     }
     runtime.close().await.expect("close managed runtime");
     provider.abort();
+}
+
+fn assert_gemini_worker_chunks(chunks: &[Value]) {
+    assert_eq!(chunks.len(), 2, "{chunks:?}");
+    assert_eq!(
+        chunks[0]["candidates"][0]["content"]["parts"][0]["text"],
+        "Hel"
+    );
+    assert_eq!(
+        chunks[1]["candidates"][0]["content"]["parts"][0]["text"],
+        "lo"
+    );
+    assert_eq!(chunks[1]["candidates"][0]["finishReason"], "STOP");
+    assert_eq!(chunks[1]["usageMetadata"]["totalTokenCount"], 3);
 }

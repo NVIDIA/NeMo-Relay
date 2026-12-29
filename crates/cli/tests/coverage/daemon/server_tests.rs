@@ -6728,6 +6728,7 @@ async fn pass_through_forwards_gemini_with_only_the_caller_key() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert!(!response.headers().contains_key(RETRY_AFTER));
     assert!(
         captured.lock().unwrap().is_none(),
         "provider must receive nothing"
