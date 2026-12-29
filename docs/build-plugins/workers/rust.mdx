@@ -202,6 +202,9 @@ tests and the executable named in the manifest.
 `Plugin::register` is an asynchronous registration step. It parses the validated JSON
 and registers callbacks through `PluginContext`. Those callbacks return futures.
 
+During registration, `context.relay_version()` returns the running Relay host's build
+version, including any prerelease suffix. It returns `None` in a standalone context.
+
 ```rust
 pub struct DocumentationWorker;
 

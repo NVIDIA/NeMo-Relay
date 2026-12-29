@@ -5,6 +5,8 @@
 
 #![cfg(all(feature = "__skip-implicit-config", any(unix, windows)))]
 
+mod support;
+
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -587,7 +589,7 @@ fn fixture_digest(path: &Path) -> String {
 
 fn account_command(root: &Path, account: &str) -> Command {
     let home = root.join(account);
-    let mut command = Command::new(env!("CARGO_BIN_EXE_nemo-relay"));
+    let mut command = support::gateway_command();
     // Keep only executable/OS plumbing. Provider credentials, proxies, and the
     // developer's Relay settings must not reach these isolated accounts.
     command.env_clear();

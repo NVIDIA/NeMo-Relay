@@ -47,6 +47,7 @@ class Plugin(WorkerPlugin):
 
     def register(self, ctx: PluginContext, config):
         self.registrations += 1
+        self.relay_version = ctx.relay_version
         ctx.register_tool_request_intercept("echo", lambda name, args: args)
         ctx.register_llm_sanitize_request_guardrail("unchanged", lambda request, context: None)
         ctx.register_llm_sanitize_response_guardrail("response", lambda response, context: response)
@@ -84,17 +85,23 @@ async def test_typed_lifecycle_and_invocation():
     try:
         async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
             stub = worker_grpc.PluginWorkerServiceStub(channel)
-            handshake = await stub.Handshake(
-                worker_pb.HandshakeRequest(
-                    credentials=credentials,
-                    plugin_id=plugin.plugin_id,
-                    relay_version="0.11.0",
-                    host_endpoint="http://127.0.0.1:1",
-                    protocol=common_pb.ProtocolIdentity(name=PACKAGE, version=VERSION),
-                )
+            handshake_request = worker_pb.HandshakeRequest(
+                credentials=credentials,
+                plugin_id=plugin.plugin_id,
+                relay_version="1.0.1-rc.2",
+                host_endpoint="http://127.0.0.1:1",
+                protocol=common_pb.ProtocolIdentity(name=PACKAGE, version=VERSION),
             )
+            handshake = await stub.Handshake(handshake_request)
             validate(handshake)
             assert handshake.identity.protocol.name == PACKAGE
+
+            handshake_request.credentials.auth_token = "bad-token"
+            handshake_request.relay_version = "0.8.0"
+            with pytest.raises(grpc.aio.AioRpcError) as rejected:
+                await stub.Handshake(handshake_request)
+            assert rejected.value.code() == grpc.StatusCode.UNAUTHENTICATED
+
             request = worker_pb.RegisterRequest(
                 credentials=credentials, plugin_id=plugin.plugin_id, config=pack(common_pb.JsonValue, None)
             )
@@ -102,6 +109,7 @@ async def test_typed_lifecycle_and_invocation():
             validate(first)
             assert first == second
             assert plugin.registrations == 1
+            assert plugin.relay_version == "1.0.1-rc.2"
             response = await stub.Invoke(
                 worker_pb.InvokeRequest(
                     credentials=credentials,

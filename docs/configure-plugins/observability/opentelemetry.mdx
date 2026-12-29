@@ -786,10 +786,14 @@ spans, log records, or metric data points. For OTLP/HTTP exports, NeMo Relay
 reads that partial success response and records `otel.partial_success` in the
 trace, log, or metric exporter's `runtime_diagnostics`. Its `count` is the total
 number of rejected items, and `message` names the rejected item type and the
-endpoint origin (scheme, host, and port). The collector's
-own error message is not included, because it can contain payload data. The
-export still counts as successful, so `force_flush()` and `shutdown()` can
-succeed.
+endpoint origin (scheme, host, and port). NeMo Relay omits the collector's
+error message because it can contain payload data.
+
+If the collector reports more rejections than the batch contained, NeMo Relay
+ignores that count in both exporter and host diagnostics. For example, a batch
+with two metric data points can have at most two rejections, even if both
+points belong to the same instrument. The export still counts as successful,
+so `force_flush()` and `shutdown()` can succeed.
 
 For CLI gateways, coding-agent sessions, and daemon workers, inspect
 [operational logs](/operate-and-troubleshoot/operational-logging) for the

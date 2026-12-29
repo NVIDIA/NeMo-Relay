@@ -298,7 +298,10 @@ impl StorageBackendDyn for SeedFailBackend {
         &'a self,
         _agent_id: &'a str,
     ) -> Pin<Box<dyn Future<Output = Result<Option<ExecutionPlan>>> + Send + 'a>> {
-        Box::pin(async { Err(AdaptiveError::Storage("seed failed".into())) })
+        Box::pin(async {
+            let malformed = serde_json::from_str::<ExecutionPlan>("null").unwrap_err();
+            Err(AdaptiveError::Serialization(malformed))
+        })
     }
 
     fn list_runs_dyn<'a>(
@@ -364,6 +367,7 @@ impl AdaptiveFeature for PartiallyFailingFeature {
 fn build_learners_filters_unknown_entries() {
     let learners = build_learners(
         &AcgDiagnostics::default(),
+        &RuntimeDiagnostics::default(),
         "agent-a",
         &["latency_sensitivity".to_string(), "unknown".to_string()],
         None,
@@ -536,6 +540,7 @@ async fn telemetry_feature_registers_subscriber_and_starts_drain_task() {
     .unwrap();
     let mut feature = TelemetryFeature::new(
         &AcgDiagnostics::default(),
+        &RuntimeDiagnostics::default(),
         TelemetryComponentConfig {
             subscriber_name: Some("adaptive_feature_test_subscriber".into()),
             learners: vec!["latency_sensitivity".into()],
@@ -578,6 +583,7 @@ async fn telemetry_feature_requires_backend() {
         .unwrap();
     let mut feature = TelemetryFeature::new(
         &AcgDiagnostics::default(),
+        &RuntimeDiagnostics::default(),
         TelemetryComponentConfig::default(),
         "agent-telemetry".into(),
         Uuid::now_v7(),
@@ -711,11 +717,13 @@ async fn adaptive_runtime_register_survives_hot_cache_seed_failures() {
         }),
         ..AdaptiveConfig::default()
     };
+    let context = acg_diagnostics_context(4, 8);
     let report = validate_config(&config);
     let (event_tx, event_rx) = tokio::sync::mpsc::unbounded_channel();
     let mut runtime = AdaptiveRuntime {
-        diagnostic_context: Diagnostics::default(),
+        diagnostic_context: context.clone(),
         diagnostics: AcgDiagnostics::default(),
+        runtime_diagnostics: RuntimeDiagnostics::default(),
         config,
         report,
         registered_agent_id: None,
@@ -734,6 +742,7 @@ async fn adaptive_runtime_register_survives_hot_cache_seed_failures() {
         event_tx: Some(event_tx),
         event_rx: Some(event_rx),
         drain_task: None,
+        drain_status: None,
         registered: false,
         runtime_id: Uuid::now_v7(),
         bound_scopes: Arc::new(RwLock::new(HashSet::new())),
@@ -743,7 +752,29 @@ async fn adaptive_runtime_register_survives_hot_cache_seed_failures() {
     runtime.register().await.unwrap();
     assert!(runtime.registered);
     assert!(!runtime.registrations.is_empty());
+    let snapshot = acg_snapshot(&context);
+    let [event] = &snapshot.events[..] else {
+        panic!("expected one shared plan seed failure");
+    };
+    assert_eq!(event.code(), "adaptive.plan_seed_failed");
+    assert_eq!(
+        event.classification.failure_class(),
+        Some("execution_failed")
+    );
+    assert_eq!(
+        event.detail.as_ref().unwrap().message,
+        "Could not decode the persisted execution plan during activation"
+    );
     runtime.deregister().unwrap();
+    assert!(
+        acg_snapshot(&context)
+            .components
+            .iter()
+            .find(|c| c.identity.key == "adaptive.runtime")
+            .unwrap()
+            .closed_at
+            .is_some()
+    );
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -878,6 +909,7 @@ async fn adaptive_runtime_helper_methods_cover_report_wait_for_idle_and_feature_
     assert_eq!(
         build_learners(
             &AcgDiagnostics::default(),
+            &RuntimeDiagnostics::default(),
             "agent-a",
             &["tool_parallelism".to_string(), "acg".to_string()],
             config.acg.as_ref(),
@@ -1201,6 +1233,9 @@ async fn adaptive_runtime_shutdown_aborts_stalled_telemetry_after_timeout() {
     let mut runtime = AdaptiveRuntime::new(AdaptiveConfig::default())
         .await
         .unwrap();
+    let context = acg_diagnostics_context(1, 8);
+    runtime.config.telemetry = Some(Default::default());
+    runtime.runtime_diagnostics = RuntimeDiagnostics::new(&context, &runtime.config, true);
     let handle = tokio::spawn(std::future::pending::<()>());
     let abort_handle = handle.abort_handle();
     runtime.drain_task = Some(TelemetryDrainTask {
@@ -1214,6 +1249,41 @@ async fn adaptive_runtime_shutdown_aborts_stalled_telemetry_after_timeout() {
 
     assert!(started.elapsed() >= TELEMETRY_DRAIN_TIMEOUT);
     assert!(abort_handle.is_finished());
+    assert_eq!(
+        acg_snapshot(&context).events[0].code(),
+        "adaptive.drain_timeout"
+    );
+}
+
+#[tokio::test]
+async fn deregister_reports_failed_drain_with_pending_work() {
+    let context = acg_diagnostics_context(1, 8);
+    let mut runtime = AdaptiveRuntime::new(AdaptiveConfig::default())
+        .await
+        .unwrap();
+    runtime.config.telemetry = Some(Default::default());
+    runtime.runtime_diagnostics = RuntimeDiagnostics::new(&context, &runtime.config, true);
+    runtime.pending_events.store(1, Ordering::SeqCst);
+    let task = tokio::spawn(async { panic!("private failure") });
+    let status = task.abort_handle();
+    RegistrationContext::new(&mut runtime).set_drain_task(task, tokio::runtime::Handle::current());
+    runtime.deregister().unwrap();
+    tokio::time::timeout(Duration::from_secs(1), async {
+        while !status.is_finished() || acg_snapshot(&context).events.is_empty() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    runtime.wait_for_idle();
+    let snapshot = acg_snapshot(&context);
+    assert_eq!(snapshot.events.len(), 1);
+    assert_eq!(snapshot.events[0].code(), "adaptive.drain_failed");
+    assert!(
+        !serde_json::to_string(&snapshot)
+            .unwrap()
+            .contains("private failure")
+    );
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -1433,6 +1503,15 @@ async fn acg_diagnostics_retry_missing_codes_and_preserve_admitted_evidence() {
     drop(blocker);
     diagnostics.record(Operation::Learn, Failure::PersistLearningState);
     assert_eq!(acg_snapshot(&context).events.len(), 1);
+    assert_eq!(
+        acg_snapshot(&context)
+            .coverage
+            .loss
+            .classifications_overflowed
+            .value
+            .get(),
+        1
+    );
     tokio::time::advance(Duration::from_secs(1)).await;
     diagnostics.record(Operation::Learn, Failure::PersistLearningState);
     let snapshot = acg_snapshot(&context);
@@ -1469,4 +1548,146 @@ fn acg_diagnostics_concurrent_first_failures_share_one_recorder() {
     assert_eq!(snapshot.events.len(), 8);
     assert_eq!(snapshot.components.len(), 1);
     assert_eq!(snapshot.coverage.loss.components_rejected.value.get(), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn adaptive_runtime_diagnostics_recover_only_on_a_later_failure() {
+    let _lock = crate::TEST_GLOBAL_CONTEXT_MUTEX.lock().await;
+    reset_global();
+    let context = acg_diagnostics_context(1, 4);
+    let unrelated_context = acg_diagnostics_context(1, 4);
+    let blocker = context
+        .register_component(nemo_relay_diagnostics::ComponentRegistration::new(
+            "busy",
+            &[],
+        ))
+        .unwrap();
+    let config = AdaptiveConfig {
+        adaptive_hints: Some(AdaptiveHintsComponentConfig::default()),
+        ..AdaptiveConfig::default()
+    };
+    let mut runtime = AdaptiveRuntime::new_with_diagnostics(config, Some(&context))
+        .await
+        .unwrap();
+    runtime.register().await.unwrap();
+    let request = || LlmRequest {
+        headers: serde_json::Map::new(),
+        content: json!({"messages": "request-secret"}),
+    };
+    assert!(acg_snapshot(&context).events.is_empty());
+    assert!(
+        acg_snapshot(&context)
+            .components
+            .iter()
+            .all(|c| c.identity.key != "adaptive.runtime")
+    );
+    drop(blocker);
+    tokio::time::advance(Duration::from_secs(1)).await;
+
+    let healthy = llm_request_intercepts("model", request()).await.unwrap();
+    assert_eq!(healthy.request, request());
+    assert!(
+        acg_snapshot(&context)
+            .components
+            .iter()
+            .all(|c| c.identity.key != "adaptive.runtime")
+    );
+
+    assert!(
+        std::panic::catch_unwind(|| {
+            let _guard = runtime.hot_cache.write().unwrap();
+            panic!("poison adaptive hints cache");
+        })
+        .is_err()
+    );
+    let poisoned = llm_request_intercepts("model", request()).await.unwrap();
+    assert_eq!(poisoned.request, request());
+    let snapshot = acg_snapshot(&context);
+    let [event] = &snapshot.events[..] else {
+        panic!("expected one hint lookup failure after recovery");
+    };
+    assert_eq!(event.code(), "adaptive.hints_lookup_failed");
+    assert_eq!(event.classification.failure_class(), Some("invalid_state"));
+    assert!(acg_snapshot(&unrelated_context).events.is_empty());
+    assert!(
+        !serde_json::to_string(&snapshot)
+            .unwrap()
+            .contains("request-secret")
+    );
+    runtime.deregister().unwrap();
+    assert!(
+        acg_snapshot(&context)
+            .components
+            .iter()
+            .find(|c| c.identity.key == "adaptive.runtime")
+            .unwrap()
+            .closed_at
+            .is_some()
+    );
+}
+
+#[test]
+fn runtime_counts_failures_when_only_some_codes_fit() {
+    let context = acg_diagnostics_context(1, 1);
+    let config = AdaptiveConfig {
+        telemetry: Some(Default::default()),
+        ..Default::default()
+    };
+    let diagnostics = RuntimeDiagnostics::new(&context, &config, true);
+    for _ in 0..2 {
+        diagnostics.failed(RuntimeOperation::TelemetryDelivery, "dropped event");
+    }
+    diagnostics.failed(RuntimeOperation::RunPersist, "failed write");
+    let snapshot = acg_snapshot(&context);
+    assert_eq!(snapshot.events.len(), 1);
+    assert_eq!(snapshot.events[0].code(), "adaptive.run_persist_failed");
+    assert_eq!(
+        snapshot
+            .coverage
+            .loss
+            .classifications_overflowed
+            .value
+            .get(),
+        2
+    );
+}
+
+#[tokio::test]
+async fn hints_report_only_total_injection_failure() {
+    let context = acg_diagnostics_context(1, 2);
+    let config = AdaptiveConfig {
+        adaptive_hints: Some(Default::default()),
+        ..Default::default()
+    };
+    let diagnostics = RuntimeDiagnostics::new(&context, &config, false);
+    let runtime = AdaptiveRuntime::new(config).await.unwrap();
+    runtime.hot_cache.write().unwrap().agent_hints_default =
+        Some(crate::types::metadata::AgentHints {
+            osl: 0,
+            iat: 0,
+            priority: 1,
+            latency_sensitivity: 1.0,
+            prefix_id: "test".into(),
+            total_requests: 1,
+        });
+    for header in [true, false] {
+        let intercept = AdaptiveHintsIntercept::new(runtime.hot_cache.clone(), "agent".into())
+            .with_injection(header, "nvext.agent_hints")
+            .with_diagnostics(diagnostics.clone())
+            .into_request_fn();
+        let request = LlmRequest {
+            headers: Default::default(),
+            content: json!({"nvext":"preserve"}),
+        };
+        let result = intercept("model".into(), request.clone(), None)
+            .await
+            .unwrap();
+        assert_eq!(result.request.content, request.content);
+        assert_eq!(!result.request.headers.is_empty(), header);
+        assert_eq!(acg_snapshot(&context).events.len(), usize::from(!header));
+    }
+    assert_eq!(
+        acg_snapshot(&context).events[0].code(),
+        "adaptive.hints_injection_failed"
+    );
 }

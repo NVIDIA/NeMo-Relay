@@ -201,10 +201,24 @@ async fn test_cohort_gate_release_unblocks_waiters() {
 fn test_resolve_warm_first_cohort_key_requires_schedule_mode_and_eligible_context() {
     reset_scope_stack();
     let hot_cache = make_hot_cache(Some(make_test_plan("test-agent")), 8, 4);
-    assert!(resolve_warm_first_cohort_key("search", "observe_only", &hot_cache).is_none());
+    assert!(
+        resolve_warm_first_cohort_key(
+            "search",
+            "observe_only",
+            &hot_cache,
+            &RuntimeDiagnostics::default()
+        )
+        .is_none()
+    );
 
     let (root_uuid, shared_parent_uuid) = install_scope_stack();
-    let cohort = resolve_warm_first_cohort_key("search", "schedule", &hot_cache).unwrap();
+    let cohort = resolve_warm_first_cohort_key(
+        "search",
+        "schedule",
+        &hot_cache,
+        &RuntimeDiagnostics::default(),
+    )
+    .unwrap();
     assert_eq!(cohort.root_uuid, root_uuid);
     assert_eq!(cohort.shared_parent_uuid, shared_parent_uuid);
     assert_eq!(cohort.group_id, "pg-1");
@@ -237,7 +251,8 @@ fn test_resolve_warm_first_cohort_key_rejects_singleton_or_low_signal_groups() {
         resolve_warm_first_cohort_key(
             "search",
             "schedule",
-            &make_hot_cache(Some(singleton_plan), 8, 4)
+            &make_hot_cache(Some(singleton_plan), 8, 4),
+            &RuntimeDiagnostics::default(),
         )
         .is_none()
     );
@@ -245,7 +260,8 @@ fn test_resolve_warm_first_cohort_key_rejects_singleton_or_low_signal_groups() {
         resolve_warm_first_cohort_key(
             "search",
             "schedule",
-            &make_hot_cache(Some(make_test_plan("agent")), 0, 4)
+            &make_hot_cache(Some(make_test_plan("agent")), 0, 4),
+            &RuntimeDiagnostics::default(),
         )
         .is_none()
     );
@@ -253,7 +269,8 @@ fn test_resolve_warm_first_cohort_key_rejects_singleton_or_low_signal_groups() {
         resolve_warm_first_cohort_key(
             "search",
             "schedule",
-            &make_hot_cache(Some(make_test_plan("agent")), 8, 1)
+            &make_hot_cache(Some(make_test_plan("agent")), 8, 1),
+            &RuntimeDiagnostics::default(),
         )
         .is_none()
     );
@@ -261,7 +278,8 @@ fn test_resolve_warm_first_cohort_key_rejects_singleton_or_low_signal_groups() {
         resolve_warm_first_cohort_key(
             "missing",
             "schedule",
-            &make_hot_cache(Some(make_test_plan("agent")), 8, 4)
+            &make_hot_cache(Some(make_test_plan("agent")), 8, 4),
+            &RuntimeDiagnostics::default(),
         )
         .is_none()
     );
@@ -302,7 +320,11 @@ async fn test_resolve_warm_first_role_and_cleanup_reuse_registry_entries() {
 async fn test_schedule_mode_intercept_waits_for_primer_before_running_follower() {
     let _ = install_scope_stack();
     let hot_cache = make_hot_cache(Some(make_test_plan("agent")), 8, 4);
-    let intercept = create_tool_execution_intercept_with_mode(hot_cache, "schedule".to_string());
+    let intercept = create_tool_execution_intercept_with_mode(
+        hot_cache,
+        "schedule".to_string(),
+        RuntimeDiagnostics::default(),
+    );
     let next_order = Arc::new(AtomicUsize::new(0));
     let primer_released = Arc::new(AtomicBool::new(false));
 
@@ -342,5 +364,90 @@ async fn test_schedule_mode_intercept_waits_for_primer_before_running_follower()
     assert_eq!(follower.await.unwrap().unwrap(), json!({"call": 2}).into());
     assert_eq!(next_order.load(Ordering::SeqCst), 2);
 
+    reset_scope_stack();
+}
+
+#[tokio::test]
+async fn poisoned_tool_plan_records_one_failure_and_preserves_next_result() {
+    use crate::config::{AdaptiveConfig, ToolParallelismComponentConfig};
+    use nemo_relay_diagnostics::{Diagnostics, DiagnosticsSettings};
+    let _ = install_scope_stack();
+    let context = Diagnostics::from_settings(
+        Diagnostics::default().source().clone(),
+        DiagnosticsSettings {
+            enabled: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let config = AdaptiveConfig {
+        tool_parallelism: Some(ToolParallelismComponentConfig {
+            mode: "schedule".into(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let diagnostics = RuntimeDiagnostics::new(&context, &config, false);
+    let hot_cache = make_hot_cache(None, 0, 0);
+    let intercept = create_tool_execution_intercept_with_mode(
+        hot_cache.clone(),
+        "schedule".into(),
+        diagnostics.clone(),
+    );
+    let observe_only = create_tool_execution_intercept_with_mode(
+        hot_cache.clone(),
+        "observe_only".into(),
+        diagnostics,
+    );
+    let next_count = Arc::new(AtomicUsize::new(0));
+    let counter = next_count.clone();
+    let next: ToolExecutionNextFn = Arc::new(move |args| {
+        counter.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async move { Ok(args.into()) })
+    });
+    let args = json!({"query": "tool-secret"});
+    let healthy = intercept(
+        ToolExecutionContext::new("search", args.clone()),
+        next.clone(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(healthy, args.clone().into());
+
+    assert!(
+        std::panic::catch_unwind(|| {
+            let _guard = hot_cache.write().unwrap();
+            panic!("poison tool scheduling cache");
+        })
+        .is_err()
+    );
+    let observed = observe_only(
+        ToolExecutionContext::new("search", args.clone()),
+        next.clone(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(observed, args.clone().into());
+    let poisoned = intercept(ToolExecutionContext::new("search", args.clone()), next)
+        .await
+        .unwrap();
+    assert_eq!(poisoned, args.into());
+    assert_eq!(next_count.load(Ordering::SeqCst), 3);
+
+    let snapshot = context
+        .snapshot(&Default::default())
+        .unwrap()
+        .to_snapshot()
+        .unwrap();
+    let [event] = &snapshot.events[..] else {
+        panic!("expected one tool scheduling failure");
+    };
+    assert_eq!(event.code(), "adaptive.tool_schedule_failed");
+    assert_eq!(event.classification.failure_class(), Some("invalid_state"));
+    assert!(
+        !serde_json::to_string(&snapshot)
+            .unwrap()
+            .contains("tool-secret")
+    );
     reset_scope_stack();
 }

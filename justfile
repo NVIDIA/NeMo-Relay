@@ -492,6 +492,8 @@ import re
 import sys
 
 version = sys.argv[1]
+# Cargo ignores build metadata in dependency requirements.
+requirement = version.partition("+")[0]
 
 path = Path("Cargo.toml")
 text = path.read_text()
@@ -511,14 +513,11 @@ local_dependencies = (
     "nemo-relay-logging",
     "nemo-relay-runtime",
     "nemo-relay-plugin-host",
-    "nemo-relay",
     "nemo-relay-plugin",
     "nemo-relay-plugin-abi",
     "nemo-relay-adaptive",
     "nemo-relay-pii-redaction",
     "nemo-relay-builtins",
-    "nemo-relay-ffi",
-    "nemo-relay-cli",
 )
 found_dependencies = set()
 
@@ -542,7 +541,7 @@ for line in text.splitlines(keepends=True):
         for dependency in local_dependencies:
             updated, count = re.subn(
                 rf"^({re.escape(dependency)}\s*=\s*\{{[^}}]*\bversion\s*=\s*\")([^\"]+)(\".*)$",
-                lambda match: f'{match[1]}{"=" if match[2].startswith("=") else ""}{version}{match[3]}',
+                lambda match: f'{match[1]}{"=" if match[2].startswith("=") else ""}{requirement}{match[3]}',
                 updated,
             )
             if count == 1:
@@ -1100,7 +1099,13 @@ prepare_test_plugin_fixtures() {
 
 prepare_llvm_cov_workspace() {
     eval "$(cargo llvm-cov show-env --sh)"
-    cargo llvm-cov clean --workspace
+    # ABI fixtures can create target/ before Cargo marks it as a cache.
+    # Cargo refuses workspace cleanup in an unmarked directory.
+    if [[ -d "$CARGO_LLVM_COV_TARGET_DIR" && ! -f "$CARGO_LLVM_COV_TARGET_DIR/CACHEDIR.TAG" ]]; then
+        cargo llvm-cov clean --profraw-only
+    else
+        cargo llvm-cov clean --workspace
+    fi
 }
 
 # usage: export_llvm_cov_lcov OUTPUT [--package NAME]... -- NEXTEST_LIST_COMMAND...
@@ -1589,7 +1594,8 @@ test-rust:
 
     export_uv_python_runtime
     cd "$NEMO_RELAY_REPO_ROOT"
-    nextest_args=(--locked --workspace --exclude nemo-relay-python --exclude nemo-relay-node --features nemo-relay/__skip-implicit-config,nemo-relay-cli/__test-cli-port-override,nemo-relay-cli/__skip-implicit-config --profile ci)
+    nextest_build_args=(--locked --workspace --exclude nemo-relay-python --exclude nemo-relay-node --features nemo-relay/__skip-implicit-config,nemo-relay-cli/__test-cli-port-override,nemo-relay-cli/__skip-implicit-config)
+    nextest_args=("${nextest_build_args[@]}" --profile ci)
     run_windows_symlink_cleanup_test() {
         if [[ "$is_windows" != true ]]; then
             return
@@ -1617,7 +1623,9 @@ test-rust:
     PY
         case "$probe_status" in
             0)
-                "${nextest_command[@]}" run --locked -p nemo-relay-cli --lib --features __test-cli-port-override,__skip-implicit-config --run-ignored only --profile default -E 'test(windows_managed_environment_cleanup_unlinks_directory_and_file_symlinks)'
+                # Filter after Cargo resolves workspace features so we reuse the CLI test binary.
+                "${nextest_command[@]}" run "${nextest_build_args[@]}" --run-ignored only --profile default \
+                    -E 'package(=nemo-relay-cli) & kind(lib) & test(windows_managed_environment_cleanup_unlinks_directory_and_file_symlinks)'
                 ;;
             77) ;; # The main run already reports this test as ignored.
             *) return "$probe_status" ;;

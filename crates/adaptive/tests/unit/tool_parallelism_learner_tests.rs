@@ -304,7 +304,25 @@ async fn process_run_reports_hot_cache_lock_poisoning() {
     let backend = InMemoryBackend::new();
     let hot_cache = make_hot_cache();
     let poisoned = hot_cache.clone();
-    let learner = ToolParallelismLearner::new("agent-poisoned");
+    use crate::config::{AdaptiveConfig, TelemetryComponentConfig};
+    use nemo_relay_diagnostics::{Diagnostics, DiagnosticsSettings};
+    let context = Diagnostics::from_settings(
+        Diagnostics::default().source().clone(),
+        DiagnosticsSettings {
+            enabled: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let config = AdaptiveConfig {
+        telemetry: Some(TelemetryComponentConfig {
+            learners: vec!["tool_parallelism".into()],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let diagnostics = RuntimeDiagnostics::new(&context, &config, true);
+    let learner = ToolParallelismLearner::new("agent-poisoned").with_diagnostics(diagnostics);
     let base = Utc::now();
     let run = make_run(
         "agent-poisoned",
@@ -327,4 +345,14 @@ async fn process_run_reports_hot_cache_lock_poisoning() {
     assert!(
         matches!(error, AdaptiveError::Internal(message) if message.contains("hot cache lock poisoned"))
     );
+    let snapshot = context
+        .snapshot(&Default::default())
+        .unwrap()
+        .to_snapshot()
+        .unwrap();
+    let [event] = &snapshot.events[..] else {
+        panic!("expected one tool learner failure");
+    };
+    assert_eq!(event.code(), "adaptive.tool_learning_failed");
+    assert_eq!(event.classification.failure_class(), Some("invalid_state"));
 }

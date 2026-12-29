@@ -507,11 +507,14 @@ Choose the provider codec that matches the payload shape the framework already s
 
 The `nemo-relay` gateway selects the matching request codec automatically on the
 provider generation routes it proxies: `/v1/messages`, `/v1/chat/completions`,
-and `/v1/responses`, for both buffered and streaming calls, and on buffered
-Gemini `/v1beta/models/{model}:generateContent` requests. Gemini streaming and
-OCI Generative AI chat do not yet have gateway routes, so use
-`GeminiGenerateContentCodec` or `OCIGenAIChatCodec` directly when a framework
-sends those payload shapes. Count-token, model, probe, and non-LLM
+and `/v1/responses`, for both buffered and streaming calls, and on Gemini
+`/v1beta/models/{model}:generateContent` and `:streamGenerateContent` requests.
+`GeminiGenerateContentCodec` reads an optional `stream` field, which Gemini's
+API does not define, into the annotated request's `stream`, and rejects a value
+other than a boolean or `null`. The gateway adds that field only to the content
+that request intercepts decode.
+OCI Generative AI chat does not yet have a gateway route, so use
+`OCIGenAIChatCodec` directly when a framework sends that payload shape. Count-token, model, probe, and non-LLM
 passthrough routes do not use request codecs.
 
 ## Example: Add a System Message with a Provider Codec

@@ -90,7 +90,7 @@ fn reinstalling_over_an_untouched_managed_install_needs_no_force() {
     let temp = tempfile::tempdir().unwrap();
     let _scope = scoped(temp.path());
 
-    install(request(false, false)).unwrap();
+    let _ = install(request(false, false)).unwrap();
     assert_eq!(install(request(false, false)).unwrap(), ExitCode::SUCCESS);
     assert!(is_installed());
 }
@@ -122,7 +122,7 @@ fn install_refuses_a_directory_relay_did_not_write_even_with_force() {
 fn install_refuses_to_overwrite_an_edited_file_without_force() {
     let temp = tempfile::tempdir().unwrap();
     let _scope = scoped(temp.path());
-    install(request(false, false)).unwrap();
+    let _ = install(request(false, false)).unwrap();
     let edited = root().join("index.ts");
     std::fs::write(&edited, "// mine now").unwrap();
 
@@ -159,7 +159,7 @@ fn install_refuses_when_another_copy_would_load_beside_it() {
 fn uninstall_removes_what_it_wrote_and_prunes_the_directory() {
     let temp = tempfile::tempdir().unwrap();
     let _scope = scoped(temp.path());
-    install(request(false, false)).unwrap();
+    let _ = install(request(false, false)).unwrap();
 
     assert_eq!(uninstall(removal(false)).unwrap(), ExitCode::SUCCESS);
 
@@ -172,7 +172,7 @@ fn uninstall_removes_what_it_wrote_and_prunes_the_directory() {
 fn uninstall_keeps_an_edited_file_and_the_directory_holding_it() {
     let temp = tempfile::tempdir().unwrap();
     let _scope = scoped(temp.path());
-    install(request(false, false)).unwrap();
+    let _ = install(request(false, false)).unwrap();
     let edited = root().join("src").join("user-bash.ts");
     std::fs::write(&edited, "// mine").unwrap();
 
@@ -216,7 +216,7 @@ fn uninstall_reports_when_there_is_nothing_installed() {
 fn a_dry_run_uninstall_removes_nothing() {
     let temp = tempfile::tempdir().unwrap();
     let _scope = scoped(temp.path());
-    install(request(false, false)).unwrap();
+    let _ = install(request(false, false)).unwrap();
 
     assert_eq!(uninstall(removal(true)).unwrap(), ExitCode::SUCCESS);
 
@@ -282,7 +282,7 @@ fn setup_offers_an_install_only_when_nothing_is_there() {
         "a clean machine should be offered one"
     );
 
-    install(request(false, false)).unwrap();
+    let _ = install(request(false, false)).unwrap();
     assert!(
         !setup_install_available(),
         "an install already written needs no offer"
@@ -311,7 +311,7 @@ fn a_managed_install_is_uninstallable_but_never_a_marketplace_integration() {
     let marketplace = temp.path().join("plugins");
     let all = crate::agents::CodingAgent::ALL;
 
-    install(request(false, false)).unwrap();
+    let _ = install(request(false, false)).unwrap();
 
     // Both hold whether or not force-cleanup targets are included: `include_local_install` widens
     // the marketplace question, it does not give pi a marketplace answer.
@@ -368,7 +368,7 @@ fn uninstall_refuses_state_that_names_a_path_outside_the_install() {
     for escape in ["../../victim.txt", "/tmp/nemo-relay-pi-victim-absolute.txt"] {
         let temp = tempfile::tempdir().unwrap();
         let _scope = scoped(temp.path());
-        install(request(false, false)).unwrap();
+        let _ = install(request(false, false)).unwrap();
 
         let victim = if escape.starts_with('/') {
             let victim = std::env::temp_dir().join("nemo-relay-pi-victim-absolute.txt");
@@ -405,7 +405,7 @@ fn uninstall_refuses_state_that_names_a_path_outside_the_install() {
 fn install_refuses_state_that_names_a_path_outside_the_install() {
     let temp = tempfile::tempdir().unwrap();
     let _scope = scoped(temp.path());
-    install(request(false, false)).unwrap();
+    let _ = install(request(false, false)).unwrap();
     record_paths(&root(), &[("../escape.ts", "sha256:0")]);
 
     let error = install(request(true, false)).unwrap_err().to_string();
@@ -424,11 +424,11 @@ fn install_refuses_state_that_names_a_path_outside_the_install() {
 fn uninstall_keeps_a_file_edited_into_something_unreadable() {
     let temp = tempfile::tempdir().unwrap();
     let _scope = scoped(temp.path());
-    install(request(false, false)).unwrap();
+    let _ = install(request(false, false)).unwrap();
     let edited = root().join("index.ts");
     std::fs::write(&edited, [0xff, 0xfe, 0x00, 0x01]).unwrap();
 
-    uninstall(removal(false)).unwrap();
+    let _ = uninstall(removal(false)).unwrap();
 
     assert!(
         edited.exists(),
@@ -449,7 +449,7 @@ fn uninstall_does_not_follow_a_symlinked_parent_out_of_the_install() {
     {
         let temp = tempfile::tempdir().unwrap();
         let _scope = scoped(temp.path());
-        install(request(false, false)).unwrap();
+        let _ = install(request(false, false)).unwrap();
 
         let outside = temp.path().join("outside");
         // Left *empty*, which is what makes the pruning half reachable: `remove_dir` fails
@@ -528,9 +528,9 @@ fn force_never_overwrites_an_extension_relay_did_not_write() {
 fn force_never_overwrites_leftovers_either() {
     let temp = tempfile::tempdir().unwrap();
     let _scope = scoped(temp.path());
-    install(request(false, false)).unwrap();
+    let _ = install(request(false, false)).unwrap();
     std::fs::write(root().join("src").join("user-bash.ts"), "// mine").unwrap();
-    uninstall(removal(false)).unwrap();
+    let _ = uninstall(removal(false)).unwrap();
 
     let error = install(request(true, false)).unwrap_err().to_string();
 

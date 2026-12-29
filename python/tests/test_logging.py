@@ -5,6 +5,8 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
@@ -23,6 +25,10 @@ def _run_nemo_relay(
     for name in _LOG_ENVIRONMENT:
         environment.pop(name, None)
     environment.update(logging_environment)
+    if profile := environment.get("LLVM_PROFILE_FILE"):
+        # Keep LLVM merge diagnostics out of stderr when Windows reuses a process ID.
+        path = Path(profile)
+        environment["LLVM_PROFILE_FILE"] = str(path.with_name(f"{uuid4().hex}-{path.name}"))
     return subprocess.run(
         [sys.executable, "-c", source, *args],
         check=False,
@@ -34,12 +40,17 @@ def _run_nemo_relay(
 
 def test_binding_initializes_logging_from_environment() -> None:
     completed = _run_nemo_relay(
+        'import nemo_relay; nemo_relay.info("default target")',
         NEMO_RELAY_LOG="info",
         NEMO_RELAY_LOG_STDERR_FORMAT="jsonl",
     )
 
     assert completed.returncode == 0, completed.stderr
     assert '"event":"logging_initialized"' in completed.stderr
+    assert any(
+        record.get("message") == "default target" and record["target"] == "nemo_relay.python"
+        for record in map(json.loads, completed.stderr.splitlines())
+    )
 
 
 def test_binding_disables_stderr_logging_from_environment() -> None:
@@ -203,14 +214,12 @@ nemo_relay.error("error message", target="binding", fields={"ordinal": 4})
     assert records_by_message["info message"]["fields"]["nested"] == {"ok": True}
 
 
-def test_binding_rejects_non_object_log_fields() -> None:
-    completed = _run_nemo_relay(
-        "import nemo_relay; nemo_relay.info('invalid', fields=['not', 'an', 'object'])",
-        NEMO_RELAY_LOG="trace",
-    )
+@pytest.mark.parametrize("level", ["trace", "debug", "info", "warn", "error"])
+def test_binding_rejects_non_object_log_fields(level: str) -> None:
+    import nemo_relay
 
-    assert completed.returncode != 0
-    assert "log fields must be an object" in completed.stderr
+    with pytest.raises(TypeError, match="log fields must be an object"):
+        getattr(nemo_relay, level)("invalid", fields=["not", "an", "object"])
 
 
 @pytest.mark.parametrize("policy", [None, "required", "optional"])

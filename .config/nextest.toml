@@ -8,6 +8,20 @@ slow-timeout = { period = "60s", terminate-after = 5 }
 junit = { path = "rust_junit_report.xml" }
 retries = { backoff = "fixed", count = 3, delay = "2s" }
 
+# Start the longest tests early. Each lifecycle test runs its own clean Cargo
+# build, so let only one compete with the rest of the suite at a time.
+[test-groups.example-builds]
+max-threads = 1
+
+[[profile.ci.overrides]]
+filter = 'test(built_worker_validates_registers_executes_and_shuts_down) | test(built_cdylib_validates_activates_runs_and_closes)'
+test-group = 'example-builds'
+priority = 1
+
+[[profile.ci.overrides]]
+filter = 'test(worker_large_messages_use_the_host_limit_in_both_directions)'
+priority = 1
+
 [[profile.ci.overrides]]
 filter = 'test(typed_async_llm_sanitize_context_decodes_all_builtin_identities) | test(typed_async_llm_sanitize_context_decodes_oci_genai_builtin_identity)'
 threads-required = "num-cpus"

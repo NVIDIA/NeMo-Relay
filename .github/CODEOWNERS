@@ -7,9 +7,6 @@
 # CODEOWNERS changes require repository administrator review.
 /.github/CODEOWNERS @nvidia/nemo-relay-admins
 
-# Attribution files require dependency approver review due to change in version(s)
-ATTRIBUTIONS-*.md @nvidia/nemo-relay-dep-approvers
-
 # Documentation changes must go to technical writers and NeMo Relay developers.
 docs/ @nvidia/nemo-relay-docs-reviewers @nvidia/nemo-relay-developers
 fern/ @nvidia/nemo-relay-docs-reviewers @nvidia/nemo-relay-developers

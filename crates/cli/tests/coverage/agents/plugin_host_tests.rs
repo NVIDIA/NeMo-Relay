@@ -2733,7 +2733,7 @@ fn codex_setup_uses_plugin_hooks_without_writing_user_hooks() {
     let codex_dir = dir.path().join(".codex");
     fs::create_dir_all(&codex_dir).unwrap();
 
-    install_codex_with_trust(
+    let _ = install_codex_with_trust(
         DEFAULT_URL,
         &expected_plugin_command(),
         |_home, _config, command| {
@@ -2748,7 +2748,7 @@ fn codex_setup_uses_plugin_hooks_without_writing_user_hooks() {
     assert!(codex_provider_installed(DEFAULT_URL));
 
     let mut client = empty_codex_hooks_client();
-    uninstall_codex_with_client(DEFAULT_URL, Some(&mut client)).unwrap();
+    let _ = uninstall_codex_with_client(DEFAULT_URL, Some(&mut client)).unwrap();
     assert!(!hooks_path.exists());
 }
 
@@ -2759,7 +2759,7 @@ fn codex_setup_and_uninstall_honor_custom_codex_home() {
     let codex_home = dir.path().join("custom-codex-home");
     let _codex_home = EnvVarGuard::set_path("CODEX_HOME", &codex_home);
 
-    install_codex_with_trust(
+    let _ = install_codex_with_trust(
         DEFAULT_URL,
         &expected_plugin_command(),
         |_cwd, config_path, _command| {
@@ -2774,7 +2774,7 @@ fn codex_setup_and_uninstall_honor_custom_codex_home() {
     assert!(!dir.path().join("home/.codex/config.toml").exists());
 
     let mut client = empty_codex_hooks_client();
-    uninstall_codex_with_client(DEFAULT_URL, Some(&mut client)).unwrap();
+    let _ = uninstall_codex_with_client(DEFAULT_URL, Some(&mut client)).unwrap();
     assert!(!codex_provider_installed(DEFAULT_URL));
 }
 
@@ -2855,7 +2855,7 @@ fn codex_uninstall_clears_all_trust_for_the_exact_relay_plugin() {
         ..FakeCodexHooksClient::default()
     };
 
-    uninstall_codex_with_client(DEFAULT_URL, Some(&mut client)).unwrap();
+    let _ = uninstall_codex_with_client(DEFAULT_URL, Some(&mut client)).unwrap();
 
     assert_eq!(
         client.cleared,
@@ -2908,7 +2908,7 @@ fn codex_uninstall_clears_persisted_optional_hooks_after_downgrade() {
         ..FakeCodexHooksClient::default()
     };
 
-    uninstall_codex_with_client(DEFAULT_URL, Some(&mut client)).unwrap();
+    let _ = uninstall_codex_with_client(DEFAULT_URL, Some(&mut client)).unwrap();
 
     assert_eq!(
         client.cleared[0].iter().cloned().collect::<BTreeSet<_>>(),
@@ -2940,7 +2940,7 @@ fn codex_uninstall_clears_persisted_relay_trust_when_discovery_is_empty() {
         ..FakeCodexHooksClient::default()
     };
 
-    uninstall_codex_with_client(DEFAULT_URL, Some(&mut client)).unwrap();
+    let _ = uninstall_codex_with_client(DEFAULT_URL, Some(&mut client)).unwrap();
 
     assert_eq!(client.cleared.len(), 1);
     assert_eq!(
@@ -2981,7 +2981,7 @@ fn codex_uninstall_restores_hook_tables_after_clearing_last_trust_entry() {
             ..FakeCodexHooksClient::default()
         };
 
-        uninstall_codex_with_client(DEFAULT_URL, Some(&mut client)).unwrap();
+        let _ = uninstall_codex_with_client(DEFAULT_URL, Some(&mut client)).unwrap();
 
         assert_eq!(client.cleared, vec![vec![key]]);
         assert_eq!(fs::read_to_string(&config_path).unwrap(), original);
@@ -3009,7 +3009,7 @@ fn codex_uninstall_removes_empty_hook_tables_without_backup() {
             ..FakeCodexHooksClient::default()
         };
 
-        uninstall_codex_with_client(DEFAULT_URL, Some(&mut client)).unwrap();
+        let _ = uninstall_codex_with_client(DEFAULT_URL, Some(&mut client)).unwrap();
 
         let updated = fs::read_to_string(&config_path).unwrap();
         let updated = updated.parse::<DocumentMut>().unwrap();
@@ -3355,7 +3355,7 @@ hooks = false
         .unwrap(),
     )
     .unwrap();
-    install_codex_with_trust(
+    let _ = install_codex_with_trust(
         DEFAULT_URL,
         &expected_plugin_command(),
         |_home, _config, _command| Ok(()),
@@ -3363,7 +3363,7 @@ hooks = false
     .unwrap();
 
     let mut client = empty_codex_hooks_client();
-    uninstall_codex_with_client(DEFAULT_URL, Some(&mut client)).unwrap();
+    let _ = uninstall_codex_with_client(DEFAULT_URL, Some(&mut client)).unwrap();
 
     let updated_config = fs::read_to_string(codex_dir.join("config.toml")).unwrap();
     assert!(updated_config.contains("hooks = true"));

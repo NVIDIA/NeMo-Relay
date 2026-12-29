@@ -18,6 +18,8 @@ from nemo_relay import (
     AtofExporter,
     AtofExporterConfig,
     AtofExporterMode,
+    AtofStreamSinkConfig,
+    DataSchema,
     ExporterRuntimeDiagnostic,
     ExporterRuntimeDiagnostics,
     Json,
@@ -37,6 +39,7 @@ from nemo_relay import (
     OpenTelemetryMetricConfig,
     OpenTelemetryMetricSubscriber,
     OpenTelemetrySubscriber,
+    PendingMarkSpec,
     ScopeAttributes,
     ScopeEvent,
     ScopeType,
@@ -508,6 +511,15 @@ class TestAtifExporterType:
             assert exporter.deregister("py_atif_exporter") is False
 
 
+def test_pending_and_immediate_marks_reject_incomplete_data_schema() -> None:
+    schema = cast(DataSchema, {"name": "missing-version"})
+    with pytest.raises(ValueError, match="data_schema must contain string name and version"):
+        PendingMarkSpec("pending", data_schema=schema)
+    with scope.scope("schema", ScopeType.Agent) as handle:
+        with pytest.raises(ValueError, match="data_schema must contain string name and version"):
+            scope.event("immediate", handle=handle, data_schema=schema)
+
+
 class TestAtofExporterRuntimeDiagnostics:
     def test_file_sink_records_nothing(self, tmp_path: Path) -> None:
         config = AtofExporterConfig()
@@ -610,6 +622,27 @@ class TestAtofExporterType:
         assert config.header_env == {"authorization": "NEMO_RELAY_ATOF_AUTH"}
         assert config.timeout_millis == 1000
         assert config.field_name_policy == "replace_dots"
+
+    def test_stream_sink_headers_are_isolated_and_redacted(self) -> None:
+        url = "https://collector.example/events"
+        sink = AtofStreamSinkConfig(url, headers={"authorization": "secret"}, header_env={"x-key": "API_KEY"})
+        assert sink.headers == {"authorization": "secret"}
+        assert sink.header_env == {"x-key": "API_KEY"}
+        assert "secret" not in repr(sink)
+        assert "API_KEY" not in repr(sink)
+        defaults = AtofStreamSinkConfig(url)
+        assert defaults.headers == defaults.header_env == {}
+
+    def test_rejects_unknown_sink_and_transport(self) -> None:
+        config = AtofExporterConfig()
+        config.sink_type = "unknown"
+        with pytest.raises(ValueError, match="sink_type"):
+            AtofExporter(config)
+        config.sink_type = "stream"
+        config.url = "https://collector.example/events"
+        config.transport = "unknown"
+        with pytest.raises(ValueError, match="endpoint transport"):
+            AtofExporter(config)
 
     def test_stream_sink_headers_over_plain_http_need_allow_insecure(self) -> None:
         config = AtofExporterConfig()
@@ -723,6 +756,33 @@ class TestOpenTelemetryTypes:
             assert [entry.code for entry in diagnostics.entries] == ["otel.metric_mark_invalid"]
         finally:
             subscriber.deregister(subscriber_name)
+            subscriber.shutdown()
+
+    @pytest.mark.parametrize("signal", ["logs", "metrics"])
+    def test_signal_config_updates_preserve_existing_values_and_redact_headers(self, signal: str) -> None:
+        endpoint = f"http://localhost:4318/v1/{signal}"
+        if signal == "logs":
+            config = OpenTelemetryLogConfig(endpoint)
+        else:
+            config = OpenTelemetryMetricConfig(endpoint)
+            config.temporality = MetricTemporality.LowMemory
+        config.service_namespace = "agents"
+        config.service_version = "1.0"
+        config.headers = {"authorization": "secret"}
+        config.set_header("x-route", "test")
+        config.resource_attributes = {"env": "test"}
+        config.set_resource_attribute("region", "local")
+        assert config.headers == {"authorization": "secret", "x-route": "test"}
+        assert config.resource_attributes == {"env": "test", "region": "local"}
+        assert "secret" not in repr(config)
+        subscriber = (
+            OpenTelemetryLogSubscriber(config)
+            if isinstance(config, OpenTelemetryLogConfig)
+            else OpenTelemetryMetricSubscriber(config)
+        )
+        try:
+            assert "secret" not in repr(subscriber)
+        finally:
             subscriber.shutdown()
 
     def test_signal_config_defaults_and_lifecycle(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1177,6 +1237,10 @@ class TestOpenTelemetryTypes:
             config.attribute_mappings = [{"key": "", "alias": "x"}]
 
         for mapping_config in (config, OpenTelemetryFileSinkConfig("gen_ai", str(tmp_path))):
+            mapping_config.attribute_mappings = []
+            assert mapping_config.attribute_mappings == []
+            with pytest.raises(ValueError, match="attribute_mappings must be a list"):
+                mapping_config.attribute_mappings = [{"alias": "missing-key"}]
             for alias, message in [
                 (" gen_ai.tool.name", "surrounding whitespace"),
                 ("gen_ai.tool.name ", "surrounding whitespace"),
