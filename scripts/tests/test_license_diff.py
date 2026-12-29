@@ -15,6 +15,56 @@ with patch.object(sys, "path", [str(Path(__file__).resolve().parents[1] / "licen
 
 
 class DependencyApprovalTests(unittest.TestCase):
+    def test_python_inventory_rejects_uninspectable_sources_before_reporting_approval(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "base.json").write_text('{"python":[]}', encoding="utf-8")
+            for name, kind, location in [
+                ("example", "git", "https://example.org/repo.git"),
+                ("example", "url", "https://example.org/example.whl"),
+                ("example", "directory", "../external"),
+                ("nemo-relay-plugin", "editable", "other/plugin"),
+                ("nemo-relay", "git", "https://example.org/fork.git"),
+            ]:
+                with self.subTest(name=name, source=kind):
+                    (root / "uv.lock").write_text(
+                        f'[[package]]\nname = "{name}"\nversion = "1"\nsource.{kind} = "{location}"\n',
+                        encoding="utf-8",
+                    )
+                    result = subprocess.run(
+                        [
+                            sys.executable,
+                            license_diff.__file__,
+                            "python",
+                            "--base-json",
+                            "base.json",
+                            "--root",
+                            ".",
+                            "--github-output",
+                            "outputs",
+                        ],
+                        cwd=root,
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(f"Unsupported Python dependency source in uv.lock for {name} ({kind})", result.stderr)
+                    self.assertNotIn(location, result.stderr)
+                    self.assertFalse((root / "outputs").exists())
+
+    def test_python_inventory_excludes_first_party_sources(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "uv.lock").write_text(
+                '[[package]]\nname = "nemo-relay"\nsource.editable = "."\n'
+                '[[package]]\nname = "nemo-relay-cli-bin"\nsource.directory = "python/cli-bin"\n'
+                '[[package]]\nname = "nemo-relay-python-language-binding-plugin-example"\n'
+                'source.virtual = "examples/language-binding-plugin/python"\n',
+                encoding="utf-8",
+            )
+            with patch.object(attributions_lockfile_md, "ROOT", root):
+                self.assertEqual(attributions_lockfile_md._python_license_inventory(), [])
+
     def test_go_inventory_with_relative_checkout(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

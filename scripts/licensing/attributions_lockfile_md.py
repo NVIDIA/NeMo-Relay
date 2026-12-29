@@ -247,17 +247,31 @@ def _normalize_package_name(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
-def _lockfile_registry_packages() -> dict[tuple[str, str], dict[str, Any]]:
-    """Keep every locked version, including versions selected by different environment markers."""
-    import tomllib
+# Match both identity and source. The CLI is a local dependency outside the uv workspace.
+FIRST_PARTY_PYTHON_SOURCES = {
+    "nemo-relay": {"editable": "."},
+    "nemo-relay-cli-bin": {"directory": "python/cli-bin"},
+    "nemo-relay-plugin": {"editable": "python/plugin"},
+    "nemo-relay-python-grpc-worker-example": {"editable": "examples/python-grpc-worker-plugin"},
+    "nemo-relay-python-language-binding-plugin-example": {"virtual": "examples/language-binding-plugin/python"},
+}
 
+
+def _lockfile_registry_packages() -> dict[tuple[str, str], dict[str, Any]]:
+    """Keep every registry version and reject sources the license collector cannot inspect."""
     with open(ROOT / "uv.lock", "rb") as f:
         lock: dict[str, Any] = tomllib.load(f)
-    return {
-        (_normalize_package_name(str(pkg["name"])), str(pkg["version"])): pkg
-        for pkg in cast(list[dict[str, Any]], lock.get("package", []))
-        if pkg.get("name") and pkg.get("version") and cast(dict[str, Any], pkg.get("source", {})).get("registry")
-    }
+    packages = {}
+    for pkg in lock["package"]:
+        name = _normalize_package_name(pkg["name"])
+        source = pkg.get("source", {})
+        if source == FIRST_PARTY_PYTHON_SOURCES.get(name):
+            continue
+        if not source.get("registry") or len(source) != 1:
+            kind = ", ".join(sorted(source)) or "missing"
+            raise ValueError(f"Unsupported Python dependency source in uv.lock for {name} ({kind}). Use a registry.")
+        packages[name, pkg["version"]] = pkg
+    return packages
 
 
 def _render_python_package(
@@ -907,14 +921,9 @@ def _lockfile_only_python_package(pkg: dict[str, Any]) -> RenderedPythonPackage:
     )
 
 
-def _lockfile_python_packages(
-    lockfile_pkgs: dict[tuple[str, str], dict[str, Any]], *, own_name: str, seen: set[str] | None = None
-) -> list[RenderedPythonPackage]:
+def _lockfile_python_packages() -> list[RenderedPythonPackage]:
     """Render third-party Python packages directly from uv.lock."""
-    seen = seen or set()
-    pending = [
-        pkg for (normalized, _), pkg in lockfile_pkgs.items() if normalized != own_name and normalized not in seen
-    ]
+    pending = _lockfile_registry_packages().values()
     executor = concurrent.futures.ThreadPoolExecutor(max_workers=FETCH_WORKERS)
     try:
         return list(executor.map(_lockfile_only_python_package, pending))
@@ -924,20 +933,14 @@ def _lockfile_python_packages(
 
 def _python_attribution_packages() -> list[RenderedPythonPackage]:
     """Return Python attribution packages directly from uv.lock artifacts."""
-    lockfile_pkgs = _lockfile_registry_packages()
-    own_name = "nemo-relay"
-    packages = _lockfile_python_packages(lockfile_pkgs, own_name=own_name)
+    packages = _lockfile_python_packages()
     packages.sort(key=lambda r: (str(r["name"]).lower(), str(r["version"])))
     return packages
 
 
 def _python_license_inventory() -> list[LicenseInventoryEntry]:
     """Return minimal Python dependency license rows directly from uv.lock artifacts."""
-    lockfile_pkgs = _lockfile_registry_packages()
-    own_name = "nemo-relay"
-    return [
-        _rendered_python_package_inventory(pkg) for pkg in _lockfile_python_packages(lockfile_pkgs, own_name=own_name)
-    ]
+    return [_rendered_python_package_inventory(pkg) for pkg in _lockfile_python_packages()]
 
 
 def cmd_rust() -> int:

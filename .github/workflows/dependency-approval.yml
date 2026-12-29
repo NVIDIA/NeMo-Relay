@@ -18,7 +18,7 @@ on:
   issue_comment:
     types: [created]
   pull_request_target:
-    types: [labeled, unlabeled]
+    types: [opened, reopened, closed, synchronize, edited, labeled, unlabeled]
 
 jobs:
   update:
@@ -27,7 +27,10 @@ jobs:
         github.repository == 'NVIDIA/NeMo-Relay' && (
           github.event_name == 'push' ||
           (github.event_name == 'issue_comment' && github.event.issue.pull_request && github.event.comment.body == '/approve') ||
-          (github.event_name == 'pull_request_target' && github.event.label.name == 'Needs Dep Approval')
+          (github.event_name == 'pull_request_target' && (
+            contains(fromJSON('["opened","reopened","closed","synchronize"]'), github.event.action) ||
+            github.event.changes.base.ref.from || github.event.label.name == 'Needs Dep Approval'
+          ))
         )
       }}
     runs-on: ubuntu-latest
@@ -35,12 +38,19 @@ jobs:
       pull-requests: write
       statuses: write
     concurrency:
-      group: dependency-approval-${{ inputs.pr_number || github.event.issue.number || github.event.pull_request.number }}
+      # One event can affect two SHAs, and multiple PRs can write the same status.
+      group: dependency-approval-updates
       cancel-in-progress: false
       queue: max
+    defaults:
+      run:
+        shell: bash
     env:
-      PR_NUMBER: ${{ inputs.pr_number || github.event.issue.number || github.event.pull_request.number }}
+      GH_TOKEN: ${{ github.token }}
+      REPO: repos/${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       LABEL: Needs Dep Approval
+      PR_NUMBER: ${{ inputs.pr_number || github.event.issue.number || github.event.pull_request.number }}
     steps:
       # Only the default-branch issue_comment handler can access the organization credential.
       - name: Verify the approver
@@ -54,81 +64,151 @@ jobs:
           state=$(gh api "orgs/NVIDIA/teams/nemo-relay-dep-approvers/memberships/$AUTHOR" --jq .state)
           [[ "$state" == active ]]
 
-      # GITHUB_TOKEN label edits do not trigger another workflow. Refresh the required
-      # commit status here, including for issue_comment runs whose GITHUB_SHA is main.
-      - name: Reconcile the label and required commit status
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DECISION: ${{ inputs.decision }}
-          COMPARISON_BASE: ${{ inputs.comparison_base }}
-          COMMENT_TIME: ${{ github.event.comment.created_at }}
+      - name: Resolve the PR and affected commits
+        id: resolve
         run: |
-          set -euo pipefail
-          repo="repos/$GITHUB_REPOSITORY"
-          pr=$(gh api "$repo/pulls/$PR_NUMBER")
-          head=$(jq -er '.head.sha' <<< "$pr")
-          base=$(jq -er '.base.ref' <<< "$pr")
-          [[ "$(jq -r .state <<< "$pr")" == open ]] || exit 0
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            [[ "$head" == "$GITHUB_SHA" ]] || exit 0
-            if [[ "$base" != "$COMPARISON_BASE" ]]; then
-              echo "::error::The PR base differs from the comparison base. Rerun CI for the current target."
-              exit 1
-            fi
+          gh api "$REPO/pulls/$PR_NUMBER" > pr.json
+          head=$(jq -er .head.sha pr.json)
+          open=$(jq '.state == "open"' pr.json)
+          if [[ "$GITHUB_EVENT_NAME" == push && ( "$open" != true || "$head" != "$GITHUB_SHA" ) ]]; then
+            exit 0
           fi
 
-          # Commit statuses are shared by all PRs using this head SHA.
-          context="Dependency approval ($base)"
-          labels="$repo/issues/$PR_NUMBER/labels"
-          previous=$(gh api --paginate "$repo/commits/$head/statuses?per_page=100" |
-            jq -cs --arg context "$context" 'first(.[][] | select(.context == $context and .creator.login == "github-actions[bot]")) // {}')
+          # Closing or moving a PR can unblock other PRs on its old commit.
+          jq -r --arg head "$head" --argjson open "$open" '
+            [($head | select($open)), .pull_request.head.sha,
+             (if .action == "synchronize" then .before else null end)]
+            | unique[] | select(. != null)' "$GITHUB_EVENT_PATH" > heads
+          while read -r sha; do
+            gh api --silent "$REPO/statuses/$sha" -f context="Dependency approval" \
+              -f state=pending -f description="Checking dependency approvals" -f target_url="$RUN_URL"
+            gh api --paginate "$REPO/commits/$sha/statuses?per_page=100" |
+              jq -s '[.[][] | select(.creator.login == "github-actions[bot]")]' > "$sha.json"
+          done < heads
+          echo "open=$open" >> "$GITHUB_OUTPUT"
+          echo "head=$head" >> "$GITHUB_OUTPUT"
+
+      - name: Determine whether this PR needs approval
+        id: decision
+        if: steps.resolve.outputs.open == 'true'
+        env:
+          HEAD_SHA: ${{ steps.resolve.outputs.head }}
+          DECISION: ${{ inputs.decision }}
+          COMPARISON_BASE: ${{ inputs.comparison_base }}
+        run: |
+          base=$(jq -er .base.ref pr.json)
+          context="Dependency approval #$PR_NUMBER ($base)"
+          labeled=$(jq --arg label "$LABEL" 'any(.labels[]; .name == $label)' pr.json)
+          # Statuses are newest first. Preserve the original request time on reruns.
+          previous=$(jq -c --arg key "$context" 'first(.[] | select(.context == $key)) // {}' "$HEAD_SHA.json")
           prior=$(jq -r '.description // ""' <<< "$previous")
+          waiting="$LABEL on PR #$PR_NUMBER"
           approved="Approved dependencies for PR #$PR_NUMBER"
-          waiting="Needs Dep Approval on PR #$PR_NUMBER"
-
-          publish() {
-            gh api --silent --method POST "$repo/statuses/$head" -f context="$context" \
-              -f state="$1" -f description="$2" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          }
-
-          has_label=$(jq --arg label "$LABEL" 'any(.labels[]; .name == $label)' <<< "$pr")
-          remove_label() {
-            if [[ "$has_label" == true ]]; then
-              gh api --silent --method DELETE "$labels/Needs%20Dep%20Approval"
-            fi
-          }
-
+          state=failure
+          description=$waiting
           case "$GITHUB_EVENT_NAME" in
             push)
-              if [[ ! "$DECISION" =~ ^(true|false)$ ]]; then
-                publish error "License comparison failed"
-                exit 1
-              fi
-              if [[ "$DECISION" == false ]]; then
-                remove_label
-                publish success "No dependency approval required for PR #$PR_NUMBER"
+              if [[ "$base" != "$COMPARISON_BASE" ]]; then
+                echo "error=PR target changed. Rerun CI for the current target." >> "$GITHUB_OUTPUT"
                 exit 0
               fi
-              # A rerun of the same revision must respect an existing approval.
-              if [[ "$prior" == "$approved" && "$has_label" == false ]]; then
-                exit 0
-              fi
-              publish failure "$waiting"
-              gh api --silent --method POST "$labels" -f "labels[]=$LABEL"
+              case "$DECISION" in
+                false)
+                  state=success
+                  description="No dependency approval required for PR #$PR_NUMBER"
+                  ;;
+                true)
+                  if [[ "$prior" == "$approved" && "$labeled" == false ]]; then exit 0; fi
+                  ;;
+                *)
+                  state=error
+                  description="License comparison failed"
+                  echo "error=$description" >> "$GITHUB_OUTPUT"
+                  ;;
+              esac
               ;;
             issue_comment)
-              # Never replay an approval against a later dependency change.
               [[ "$prior" == "$waiting" ]] || exit 0
-              [[ "$COMMENT_TIME" < "$(jq -r .created_at <<< "$previous")" ]] && exit 0
-              remove_label
-              publish success "$approved"
+              [[ "$(jq -r .comment.created_at "$GITHUB_EVENT_PATH")" < "$(jq -r .created_at <<< "$previous")" ]] && exit 0
+              state=success
+              description=$approved
               ;;
             pull_request_target)
-              if [[ "$has_label" == true ]]; then
-                publish failure "$waiting"
-              elif [[ "$prior" == "$waiting" ]]; then
-                # Removing the label by hand cannot substitute for team approval.
-                gh api --silent --method POST "$labels" -f "labels[]=$LABEL"
+              # A label cannot turn a missing or failed comparison into an approvable one.
+              if [[ "$prior" != "$waiting" ]]; then
+                [[ "$labeled" == true && "$(jq -r .state <<< "$previous")" == success ]] || exit 0
               fi
               ;;
           esac
+          {
+            echo "state=$state"
+            echo "labeled=$labeled"
+            if [[ "$prior" != "$description" ]]; then
+              echo "context=$context"
+              echo "description=$description"
+            fi
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Record a changed decision for this PR and target
+        id: record
+        if: steps.decision.outputs.description
+        env:
+          HEAD_SHA: ${{ steps.resolve.outputs.head }}
+          CONTEXT: ${{ steps.decision.outputs.context }}
+          STATE: ${{ steps.decision.outputs.state }}
+          DESCRIPTION: ${{ steps.decision.outputs.description }}
+        run: |
+          gh api "$REPO/statuses/$HEAD_SHA" -f context="$CONTEXT" \
+            -f state="$STATE" -f description="$DESCRIPTION" -f target_url="$RUN_URL" > decision.json
+          # Include the new decision even if GitHub's status listing hasn't caught up.
+          jq --slurpfile decision decision.json '$decision + .' "$HEAD_SHA.json" > updated.json
+          mv updated.json "$HEAD_SHA.json"
+
+      - name: Apply or restore the approval label
+        if: steps.decision.outputs.state == 'failure' && steps.decision.outputs.labeled == 'false'
+        run: gh api --silent "$REPO/issues/$PR_NUMBER/labels" -f "labels[]=$LABEL"
+
+      - name: Clear the approval label
+        if: steps.decision.outputs.state == 'success' && steps.decision.outputs.labeled == 'true'
+        run: gh api --silent --method DELETE "$REPO/issues/$PR_NUMBER/labels/Needs%20Dep%20Approval"
+
+      # GITHUB_TOKEN label edits don't trigger another workflow. Read the updated labels here.
+      - name: Collect open PRs sharing the affected commits
+        id: collect
+        if: steps.resolve.outputs.head
+        run: |
+          gh api --paginate "$REPO/pulls?state=open&per_page=100" |
+            jq -c --rawfile heads heads --arg label "$LABEL" '
+              .[] | select(.head.sha as $sha | $heads | split("\n") | index($sha)) |
+              {sha: .head.sha, number, labeled: any(.labels[]; .name == $label),
+               context: "Dependency approval #\(.number) (\(.base.ref))"}' > pulls.jsonl
+
+      - name: Publish the shared dependency approval status
+        id: publish
+        if: steps.resolve.outputs.head
+        run: |
+          while read -r sha; do
+            jq --arg sha "$sha" --slurpfile prs pulls.jsonl '
+                . as $statuses |
+                [$prs[] | select(.sha == $sha) | .context as $key |
+                  .state = (first($statuses[] | select(.context == $key) | .state) // "pending")] |
+                if length == 0 then {state:"pending", description:"No open PRs for this commit"}
+                elif any(.state == "error") then {state:"error", description:"License comparison failed"}
+                elif any(.labeled or .state == "failure") then
+                  first(.[] | select(.labeled or .state == "failure")) |
+                  {state:"failure", description:"Needs Dep Approval on PR #\(.number)"}
+                elif any(.state != "success") then
+                  first(.[] | select(.state != "success")) |
+                  {state:"pending", description:"Waiting for license comparison on PR #\(.number)"}
+                else {state:"success", description:"Dependency requirements satisfied for all open PRs"}
+                end | .context = "Dependency approval" | .target_url = env.RUN_URL' "$sha.json" |
+              gh api --silent "$REPO/statuses/$sha" --input -
+          done < heads
+
+      - name: Report comparison errors
+        if: steps.decision.outputs.error
+        env:
+          ERROR: ${{ steps.decision.outputs.error }}
+        run: |
+          echo "::error::$ERROR"
+          exit 1

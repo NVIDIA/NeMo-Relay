@@ -340,16 +340,24 @@ a package or changing a package version and its license type triggers the
 `Needs Dep Approval` label. Removing a package or updating its version while
 keeping the same license type requires no dependency approval.
 
+Use registry sources for third-party Python dependencies. The license check
+rejects Git, direct URL, and other unsupported sources in `uv.lock`. It skips
+only the known local NeMo Relay packages and examples.
+
 A member of `@NVIDIA/nemo-relay-dep-approvers` can comment `/approve` on the
 pull request to clear the label. Approval applies to the reviewed commit.
 New commits trigger a fresh comparison.
 
 Maintainers must configure `NEMO_RELAY_DEP_APPROVERS_TOKEN` with read access
 to NVIDIA organization members. Install the comment and label handlers on the
-default branch before enabling enforcement. Require the GitHub Actions commit
-status for each target branch, such as `Dependency approval (release/1.0)` for
-`release/1.0` and `Dependency approval (main)` for `main`. Use a separate rule
-per branch so PRs that share a commit cannot satisfy each other's checks.
+default branch before enabling enforcement.
+
+Require the `Dependency approval` status check published by GitHub Actions in
+both the `main` and `release/*` rulesets. GitHub shares this status across PRs
+with the same head commit. Each PR needs a successful comparison for its own
+target branch and any required approval. If one PR still needs approval, all
+PRs sharing that commit wait until it is approved, closed, or moves to a
+different commit. After retargeting a PR, rerun CI for the new target.
 
 ### Review Expectations
 
