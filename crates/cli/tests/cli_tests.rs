@@ -21,10 +21,12 @@ use ring::rand::SystemRandom;
 use ring::signature::{Ed25519KeyPair, KeyPair};
 use sha2::{Digest, Sha256};
 
+#[cfg(any(unix, feature = "__test-cli-port-override"))]
 fn gateway_bin() -> &'static str {
     env!("CARGO_BIN_EXE_nemo-relay")
 }
 
+#[cfg(unix)]
 fn clean_gateway_command() -> Command {
     let mut command = Command::new(gateway_bin());
     command.env_clear();
