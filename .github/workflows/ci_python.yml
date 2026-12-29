@@ -113,7 +113,7 @@ jobs:
           toolchain: ${{ steps.ci-config.outputs.rust_version }}
           components: llvm-tools
 
-      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
           shared-key: nemo-relay-rust-${{ matrix.platform }}-${{ steps.ci-config.outputs.rust_version }}-python-debug
           workspaces: . -> target
@@ -271,7 +271,7 @@ jobs:
           cache: false
           toolchain: ${{ steps.ci-config.outputs.rust_version }}
 
-      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         if: ${{ !contains(matrix.platform, 'musl') }}
         with:
           shared-key: nemo-relay-rust-${{ matrix.platform }}-${{ steps.ci-config.outputs.rust_version }}-python-release
@@ -519,7 +519,7 @@ jobs:
           cache: false
           toolchain: ${{ steps.ci-config.outputs.rust_version }}
 
-      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         if: ${{ matrix.platform == 'source-and-plugin' }}
         with:
           shared-key: nemo-relay-rust-linux-amd64-${{ steps.ci-config.outputs.rust_version }}-python-release
