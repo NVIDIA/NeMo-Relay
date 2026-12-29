@@ -141,7 +141,7 @@ jobs:
               echo "> License diff failed with exit code \`${DIFF_STATUS}\`. Resolve the comparison failure before merging."
               echo
             elif [[ "$APPROVAL_REQUIRED" == true ]]; then
-              echo 'This change requires dependency approval. A member of `@NVIDIA/nemo-relay-dep-approvers` can comment `/approve` to clear `Needs Dep Approval`.'
+              echo "This change requires dependency approval. A member of \`@NVIDIA/nemo-relay-dep-approvers\` can comment \`/approve\` to clear \`Needs Dep Approval\`."
               echo
             fi
             if [[ -s license-diff.md ]]; then
