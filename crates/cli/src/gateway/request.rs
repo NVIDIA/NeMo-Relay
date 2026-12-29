@@ -32,12 +32,23 @@ pub(super) struct PreparedGatewayRequest {
     pub(super) body_bytes: Bytes,
     pub(super) request_json: Value,
     pub(super) streaming: bool,
+    /// How a streamed response is framed. Only meaningful when `streaming` is set.
+    pub(super) stream_format: StreamFormat,
     pub(super) authorization: crate::provider_auth::ProviderRequestAuthorization,
     /// Whether the destination came from the caller rather than from configuration.
     ///
     /// Carried through to dispatch because such a request must not follow redirects: the
     /// validation applies to the URL that was named, and a redirect names a different one.
     pub(super) client_named_upstream: bool,
+}
+
+/// How a streamed response is framed on the wire.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum StreamFormat {
+    /// `text/event-stream` frames, used by every provider's streaming route.
+    Sse,
+    /// A streamed JSON array of objects, Gemini's `streamGenerateContent` default.
+    JsonArray,
 }
 
 pub(super) async fn prepare_gateway_request(
@@ -103,9 +114,14 @@ pub(super) async fn prepare_gateway_request(
     } else {
         (body_bytes, request_json)
     };
-    if provider.is_gemini() {
-        reject_unsupported_gemini_query(parts.uri.query())?;
-    }
+    let gemini_streaming = provider.is_gemini()
+        && super::routes::gemini_model_and_action(provider_path)
+            .is_some_and(|(_, action)| action == super::routes::GeminiAction::Stream);
+    let stream_format = if provider.is_gemini() {
+        gemini_stream_format(parts.uri.query(), gemini_streaming)?
+    } else {
+        StreamFormat::Sse
+    };
     let path_and_query = provider_path_and_query(provider_path, parts.uri.query());
     // Agent-implied routing first, so an existing harness override keeps its exact behavior; a
     // request that names its own upstream is consulted only when nothing else claimed the route.
@@ -185,12 +201,15 @@ pub(super) async fn prepare_gateway_request(
         .source_credential
         .after_source_normalization(&parts.headers);
     // Gemini selects streaming through the URL action (`:streamGenerateContent`), not a body field,
-    // so a `generateContent` request is buffered whatever its body says.
-    let streaming = !provider.is_gemini()
-        && request_json
+    // so its body's `stream` field is ignored.
+    let streaming = if provider.is_gemini() {
+        gemini_streaming
+    } else {
+        request_json
             .get("stream")
             .and_then(Value::as_bool)
-            .unwrap_or(false);
+            .unwrap_or(false)
+    };
     Ok(PreparedGatewayRequest {
         method: parts.method,
         headers: parts.headers,
@@ -200,6 +219,7 @@ pub(super) async fn prepare_gateway_request(
         body_bytes,
         request_json,
         streaming,
+        stream_format,
         authorization,
         client_named_upstream: named_by_client,
     })
@@ -363,14 +383,20 @@ pub(super) fn build_llm_gateway_start_from_parts(
     }
 }
 
-// Gemini names the model in the URL, not the body. The gateway adds it to the content that request
-// intercepts decode, then removes it before dispatch and rejects an intercept that changes it.
+// Gemini names the model and the stream mode in the URL, not the body. The gateway adds both to the
+// content that request intercepts decode, so `annotated_request.model` and `annotated_request.stream`
+// are set, then removes them before dispatch. The gateway rejects an intercept that changes the
+// model, and the Gemini codec rejects one that changes the stream mode.
 fn with_gemini_path_model(provider: ProviderRoute, path: &str, mut content: Value) -> Value {
     if provider.is_gemini()
-        && let Some(model) = super::routes::gemini_generate_content_model(path)
+        && let Some((model, action)) = super::routes::gemini_model_and_action(path)
         && let Some(object) = content.as_object_mut()
     {
         object.insert("model".into(), Value::String(model.to_owned()));
+        object.insert(
+            "stream".into(),
+            Value::Bool(action == super::routes::GeminiAction::Stream),
+        );
     }
     content
 }
@@ -616,26 +642,61 @@ impl<'de> serde::de::Visitor<'de> for UniqueKeysVisitor {
     }
 }
 
-// Google system parameters can change how a request or response is encoded. This route sends and
-// expects JSON, so `alt` must be `json`, and a content-type override (`$ct`) or a JSONP callback is
+// Google system parameters can change how a request or response is encoded. Buffered
+// `generateContent` sends and expects JSON, so `alt` must be `json`. `streamGenerateContent`
+// streams SSE with `alt=sse` and a JSON array otherwise (`alt` absent or `json`). Another `alt`
+// value, `alt` values that disagree, a content-type override (`$ct`), or a JSONP callback is
 // rejected. Names are compared after decoding, so `%24alt` is `$alt`.
-pub(super) fn reject_unsupported_gemini_query(query: Option<&str>) -> Result<(), CliError> {
-    let Some(query) = query else {
-        return Ok(());
-    };
-    let mut url = reqwest::Url::parse("http://gateway.invalid/").expect("static URL is valid");
-    url.set_query(Some(query));
-    for (name, value) in url.query_pairs() {
-        let unsupported = match name.as_ref() {
-            "alt" | "$alt" => value != "json",
-            "$ct" | "callback" | "$callback" => true,
-            _ => false,
-        };
-        if unsupported {
-            return Err(CliError::InvalidPayload(format!(
-                "the Gemini generateContent route sends and expects JSON and does not support the `{name}` query parameter here"
-            )));
+pub(super) fn gemini_stream_format(
+    query: Option<&str>,
+    streaming: bool,
+) -> Result<StreamFormat, CliError> {
+    let mut alt: Option<String> = None;
+    if let Some(query) = query {
+        let mut url = reqwest::Url::parse("http://gateway.invalid/").expect("static URL is valid");
+        url.set_query(Some(query));
+        for (name, value) in url.query_pairs() {
+            match name.as_ref() {
+                "alt" | "$alt" => {
+                    let supported = value == "json" || (streaming && value == "sse");
+                    if !supported || alt.as_deref().is_some_and(|seen| seen != value) {
+                        return Err(unsupported_gemini_query(&name));
+                    }
+                    alt = Some(value.into_owned());
+                }
+                "$ct" | "callback" | "$callback" => return Err(unsupported_gemini_query(&name)),
+                _ => {}
+            }
         }
     }
-    Ok(())
+    Ok(if streaming && alt.as_deref() != Some("sse") {
+        StreamFormat::JsonArray
+    } else {
+        StreamFormat::Sse
+    })
+}
+
+fn unsupported_gemini_query(name: &str) -> CliError {
+    CliError::InvalidPayload(format!(
+        "the Gemini route does not support the `{name}` query parameter with this value"
+    ))
+}
+
+// The stream format a source request asked for: `None` when buffered, Gemini's `alt` choice on the
+// Gemini route, and SSE on every other route.
+pub(super) fn source_stream_format(
+    route: ProviderRoute,
+    url: &str,
+    streaming: bool,
+) -> Option<StreamFormat> {
+    if !streaming {
+        return None;
+    }
+    if !route.is_gemini() {
+        return Some(StreamFormat::Sse);
+    }
+    let query = reqwest::Url::parse(url)
+        .ok()
+        .and_then(|url| url.query().map(str::to_owned));
+    Some(gemini_stream_format(query.as_deref(), true).unwrap_or(StreamFormat::JsonArray))
 }

@@ -165,11 +165,49 @@ fn runtime_registration_dtos_reexport_shared_types() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn worker_service_enforces_auth_and_reports_registrations() {
-    let (handle, mut client) = spawn_worker(
-        Arc::new(SurfacePlugin::default()),
-        "http://127.0.0.1:9".into(),
-    )
-    .await;
+    assert_eq!(PluginContext::new().relay_version(), None);
+    let plugin = Arc::new(SurfacePlugin::default());
+    let (handle, mut client) = spawn_worker(plugin.clone(), "http://127.0.0.1:9".into()).await;
+
+    let handshake = client
+        .handshake(Request::new(HandshakeRequest {
+            plugin_id: PLUGIN_ID.into(),
+            relay_version: "1.0.1-rc.2".into(),
+            host_endpoint: "http://127.0.0.1:9".into(),
+            credentials: Some(pb::Credentials {
+                activation_id: ACTIVATION_ID.into(),
+                auth_token: AUTH_TOKEN.into(),
+            }),
+            protocol: Some(pb::ProtocolIdentity {
+                name: WORKER_PROTOCOL.into(),
+                version: "1.0.0".into(),
+            }),
+        }))
+        .await
+        .expect("handshake succeeds")
+        .into_inner();
+    assert_eq!(handshake.identity.as_ref().unwrap().plugin_id, PLUGIN_ID);
+    assert_eq!(
+        handshake
+            .identity
+            .as_ref()
+            .unwrap()
+            .protocol
+            .as_ref()
+            .unwrap()
+            .name,
+        WORKER_PROTOCOL
+    );
+    assert!(
+        handshake
+            .supported_surfaces
+            .contains(&(RegistrationSurface::LlmStreamExecutionIntercept as i32))
+    );
+    assert!(
+        handshake
+            .supported_surfaces
+            .contains(&(RegistrationSurface::EventMetadataInjector as i32))
+    );
 
     let bad_handshake = client
         .handshake(Request::new(HandshakeRequest {
@@ -206,46 +244,6 @@ async fn worker_service_enforces_auth_and_reports_registrations() {
         .await
         .expect_err("invalid activation should fail");
     assert_eq!(bad_activation.code(), tonic::Code::Unauthenticated);
-
-    let handshake = client
-        .handshake(Request::new(HandshakeRequest {
-            plugin_id: PLUGIN_ID.into(),
-            relay_version: "0.8.0".into(),
-            host_endpoint: "http://127.0.0.1:9".into(),
-            credentials: Some(pb::Credentials {
-                activation_id: ACTIVATION_ID.into(),
-                auth_token: AUTH_TOKEN.into(),
-            }),
-            protocol: Some(pb::ProtocolIdentity {
-                name: WORKER_PROTOCOL.into(),
-                version: "1.0.0".into(),
-            }),
-        }))
-        .await
-        .expect("handshake succeeds")
-        .into_inner();
-    assert_eq!(handshake.identity.as_ref().unwrap().plugin_id, PLUGIN_ID);
-    assert_eq!(
-        handshake
-            .identity
-            .as_ref()
-            .unwrap()
-            .protocol
-            .as_ref()
-            .unwrap()
-            .name,
-        WORKER_PROTOCOL
-    );
-    assert!(
-        handshake
-            .supported_surfaces
-            .contains(&(RegistrationSurface::LlmStreamExecutionIntercept as i32))
-    );
-    assert!(
-        handshake
-            .supported_surfaces
-            .contains(&(RegistrationSurface::EventMetadataInjector as i32))
-    );
 
     let bad_health = client
         .health(Request::new(HealthRequest {
@@ -360,6 +358,10 @@ async fn worker_service_enforces_auth_and_reports_registrations() {
     assert_eq!(invalid_register_config.code(), tonic::Code::InvalidArgument);
 
     let registrations = register_plugin(&mut client).await;
+    assert_eq!(
+        plugin.relay_version.lock().unwrap().as_deref(),
+        Some("1.0.1-rc.2")
+    );
     assert_eq!(registrations.len(), 22);
     for local_name in [
         "llm-sanitize-request",
@@ -2537,6 +2539,7 @@ async fn assert_runtime_registration_surfaces(runtime: &PluginRuntime) -> Result
 
 #[derive(Default)]
 struct SurfacePlugin {
+    relay_version: Mutex<Option<String>>,
     events: Arc<Mutex<Vec<String>>>,
 }
 
@@ -2741,6 +2744,7 @@ impl WorkerPlugin for SurfacePlugin {
         _config: &'a serde_json::Map<String, Json>,
         ctx: &'a mut PluginContext,
     ) -> nemo_relay_worker::PluginFuture<'a, ()> {
+        *self.relay_version.lock().unwrap() = ctx.relay_version().map(str::to_owned);
         Box::pin(async move {
             let _config = &Json::Object(_config.clone());
             let result: nemo_relay_worker::Result<()> = async move {

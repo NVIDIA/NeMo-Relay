@@ -302,26 +302,54 @@ fn configured_auth_header<'a>(
     }
 }
 
-// Returns the model named by a Gemini `/v1beta/models/{model}:generateContent` path. The model must
-// be a plain name: ASCII letters, digits, `-`, `.`, or `_`, and not `.` or `..`. This rejects
-// separators, backslashes, percent-encoded characters, and dot segments, which URL normalization
-// or an upstream could otherwise resolve outside the configured path prefix.
-pub(super) fn gemini_generate_content_model(path: &str) -> Option<&str> {
+/// The action a Gemini model path names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum GeminiAction {
+    /// `:generateContent`, a buffered response.
+    Generate,
+    /// `:streamGenerateContent`, a streamed response.
+    Stream,
+}
+
+// Returns the model and action named by a Gemini `/v1beta/models/{model}:generateContent` or
+// `:streamGenerateContent` path. The model must be a plain name: ASCII letters, digits, `-`, `.`, or
+// `_`, and not `.` or `..`. This rejects separators, backslashes, percent-encoded characters, and
+// dot segments, which URL normalization or an upstream could otherwise resolve outside the
+// configured path prefix.
+pub(super) fn gemini_model_and_action(path: &str) -> Option<(&str, GeminiAction)> {
     let path = path.split_once('?').map_or(path, |(path, _)| path);
-    let model = path
-        .strip_prefix("/v1beta/models/")?
-        .strip_suffix(":generateContent")?;
+    let rest = path.strip_prefix("/v1beta/models/")?;
+    let (model, action) = match rest.strip_suffix(":streamGenerateContent") {
+        Some(model) => (model, GeminiAction::Stream),
+        None => (
+            rest.strip_suffix(":generateContent")?,
+            GeminiAction::Generate,
+        ),
+    };
     let plain_name = model
         .bytes()
         .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_'));
-    (!model.is_empty() && model != "." && model != ".." && plain_name).then_some(model)
+    (!model.is_empty() && model != "." && model != ".." && plain_name).then_some((model, action))
 }
 
-// Returns the Gemini model named anywhere in a resolved upstream path, so a configured base path
-// such as `/relay` does not hide it. The model segment keeps the same restrictions.
-pub(super) fn gemini_generate_content_model_in_path(path: &str) -> Option<&str> {
+// Returns the model named by a Gemini model path, for either action.
+pub(super) fn gemini_generate_content_model(path: &str) -> Option<&str> {
+    gemini_model_and_action(path).map(|(model, _)| model)
+}
+
+// Returns the Gemini model and action named anywhere in a resolved upstream path, so a configured
+// base path such as `/relay` does not hide them. The model segment keeps the same restrictions.
+fn gemini_model_and_action_in_path(path: &str) -> Option<(&str, GeminiAction)> {
     let start = path.rfind("/v1beta/models/")?;
-    gemini_generate_content_model(&path[start..])
+    gemini_model_and_action(&path[start..])
+}
+
+pub(super) fn gemini_generate_content_model_in_path(path: &str) -> Option<&str> {
+    gemini_model_and_action_in_path(path).map(|(model, _)| model)
+}
+
+pub(super) fn gemini_action_in_path(path: &str) -> Option<GeminiAction> {
+    gemini_model_and_action_in_path(path).map(|(_, action)| action)
 }
 
 pub(super) fn normalize_v1_path_for_base(base: &str, path_and_query: &str) -> String {

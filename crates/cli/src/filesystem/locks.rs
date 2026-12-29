@@ -39,15 +39,9 @@ pub(crate) fn normalize_lock_attempt(result: io::Result<()>) -> io::Result<LockA
 }
 
 fn lock_is_contended(error: &io::Error) -> bool {
-    if error.kind() == io::ErrorKind::WouldBlock {
+    #[cfg(windows)]
+    if error.raw_os_error() == Some(windows_sys::Win32::Foundation::ERROR_LOCK_VIOLATION as i32) {
         return true;
     }
-    #[cfg(windows)]
-    {
-        error.raw_os_error() == Some(windows_sys::Win32::Foundation::ERROR_LOCK_VIOLATION as i32)
-    }
-    #[cfg(not(windows))]
-    {
-        false
-    }
+    error.kind() == io::ErrorKind::WouldBlock
 }

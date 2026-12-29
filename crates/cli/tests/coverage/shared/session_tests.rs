@@ -3940,7 +3940,7 @@ async fn codex_root_turn_completion_does_not_reuse_previous_output() {
         .filter(|event| event.name() == "codex-turn")
         .collect::<Vec<_>>();
     assert_eq!(turn_events.len(), 4);
-    for pair in turn_events.chunks_exact(2) {
+    for pair in turn_events.as_chunks::<2>().0 {
         assert_eq!(pair[0].scope_category(), Some(ScopeCategory::Start));
         assert_eq!(pair[1].scope_category(), Some(ScopeCategory::End));
         assert_eq!(pair[0].uuid(), pair[1].uuid());
@@ -4034,7 +4034,7 @@ async fn codex_root_turn_interruption_closes_once_and_accepts_recovery() {
         .filter(|event| event.name() == "codex-turn")
         .collect::<Vec<_>>();
     assert_eq!(turn_events.len(), 4);
-    for pair in turn_events.chunks_exact(2) {
+    for pair in turn_events.as_chunks::<2>().0 {
         assert_eq!(pair[0].scope_category(), Some(ScopeCategory::Start));
         assert_eq!(pair[1].scope_category(), Some(ScopeCategory::End));
         assert_eq!(pair[0].uuid(), pair[1].uuid());

@@ -1437,7 +1437,11 @@ async fn sse_json_stream_yields_valid_event_before_later_batch_error() {
         .send()
         .await
         .unwrap();
-    let mut stream = sse_json_stream(response, crate::operational::OperationalContext::new());
+    let mut stream = sse_json_stream(
+        response,
+        crate::operational::OperationalContext::new(),
+        request::StreamFormat::Sse,
+    );
 
     assert_eq!(
         stream.next().await.unwrap().unwrap(),
@@ -1484,6 +1488,7 @@ async fn sse_json_stream_continues_after_a_latency_observation() {
         operational.clone(),
         Duration::from_millis(1),
         Duration::from_millis(1),
+        request::StreamFormat::Sse,
     );
 
     let next = stream.next();
@@ -1536,6 +1541,7 @@ async fn sse_json_stream_rearms_the_stall_timer_after_each_silent_interval() {
         operational.clone(),
         Duration::from_millis(1),
         Duration::from_millis(1),
+        request::StreamFormat::Sse,
     );
 
     wait_for_write.await.unwrap();
@@ -1596,6 +1602,7 @@ async fn streaming_provider_error_does_not_poison_the_next_request() {
         body_bytes: Bytes::from_static(b"{}"),
         request_json: json!({}),
         streaming: true,
+        stream_format: request::StreamFormat::Sse,
         authorization: crate::provider_auth::ProviderRequestAuthorization {
             source_credential: crate::provider_auth::SourceCredentialDisposition::Absent,
             allow_environment_provider_auth: false,
@@ -1669,6 +1676,7 @@ async fn buffered_body_read_failure_stays_structured() {
         body_bytes: Bytes::from_static(b"{}"),
         request_json: json!({}),
         streaming: false,
+        stream_format: request::StreamFormat::Sse,
         authorization: crate::provider_auth::ProviderRequestAuthorization {
             source_credential: crate::provider_auth::SourceCredentialDisposition::Absent,
             allow_environment_provider_auth: false,
@@ -1725,6 +1733,7 @@ async fn buffered_invalid_json_becomes_safe_upstream_failure() {
         body_bytes: Bytes::from_static(b"{}"),
         request_json: json!({}),
         streaming: false,
+        stream_format: request::StreamFormat::Sse,
         authorization: crate::provider_auth::ProviderRequestAuthorization {
             source_credential: crate::provider_auth::SourceCredentialDisposition::Absent,
             allow_environment_provider_auth: false,
@@ -1928,6 +1937,7 @@ fn build_llm_gateway_start_uses_alignment_identifiers_and_metadata() {
         body_bytes: axum::body::Bytes::new(),
         request_json: request_json.clone(),
         streaming: true,
+        stream_format: request::StreamFormat::Sse,
         authorization: crate::provider_auth::ProviderRequestAuthorization {
             source_credential: crate::provider_auth::SourceCredentialDisposition::Absent,
             allow_environment_provider_auth: true,
@@ -5001,6 +5011,7 @@ async fn streaming_response_preserves_the_first_error_before_headers() {
     let error = prepare_streaming_response_body(
         response_stream,
         ProviderRoute::OpenAiChatCompletions,
+        request::StreamFormat::Sse,
         guard,
         None,
     )
@@ -5050,6 +5061,7 @@ async fn streaming_response_delivers_the_first_chunk_once_and_completes() {
     let body = prepare_streaming_response_body(
         response_stream,
         ProviderRoute::OpenAiChatCompletions,
+        request::StreamFormat::Sse,
         guard,
         None,
     )
@@ -5079,6 +5091,7 @@ async fn chat_stream_early_eof_emits_an_error_instead_of_done() {
         let body = prepare_streaming_response_body(
             OpenAIChatStreamingCodec::new().validate_stream(source),
             ProviderRoute::OpenAiChatCompletions,
+            request::StreamFormat::Sse,
             guard,
             None,
         )
@@ -5118,6 +5131,7 @@ async fn responses_error_event_is_forwarded_before_a_stalled_stream_is_closed() 
     let body = prepare_streaming_response_body(
         codec.validate_stream(source),
         ProviderRoute::OpenAiResponses,
+        request::StreamFormat::Sse,
         guard,
         None,
     )
@@ -5157,9 +5171,15 @@ async fn streaming_response_reports_midstream_errors_in_the_provider_protocol() 
             )),
             Ok(json!({"partial": "must not be delivered"})),
         ]));
-        let body = prepare_streaming_response_body(response_stream, route, guard, None)
-            .await
-            .unwrap();
+        let body = prepare_streaming_response_body(
+            response_stream,
+            route,
+            request::StreamFormat::Sse,
+            guard,
+            None,
+        )
+        .await
+        .unwrap();
         let bytes = body
             .collect()
             .await
@@ -5224,6 +5244,7 @@ async fn streaming_response_handles_empty_streams_without_inventing_events() {
         let body = prepare_streaming_response_body(
             LlmJsonStream::new(futures_util::stream::empty()),
             route,
+            request::StreamFormat::Sse,
             guard,
             None,
         )
@@ -5252,6 +5273,7 @@ async fn streaming_response_cancellation_during_first_read_releases_stream_and_s
     let preparation = tokio::spawn(prepare_streaming_response_body(
         response_stream,
         ProviderRoute::OpenAiChatCompletions,
+        request::StreamFormat::Sse,
         guard,
         None,
     ));
@@ -5490,6 +5512,7 @@ async fn response_head_deadline_before_the_first_event_records_the_llm_call_as_f
     let error = prepare_streaming_response_body(
         stream,
         ProviderRoute::OpenAiResponses,
+        request::StreamFormat::Sse,
         guard,
         Some(tokio::time::Instant::now()),
     )
@@ -6001,7 +6024,6 @@ fn gemini_generate_content_route_matches_only_single_segment_models() {
     for path in [
         "/v1beta/models/:generateContent",
         "/v1beta/models/tuned/model:generateContent",
-        "/v1beta/models/gemini-2.5-flash:streamGenerateContent",
         "/v1/models/gemini-2.5-flash:generateContent",
         "/v1beta/models/gemini-2.5-flash",
         "/v1beta/models/..\\..\\outside:generateContent",
@@ -6104,6 +6126,7 @@ fn gemini_generate_content_start_records_the_model_from_the_path() {
             "contents": [{"role": "user", "parts": [{"text": "hello"}]}]
         }),
         streaming: false,
+        stream_format: request::StreamFormat::Sse,
         authorization: crate::provider_auth::ProviderRequestAuthorization {
             source_credential: crate::provider_auth::SourceCredentialDisposition::Absent,
             allow_environment_provider_auth: true,
@@ -6541,7 +6564,8 @@ fn gemini_translation_to_another_provider_keeps_its_model() {
         validate_dispatch_target(
             ProviderRoute::GeminiGenerateContent,
             &effective,
-            Some(&translated)
+            Some(&translated),
+            None
         )
         .is_ok()
     );
@@ -7054,7 +7078,8 @@ fn intercept_gemini_target_urls_follow_the_json_only_query_rule() {
             validate_dispatch_target(
                 ProviderRoute::GeminiGenerateContent,
                 &effective,
-                Some(&request)
+                Some(&request),
+                None
             )
             .is_err(),
             rejected,
@@ -7237,7 +7262,8 @@ fn gemini_targets_must_be_readable_generate_content_paths() {
             validate_dispatch_target(
                 ProviderRoute::GeminiGenerateContent,
                 &effective,
-                Some(&request)
+                Some(&request),
+                None
             )
             .is_err(),
             rejected,
@@ -7301,11 +7327,295 @@ fn non_gemini_sources_cannot_target_unreadable_gemini_paths() {
             validate_dispatch_target(
                 ProviderRoute::OpenAiChatCompletions,
                 &effective,
-                Some(&request)
+                Some(&request),
+                None
             )
             .is_err(),
             rejected,
             "{url}"
         );
     }
+}
+
+#[test]
+fn gemini_stream_generate_content_shares_the_route_and_reports_its_action() {
+    let path = "/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse";
+    assert_eq!(
+        ProviderRoute::from_path(path),
+        Some(ProviderRoute::GeminiGenerateContent)
+    );
+    assert_eq!(
+        routes::gemini_model_and_action(path),
+        Some(("gemini-2.5-flash", routes::GeminiAction::Stream))
+    );
+    assert_eq!(
+        routes::gemini_model_and_action("/v1beta/models/gemini-2.5-flash:generateContent"),
+        Some(("gemini-2.5-flash", routes::GeminiAction::Generate))
+    );
+    for path in [
+        "/v1beta/models/:streamGenerateContent",
+        "/v1beta/models/..:streamGenerateContent",
+        "/v1beta/models/tuned/model:streamGenerateContent",
+        "/v1/models/gemini-2.5-flash:streamGenerateContent",
+    ] {
+        assert_eq!(ProviderRoute::from_path(path), None, "{path}");
+    }
+}
+
+#[test]
+fn gemini_stream_format_follows_the_action_and_alt() {
+    use request::StreamFormat::{JsonArray, Sse};
+    for (query, streaming, expected) in [
+        (None, false, Some(Sse)),
+        (Some("alt=json"), false, Some(Sse)),
+        (Some("alt=sse"), false, None),
+        (None, true, Some(JsonArray)),
+        (Some("alt=json"), true, Some(JsonArray)),
+        (Some("alt=sse"), true, Some(Sse)),
+        (Some("%24alt=sse"), true, Some(Sse)),
+        (Some("alt=sse&alt=sse"), true, Some(Sse)),
+        (Some("alt=sse&alt=json"), true, None),
+        (Some("alt=proto"), true, None),
+        (Some("%24ct=text%2Fplain"), true, None),
+        (Some("callback=f"), true, None),
+    ] {
+        assert_eq!(
+            request::gemini_stream_format(query, streaming).ok(),
+            expected,
+            "{query:?} streaming={streaming}"
+        );
+    }
+}
+
+async fn prepare_gemini_stream(path_and_query: &'static str) -> PreparedGatewayRequest {
+    let path = path_and_query.split('?').next().unwrap();
+    let request = Request::post(path_and_query)
+        .header("x-goog-api-key", "caller-key")
+        .header("content-type", "application/json")
+        .body(Body::from(r#"{"contents":[],"stream":false}"#))
+        .unwrap();
+    prepare_gateway_request(
+        &GatewayConfig::default(),
+        request,
+        environment_authorization(),
+        path,
+    )
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn gemini_stream_requests_are_prepared_as_streaming_in_the_requested_format() {
+    let sse =
+        prepare_gemini_stream("/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse")
+            .await;
+    assert!(sse.streaming);
+    assert_eq!(sse.stream_format, request::StreamFormat::Sse);
+    let array =
+        prepare_gemini_stream("/v1beta/models/gemini-2.5-flash:streamGenerateContent").await;
+    assert!(array.streaming);
+    assert_eq!(array.stream_format, request::StreamFormat::JsonArray);
+    let buffered = prepare_gemini_stream("/v1beta/models/gemini-2.5-flash:generateContent").await;
+    assert!(!buffered.streaming);
+}
+
+#[test]
+fn intercepts_cannot_change_the_requested_stream_format() {
+    use request::StreamFormat::{JsonArray, Sse};
+    let base = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash";
+    let source = format!("{base}:streamGenerateContent?alt=sse");
+    for (target_url, route, source_stream, rejected) in [
+        (
+            format!("{base}:streamGenerateContent?alt=sse"),
+            "gemini.generate_content",
+            Some(Sse),
+            false,
+        ),
+        (
+            format!("{base}:streamGenerateContent"),
+            "gemini.generate_content",
+            Some(Sse),
+            true,
+        ),
+        (
+            format!("{base}:generateContent"),
+            "gemini.generate_content",
+            Some(Sse),
+            true,
+        ),
+        (
+            format!("{base}:streamGenerateContent?alt=sse"),
+            "gemini.generate_content",
+            None,
+            true,
+        ),
+        (
+            format!("{base}:streamGenerateContent"),
+            "gemini.generate_content",
+            Some(JsonArray),
+            false,
+        ),
+        (
+            "https://api.openai.com/v1/chat/completions".to_string(),
+            "openai_chat",
+            Some(JsonArray),
+            true,
+        ),
+        (
+            "https://api.openai.com/v1/chat/completions".to_string(),
+            "openai_chat",
+            Some(Sse),
+            true,
+        ),
+    ] {
+        let request = LlmRequest {
+            headers: Map::from_iter([
+                (INTERNAL_DISPATCH_URL_HEADER.to_string(), json!(target_url)),
+                (INTERNAL_DISPATCH_ROUTE_HEADER.to_string(), json!(route)),
+            ]),
+            content: json!({"model": "gemini-2.5-flash", "contents": []}),
+        };
+        let effective = effective_dispatch_request(
+            &Bytes::from_static(b"{}"),
+            &HeaderMap::new(),
+            Some(&request),
+            &source,
+            ProviderRoute::GeminiGenerateContent,
+            None,
+        );
+        assert_eq!(
+            validate_dispatch_target(
+                ProviderRoute::GeminiGenerateContent,
+                &effective,
+                Some(&request),
+                source_stream
+            )
+            .is_err(),
+            rejected,
+            "{target_url} from {source_stream:?}"
+        );
+    }
+}
+
+#[test]
+fn gemini_stream_errors_use_the_google_error_shape_in_both_formats() {
+    let frame = encode_sse_error_frame(ProviderRoute::GeminiGenerateContent, 0);
+    let text = String::from_utf8(frame.to_vec()).unwrap();
+    let data: Value = serde_json::from_str(text.trim().strip_prefix("data: ").unwrap()).unwrap();
+    assert_eq!(data["error"]["code"], 500);
+    assert_eq!(data["error"]["status"], "INTERNAL");
+
+    let body = stream_failure_body(
+        ProviderRoute::GeminiGenerateContent,
+        request::StreamFormat::JsonArray,
+    );
+    let elements: Vec<Value> = serde_json::from_slice(&body).unwrap();
+    assert_eq!(elements.len(), 1);
+    assert_eq!(elements[0]["error"]["status"], "INTERNAL");
+
+    assert_eq!(
+        stream_content_type(request::StreamFormat::Sse),
+        "text/event-stream"
+    );
+    assert_eq!(
+        stream_content_type(request::StreamFormat::JsonArray),
+        "application/json"
+    );
+}
+
+#[test]
+fn streams_from_other_providers_keep_their_redirect_rules() {
+    let source = "https://api.openai.com/v1/chat/completions";
+    let request = LlmRequest {
+        headers: Map::from_iter([
+            (
+                INTERNAL_DISPATCH_URL_HEADER.to_string(),
+                json!("https://openai.example/v1/chat/completions"),
+            ),
+            (
+                INTERNAL_DISPATCH_ROUTE_HEADER.to_string(),
+                json!("openai_chat"),
+            ),
+        ]),
+        content: json!({"model": "gpt-test", "messages": [], "stream": true}),
+    };
+    let effective = effective_dispatch_request(
+        &Bytes::from_static(b"{}"),
+        &HeaderMap::new(),
+        Some(&request),
+        source,
+        ProviderRoute::OpenAiChatCompletions,
+        None,
+    );
+    assert!(
+        validate_dispatch_target(
+            ProviderRoute::OpenAiChatCompletions,
+            &effective,
+            Some(&request),
+            Some(request::StreamFormat::Sse)
+        )
+        .is_ok()
+    );
+}
+
+#[test]
+fn streams_cannot_be_redirected_from_other_providers_to_gemini() {
+    let source = "https://api.openai.com/v1/chat/completions";
+    let request = LlmRequest {
+        headers: Map::from_iter([
+            (
+                INTERNAL_DISPATCH_URL_HEADER.to_string(),
+                json!(
+                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse"
+                ),
+            ),
+            (
+                INTERNAL_DISPATCH_ROUTE_HEADER.to_string(),
+                json!("gemini.generate_content"),
+            ),
+        ]),
+        content: json!({"model": "gpt-test", "messages": [], "stream": true}),
+    };
+    let effective = effective_dispatch_request(
+        &Bytes::from_static(b"{}"),
+        &HeaderMap::new(),
+        Some(&request),
+        source,
+        ProviderRoute::OpenAiChatCompletions,
+        None,
+    );
+    assert!(
+        validate_dispatch_target(
+            ProviderRoute::OpenAiChatCompletions,
+            &effective,
+            Some(&request),
+            Some(request::StreamFormat::Sse)
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn gemini_dispatch_body_never_carries_the_exposed_stream_mode() {
+    let source = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse";
+    let request = LlmRequest {
+        headers: Map::new(),
+        content: json!({
+            "model": "gemini-2.5-flash",
+            "stream": true,
+            "contents": [{"role": "user", "parts": [{"text": "edited"}]}]
+        }),
+    };
+    let effective = effective_dispatch_request(
+        &Bytes::from_static(br#"{"contents":[]}"#),
+        &HeaderMap::new(),
+        Some(&request),
+        source,
+        ProviderRoute::GeminiGenerateContent,
+        None,
+    );
+    let sent: Value = serde_json::from_slice(&effective.body_bytes).unwrap();
+    assert!(sent.get("stream").is_none());
+    assert!(sent.get("model").is_none());
+    assert_eq!(sent["contents"][0]["parts"][0]["text"], "edited");
 }

@@ -17,6 +17,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 static ASYNC_PENDING_ENTERED: AtomicBool = AtomicBool::new(false);
 
+/// Return whether the async fixture entered the pending state since the last check.
 #[unsafe(no_mangle)]
 pub extern "C" fn nemo_relay_fixture_async_pending_entered() -> bool {
     ASYNC_PENDING_ENTERED.swap(false, Ordering::AcqRel)

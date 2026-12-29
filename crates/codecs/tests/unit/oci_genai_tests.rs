@@ -1017,6 +1017,12 @@ fn test_finish_reason_mapping() {
         // COHEREV2 reasons per the OCI CohereChatResponseV2 schema.
         ("TOOL_CALL", FinishReason::ToolUse),
         ("STOP_SEQUENCE", FinishReason::Complete),
+        // COHERE reasons per the OCI CohereChatResponse schema.
+        ("ERROR_TOXIC", FinishReason::ContentFilter),
+        ("ERROR_LIMIT", FinishReason::Length),
+        // Failures and cancellations are not a normal stop.
+        ("ERROR", FinishReason::Unknown("ERROR".into())),
+        ("USER_CANCEL", FinishReason::Unknown("USER_CANCEL".into())),
         ("weird", FinishReason::Unknown("weird".into())),
     ] {
         let response = json!({

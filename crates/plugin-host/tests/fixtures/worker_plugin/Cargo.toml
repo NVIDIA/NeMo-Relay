@@ -8,6 +8,9 @@ edition = "2024"
 license.workspace = true
 publish = false
 
+[lints]
+workspace = true
+
 [[bin]]
 name = "nemo-relay-worker-plugin-fixture"
 path = "src/main.rs"

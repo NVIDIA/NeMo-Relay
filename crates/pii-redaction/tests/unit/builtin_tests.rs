@@ -83,6 +83,45 @@ fn builtin_ipv6_detector_covers_embedded_ipv4_addresses() {
 }
 
 #[test]
+fn builtin_ipv6_detector_ignores_double_colons_inside_identifiers() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "redact".into(),
+            detector: Some("ipv6".into()),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+
+    for code in [
+        "use std::collections::HashMap;",
+        "std::cout << value << std::endl;",
+        "Cache::forget($key);",
+        "FAILED tests/test_api.py::test_login",
+    ] {
+        let input = Json::String(code.into());
+        assert_eq!(
+            backend.sanitize_json_with_change(input.clone()),
+            (input, false),
+            "code: {code}"
+        );
+    }
+
+    for (input, redacted) in [
+        ("addr=fe80::1%eth0", "addr=[REDACTED]%eth0"),
+        ("route 2001:db8::/32", "route [REDACTED]/32"),
+        ("地址fe80::1已连接", "地址[REDACTED]已连接"),
+    ] {
+        assert_eq!(
+            backend.sanitize_json_with_change(Json::String(input.into())),
+            (Json::String(redacted.into()), true),
+            "input: {input}"
+        );
+    }
+}
+
+#[test]
 fn builtin_url_detector_leaves_trailing_punctuation_in_the_text() {
     let backend = |action: &str, replacement: Option<&str>| {
         CompiledBuiltinBackend::new(

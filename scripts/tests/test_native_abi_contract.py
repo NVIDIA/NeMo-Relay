@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -39,7 +40,7 @@ class NativeAbiContractTests(unittest.TestCase):
             shutil.copy2(source / "crates/plugin-abi/src/contract.rs", contract)
             original = contract.read_bytes()
             expected = read_contract(root)
-            for version in ("0.99.0", "2.3.4-rc.1", "9.7.1+deadbeef"):
+            for version in ("0.99.0", "2.3.4-rc.1", "9.7.1+deadbeef", "2.3.4-rc.1+deadbeef"):
                 with self.subTest(version=version):
                     subprocess.run(
                         ["just", "set-cargo-version", version],
@@ -49,6 +50,9 @@ class NativeAbiContractTests(unittest.TestCase):
                         capture_output=True,
                         text=True,
                     )
+                    cargo = tomllib.loads((root / "Cargo.toml").read_text())["workspace"]
+                    self.assertEqual(cargo["package"]["version"], version)
+                    self.assertEqual(cargo["dependencies"]["nemo-relay-types"]["version"], version.partition("+")[0])
                     self.assertEqual(check(root), expected)
                     self.assertEqual(contract.read_bytes(), original)
 

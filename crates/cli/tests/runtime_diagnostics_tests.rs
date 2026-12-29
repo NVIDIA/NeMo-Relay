@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Public executable behavior: diagnostics must preserve ordinary command output and results.
+mod support;
+
 use nemo_relay_diagnostics::DiagnosticSnapshot;
 use std::process::Command;
 
 fn command(directory: &std::path::Path) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_nemo-relay"));
+    let mut command = support::gateway_command();
     command
         .current_dir(directory)
         .env("XDG_CONFIG_HOME", directory.join("xdg"));

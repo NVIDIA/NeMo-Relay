@@ -229,7 +229,7 @@ pub(crate) struct SdkState {
     uncertain: AtomicU64,
 }
 fn increment(value: &AtomicU64) {
-    let _ = value.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |v| {
+    let _ = value.try_update(Ordering::Relaxed, Ordering::Relaxed, |v| {
         Some(v.saturating_add(1))
     });
 }
@@ -327,7 +327,7 @@ impl Diagnostics {
                     .ok_or(DiagnosticError::Busy)?;
                 state
                     .active_calls
-                    .fetch_update(Ordering::Acquire, Ordering::Relaxed, |n| {
+                    .try_update(Ordering::Acquire, Ordering::Relaxed, |n| {
                         (n < MAX_SDK_CALLS).then_some(n + 1)
                     })
                     .map_err(|_| DiagnosticError::Busy)?;

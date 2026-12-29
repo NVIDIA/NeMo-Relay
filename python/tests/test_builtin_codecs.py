@@ -22,6 +22,8 @@ from nemo_relay import (
     Json,
     JsonObject,
     LLMRequest,
+    LLMRequestInterceptOutcome,
+    PendingMarkSpec,
     guardrails,
     llm,
     subscribers,
@@ -109,6 +111,25 @@ class TestBuiltinCodecConstruction:
 
 
 class TestBuiltinCodecDecodeEncode:
+    def test_intercept_outcome_preserves_annotation_and_mark_category(self) -> None:
+        request = LLMRequest({}, {"model": "test", "messages": []})
+        annotation = AnnotatedLLMRequest([], model="test")
+        mark = PendingMarkSpec("request", category="llm")
+        outcome = LLMRequestInterceptOutcome(request, annotation, [mark])
+        assert outcome.annotated_request is not None
+        assert outcome.annotated_request.model == "test"
+        assert outcome.pending_marks[0].category == "llm"
+
+    def test_intercept_rejects_malformed_contributions(self) -> None:
+        with pytest.raises(ValueError, match="invalid optimization_contributions"):
+            LLMRequestInterceptOutcome(LLMRequest({}, {}), optimization_contributions=[{"unexpected": True}])
+
+    def test_manual_call_rejects_malformed_annotation_before_closing(self) -> None:
+        handle = llm.call("invalid-annotation", LLMRequest({}, {}))
+        with pytest.raises(ValueError, match="invalid annotated_response"):
+            llm.call_end(handle, {}, annotated_response={"model": 123})
+        llm.call_end(handle, {})
+
     @pytest.mark.parametrize(
         "codec",
         [
@@ -299,6 +320,10 @@ class TestBuiltinCodecDecodeResponse:
         assert annotated.usage == {"prompt_tokens": 11, "completion_tokens": 7, "total_tokens": 18}
         assert annotated.api_specific == {"api": "custom", "api_name": "provider", "data": {"id": "raw"}}
         assert annotated.extra == {"framework": "langchain"}
+
+    @pytest.mark.parametrize("reason", ["complete", "length", "tool_use", "content_filter"])
+    def test_normalized_finish_reason_round_trips(self, reason: str) -> None:
+        assert AnnotatedLLMResponse(finish_reason=reason).finish_reason == reason
 
     def test_annotated_response_exposes_unknown_finish_reason(self) -> None:
         """Unknown native finish reasons are still visible to Python callers."""
@@ -631,8 +656,9 @@ class TestResponseCodecObjectParam:
         finally:
             subscribers.deregister("test-manual-call-end-response-codec")
 
-    def test_manual_call_end_accepts_annotated_response_mapping(self) -> None:
-        """manual llm.call_end() accepts an explicit JSON annotation mapping."""
+    @pytest.mark.parametrize("typed", [False, True])
+    def test_manual_call_end_accepts_explicit_annotation(self, typed: bool) -> None:
+        """Mapping and native annotations should produce the same end event."""
         captured_events = []
 
         def capture(event) -> None:
@@ -645,13 +671,13 @@ class TestResponseCodecObjectParam:
                 "manual-annotated-llm",
                 LLMRequest({}, {"model": "gpt-4", "messages": []}),
             )
+            usage: JsonObject = {"prompt_tokens": 3, "completion_tokens": 2, "total_tokens": 5}
             llm.call_end(
                 handle,
                 {"status": "ok"},
-                annotated_response={
-                    "model": "gpt-4",
-                    "usage": {"prompt_tokens": 3, "completion_tokens": 2, "total_tokens": 5},
-                },
+                annotated_response=AnnotatedLLMResponse(model="gpt-4", usage=usage)
+                if typed
+                else {"model": "gpt-4", "usage": usage},
             )
             subscribers.flush()
 

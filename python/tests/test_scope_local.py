@@ -671,6 +671,20 @@ class TestScopeLocalExecutionIntercept:
 
 
 class TestScopeLocalDeregistration:
+    @pytest.mark.parametrize(
+        ("register", "deregister"),
+        [
+            (scope_local.register_mark_sanitize, scope_local.deregister_mark_sanitize),
+            (scope_local.register_scope_sanitize_start, scope_local.deregister_scope_sanitize_start),
+            (scope_local.register_scope_sanitize_end, scope_local.deregister_scope_sanitize_end),
+        ],
+    )
+    def test_event_sanitizers_can_be_removed_once(self, register, deregister) -> None:
+        with scope.scope("sanitizers", ScopeType.Agent) as handle:
+            register(handle, "redact", 1, lambda event, fields: fields)
+            assert deregister(handle, "redact") is True
+            assert deregister(handle, "redact") is False
+
     async def test_deregister_guardrail_within_scope(self) -> None:
         """A scope-local guardrail can be explicitly deregistered before scope exit."""
         events = []
