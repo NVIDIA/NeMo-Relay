@@ -29,12 +29,14 @@ pub mod config;
 pub mod context_helpers;
 pub mod drain;
 pub mod error;
+mod failure_recorder;
 pub mod intercepts;
 /// Learning primitives and built-in learner implementations.
 pub mod learner;
 pub mod plugin_component;
 pub mod redis;
 mod runtime;
+mod runtime_diagnostics;
 /// Storage backends and backend traits for adaptive state persistence.
 pub mod storage;
 pub mod subscriber;

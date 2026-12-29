@@ -2564,7 +2564,7 @@ def deregister_tool_sanitize_response_guardrail(name: str) -> bool:
     ...
 
 def register_tool_conditional_execution_guardrail(
-    name: str, priority: int, guardrail: _ToolConditionalExecutionGuardrail
+    name: str, priority: int, guardrail: _ToolConditionalExecutionGuardrail, *, metadata: _JsonObject | None = None
 ) -> None:
     """Register a global tool conditional-execution guardrail.
 
@@ -2573,6 +2573,12 @@ def register_tool_conditional_execution_guardrail(
         priority: Execution order; lower values run first.
         guardrail: Callback that returns ``None`` to allow execution or a
             rejection message to block execution.
+        metadata: Optional JSON object added to the metadata of every
+            guardrail scope this guardrail emits. Call metadata keys take
+            precedence over its keys, and it cannot set reserved keys, such
+            as ``otel.status_code``, ``session_id``, or ``request``. Call
+            metadata that is not a JSON object is kept unchanged, except on
+            the end event of a rejected or failed guardrail.
 
     Returns:
         ``None``.
@@ -2633,7 +2639,7 @@ def deregister_llm_sanitize_response_guardrail(name: str) -> bool:
     ...
 
 def register_llm_conditional_execution_guardrail(
-    name: str, priority: int, guardrail: _LlmConditionalExecutionGuardrail
+    name: str, priority: int, guardrail: _LlmConditionalExecutionGuardrail, *, metadata: _JsonObject | None = None
 ) -> None:
     """Register a global LLM conditional-execution guardrail.
 
@@ -2642,6 +2648,12 @@ def register_llm_conditional_execution_guardrail(
         priority: Execution order; lower values run first.
         guardrail: Callback that returns ``None`` to allow execution or a
             rejection message to block execution.
+        metadata: Optional JSON object added to the metadata of every
+            guardrail scope this guardrail emits. Call metadata keys take
+            precedence over its keys, and it cannot set reserved keys, such
+            as ``otel.status_code``, ``session_id``, or ``request``. Call
+            metadata that is not a JSON object is kept unchanged, except on
+            the end event of a rejected or failed guardrail.
 
     Returns:
         ``None``.
@@ -2871,7 +2883,12 @@ def scope_deregister_tool_sanitize_response_guardrail(scope_uuid: str, name: str
     ...
 
 def scope_register_tool_conditional_execution_guardrail(
-    scope_uuid: str, name: str, priority: int, guardrail: _ToolConditionalExecutionGuardrail
+    scope_uuid: str,
+    name: str,
+    priority: int,
+    guardrail: _ToolConditionalExecutionGuardrail,
+    *,
+    metadata: _JsonObject | None = None,
 ) -> None:
     """Register a scope-local tool conditional-execution guardrail.
 
@@ -2880,6 +2897,12 @@ def scope_register_tool_conditional_execution_guardrail(
         name: Unique guardrail name within that scope.
         priority: Execution order; lower values run first.
         guardrail: Callback used while the owning scope is active.
+        metadata: Optional JSON object added to the metadata of every
+            guardrail scope this guardrail emits. Call metadata keys take
+            precedence over its keys, and it cannot set reserved keys, such
+            as ``otel.status_code``, ``session_id``, or ``request``. Call
+            metadata that is not a JSON object is kept unchanged, except on
+            the end event of a rejected or failed guardrail.
 
     Returns:
         ``None``.
@@ -3000,7 +3023,12 @@ def scope_deregister_llm_sanitize_response_guardrail(scope_uuid: str, name: str)
     ...
 
 def scope_register_llm_conditional_execution_guardrail(
-    scope_uuid: str, name: str, priority: int, guardrail: _LlmConditionalExecutionGuardrail
+    scope_uuid: str,
+    name: str,
+    priority: int,
+    guardrail: _LlmConditionalExecutionGuardrail,
+    *,
+    metadata: _JsonObject | None = None,
 ) -> None:
     """Register a scope-local LLM conditional-execution guardrail.
 
@@ -3009,6 +3037,12 @@ def scope_register_llm_conditional_execution_guardrail(
         name: Unique guardrail name within that scope.
         priority: Execution order; lower values run first.
         guardrail: Callback used while the owning scope is active.
+        metadata: Optional JSON object added to the metadata of every
+            guardrail scope this guardrail emits. Call metadata keys take
+            precedence over its keys, and it cannot set reserved keys, such
+            as ``otel.status_code``, ``session_id``, or ``request``. Call
+            metadata that is not a JSON object is kept unchanged, except on
+            the end event of a rejected or failed guardrail.
 
     Returns:
         ``None``.

@@ -1772,7 +1772,9 @@ async fn disconnected_worker_requests_log_pass_through_without_changing_response
         "every default/configured request must log; strict requests must not log pass-through"
     );
     for (records, reason) in records
-        .chunks_exact(3)
+        .as_chunks::<3>()
+        .0
+        .iter()
         .zip(["worker_unavailable", "configured_pass_through"])
     {
         for (record, route) in records.iter().zip(["hook", "hook", "openai"]) {

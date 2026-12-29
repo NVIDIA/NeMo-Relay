@@ -8,6 +8,8 @@
 //! `plugins.toml` layers.
 
 use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::path::Path;
 
 use serde::{Deserialize, Deserializer, Serialize, de};
 
@@ -142,6 +144,12 @@ pub struct FileDynamicPluginHostPolicyEffect {
     )]
     artifact_sha256: Option<String>,
     trusted_public_keys: Option<Vec<String>>,
+    #[serde(
+        default,
+        deserialize_with = "deserialize_worker_path",
+        skip_serializing_if = "Option::is_none"
+    )]
+    worker_path: Option<Vec<String>>,
 }
 
 /// File-level ordered policy rule.
@@ -161,6 +169,12 @@ pub struct FileDynamicPluginHostPolicyRule {
     )]
     artifact_sha256: Option<String>,
     trusted_public_keys: Option<Vec<String>>,
+    #[serde(
+        default,
+        deserialize_with = "deserialize_worker_path",
+        skip_serializing_if = "Option::is_none"
+    )]
+    worker_path: Option<Vec<String>>,
 }
 
 fn deserialize_artifact_sha256<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
@@ -180,17 +194,145 @@ where
     Ok(Some(value.to_ascii_lowercase()))
 }
 
-impl From<FileDynamicPluginHostPolicy> for DynamicPluginHostPolicy {
-    fn from(value: FileDynamicPluginHostPolicy) -> Self {
-        Self {
-            defaults: value.defaults.into(),
-            rules: value.rules.into_iter().map(Into::into).collect(),
-            overrides: value
+fn deserialize_worker_path<'de, D>(deserializer: D) -> Result<Option<Vec<String>>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let directories = Vec::<String>::deserialize(deserializer)?;
+    join_worker_path(&directories).map_err(de::Error::custom)?;
+    Ok(Some(directories))
+}
+
+pub(super) fn join_worker_path(directories: &[String]) -> Result<OsString, &'static str> {
+    if directories.is_empty() {
+        return Err("worker_path must contain at least one directory");
+    }
+    if directories
+        .iter()
+        .any(|directory| !Path::new(directory).is_absolute() || directory.contains('\0'))
+    {
+        return Err("worker_path entries must be absolute directories without NUL characters");
+    }
+    #[cfg(windows)]
+    if directories.iter().any(|directory| directory.contains(';')) {
+        // Some consumers split PATH on semicolons even inside quoted entries.
+        return Err("worker_path entries must not contain the PATH separator ';'");
+    }
+    std::env::join_paths(directories)
+        .map_err(|_| "worker_path entries must each fit in one PATH entry")
+}
+
+/// Worker launch policy parsed alongside the public trust policy.
+#[doc(hidden)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WorkerPathPolicy {
+    defaults: Option<Vec<String>>,
+    rules: Vec<WorkerPathRule>,
+    overrides: BTreeMap<String, Vec<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct WorkerPathRule {
+    match_kind: Option<DynamicPluginKind>,
+    match_plugin_id: Option<String>,
+    path: Vec<String>,
+}
+
+impl FileDynamicPluginHostPolicy {
+    /// Splits one file layer into trust and worker launch policies.
+    #[doc(hidden)]
+    pub fn into_policies(mut self) -> (DynamicPluginHostPolicy, WorkerPathPolicy) {
+        self.normalize_override_ids();
+        let worker_paths = WorkerPathPolicy {
+            defaults: self.defaults.worker_path.take(),
+            rules: self
+                .rules
+                .iter_mut()
+                .filter_map(|rule| {
+                    Some(WorkerPathRule {
+                        path: rule.worker_path.take()?,
+                        match_kind: rule.match_kind,
+                        match_plugin_id: rule
+                            .match_plugin_id
+                            .as_ref()
+                            .map(|id| id.trim().to_owned()),
+                    })
+                })
+                .collect(),
+            overrides: self
+                .overrides
+                .iter_mut()
+                .filter_map(|(id, effect)| Some((id.clone(), effect.worker_path.take()?)))
+                .collect(),
+        };
+        (self.into_trust_policy(), worker_paths)
+    }
+
+    fn normalize_override_ids(&mut self) {
+        // Within one file, the last sorted spelling of an ID replaces the entire override.
+        self.overrides = std::mem::take(&mut self.overrides)
+            .into_iter()
+            .map(|(id, effect)| (id.trim().to_owned(), effect))
+            .collect();
+    }
+
+    fn into_trust_policy(self) -> DynamicPluginHostPolicy {
+        DynamicPluginHostPolicy {
+            defaults: self.defaults.into(),
+            rules: self.rules.into_iter().map(Into::into).collect(),
+            overrides: self
                 .overrides
                 .into_iter()
-                .map(|(id, effect)| (id.trim().to_owned(), effect.into()))
+                .map(|(id, effect)| (id, effect.into()))
                 .collect(),
         }
+    }
+}
+
+impl WorkerPathPolicy {
+    /// Adds a higher-precedence file layer.
+    pub fn merge_from(&mut self, other: Self) {
+        if other.defaults.is_some() {
+            self.defaults = other.defaults;
+        }
+        self.rules.extend(other.rules);
+        self.overrides.extend(other.overrides);
+    }
+
+    /// Resolves the search path for one worker using the host policy's precedence.
+    pub fn for_manifest(&self, manifest: &DynamicPluginManifest) -> Option<&[String]> {
+        if manifest.plugin.kind != DynamicPluginKind::Worker {
+            return None;
+        }
+        self.overrides
+            .get(manifest.plugin.id.trim())
+            .map(Vec::as_slice)
+            .or_else(|| {
+                self.rules
+                    .iter()
+                    .rev()
+                    .find(|rule| {
+                        rule_matches(rule.match_kind, rule.match_plugin_id.as_deref(), manifest)
+                    })
+                    .map(|rule| rule.path.as_slice())
+            })
+            .or(self.defaults.as_deref())
+    }
+}
+
+fn rule_matches(
+    kind: Option<DynamicPluginKind>,
+    plugin_id: Option<&str>,
+    manifest: &DynamicPluginManifest,
+) -> bool {
+    kind.is_none_or(|kind| kind == manifest.plugin.kind)
+        && plugin_id.is_none_or(|id| id == manifest.plugin.id.trim())
+}
+
+impl From<FileDynamicPluginHostPolicy> for DynamicPluginHostPolicy {
+    fn from(mut value: FileDynamicPluginHostPolicy) -> Self {
+        value.normalize_override_ids();
+        value.into_trust_policy()
     }
 }
 
@@ -306,14 +448,7 @@ pub fn evaluate_dynamic_plugin_host_policy(
     effect.merge_from(policy.defaults.clone());
     let mut id_attestation = false;
     for rule in &policy.rules {
-        if rule
-            .match_kind
-            .is_some_and(|kind| kind != manifest.plugin.kind)
-            || rule
-                .match_plugin_id
-                .as_deref()
-                .is_some_and(|id| id != plugin_id)
-        {
+        if !rule_matches(rule.match_kind, rule.match_plugin_id.as_deref(), manifest) {
             continue;
         }
         if rule.effect.attestation.is_some() {

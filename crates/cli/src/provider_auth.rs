@@ -65,6 +65,9 @@ pub(crate) fn consume_codex_client_proof(
 
 const TOKEN_BYTES: usize = 32;
 const PROVIDER_API_KEY_HEADERS: [&str; 3] = ["x-api-key", "api-key", "anthropic-api-key"];
+// Gemini's API-key header. It is removed with the other provider credentials, but it does not
+// count as a caller credential for OpenAI- or Anthropic-compatible routes.
+const GEMINI_API_KEY_HEADER: &str = "x-goog-api-key";
 
 #[derive(Clone)]
 pub(crate) struct TransparentProxyCredential(Arc<str>);
@@ -115,7 +118,10 @@ impl TransparentProxyCredential {
             authenticated = true;
             headers.remove(header::AUTHORIZATION);
         }
-        for name in PROVIDER_API_KEY_HEADERS {
+        for name in PROVIDER_API_KEY_HEADERS
+            .into_iter()
+            .chain([GEMINI_API_KEY_HEADER])
+        {
             if headers
                 .get(name)
                 .is_some_and(|value| self.matches_raw(value))
@@ -232,6 +238,7 @@ pub(crate) fn remove_provider_credentials(headers: &mut HeaderMap) {
     for name in PROVIDER_API_KEY_HEADERS {
         headers.remove(name);
     }
+    headers.remove(GEMINI_API_KEY_HEADER);
 }
 
 fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {

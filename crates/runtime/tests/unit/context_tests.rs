@@ -11,12 +11,12 @@ use uuid::{Uuid, Version};
 use crate::api::event::Event;
 use crate::api::llm::LlmRequest;
 use crate::api::registry::{ExecutionIntercept, Guardrail, Intercept, RequestIntercept};
-use crate::api::runtime::EventSubscriberFn;
 use crate::api::runtime::ScopeStack;
 use crate::api::runtime::global_context;
 use crate::api::runtime::scope_stack::{
     root_scope_stack_snapshot, snapshot_scope_stack, snapshot_scope_stack_through_scope,
 };
+use crate::api::runtime::{EventSubscriberFn, ToolConditionalFn};
 use crate::api::runtime::{NemoRelayContextState, flush_subscribers};
 use crate::api::scope::{EndScopeHandleParams, ScopeAttributes, ScopeHandle, ScopeType};
 use crate::api::tool::CreateToolHandleParams;
@@ -377,14 +377,14 @@ fn merge_helpers_preserve_global_and_scope_local_priority_order() {
 #[tokio::test]
 async fn conditional_guardrail_snapshots_keep_names_and_callbacks_after_deregister() {
     let mut state = NemoRelayContextState::new();
+    let guardrail: ToolConditionalFn =
+        Arc::new(|name, _args| Box::pin(async move { Ok(Some(format!("{name} blocked"))) }));
     state
         .tool_conditional_execution_guardrails
         .register(Guardrail {
             name: "snapshot_guardrail".to_string(),
             priority: 1,
-            payload: Arc::new(|name, _args| {
-                Box::pin(async move { Ok(Some(format!("{name} blocked"))) })
-            }),
+            payload: guardrail.into(),
         })
         .unwrap();
 

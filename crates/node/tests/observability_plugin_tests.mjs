@@ -395,34 +395,41 @@ describe('observability plugin helpers', () => {
   });
 });
 
-it('serializes the plugin activation report after a large OTLP partial success', async (t) => {
-  const collector = await startCollector(tracePartialSuccessResponse(9223372036854775807n));
-  t.after(() => collector.close());
-  const activation = await plugin.initialize({
-    version: 1,
-    components: [
-      observability.ComponentSpec({
-        version: 4,
-        opentelemetry: observability.openTelemetryConfig({
-          enabled: true,
-          endpoints: [observability.openTelemetryEndpoint({ type: 'full', endpoint: collector.endpoint })],
+for (const rejectedSpans of [1n, 9223372036854775807n]) {
+  it(`serializes the plugin report when the collector reports ${rejectedSpans} rejections for one span`, async (t) => {
+    const collector = await startCollector(tracePartialSuccessResponse(rejectedSpans));
+    t.after(() => collector.close());
+    const activation = await plugin.initialize({
+      version: 1,
+      components: [
+        observability.ComponentSpec({
+          version: 4,
+          opentelemetry: observability.openTelemetryConfig({
+            enabled: true,
+            endpoints: [observability.openTelemetryEndpoint({ type: 'full', endpoint: collector.endpoint })],
+          }),
         }),
-      }),
-    ],
-  });
-  try {
-    popScope(pushScope('otel_plugin_partial_success', ScopeType.Agent));
-  } finally {
-    await activation.close();
-  }
+      ],
+    });
+    try {
+      popScope(pushScope('otel_plugin_partial_success', ScopeType.Agent));
+    } finally {
+      await activation.close();
+    }
 
-  const report = activation.report;
-  const entry = report.config.runtime_diagnostics?.find(({ code }) => code === 'otel.partial_success');
-  assert.equal(entry?.count, Number.MAX_SAFE_INTEGER);
-  // SONAR_IGNORE_START: round-trip JSON serialization is the behavior under test.
-  assert.deepEqual(JSON.parse(JSON.stringify(report)), report);
-  // SONAR_IGNORE_END
-});
+    await collector.nextRequest();
+    const report = activation.report;
+    const entry = report.config.runtime_diagnostics?.find(({ code }) => code === 'otel.partial_success');
+    if (rejectedSpans === 1n) {
+      assert.equal(entry?.count, 1);
+    } else {
+      assert.equal(entry, undefined);
+    }
+    // SONAR_IGNORE_START: round-trip JSON serialization is the behavior under test.
+    assert.deepEqual(JSON.parse(JSON.stringify(report)), report);
+    // SONAR_IGNORE_END
+  });
+}
 
 describe('opentelemetry file sinks', () => {
   it('normalizes a file sink and validates its fields', () => {

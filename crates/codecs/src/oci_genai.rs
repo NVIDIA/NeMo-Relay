@@ -174,12 +174,15 @@ fn is_modeled_key(key: &str, modeled: &[&str]) -> bool {
 /// GENERIC responses use OpenAI-style lowercase reasons (Gemini models emit
 /// `max_tokens` for the length stop); COHERE and COHEREV2 responses use
 /// UPPERCASE Cohere reasons (`TOOL_CALL` and `STOP_SEQUENCE` are V2-only).
+/// COHERE also reports `ERROR_TOXIC` when the reply was deemed toxic and
+/// `ERROR_LIMIT` when the model's context length cut the reply off. `ERROR`
+/// and `USER_CANCEL` are not normal stops and stay unknown.
 fn map_oci_finish_reason(reason: &str) -> FinishReason {
     match reason {
         "stop" | "COMPLETE" | "STOP_SEQUENCE" => FinishReason::Complete,
-        "length" | "max_tokens" | "MAX_TOKENS" => FinishReason::Length,
+        "length" | "max_tokens" | "MAX_TOKENS" | "ERROR_LIMIT" => FinishReason::Length,
         "tool_calls" | "TOOL_CALL" => FinishReason::ToolUse,
-        "content_filter" => FinishReason::ContentFilter,
+        "content_filter" | "ERROR_TOXIC" => FinishReason::ContentFilter,
         other => FinishReason::Unknown(other.to_string()),
     }
 }

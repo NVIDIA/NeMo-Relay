@@ -27,7 +27,7 @@ struct Permit(&'static AtomicUsize);
 impl Permit {
     fn acquire(counter: &'static AtomicUsize, limit: usize) -> Result<Self> {
         counter
-            .fetch_update(Ordering::AcqRel, Ordering::Relaxed, |n| {
+            .try_update(Ordering::AcqRel, Ordering::Relaxed, |n| {
                 (n < limit).then_some(n + 1)
             })
             .map(|_| Self(counter))
@@ -272,7 +272,7 @@ impl NativeDiagnostics {
                 return Err(Error::Capacity);
             }
             let token = TOKENS
-                .fetch_update(Ordering::AcqRel, Ordering::Relaxed, |n| n.checked_add(1))
+                .try_update(Ordering::AcqRel, Ordering::Relaxed, |n| n.checked_add(1))
                 .map_err(|_| Error::Capacity)?
                 + 1;
             let mut registration = ComponentRegistration::new(key, &builtin[..builtin_count]);

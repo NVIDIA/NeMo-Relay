@@ -234,15 +234,9 @@ describe('OpenTelemetrySubscriber', () => {
     }
   });
 
-  it('returns JSON-serializable partial-success counts at the safe integer boundary', async (t) => {
-    const cases = [
-      { rejectedSpans: 7n, expected: 7 },
-      { rejectedSpans: BigInt(Number.MAX_SAFE_INTEGER), expected: Number.MAX_SAFE_INTEGER },
-      { rejectedSpans: BigInt(Number.MAX_SAFE_INTEGER) + 1n, expected: Number.MAX_SAFE_INTEGER },
-      { rejectedSpans: 9223372036854775807n, expected: Number.MAX_SAFE_INTEGER },
-    ];
-    for (const { rejectedSpans, expected } of cases) {
-      await t.test(`collector rejects ${rejectedSpans} spans`, async (t) => {
+  it('records only rejection counts within the exported span count', async (t) => {
+    for (const rejectedSpans of [1n, 2n, 9223372036854775807n]) {
+      await t.test(`collector reports ${rejectedSpans} rejected spans for one span`, async (t) => {
         const collector = await startCollector(tracePartialSuccessResponse(rejectedSpans));
         t.after(() => collector.close());
         const subscriber = new OpenTelemetrySubscriber({ type: 'full', endpoint: collector.endpoint });
@@ -253,7 +247,12 @@ describe('OpenTelemetrySubscriber', () => {
           subscriber.forceFlush();
           const diagnostics = subscriber.runtimeDiagnostics();
           const entry = diagnostics.find(({ code }) => code === 'otel.partial_success');
-          assert.equal(entry?.count, expected);
+          await collector.nextRequest();
+          if (rejectedSpans === 1n) {
+            assert.equal(entry?.count, 1);
+          } else {
+            assert.equal(entry, undefined);
+          }
           // SONAR_IGNORE_START: round-trip JSON serialization is the behavior under test.
           assert.deepEqual(JSON.parse(JSON.stringify(diagnostics)), diagnostics);
           // SONAR_IGNORE_END

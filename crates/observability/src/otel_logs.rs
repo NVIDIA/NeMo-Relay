@@ -952,11 +952,15 @@ pub struct DiagnosticLogExporter<E> {
 
 impl<E: LogExporter> LogExporter for DiagnosticLogExporter<E> {
     async fn export(&self, batch: LogBatch<'_>) -> OTelSdkResult {
-        self.diagnostics
-            .accepted
-            .fetch_add(batch.iter().count() as u64, Ordering::Relaxed);
-        let result = self.inner.export(batch).await;
+        let sent = batch.iter().count() as u64;
+        self.diagnostics.accepted.fetch_add(sent, Ordering::Relaxed);
+        let result = OtlpSignal::Logs
+            .with_batch_size(sent, self.inner.export(batch))
+            .await;
         if let Err(error) = &result {
+            self.diagnostics
+                .runtime_diagnostics
+                .record_export_failure(error, "OpenTelemetry log batch export failed");
             self.diagnostics.record_export_failure(error);
         }
         result
@@ -1467,6 +1471,10 @@ impl LogSubscriberInner {
 }
 
 impl OpenTelemetryLogSubscriber {
+    pub(crate) fn bind_delivery(&self, delivery: crate::delivery_diagnostics::DeliveryDiagnostics) {
+        self.inner.runtime_diagnostics.bind_delivery(delivery);
+    }
+
     pub fn with_host(self, host: Arc<dyn crate::host::ObservabilityHost>) -> Self {
         self.inner.runtime_diagnostics.bind_host(host.clone());
         self.inner.host.bind(host);

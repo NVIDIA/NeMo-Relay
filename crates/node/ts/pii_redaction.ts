@@ -40,7 +40,19 @@ export interface DocumentTarget {
   globs?: string[];
 }
 
+/** One ordered redaction policy in `Config.profiles`. */
+export interface Profile {
+  enabled?: boolean;
+  mode?: 'builtin' | 'targeted' | 'local_model' | (string & {});
+  priority?: number;
+  targets?: DocumentTarget[];
+  builtin?: BuiltinConfig;
+  local?: LocalModelConfig;
+}
+
 export interface Config {
+  /** Ordered redaction profiles. Omit `mode`, `input`, `output`, `tool_input`, `tool_output`, `mark`, `priority`, top-level `targets`, `builtin`, and `local` when this is set. */
+  profiles?: Profile[];
   targets?: DocumentTarget[];
   version?: number;
   mode?: 'builtin' | 'targeted' | 'local_model' | (string & {});

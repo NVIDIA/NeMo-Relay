@@ -840,7 +840,7 @@ async fn run_unmanaged_gateway(
             if let Some(operational) = operational.as_ref() {
                 operational::upstream_failed(operational, "response_read");
             }
-            return Err(CliError::Upstream(error));
+            return Err(CliError::from(error));
         }
     };
     if let Some(operational) = operational.as_ref() {
@@ -1183,6 +1183,7 @@ async fn run_managed_streaming(
         operational.clone(),
     );
     let provider_route = prepared.provider;
+    let stream_format = prepared.stream_format;
 
     // Streaming routes that lack a codec fall back to byte passthrough. The runtime requires a
     // collector and finalizer for managed streaming, so without a codec we cannot use the managed
@@ -1210,6 +1211,20 @@ async fn run_managed_streaming(
     });
     let collector = streaming_codec.collector();
     let borrowed_collector = streaming_codec.borrowed_collector();
+    // Gemini's collector rejects provider error events and malformed chunks. They are provider
+    // failures, so they are classified as upstream errors, like errors from the stream itself.
+    let (collector, borrowed_collector) = if provider_route.is_gemini() {
+        let mut collector = collector;
+        let collector: nemo_relay_types::api::runtime::LlmCollectorFn =
+            Box::new(move |event| collector(event).map_err(provider_event_error));
+        let borrowed_collector = borrowed_collector.map(|mut borrowed| {
+            Box::new(move |event: &Value| borrowed(event).map_err(provider_event_error))
+                as nemo_relay_types::api::runtime::LlmBorrowedCollectorFn
+        });
+        (collector, borrowed_collector)
+    } else {
+        (collector, borrowed_collector)
+    };
     let finalizer = streaming_codec.finalizer();
 
     let GatewayCallPrep {
@@ -1288,8 +1303,14 @@ async fn run_managed_streaming(
                 .expect("returned first event lock poisoned") = Some(event.clone());
         }),
     );
-    let body = match prepare_streaming_response_body(json_stream, provider_route, guard, deadline)
-        .await
+    let body = match prepare_streaming_response_body(
+        json_stream,
+        provider_route,
+        stream_format,
+        guard,
+        deadline,
+    )
+    .await
     {
         Ok(body) => body,
         Err(CliError::Flow(error)) => {
@@ -1297,8 +1318,9 @@ async fn run_managed_streaming(
                 if matches!(failure, CapturedUpstreamFailure::StreamFailed) {
                     // The provider already answered 200, so keep it and report the failure
                     // in-band, matching failures after the first event.
-                    let body = Body::from(encode_sse_error_frame(provider_route, 0));
-                    let headers = upstream_successes.response_headers(None, "text/event-stream");
+                    let body = Body::from(stream_failure_body(provider_route, stream_format));
+                    let headers = upstream_successes
+                        .response_headers(None, stream_content_type(stream_format));
                     return build_response(StatusCode::OK, headers, body);
                 }
                 return selected_upstream_failure(failure);
@@ -1313,8 +1335,10 @@ async fn run_managed_streaming(
         .lock()
         .expect("returned first event lock poisoned")
         .take();
-    let headers =
-        upstream_successes.response_headers(returned_first_event.as_ref(), "text/event-stream");
+    let headers = upstream_successes.response_headers(
+        returned_first_event.as_ref(),
+        stream_content_type(stream_format),
+    );
 
     build_response(StatusCode::OK, headers, body)
 }
@@ -1389,6 +1413,7 @@ fn build_streaming_func(
     let url = prepared.upstream_url.clone();
     let body_bytes = prepared.body_bytes.clone();
     let headers = prepared.headers.clone();
+    let stream_format = prepared.stream_format;
     let forwarding =
         ProviderForwarding::new(prepared.provider, prepared.authorization, &state.config);
     Arc::new(move |request| {
@@ -1474,14 +1499,15 @@ fn build_streaming_func(
                 );
             }
             let index = upstream_successes.capture(None, response_headers);
-            let json_stream = sse_json_stream(response, operational).map(move |item| {
-                item.map_err(|error| {
-                    upstream_failures.capture_with_source(
-                        CapturedUpstreamFailure::StreamFailed,
-                        upstream_stream_error(error),
-                    )
-                })
-            });
+            let json_stream =
+                sse_json_stream(response, operational, stream_format).map(move |item| {
+                    item.map_err(|error| {
+                        upstream_failures.capture_with_source(
+                            CapturedUpstreamFailure::StreamFailed,
+                            upstream_stream_error(error),
+                        )
+                    })
+                });
             Ok(FirstEventTap::wrap(
                 LlmJsonStream::new(json_stream),
                 Box::new(move |event| upstream_successes.set_key(index, event.clone())),
@@ -1494,12 +1520,50 @@ fn build_streaming_func(
 // `data:` line (heartbeats), comments, and the `data: [DONE]` sentinel are filtered out by the
 // shared `SseEventDecoder`. Trailing partial frames are surfaced to the runtime so the collector
 // observes whatever the upstream sent before disconnect.
-fn sse_json_stream(response: reqwest::Response, operational: OperationalContext) -> LlmJsonStream {
+// Decodes an upstream byte stream in the framing the request selected.
+enum UpstreamDecoder {
+    Sse(nemo_relay_codecs::streaming::SseEventDecoder),
+    JsonArray(nemo_relay_codecs::streaming::JsonArrayEventDecoder),
+}
+
+impl UpstreamDecoder {
+    fn new(format: request::StreamFormat) -> Self {
+        match format {
+            request::StreamFormat::Sse => Self::Sse(Default::default()),
+            request::StreamFormat::JsonArray => Self::JsonArray(Default::default()),
+        }
+    }
+
+    fn push_bytes_results(&mut self, bytes: &[u8]) -> Vec<Result<Value, FlowError>> {
+        match self {
+            Self::Sse(decoder) => decoder
+                .push_bytes_results(bytes)
+                .into_iter()
+                .map(|result| result.map(|event| event.data))
+                .collect(),
+            Self::JsonArray(decoder) => decoder.push_bytes_results(bytes),
+        }
+    }
+
+    fn finish(self) -> Result<Option<Value>, FlowError> {
+        match self {
+            Self::Sse(decoder) => decoder.finish().map(|event| event.map(|event| event.data)),
+            Self::JsonArray(decoder) => decoder.finish().map(|()| None),
+        }
+    }
+}
+
+fn sse_json_stream(
+    response: reqwest::Response,
+    operational: OperationalContext,
+    format: request::StreamFormat,
+) -> LlmJsonStream {
     sse_json_stream_with_thresholds(
         response,
         operational,
         std::time::Duration::from_millis(UPSTREAM_RESPONSE_THRESHOLD_MILLIS),
         std::time::Duration::from_millis(UPSTREAM_STREAM_STALL_THRESHOLD_MILLIS),
+        format,
     )
 }
 
@@ -1508,9 +1572,9 @@ fn sse_json_stream_with_thresholds(
     operational: OperationalContext,
     first_event_threshold: std::time::Duration,
     stall_threshold: std::time::Duration,
+    format: request::StreamFormat,
 ) -> LlmJsonStream {
-    use nemo_relay_codecs::streaming::SseEventDecoder;
-    let mut decoder = SseEventDecoder::new();
+    let mut decoder = UpstreamDecoder::new(format);
     let mut bytes = response.bytes_stream();
     let stream = stream! {
         let mut first_event = true;
@@ -1568,7 +1632,7 @@ fn sse_json_stream_with_thresholds(
                                     first_event = false;
                                 }
                                 last_event_at = tokio::time::Instant::now();
-                                yield Ok(event.data);
+                                yield Ok(event);
                             }
                             Err(error) => {
                                 diag::failure(
@@ -1600,7 +1664,7 @@ fn sse_json_stream_with_thresholds(
                 if first_event {
                     operational::upstream_first_event(&operational);
                 }
-                yield Ok(event.data);
+                yield Ok(event);
             }
             Ok(None) => {}
             Err(error) => {
@@ -1627,6 +1691,7 @@ fn sse_json_stream_with_thresholds(
 async fn prepare_streaming_response_body(
     response_stream: LlmJsonStream,
     route: ProviderRoute,
+    format: request::StreamFormat,
     mut guard: GatewayCallGuard,
     deadline: Option<tokio::time::Instant>,
 ) -> Result<Body, CliError> {
@@ -1655,7 +1720,111 @@ async fn prepare_streaming_response_body(
         }
     };
     let response_stream = guard.json_stream.take().expect("gateway stream installed");
-    Ok(client_sse_body(response_stream, route, guard, first_event))
+    Ok(client_stream_body(
+        response_stream,
+        route,
+        format,
+        guard,
+        first_event,
+    ))
+}
+
+fn stream_content_type(format: request::StreamFormat) -> &'static str {
+    match format {
+        request::StreamFormat::Sse => "text/event-stream",
+        request::StreamFormat::JsonArray => "application/json",
+    }
+}
+
+// Gemini reports errors as a Google API error object.
+fn gemini_stream_error() -> Value {
+    serde_json::json!({
+        "error": {
+            "code": 500,
+            "message": "NeMo Relay could not complete the response stream.",
+            "status": "INTERNAL",
+        }
+    })
+}
+
+// The body for a stream that failed before its first event: an in-band error in the stream's own
+// framing.
+fn stream_failure_body(route: ProviderRoute, format: request::StreamFormat) -> Bytes {
+    match format {
+        request::StreamFormat::Sse => encode_sse_error_frame(route, 0),
+        request::StreamFormat::JsonArray => {
+            let mut separator: &'static [u8] = b"[";
+            let mut body =
+                encode_json_array_element(&gemini_stream_error(), &mut separator).to_vec();
+            body.push(b']');
+            Bytes::from(body)
+        }
+    }
+}
+
+fn client_stream_body(
+    response_stream: LlmJsonStream,
+    route: ProviderRoute,
+    format: request::StreamFormat,
+    guard: GatewayCallGuard,
+    first_event: Option<Value>,
+) -> Body {
+    match format {
+        request::StreamFormat::Sse => client_sse_body(response_stream, route, guard, first_event),
+        request::StreamFormat::JsonArray => {
+            client_json_array_body(response_stream, guard, first_event)
+        }
+    }
+}
+
+// Formats one element of a streamed JSON array, preceded by `[` for the first element and by a
+// comma for each later one.
+fn encode_json_array_element(event: &Value, separator: &mut &'static [u8]) -> Bytes {
+    let mut frame = Vec::with_capacity(64);
+    frame.extend_from_slice(separator);
+    if serde_json::to_writer(&mut frame, event).is_err() {
+        frame.extend_from_slice(b"null");
+    }
+    *separator = b",\r\n";
+    Bytes::from(frame)
+}
+
+// Re-encodes a runtime JSON stream as Gemini's streamed JSON array: `[` before the first element,
+// a comma between elements, and `]` at the end. A failure is reported in-band as a final Gemini
+// error element, so the array stays valid JSON and clients reject the partial output.
+fn client_json_array_body(
+    response_stream: LlmJsonStream,
+    mut guard: GatewayCallGuard,
+    first_event: Option<Value>,
+) -> Body {
+    guard.json_stream = Some(response_stream);
+    let stream = stream! {
+        let mut separator: &'static [u8] = b"[";
+        if let Some(event) = first_event {
+            yield Ok::<Bytes, CliError>(encode_json_array_element(&event, &mut separator));
+        }
+        while let Some(item) = guard.json_stream.as_mut().expect("gateway stream installed").next().await {
+            match item {
+                Ok(event) => {
+                    yield Ok::<Bytes, CliError>(encode_json_array_element(&event, &mut separator));
+                }
+                Err(_) => {
+                    operational::upstream_failed(&guard.operational, "runtime");
+                    guard.finish().await;
+                    yield Ok::<Bytes, CliError>(encode_json_array_element(
+                        &gemini_stream_error(),
+                        &mut separator,
+                    ));
+                    yield Ok::<Bytes, CliError>(Bytes::from_static(b"]"));
+                    return;
+                }
+            }
+        }
+        guard.finish().await;
+        let closing: &'static [u8] = if separator == b"[".as_slice() { b"[]" } else { b"]" };
+        yield Ok::<Bytes, CliError>(Bytes::from_static(closing));
+    };
+    Body::from_stream(stream)
 }
 
 fn client_sse_body(
@@ -1836,6 +2005,7 @@ fn encode_sse_error_frame(route: ProviderRoute, sequence_number: u64) -> Bytes {
             // OpenAI SDK stream readers also require the nested error to raise an exception.
             "error": error,
         }),
+        ProviderRoute::GeminiGenerateContent => gemini_stream_error(),
         _ => serde_json::json!({"error": error}),
     };
     encode_sse_frame(&event, route)
@@ -1876,6 +2046,13 @@ async fn forward_upstream_request(
         forwarding.source_route,
         source_body,
     );
+    let source_stream = request::source_stream_format(forwarding.source_route, url, streaming);
+    validate_dispatch_target(
+        forwarding.source_route,
+        &effective,
+        effective_request,
+        source_stream,
+    )?;
     let allow_configured_auth = matches!(
         effective.credential_policy,
         TargetCredentialPolicy::SourceOrEnvironment
@@ -2003,6 +2180,25 @@ fn effective_dispatch_request(
         return source_request(body_bytes, headers, url, route);
     };
     let body_unchanged = source_body.is_some_and(|source| source.matches(&request.content));
+    // The gateway adds Gemini's path model and stream mode to the content intercepts see. When the
+    // resolved target is still Gemini, which accepts neither in the body, they are removed before
+    // re-encoding; a request translated to another provider keeps the model that provider requires.
+    let target_route = dispatch_overrides(&request.headers).route.unwrap_or(route);
+    let without_model;
+    let request = if route.is_gemini()
+        && target_route.is_gemini()
+        && (request.content.get("model").is_some() || request.content.get("stream").is_some())
+    {
+        let mut copy = request.clone();
+        if let Some(object) = copy.content.as_object_mut() {
+            object.remove("model");
+            object.remove("stream");
+        }
+        without_model = copy;
+        &without_model
+    } else {
+        request
+    };
     let Some((body_bytes, body_reencoded)) =
         reencode_request_body(request, body_bytes, body_unchanged)
     else {
@@ -2011,8 +2207,15 @@ fn effective_dispatch_request(
     let overrides = dispatch_overrides(&request.headers);
     let credential_policy = if overrides.is_explicit_target() {
         crate::provider_auth::remove_provider_credentials(&mut headers);
+        // The caller's session belongs to the source upstream, as for the daemon's explicit targets.
+        headers.remove(header::COOKIE);
         TargetCredentialPolicy::ExplicitTarget
     } else {
+        // A request intercept that supplies its own credential header on a Gemini request replaces the
+        // caller's provider credentials, so none of them travel alongside it.
+        if route.is_gemini() && supplies_credential_header(&request.headers) {
+            crate::provider_auth::remove_provider_credentials(&mut headers);
+        }
         TargetCredentialPolicy::SourceOrEnvironment
     };
     // Observable source headers exclude credentials. Applying the rewritten map only after source
@@ -2025,7 +2228,7 @@ fn effective_dispatch_request(
     EffectiveUpstreamRequest {
         body_bytes,
         headers,
-        url: overrides.resolve_url(url),
+        url: dispatch_url(&overrides, request, url),
         target_route: overrides.route.unwrap_or(route),
         credential_policy,
     }
@@ -2044,6 +2247,101 @@ fn source_request(
         target_route: route,
         credential_policy: TargetCredentialPolicy::SourceOrEnvironment,
     }
+}
+
+// Gemini selects the model in the URL. When both the source and the resolved target are Gemini, a
+// request intercept must leave the model the URL names; a changed or cleared model cannot be
+// honored by editing the body, so the gateway rejects it before dispatch. The model is read from
+// the resolved URL wherever its Gemini route appears, so a configured base path does not hide it.
+fn check_gemini_model_edit(
+    source_route: ProviderRoute,
+    target_route: ProviderRoute,
+    effective_request: Option<&LlmRequest>,
+    target_url: &str,
+) -> Result<(), CliError> {
+    if !source_route.is_gemini() || !target_route.is_gemini() {
+        return Ok(());
+    }
+    let Some(request) = effective_request.filter(|request| !request.content.is_null()) else {
+        return Ok(());
+    };
+    let path_model = |url: &str| {
+        reqwest::Url::parse(url).ok().and_then(|url| {
+            routes::gemini_generate_content_model_in_path(url.path()).map(str::to_owned)
+        })
+    };
+    let selected = path_model(target_url);
+    let requested = request.content.get("model").and_then(Value::as_str);
+    if selected.is_some() && requested == selected.as_deref() {
+        Ok(())
+    } else {
+        Err(CliError::InvalidPayload(
+            "a request intercept cannot change or clear a Gemini model, which is selected in the URL"
+                .into(),
+        ))
+    }
+}
+
+// Validates the resolved dispatch before anything is sent. An unrecognized route label is
+// rejected, so a request never falls back to the source upstream with credentials meant for
+// another destination, and a Gemini model edit is checked against the resolved target, so the
+// caller cannot pass the source route or URL in its place.
+fn validate_dispatch_target(
+    source_route: ProviderRoute,
+    effective: &EffectiveUpstreamRequest,
+    effective_request: Option<&LlmRequest>,
+    source_stream: Option<request::StreamFormat>,
+) -> Result<(), CliError> {
+    if effective_request.is_some_and(|request| dispatch_overrides(&request.headers).invalid) {
+        return Err(CliError::InvalidPayload(
+            "a request intercept supplied a dispatch route or URL that does not resolve".into(),
+        ));
+    }
+    // A Gemini target must name a buffered generateContent call whose model the check can read, so a
+    // streaming action, another API version, or another path cannot run a model the check never saw.
+    if effective.target_route.is_gemini()
+        && reqwest::Url::parse(&effective.url)
+            .ok()
+            .and_then(|url| routes::gemini_generate_content_model_in_path(url.path()).map(|_| ()))
+            .is_none()
+    {
+        return Err(CliError::InvalidPayload(
+            "a request intercept targeted a Gemini URL that is not a supported generateContent or streamGenerateContent path".into(),
+        ));
+    }
+    // A Gemini URL a request intercept supplies follows the same query rules as the client's, and
+    // the target must stream in the same format as the source, or stay buffered when it is. A Gemini
+    // JSON-array stream cannot be sent to another provider, whose streams are SSE.
+    let target_stream = if effective.target_route.is_gemini() {
+        let url = reqwest::Url::parse(&effective.url).ok();
+        let streaming = url
+            .as_ref()
+            .and_then(|url| routes::gemini_action_in_path(url.path()))
+            == Some(routes::GeminiAction::Stream);
+        let format =
+            request::gemini_stream_format(url.as_ref().and_then(reqwest::Url::query), streaming)?;
+        streaming.then_some(format)
+    } else {
+        source_stream.map(|_| request::StreamFormat::Sse)
+    };
+    // Gemini selects streaming through its URL and frames its events differently from other
+    // providers, so a stream cannot be redirected between Gemini and another provider.
+    if source_stream.is_some() && source_route.is_gemini() != effective.target_route.is_gemini() {
+        return Err(CliError::InvalidPayload(
+            "a request intercept redirected a stream between Gemini and another provider".into(),
+        ));
+    }
+    if target_stream != source_stream {
+        return Err(CliError::InvalidPayload(
+            "a request intercept targeted a URL whose response would not match the requested stream format".into(),
+        ));
+    }
+    check_gemini_model_edit(
+        source_route,
+        effective.target_route,
+        effective_request,
+        &effective.url,
+    )
 }
 
 fn reencode_request_body(
@@ -2072,6 +2370,8 @@ struct DispatchOverrides {
     url: Option<String>,
     route: Option<ProviderRoute>,
     route_header_seen: bool,
+    /// An explicitly supplied URL or route did not resolve, or was supplied more than once.
+    invalid: bool,
 }
 
 impl DispatchOverrides {
@@ -2088,23 +2388,74 @@ impl DispatchOverrides {
     }
 }
 
+// A dispatch URL must be an absolute HTTP or HTTPS URL.
+fn is_dispatchable_url(url: &str) -> bool {
+    reqwest::Url::parse(url).is_ok_and(|url| matches!(url.scheme(), "http" | "https"))
+}
+
+// A URL inherited from the source can carry the source's query-string credentials. They are removed
+// whenever the request no longer travels with the source credentials: an explicit target, or a request
+// intercept that supplies its own credential header. A URL the intercept supplies is kept as is.
+fn dispatch_url(overrides: &DispatchOverrides, request: &LlmRequest, source_url: &str) -> String {
+    let url = overrides.resolve_url(source_url);
+    let replaces_credentials =
+        overrides.is_explicit_target() || supplies_credential_header(&request.headers);
+    if overrides.url.is_some() || !replaces_credentials {
+        return url;
+    }
+    match reqwest::Url::parse(&url) {
+        Ok(mut parsed) if crate::upstream_auth::has_query_credential(&parsed) => {
+            crate::upstream_auth::remove_query_credentials(&mut parsed);
+            parsed.to_string()
+        }
+        _ => url,
+    }
+}
+
+// Whether a request intercept supplied a provider credential header. Credential headers from the
+// client are not part of the request intercepts receive, so any present was set by an intercept.
+fn supplies_credential_header(headers: &serde_json::Map<String, Value>) -> bool {
+    const CREDENTIAL_HEADERS: [&str; 5] = [
+        "authorization",
+        "x-goog-api-key",
+        "x-api-key",
+        "api-key",
+        "anthropic-api-key",
+    ];
+    headers.keys().any(|name| {
+        CREDENTIAL_HEADERS
+            .iter()
+            .any(|header| name.eq_ignore_ascii_case(header))
+    })
+}
+
 fn dispatch_overrides(headers: &serde_json::Map<String, Value>) -> DispatchOverrides {
     let mut url = None;
     let mut route = None;
     let mut route_header_seen = false;
+    let mut invalid = false;
+    let mut url_headers = 0;
+    let mut route_headers = 0;
     for (name, value) in headers {
         if name.eq_ignore_ascii_case(INTERNAL_DISPATCH_URL_HEADER) {
+            url_headers += 1;
             url = json_header_string(value);
+            invalid |= url.as_deref().is_none_or(|url| !is_dispatchable_url(url));
         } else if name.eq_ignore_ascii_case(INTERNAL_DISPATCH_ROUTE_HEADER) {
+            route_headers += 1;
             route_header_seen = true;
             route = json_header_string(value)
-                .and_then(|value| ProviderRoute::from_dispatch_override(&value));
+                .as_deref()
+                .and_then(ProviderRoute::from_dispatch_override);
+            invalid |= route.is_none();
         }
     }
+    invalid |= url_headers > 1 || route_headers > 1;
     DispatchOverrides {
         url,
         route,
         route_header_seen,
+        invalid,
     }
 }
 
@@ -2200,6 +2551,13 @@ async fn inject_provider_auth(
         config,
     )
     .await?;
+    // A remote HTTP model request carries no credentials. Gemini also accepts its key in the
+    // `key` query parameter, so that is removed for every remote HTTP destination, whatever the
+    // route label, because middleware can change the route without changing the URL. HTTPS
+    // requests keep it.
+    if crate::configuration::remote_http(&destination) {
+        crate::upstream_auth::remove_query_credentials(request.url_mut());
+    }
     Ok(request)
 }
 
@@ -2329,7 +2687,7 @@ fn selected_upstream_failure(failure: CapturedUpstreamFailure) -> Result<Respons
             headers,
             bytes,
         } => build_response(status, headers, Body::from(bytes)),
-        CapturedUpstreamFailure::Transport(error) => Err(CliError::Upstream(error)),
+        CapturedUpstreamFailure::Transport(error) => Err(CliError::from(error)),
         CapturedUpstreamFailure::Authentication(error) => Err(error),
         CapturedUpstreamFailure::StreamFailed => Err(CliError::ProviderFailure(UpstreamFailure {
             status: None,
@@ -2461,6 +2819,22 @@ fn provider_error_reason(body: &[u8]) -> String {
 // Provider stream validation runs inside the gateway callback, before middleware sees
 // its output. Malformed events, explicit provider errors, and incomplete completion
 // are upstream failures, but must not trigger retries after output has been forwarded.
+// Classifies a codec's rejection of a provider event, such as an error event or a malformed chunk,
+// as an upstream failure rather than a gateway or caller error.
+fn provider_event_error(error: FlowError) -> FlowError {
+    match error {
+        FlowError::Internal(message) | FlowError::InvalidArgument(message) => {
+            FlowError::Upstream(UpstreamFailure {
+                status: None,
+                body: bounded_error_body(message.as_bytes()),
+                headers: BTreeMap::new(),
+                class: UpstreamFailureClass::Other,
+            })
+        }
+        other => other,
+    }
+}
+
 fn upstream_stream_error(error: FlowError) -> FlowError {
     match error {
         FlowError::Internal(message) => FlowError::Upstream(UpstreamFailure {
@@ -2512,6 +2886,7 @@ fn is_sensitive_response_header(name: &HeaderName) -> bool {
             | "x-api-key"
             | "api-key"
             | "anthropic-api-key"
+            | "x-goog-api-key"
     )
 }
 

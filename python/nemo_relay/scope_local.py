@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING
 from nemo_relay import (
     EventMetadataInjectorCallback,
     EventSanitizeGuardrail,
+    JsonObject,
     LlmConditionalExecutionGuardrail,
     LlmExecutionIntercept,
     LlmRequestIntercept,
@@ -355,7 +356,12 @@ def deregister_tool_sanitize_response(scope_handle: ScopeHandle, name: str) -> b
 
 
 def register_tool_conditional_execution(
-    scope_handle: ScopeHandle, name: str, priority: int, guardrail: ToolConditionalExecutionGuardrail
+    scope_handle: ScopeHandle,
+    name: str,
+    priority: int,
+    guardrail: ToolConditionalExecutionGuardrail,
+    *,
+    metadata: JsonObject | None = None,
 ) -> None:
     """Register a scope-local tool conditional-execution guardrail.
 
@@ -366,6 +372,13 @@ def register_tool_conditional_execution(
         priority: Execution order for the guardrail. Lower values run first.
         guardrail: Callable invoked as ``guardrail(tool_name, args)``. Return
             ``None`` to allow execution or a rejection message to block it.
+        metadata: Optional JSON object added to the metadata of every
+            guardrail scope this guardrail emits, such as a policy ID and
+            version. Call metadata keys take precedence over its keys, and
+            it cannot set reserved keys, such as ``otel.status_code``,
+            ``session_id``, or ``request``. Call metadata that is not a JSON
+            object is kept unchanged, except on the end event of a rejected
+            or failed guardrail.
 
     Returns:
         None: This function returns after the scope-local guardrail is
@@ -375,7 +388,7 @@ def register_tool_conditional_execution(
         Scope-local conditional guardrails run in addition to global
         conditional guardrails for calls emitted under the owning scope.
     """
-    return _register_tool_conditional_execution(scope_handle.uuid, name, priority, guardrail)
+    return _register_tool_conditional_execution(scope_handle.uuid, name, priority, guardrail, metadata=metadata)
 
 
 def deregister_tool_conditional_execution(scope_handle: ScopeHandle, name: str) -> bool:
@@ -578,7 +591,12 @@ def deregister_llm_sanitize_response(scope_handle: ScopeHandle, name: str) -> bo
 
 
 def register_llm_conditional_execution(
-    scope_handle: ScopeHandle, name: str, priority: int, guardrail: LlmConditionalExecutionGuardrail
+    scope_handle: ScopeHandle,
+    name: str,
+    priority: int,
+    guardrail: LlmConditionalExecutionGuardrail,
+    *,
+    metadata: JsonObject | None = None,
 ) -> None:
     """Register a scope-local LLM conditional-execution guardrail.
 
@@ -589,6 +607,13 @@ def register_llm_conditional_execution(
         priority: Execution order for the guardrail. Lower values run first.
         guardrail: Callable invoked as ``guardrail(request)``. Return ``None``
             to allow execution or a rejection message to block it.
+        metadata: Optional JSON object added to the metadata of every
+            guardrail scope this guardrail emits, such as a policy ID and
+            version. Call metadata keys take precedence over its keys, and
+            it cannot set reserved keys, such as ``otel.status_code``,
+            ``session_id``, or ``request``. Call metadata that is not a JSON
+            object is kept unchanged, except on the end event of a rejected
+            or failed guardrail.
 
     Returns:
         None: This function returns after the scope-local guardrail is
@@ -598,7 +623,7 @@ def register_llm_conditional_execution(
         Scope-local conditional guardrails run in addition to global
         conditional guardrails for calls emitted under the owning scope.
     """
-    return _register_llm_conditional_execution(scope_handle.uuid, name, priority, guardrail)
+    return _register_llm_conditional_execution(scope_handle.uuid, name, priority, guardrail, metadata=metadata)
 
 
 def deregister_llm_conditional_execution(scope_handle: ScopeHandle, name: str) -> bool:

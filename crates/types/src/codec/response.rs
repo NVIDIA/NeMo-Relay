@@ -282,7 +282,8 @@ fn default_cost_currency() -> String {
 /// Maps from provider-specific stop reasons:
 /// - **Complete**: OpenAI Chat `"stop"`, Anthropic `"end_turn"`, Responses `"completed"`,
 ///   Gemini generateContent `"STOP"` (without function-call parts)
-/// - **Length**: OpenAI Chat `"length"`, Anthropic `"max_tokens"`, Responses incomplete+max_output_tokens,
+/// - **Length**: OpenAI Chat `"length"`, Anthropic `"max_tokens"` / `"model_context_window_exceeded"`,
+///   Responses incomplete+max_output_tokens,
 ///   Gemini generateContent `"MAX_TOKENS"`
 /// - **ToolUse**: OpenAI Chat `"tool_calls"`, Anthropic `"tool_use"`,
 ///   Gemini generateContent `"TOOL_CODE"` (unconditional) or `"STOP"` when function-call parts are present

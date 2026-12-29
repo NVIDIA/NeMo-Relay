@@ -78,26 +78,34 @@ const BUILTIN_DETECTOR_SPECS: &[BuiltinDetectorSpec] = &[
         // Addresses with an embedded IPv4 tail, such as `::ffff:192.0.2.1`, must come before
         // the forms that would stop at the first octet.
         // Keep the existing captures for full addresses and addresses ending in `::`.
+        // The half boundaries keep `::` in code such as `std::collections` from matching.
+        // They are ASCII-only so an address next to text without spaces still matches.
         regex_pattern: r"(?x)
+            (?-u:\b{start-half})
             (?:
-                (?:[A-Fa-f0-9]{1,4}:){6}
-                | (?:(?:[A-Fa-f0-9]{1,4}:){1,5}|:):(?:[A-Fa-f0-9]{1,4}:){0,5}
-            )(?:\d{1,3}\.){3}\d{1,3}\b
-            | ([A-Fa-f0-9]{1,4}:){7}[A-Fa-f0-9]{1,4}
-            | [A-Fa-f0-9]{1,4}:(?::[A-Fa-f0-9]{1,4}){1,6}
-            | (?:[A-Fa-f0-9]{1,4}:){1,2}(?::[A-Fa-f0-9]{1,4}){1,5}
-            | (?:[A-Fa-f0-9]{1,4}:){1,3}(?::[A-Fa-f0-9]{1,4}){1,4}
-            | (?:[A-Fa-f0-9]{1,4}:){1,4}(?::[A-Fa-f0-9]{1,4}){1,3}
-            | (?:[A-Fa-f0-9]{1,4}:){1,5}(?::[A-Fa-f0-9]{1,4}){1,2}
-            | (?:[A-Fa-f0-9]{1,4}:){1,6}:[A-Fa-f0-9]{1,4}
-            | ([A-Fa-f0-9]{1,4}:){1,7}:
-            | :(?:(?::[A-Fa-f0-9]{1,4}){1,7}|:)",
+                (?:
+                    (?:[A-Fa-f0-9]{1,4}:){6}
+                    | (?:(?:[A-Fa-f0-9]{1,4}:){1,5}|:):(?:[A-Fa-f0-9]{1,4}:){0,5}
+                )(?:\d{1,3}\.){3}\d{1,3}
+                | ([A-Fa-f0-9]{1,4}:){7}[A-Fa-f0-9]{1,4}
+                | [A-Fa-f0-9]{1,4}:(?::[A-Fa-f0-9]{1,4}){1,6}
+                | (?:[A-Fa-f0-9]{1,4}:){1,2}(?::[A-Fa-f0-9]{1,4}){1,5}
+                | (?:[A-Fa-f0-9]{1,4}:){1,3}(?::[A-Fa-f0-9]{1,4}){1,4}
+                | (?:[A-Fa-f0-9]{1,4}:){1,4}(?::[A-Fa-f0-9]{1,4}){1,3}
+                | (?:[A-Fa-f0-9]{1,4}:){1,5}(?::[A-Fa-f0-9]{1,4}){1,2}
+                | (?:[A-Fa-f0-9]{1,4}:){1,6}:[A-Fa-f0-9]{1,4}
+                | ([A-Fa-f0-9]{1,4}:){1,7}:
+                | :(?:(?::[A-Fa-f0-9]{1,4}){1,7}|:)
+            )
+            (?-u:\b{end-half})",
     },
     BuiltinDetectorSpec {
         detector: BuiltinDetector::Url,
         name: "url",
         category: BuiltinDetectorCategory::CommonPii,
-        regex_pattern: r#"https?://[^\s"<>]+"#,
+        // At least one character after `://`, and never end on sentence punctuation or a
+        // quote. A trailing `)` stays in the candidate so `url_match_len` can check it.
+        regex_pattern: r#"https?://[^\s"<>](?:[^\s"<>]*[^\s"<>.,;:!?'])?"#,
     },
     BuiltinDetectorSpec {
         detector: BuiltinDetector::Uuid,
@@ -121,7 +129,9 @@ const BUILTIN_DETECTOR_SPECS: &[BuiltinDetectorSpec] = &[
         detector: BuiltinDetector::CreditCard,
         name: "credit_card",
         category: BuiltinDetectorCategory::StructuredSecret,
-        regex_pattern: r"\b(?:\d[ -]?){13,19}\b",
+        // Keep the entire run together. Overlapping cards can cross the 19-digit
+        // boundary, so luhn_card_spans applies the length limit per candidate.
+        regex_pattern: r"\b\d(?:[ -]?\d){12,}\b",
     },
     BuiltinDetectorSpec {
         detector: BuiltinDetector::AwsAccessKeyId,
@@ -151,6 +161,89 @@ const BUILTIN_DETECTOR_SPECS: &[BuiltinDetectorSpec] = &[
         regex_pattern: r"\b{start-half}[A-Za-z0-9+/]{86}==",
     },
 ];
+
+/// Returns where a `url` match ends once a trailing `)` without a matching `(` is left out.
+///
+/// The `url` pattern already stops before trailing sentence punctuation and quotes. A `)` is
+/// legal in a URL, as in `/wiki/Rust_(programming_language)`, but in prose and Markdown an
+/// unmatched one usually closes the text around the link. One left-to-right pass keeps every
+/// byte up to the last one that is neither punctuation nor an unmatched `)`, so punctuation
+/// that came before a trimmed `)` is trimmed too. The first character after `://` always stays.
+pub(super) fn url_match_len(url: &str) -> usize {
+    let Some(rest) = url.find("://").map(|index| index + 3) else {
+        return url.len();
+    };
+    let mut end = rest + url[rest..].chars().next().map_or(0, char::len_utf8);
+    let mut open = 0usize;
+    for (index, byte) in url.bytes().enumerate().skip(rest) {
+        let keep = match byte {
+            b'.' | b',' | b';' | b':' | b'!' | b'?' | b'\'' => false,
+            b'(' => {
+                open += 1;
+                true
+            }
+            b')' if open > 0 => {
+                open -= 1;
+                true
+            }
+            b')' => false,
+            _ => true,
+        };
+        if keep {
+            end = end.max(index + 1);
+        }
+    }
+    end
+}
+
+/// Returns whether the digits in `text` pass the Luhn checksum used by payment card numbers.
+///
+/// Non-digit characters, such as the spaces and dashes allowed by the `credit_card`
+/// pattern, are ignored.
+fn passes_luhn(text: &str) -> bool {
+    let mut sum = 0;
+    let mut digits = 0;
+    for digit in text.chars().rev().filter_map(|ch| ch.to_digit(10)) {
+        sum += if digits % 2 == 1 {
+            let doubled = digit * 2;
+            if doubled > 9 { doubled - 9 } else { doubled }
+        } else {
+            digit
+        };
+        digits += 1;
+    }
+    digits > 0 && sum % 10 == 0
+}
+
+/// Find cards starting at every digit group, merging overlaps before replacement.
+/// The regex supplies whole groups separated by a single space or dash.
+pub(super) fn luhn_card_spans(matched: &str) -> Vec<Range<usize>> {
+    let mut spans: Vec<Range<usize>> = Vec::new();
+    let mut start = 0;
+    for first in matched.split([' ', '-']) {
+        let mut digits = 0;
+        let mut end = start;
+        for group in matched[start..].split([' ', '-']) {
+            digits += group.chars().count();
+            if digits > 19 {
+                break;
+            }
+            end += group.len();
+            let candidate = &matched[start..end];
+            // Preserve pattern-only detection for non-ASCII decimal digits.
+            if digits >= 13 && (!candidate.is_ascii() || passes_luhn(candidate)) {
+                if let Some(last) = spans.last_mut().filter(|last| start < last.end) {
+                    last.end = last.end.max(end);
+                } else {
+                    spans.push(start..end);
+                }
+            }
+            end += 1; // Skip the separator before the next group.
+        }
+        start += first.len() + 1;
+    }
+    spans
+}
 
 // Locate ISO-style candidates before checking their calendar and time values.
 static PHONE_TIMESTAMP_CANDIDATE: LazyLock<Regex> = LazyLock::new(|| {
@@ -487,7 +580,7 @@ fn mask_jwt(text: &str, mask_char: &str) -> String {
 }
 
 fn mask_credit_card(text: &str, mask_char: &str) -> String {
-    let total_digits = text.chars().filter(|ch| ch.is_ascii_digit()).count();
+    let total_digits = text.chars().filter(|ch| ch.is_numeric()).count();
     if total_digits <= 4 {
         return text.to_string();
     }
@@ -495,7 +588,7 @@ fn mask_credit_card(text: &str, mask_char: &str) -> String {
     let mut masked_digits_remaining = total_digits - 4;
     let mut output = String::with_capacity(text.len());
     for ch in text.chars() {
-        if ch.is_ascii_digit() {
+        if ch.is_numeric() {
             if masked_digits_remaining > 0 {
                 output.push_str(mask_char);
                 masked_digits_remaining -= 1;

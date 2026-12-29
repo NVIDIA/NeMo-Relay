@@ -518,6 +518,32 @@ pub fn collect_with_state(
     config: &ResourceMetricsConfig,
     sampling_state: &mut SamplingState,
 ) -> CollectedSnapshot {
+    collect_with_discovery(target, config, sampling_state, selected_process_ids, |_| {})
+}
+
+pub(crate) fn collect_tracking_discovery(
+    target: &CollectionTarget,
+    config: &ResourceMetricsConfig,
+    sampling_state: &mut SamplingState,
+) -> (CollectedSnapshot, Option<CollectionIssue>) {
+    let mut issue = None;
+    let snapshot = collect_with_discovery(
+        target,
+        config,
+        sampling_state,
+        selected_process_ids,
+        |cause| issue = Some(cause),
+    );
+    (snapshot, issue)
+}
+
+fn collect_with_discovery(
+    target: &CollectionTarget,
+    config: &ResourceMetricsConfig,
+    sampling_state: &mut SamplingState,
+    discover: impl FnOnce(&CollectionTarget, bool) -> io::Result<Vec<u32>>,
+    discovery_failure: impl FnOnce(CollectionIssue),
+) -> CollectedSnapshot {
     let sample_config = ProcessSampleConfig {
         cpu: config.cpu.enabled,
         memory: config.memory.enabled
@@ -527,7 +553,7 @@ pub fn collect_with_state(
     };
     let needs_process_ids =
         sample_config.any() || (config.gpu.enabled && config.gpu.process_metrics);
-    let process_ids = selected_process_ids(target, needs_process_ids);
+    let process_ids = discover(target, needs_process_ids);
     let (process_ids, process_ids_unavailable) = match process_ids {
         Ok(process_ids) => (process_ids, false),
         Err(error) => {
@@ -537,6 +563,7 @@ pub fn collect_with_state(
                 error_kind = "source_unavailable";
                 "Resource metrics collection failed: {error}"
             );
+            discovery_failure(reason_for_io_error(&error));
             (Vec::new(), true)
         }
     };

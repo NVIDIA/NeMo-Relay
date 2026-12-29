@@ -193,6 +193,7 @@ impl EvaluatedDynamicPluginTrust {
 pub(super) struct DynamicPluginLoadTrust {
     pub(super) manifest: DynamicPluginManifest,
     pub(super) policy: EvaluatedDynamicPluginHostPolicy,
+    pub(super) worker_path: Option<Vec<String>>,
 }
 
 #[derive(Debug)]

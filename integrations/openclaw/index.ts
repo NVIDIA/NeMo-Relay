@@ -7,21 +7,19 @@
  * This file should stay small: it declares the public plugin metadata and hands
  * registration to the runtime-state module, where lifecycle and hook wiring live.
  */
-import { definePluginEntry, type OpenClawPluginApi } from 'openclaw/plugin-sdk/plugin-entry';
+import type { OpenClawPluginEntry } from './src/openclaw-api.js';
 
 import { nemoRelayConfigSchema } from './src/config.js';
 import { registerNemoRelayPlugin } from './src/runtime-state.js';
 
-type NemoRelayPluginEntry = ReturnType<typeof definePluginEntry>;
-
-const nemoRelayPluginEntry: NemoRelayPluginEntry = definePluginEntry({
+const nemoRelayPluginEntry: OpenClawPluginEntry = {
   id: 'nemo-relay',
   name: 'NeMo Relay Observability',
   description: 'ATIF and typed OpenTelemetry telemetry through NeMo Relay',
   configSchema: nemoRelayConfigSchema,
-  register(api: OpenClawPluginApi) {
+  register(api) {
     registerNemoRelayPlugin(api);
   },
-});
+};
 
 export default nemoRelayPluginEntry;

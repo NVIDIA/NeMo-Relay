@@ -482,27 +482,63 @@ fn admit_extension(
     inner: &Inner,
     metadata: usize,
 ) -> Result<(), DiagnosticError> {
-    loop {
-        let error = if !state.extensions.iter().any(Option::is_none)
-            || !state.counters.iter().any(Option::is_none)
-        {
-            Some(DiagnosticError::KeyCapacity)
-        } else if state
-            .metadata_used
-            .checked_add(metadata)
-            .is_none_or(|n| n > inner.limits.max_metadata_bytes)
-        {
-            Some(DiagnosticError::MetadataCapacity)
-        } else {
-            None
-        };
-        let Some(error) = error else {
-            break;
-        };
-        if state.evict_closed_component() {
-            continue;
+    // Under pressure, check what reclaiming all closed rows would free
+    // before discarding any of their retained evidence.
+    let has_space = |state: &State| {
+        state.extensions.iter().any(Option::is_none)
+            && state.counters.iter().any(Option::is_none)
+            && metadata
+                <= inner
+                    .limits
+                    .max_metadata_bytes
+                    .saturating_sub(state.metadata_used)
+    };
+    if has_space(state) {
+        return Ok(());
+    }
+    let closed = |handle| {
+        state
+            .component(handle)
+            .is_some_and(|row| row.closed_at.is_some())
+    };
+    if !state
+        .extensions
+        .iter()
+        .any(|slot| slot.as_ref().is_none_or(|ext| closed(ext.component)))
+        || !state.counters.iter().any(|slot| {
+            slot.as_ref()
+                .is_none_or(|counter| closed(counter.component))
+        })
+    {
+        return Err(note_admission(state, DiagnosticError::KeyCapacity));
+    }
+    let active_metadata: usize = state
+        .components
+        .iter()
+        .flatten()
+        .filter(|row| row.closed_at.is_none())
+        .map(|row| row.key.len() + row.refresh.ownership.bytes())
+        .chain(
+            state
+                .extensions
+                .iter()
+                .flatten()
+                .filter(|ext| !closed(ext.component))
+                .map(ExtensionSlot::metadata_bytes),
+        )
+        .sum();
+    if metadata
+        > inner
+            .limits
+            .max_metadata_bytes
+            .saturating_sub(active_metadata)
+    {
+        return Err(note_admission(state, DiagnosticError::MetadataCapacity));
+    }
+    while !has_space(state) {
+        if !state.evict_closed_component() {
+            return Err(note_admission(state, DiagnosticError::MetadataCapacity));
         }
-        return Err(note_admission(state, error));
     }
     Ok(())
 }

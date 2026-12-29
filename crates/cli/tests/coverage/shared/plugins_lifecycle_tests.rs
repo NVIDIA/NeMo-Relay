@@ -381,7 +381,7 @@ fn remove_and_reinstall_recover_a_persisted_legacy_worker() {
         &server,
     )
     .unwrap();
-    validate(
+    let _ = validate(
         PluginsValidateRequest {
             target: id.into(),
             json: true,
@@ -688,6 +688,7 @@ fn activation_snapshots_reject_a_parent_inside_another_active_plugin_directory()
         DynamicPluginKind::RustDynamic,
         None,
         &crate::plugins::policy::DynamicPluginHostPolicy::default(),
+        &crate::plugins::policy::WorkerPathPolicy::default(),
         &[other_plugin_dir.canonicalize().unwrap()],
     )
     .unwrap_err()
@@ -5477,7 +5478,7 @@ fn validate_marks_registered_plugins_invalid_when_host_policy_blocks_them() {
 
     std::fs::remove_file(temp.path().join("system/plugins.toml")).unwrap();
 
-    validate(
+    let _ = validate(
         PluginsValidateRequest {
             target: "acme.validate-blocked".into(),
             json: false,
@@ -6494,7 +6495,7 @@ fn lifecycle_commands_cover_json_and_human_output_paths() {
     )
     .unwrap();
 
-    validate(
+    let _ = validate(
         PluginsValidateRequest {
             target: manifest_path.display().to_string(),
             json: false,
@@ -6502,7 +6503,7 @@ fn lifecycle_commands_cover_json_and_human_output_paths() {
         &server,
     )
     .unwrap();
-    validate(
+    let _ = validate(
         PluginsValidateRequest {
             target: manifest_path.display().to_string(),
             json: true,
@@ -6510,7 +6511,7 @@ fn lifecycle_commands_cover_json_and_human_output_paths() {
         &server,
     )
     .unwrap();
-    validate(
+    let _ = validate(
         PluginsValidateRequest {
             target: "acme.output".into(),
             json: false,
@@ -6518,7 +6519,7 @@ fn lifecycle_commands_cover_json_and_human_output_paths() {
         &server,
     )
     .unwrap();
-    validate(
+    let _ = validate(
         PluginsValidateRequest {
             target: "acme.output".into(),
             json: true,

@@ -38,6 +38,20 @@ pub const ATOF_VERSION: &str = "0.1";
 /// Reserved metadata key carrying the canonical severity of a mark exported as a log.
 pub const LOG_SEVERITY_METADATA_KEY: &str = "nemo_relay.log.severity";
 
+/// Reserved metadata key Relay sets on the scope end event of a guardrail that
+/// rejected the guarded call or whose callback failed.
+///
+/// The value is [`GUARDRAIL_OUTCOME_REJECTED`] or [`GUARDRAIL_OUTCOME_FAILED`].
+/// Exporters use it to tell a policy rejection from a callback failure without
+/// relying on caller-supplied `error.type` or `exception.type` metadata.
+pub const GUARDRAIL_OUTCOME_METADATA_KEY: &str = "nemo_relay.guardrail.outcome";
+
+/// [`GUARDRAIL_OUTCOME_METADATA_KEY`] value for a guardrail that rejected the call.
+pub const GUARDRAIL_OUTCOME_REJECTED: &str = "rejected";
+
+/// [`GUARDRAIL_OUTCOME_METADATA_KEY`] value for a guardrail whose callback failed.
+pub const GUARDRAIL_OUTCOME_FAILED: &str = "failed";
+
 /// Relay-owned schema name for mark payloads containing metric measurements.
 pub const METRIC_DATA_SCHEMA_NAME: &str = "nemo.relay.metric_measurements";
 

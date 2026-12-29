@@ -69,7 +69,7 @@ class ObjectOrderingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             build = Path(directory, "debug")
             integration = executable(build / "deps/integration-0123456789abcdef")
-            unit = executable(build / "deps/nemo_relay_ffi-0123456789abcdef")
+            unit = executable(build / "build/nemo-relay-ffi/0123456789abcdef/out/nemo_relay_ffi-0123456789abcdef")
             cdylib = executable(build / "deps/libnemo_relay_ffi.dylib")
             cli = executable(build / "nemo-relay")
             executable(build / "deps/unrelated-0123456789abcdef")

@@ -108,6 +108,7 @@ run.
 | `--config PATH` | Select an explicit base configuration and its sibling `plugins.toml`; system configuration still applies. |
 | `--openai-base-url URL` | Override the OpenAI-compatible upstream. |
 | `--anthropic-base-url URL` | Override the Anthropic-compatible upstream. |
+| `--gemini-base-url URL` | Override the Gemini upstream. |
 | `--chatgpt-codex-base-url URL` | Override the ChatGPT Codex backend. This backend receives the caller's ChatGPT credential. |
 | `--session-metadata JSON` | Attach structured metadata to the session. |
 | `--dry-run` | Validate and print the launch plan without setup, gateway startup, or agent execution. |
@@ -122,8 +123,9 @@ precedence, custom commands, and session metadata, refer to
 
 Add `--dry-run` before `--` to validate and inspect the resolved launch plan
 without running setup, starting the gateway, or launching the agent. During
-dry-run validation, Relay logs a warning when the selected executable is
-repeated after `--`:
+dry-run validation, Relay includes a warning in the printed plan when the selected
+executable is repeated after `--`. The warning appears regardless of the
+operational log level:
 
 ```bash
 nemo-relay run --agent claude --dry-run -- claude

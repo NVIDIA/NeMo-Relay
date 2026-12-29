@@ -10,6 +10,13 @@ Prioritize factual accuracy over copy polish. Confirm commands, package names,
 APIs, paths, supported bindings, and public behavior against the current
 repository before reporting style findings.
 
+Apply these guidelines to all documentation changes:
+
+- Always prefer simple sentence structures. Split complex sentences when doing
+  so makes the meaning clearer.
+- Aim for a high-school reading level. Use familiar words and explain necessary
+  technical terms in context.
+
 ## Review Flow
 
 1. Identify the changed documentation, examples, or public strings and any

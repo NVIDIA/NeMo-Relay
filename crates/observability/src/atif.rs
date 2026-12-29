@@ -1001,17 +1001,16 @@ pub(crate) fn extract_reasoning_effort(input: &Json) -> Option<Json> {
     None
 }
 
-/// Extract `reasoning` (reasoning_content) from an LLM response output.
-///
-/// The agent's explicit internal reasoning may appear in the response under the
-/// `"reasoning"` key. Returns `None` if absent or not a string.
-pub(crate) fn extract_reasoning_content(output: &Json) -> Option<String> {
-    if let Some(obj) = output.as_object()
-        && let Some(r) = obj.get("reasoning")
-    {
-        return r.as_str().map(String::from);
+fn reasoning_content(response: Option<&AnnotatedLlmResponse>, output: &Json) -> Option<String> {
+    if let Some(response) = response {
+        let texts = nemo_relay_codecs::provider_reasoning_texts(response, output);
+        return (!texts.is_empty()).then(|| texts.join("\n\n"));
     }
-    None
+    output
+        .get("reasoning")?
+        .as_str()
+        .filter(|text| !text.is_empty())
+        .map(str::to_owned)
 }
 
 /// Extract the latest user-facing message from an LLM request payload.
@@ -3238,7 +3237,8 @@ impl StepConversionState {
         let tool_calls = event_tool_calls(event);
         let tool_call_order = refresh_tool_call_lookup(&mut self.last_tool_call_map, &tool_calls);
         let tool_calls = tool_calls.map(atif_tool_calls_with_object_arguments);
-        let reasoning_content = extract_reasoning_content(output);
+        let normalized_response = event.normalized_llm_response();
+        let reasoning_content = reasoning_content(normalized_response.as_deref(), output);
         let start_ts = lookups.start_ts_map.get(&event.uuid()).cloned();
         let paired_start_model = lookups
             .llm_start_model_names
@@ -3255,16 +3255,13 @@ impl StepConversionState {
         );
 
         let metrics = merge_metrics(
-            {
-                let normalized_response = event.normalized_llm_response();
-                extract_metrics(
-                    event.host.pricing_snapshot().as_ref(),
-                    output,
-                    Some(event.name()),
-                    paired_start_model.or_else(|| event.model_name()),
-                    normalized_response.as_deref(),
-                )
-            },
+            extract_metrics(
+                event.host.pricing_snapshot().as_ref(),
+                output,
+                Some(event.name()),
+                paired_start_model.or_else(|| event.model_name()),
+                normalized_response.as_deref(),
+            ),
             lookups.supplemental_llm_metrics.get(&event.uuid()),
         );
 
@@ -3324,8 +3321,40 @@ impl StepConversionState {
             .map(ToOwned::to_owned)
             .or_else(|| self.tool_scope_call_ids.get(&event.uuid()).cloned())
             .or_else(|| lookups.tool_call_ids.get(&event.uuid()).cloned())
-            .or_else(|| self.current_step_tool_call_id_by_name(event.name()))
+            .or_else(|| self.match_tool_start_by_name(event))
             .or_else(|| self.synthetic_tool_call_id_for_start(event))
+    }
+
+    fn match_tool_start_by_name(&self, event: &EventView<'_>) -> Option<String> {
+        let id = self.current_step_tool_call_id_by_name(event.name())?;
+        // A raw Chat custom call carries literal text. A shared name alone
+        // cannot identify an execution with different input.
+        let calls = self
+            .current_agent
+            .llm_response
+            .as_ref()
+            .and_then(tool_call_array);
+        let custom_input = calls.into_iter().flatten().find_map(|call| {
+            let body = call.get("custom")?;
+            if call.get("type")?.as_str()? != "custom"
+                || body.get("name")?.as_str()? != event.name()
+                || tool_call_id_for_origin(call.as_object()?, ToolCallOrigin::Generic)
+                    .is_some_and(|raw_id| raw_id != id)
+            {
+                return None;
+            }
+            body.get("input")?.as_str()
+        });
+        if let Some(input) = custom_input {
+            let actual = match event.data()? {
+                Json::Object(args) if args.len() == 1 => args.get("input")?,
+                data => data,
+            };
+            if actual != input {
+                return None;
+            }
+        }
+        Some(id)
     }
 
     #[doc(hidden)]

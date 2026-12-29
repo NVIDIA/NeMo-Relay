@@ -206,6 +206,7 @@ fn display_value(setting: &inspection::Setting) -> serde_json::Value {
         setting.setting.as_str(),
         "upstream.openai_base_url"
             | "upstream.anthropic_base_url"
+            | "upstream.gemini_base_url"
             | "upstream.chatgpt_codex_base_url"
     ) && let Some(value) = setting.value.as_str()
     {

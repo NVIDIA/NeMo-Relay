@@ -53,6 +53,7 @@ _FINISH_REASON_MAP = {
     "function_call": "tool_use",
     "tool_use": "tool_use",
     "max_tokens": "length",
+    "model_context_window_exceeded": "length",
     "length": "length",
     "content_filter": "content_filter",
     "refusal": "content_filter",
@@ -68,6 +69,7 @@ _FINISH_REASON_MAP = {
     "IMAGE_SAFETY": "content_filter",
     "IMAGE_PROHIBITED_CONTENT": "content_filter",
     "IMAGE_RECITATION": "content_filter",
+    "MODEL_ARMOR": "content_filter",
 }
 # Values that LangChain providers set on ``normalized_finish_reason``.
 _NORMALIZED_FINISH_REASON_MAP = {

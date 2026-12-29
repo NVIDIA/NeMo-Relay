@@ -27,7 +27,8 @@ from typing import TypeAlias
 ROOT = Path(__file__).resolve().parents[2]
 UNIT_TEST_KINDS = frozenset({"bin", "example", "lib", "proc-macro"})
 INTEGRATION_TEST_KINDS = frozenset({"bench", "test"})
-SKIPPED_DIRECTORIES = frozenset({".fingerprint", "build", "incremental"})
+# Cargo layout v2 puts test binaries in build/<package>/<hash>/out/.
+SKIPPED_DIRECTORIES = frozenset({".fingerprint", "incremental"})
 SKIPPED_SUFFIXES = frozenset({".d", ".rlib", ".rmeta"})
 WINDOWS_OBJECT_SUFFIXES = frozenset({".dll", ".exe"})
 ERE_SPECIAL_CHARACTERS = frozenset("\\.^$*+?{}[]|()")
@@ -338,8 +339,10 @@ def export_lcov(build: TestBuild, workspace: Workspace, shared: Sequence[Path], 
         profile_list = Path(directory, "profraw-list")
         profile_list.write_text("".join(f"{path}\n" for path in profile_files(build.target_directory)))
         merged = Path(directory, "coverage.profdata")
+        # A terminated subprocess can leave a truncated profile. LLVM warns for
+        # each invalid input and still fails if no valid profile remains.
         subprocess.run(
-            [str(profdata), "merge", "-sparse", "-f", str(profile_list), "-o", str(merged)],
+            [str(profdata), "merge", "--failure-mode=all", "-sparse", "-f", str(profile_list), "-o", str(merged)],
             check=True,
         )
         counts: LineCounts = {}

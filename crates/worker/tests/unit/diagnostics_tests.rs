@@ -106,7 +106,7 @@ impl RelayDiagnosticsService for Host {
         }
         if self
             .failures
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |v| v.checked_sub(1))
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |v| v.checked_sub(1))
             .is_ok()
         {
             return Err(Status::unavailable("lost reply"));
@@ -116,7 +116,7 @@ impl RelayDiagnosticsService for Host {
             Some(wire::submit_diagnostic_request::Operation::Record(_))
         ) && self
             .invalid_arguments
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |v| v.checked_sub(1))
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |v| v.checked_sub(1))
             .is_ok()
         {
             return Err(Status::invalid_argument("invalid observation timestamp"));

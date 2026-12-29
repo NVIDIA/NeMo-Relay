@@ -135,6 +135,22 @@ fn test_decode_full_response() {
 }
 
 #[test]
+fn chat_cache_writes_are_part_of_prompt_tokens() {
+    let mut response = full_chat_response();
+    response["usage"]["cache_write_tokens"] = json!(3);
+    for (reads, expected) in [(json!(5), Some(1)), (Json::Null, Some(6)), (json!(7), None)] {
+        response["usage"]["prompt_tokens_details"]["cached_tokens"] = reads;
+        let usage = OpenAIChatCodec
+            .decode_response(&response)
+            .unwrap()
+            .usage
+            .unwrap();
+        assert_eq!(usage.cache_write_total(), Some(3));
+        assert_eq!(usage.uncached_input_tokens, expected);
+    }
+}
+
+#[test]
 fn test_decode_response_cached_tokens() {
     let codec = OpenAIChatCodec;
     let response = json!({
@@ -393,6 +409,31 @@ fn test_decode_response_tool_call_arguments_parsed() {
 }
 
 #[test]
+fn test_decode_response_custom_tool_call_preserves_string_input() {
+    let input = r#"{"query":"weather"}"#;
+    let response = json!({
+        "choices": [{
+            "message": {
+                "role": "assistant",
+                "content": null,
+                "tool_calls": [{
+                    "id": "call_custom",
+                    "type": "custom",
+                    "custom": {"name": "code_exec", "input": input}
+                }]
+            },
+            "finish_reason": "tool_calls"
+        }]
+    });
+    let resp = OpenAIChatCodec.decode_response(&response).unwrap();
+    let calls = resp.tool_calls.unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].id, "call_custom");
+    assert_eq!(calls[0].name, "code_exec");
+    assert_eq!(calls[0].arguments, json!(input));
+}
+
+#[test]
 fn test_decode_response_api_specific_fields() {
     let codec = OpenAIChatCodec;
     let resp = codec.decode_response(&full_chat_response()).unwrap();
@@ -601,11 +642,15 @@ fn test_decode_response_mixed_valid_and_partial_tool_calls() {
                 "tool_calls": [
                     {
                         "id": "call_good",
-                        "type": "function",
+                        "type": 42,
                         "function": {
                             "name": "get_weather",
                             "arguments": "{\"city\":\"NYC\"}"
                         }
+                    },
+                    {
+                        "type": "custom",
+                        "custom": {"name": "invalid", "input": {}}
                     },
                     {
                         "id": "call_partial",
@@ -1171,6 +1216,8 @@ fn assert_chat_message_decode_branches() {
         json!({"role": "assistant", "content": null, "future": 1}),
         json!({"role": "assistant", "content": null, "tool_calls": [{"type": "custom"}]}),
         json!({"role": "future", "content": "x"}),
+        json!({"role": "assistant", "content": null, "refusal": "no"}),
+        json!({"role": "assistant", "content": "x", "annotations": [{"type": "url_citation"}]}),
     ] {
         assert!(matches!(
             decode_chat_message(&native).unwrap(),
@@ -1184,6 +1231,12 @@ fn assert_chat_message_decode_branches() {
         json!({"role": "assistant", "content": null, "tool_calls": null, "name": "bot"}),
         json!({"role": "tool", "content": "ok", "tool_call_id": "call"}),
         json!({"role": "function", "content": null, "name": "legacy"}),
+        json!({
+            "role": "assistant", "content": null, "refusal": null, "annotations": [],
+            "audio": null, "function_call": null,
+            "tool_calls": [{"id": "call", "type": "function",
+                "function": {"name": "lookup", "arguments": "{}"}}]
+        }),
     ] {
         assert!(!matches!(
             decode_chat_message(&portable).unwrap(),
@@ -1947,6 +2000,55 @@ fn openai_chat_streaming_codec_assembles_tool_call_arguments_from_fragments() {
 }
 
 #[test]
+fn openai_chat_streaming_preserves_unindexed_custom_calls() {
+    let codec = OpenAIChatStreamingCodec::new();
+    let mut collector = codec.collector();
+    let finalizer = codec.finalizer();
+    let calls = json!([
+        {"id": "call_a", "type": "function", "function": {"name": "lookup", "arguments": "{}"}},
+        {"id": "call_custom", "type": "custom", "custom": {"name": "code_exec", "input": "print('hello')"}}
+    ]);
+    collector(json!({
+        "choices": [{
+            "index": 0,
+            "delta": {"role": "assistant", "tool_calls": calls},
+            "finish_reason": "tool_calls"
+        }]
+    }))
+    .unwrap();
+    assert_eq!(finalizer()["choices"][0]["message"]["tool_calls"], calls);
+}
+
+#[test]
+fn openai_chat_streaming_assembles_interleaved_custom_and_function_fragments() {
+    let codec = OpenAIChatStreamingCodec::new();
+    let mut collector = codec.collector();
+    let finalizer = codec.finalizer();
+    for calls in [
+        json!([
+            {"index": 0, "id": "c", "type": "custom", "custom": {"name": "run", "input": "  {"}},
+            {"index": 1, "id": "f", "type": "function", "function": {"name": "lookup", "arguments": "{"}},
+            {"index": 2, "id": "d", "custom": {"name": "echo", "input": ""}}
+        ]),
+        json!([
+            {"index": 1, "function": {"arguments": "}"}},
+            {"index": 0, "id": "", "custom": {"name": "", "input": "}\n"}},
+            {"index": 2, "custom": {"input": "hello"}}
+        ]),
+    ] {
+        collector(json!({"choices": [{"index": 0, "delta": {"tool_calls": calls}}]})).unwrap();
+    }
+    assert_eq!(
+        finalizer()["choices"][0]["message"]["tool_calls"],
+        json!([
+            {"id": "c", "type": "custom", "custom": {"name": "run", "input": "  {}\n"}},
+            {"id": "f", "type": "function", "function": {"name": "lookup", "arguments": "{}"}},
+            {"id": "d", "type": "custom", "custom": {"name": "echo", "input": "hello"}}
+        ])
+    );
+}
+
+#[test]
 fn openai_chat_streaming_codec_keeps_parallel_tool_calls_without_index() {
     // Gemini's OpenAI-compatible endpoint streams each tool call whole and omits `index`.
     let codec = OpenAIChatStreamingCodec::new();
@@ -2233,4 +2335,32 @@ fn openai_chat_streaming_codec_keeps_tool_call_id_and_name_across_empty_continua
     assert_eq!(calls[0]["type"], "function");
     assert_eq!(calls[0]["function"]["name"], "get_weather");
     assert_eq!(calls[0]["function"]["arguments"], r#"{"city":"Paris"}"#);
+}
+
+#[test]
+fn test_decode_sdk_echoed_assistant_message_keeps_tool_calls() {
+    // OpenAI SDKs serialize an appended `completion.choices[0].message` with its
+    // empty response fields, so history assistant turns carry these keys.
+    let message = decode_chat_message(&json!({
+        "role": "assistant",
+        "content": null,
+        "refusal": null,
+        "annotations": [],
+        "tool_calls": [{
+            "id": "call_1",
+            "type": "function",
+            "function": {"name": "lookup", "arguments": "{\"q\":\"x\"}"}
+        }]
+    }))
+    .unwrap();
+    let Message::Assistant {
+        tool_calls: Some(calls),
+        ..
+    } = message
+    else {
+        panic!("expected a portable assistant message, got {message:?}");
+    };
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].id, "call_1");
+    assert_eq!(calls[0].function.name, "lookup");
 }

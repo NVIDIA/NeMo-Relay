@@ -1574,7 +1574,7 @@ Apache License
    END OF TERMS AND CONDITIONS
 ```
 
-## bracex (3.2.4)
+## bracex (3.4)
 
 ### Licenses
 License: `MIT`
@@ -6673,7 +6673,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## maturin (1.12.6)
+## maturin (1.17.2)
 
 ### Licenses
 License: `MIT OR Apache-2.0`
@@ -13671,7 +13671,7 @@ Apache License
    limitations under the License.
 ```
 
-## wcmatch (11.2)
+## wcmatch (13.0.2)
 
 ### Licenses
 License: `MIT`

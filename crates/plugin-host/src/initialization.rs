@@ -28,6 +28,15 @@ where
 #[doc(hidden)]
 pub type WorkerSnapshotVerifier = Arc<dyn Fn() -> Result<()> + Send + Sync>;
 
+/// Launch settings for a plugin worker whose snapshot was prepared by the CLI.
+#[doc(hidden)]
+pub struct VerifiedWorkerSnapshot {
+    /// Recheck the snapshot before initial launch and every relaunch.
+    pub verify: WorkerSnapshotVerifier,
+    /// Executable search directories from the CLI's resolved host policy.
+    pub worker_path: Option<Vec<String>>,
+}
+
 /// Activate verified artifacts and retain the CLI snapshot checks for worker relaunches.
 #[doc(hidden)]
 pub async fn initialize_with_worker_snapshot_verifiers<I>(
@@ -40,4 +49,18 @@ where
 {
     crate::initialize_runtime();
     PluginHostActivation::initialize_with_worker_snapshot_verifiers(config, specs, verifiers).await
+}
+
+/// Activate verified artifacts using the CLI's worker snapshot checks and launch settings.
+#[doc(hidden)]
+pub async fn initialize_with_worker_snapshots<I>(
+    config: PluginConfig,
+    specs: I,
+    snapshots: HashMap<String, VerifiedWorkerSnapshot>,
+) -> Result<(PluginHostActivation, ConfigReport)>
+where
+    I: IntoIterator<Item = VerifiedDynamicPluginSpec>,
+{
+    crate::initialize_runtime();
+    PluginHostActivation::initialize_with_worker_snapshots(config, specs, snapshots).await
 }

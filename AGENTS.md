@@ -62,6 +62,10 @@ validated and any relevant checks not run.
 
 ## Repository Conventions
 
+- Keep test cases out of `src/`. Place Rust unit tests in the crate's
+  `tests/unit/` tree, Rust integration tests in the crate's `tests/` tree,
+  and Python SDK tests in `python/tests/`. For unit tests that need private
+  access, see the external module example in `CONTRIBUTING.md`.
 - Keep SPDX headers on source, documentation, scripts, and configuration files.
   `SKILL.md` files instead start with YAML frontmatter containing `name` and
   `description`.

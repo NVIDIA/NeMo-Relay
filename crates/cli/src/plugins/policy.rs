@@ -7,6 +7,7 @@ pub(crate) use {
     nemo_relay_plugin_host::dynamic::DynamicPluginHostPolicy,
     nemo_relay_plugin_host::dynamic::EvaluatedDynamicPluginHostPolicy,
     nemo_relay_plugin_host::dynamic::FileDynamicPluginHostPolicy,
+    nemo_relay_plugin_host::dynamic::WorkerPathPolicy,
     nemo_relay_plugin_host::dynamic::evaluate_dynamic_plugin_host_policy,
 };
 
