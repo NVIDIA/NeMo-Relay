@@ -195,6 +195,12 @@ pub(crate) fn provider_route_allows_relay_auth(path: &str) -> bool {
     ProviderRoute::from_path(path).is_some_and(ProviderRoute::allows_relay_auth)
 }
 
+/// Whether a path is a Gemini `generateContent` or `streamGenerateContent` request, by the gateway's
+/// strict model and action parser.
+pub(crate) fn is_gemini_generate_content_path(path: &str) -> bool {
+    routes::gemini_model_and_action(path).is_some()
+}
+
 pub(crate) fn daemon_allows_environment_provider_auth(headers: &HeaderMap) -> bool {
     !headers.contains_key(crate::agents::pi::alignment::UPSTREAM_BASE_URL_HEADER)
 }

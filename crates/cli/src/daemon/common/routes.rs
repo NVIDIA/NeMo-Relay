@@ -22,6 +22,7 @@ pub(crate) enum HookRoute {
 pub(crate) enum ProviderRoute {
     OpenAi,
     Anthropic,
+    Gemini,
 }
 
 impl PublicRoute {
@@ -70,6 +71,10 @@ impl PublicRoute {
             path if crate::gateway::websocket::live_sideband_path(path) => {
                 Some(Self::Provider(ProviderRoute::OpenAi))
             }
+            // Both Gemini actions, through the gateway's strict model and action parser.
+            path if crate::gateway::is_gemini_generate_content_path(path) => {
+                Some(Self::Provider(ProviderRoute::Gemini))
+            }
             _ => None,
         }
     }
@@ -89,6 +94,7 @@ impl ProviderRoute {
         match self {
             Self::OpenAi => "openai",
             Self::Anthropic => "anthropic",
+            Self::Gemini => "gemini",
         }
     }
 
@@ -96,13 +102,19 @@ impl ProviderRoute {
         let base = match self {
             Self::OpenAi => config.openai_base_url.as_str(),
             Self::Anthropic => config.anthropic_base_url.as_str(),
+            Self::Gemini => config.gemini_base_url.as_str(),
         }
         .trim_end_matches('/');
         let path = match self {
             Self::OpenAi => canonical_openai_path(path_and_query),
-            Self::Anthropic => path_and_query.to_owned(),
+            Self::Anthropic | Self::Gemini => path_and_query.to_owned(),
         };
-        let path = normalize_v1_path(base, &path);
+        // Gemini paths carry their own `/v1beta` version, so they are not normalized to `/v1`.
+        let path = if self == Self::Gemini {
+            path
+        } else {
+            normalize_v1_path(base, &path)
+        };
         format!("{base}{path}")
     }
 }
@@ -130,3 +142,48 @@ fn normalize_v1_path(base: &str, path_and_query: &str) -> String {
 #[cfg(test)]
 #[path = "../../../tests/coverage/daemon/routes_tests.rs"]
 mod tests;
+
+// Chooses credentials for a provider request on every broker and worker path. Gemini forwards only
+// the caller's `x-goog-api-key`: unrelated credential headers are removed, and Relay never adds
+// configured or environment credentials or runs a credential helper or OIDC for it. The remote HTTP
+// credential stripping in `apply_for_destination` still applies.
+pub(crate) async fn apply_provider_credentials(
+    headers: &mut axum::http::HeaderMap,
+    destination: &str,
+    route: ProviderRoute,
+    allow_configured_auth: bool,
+    config: &GatewayConfig,
+) -> Result<(), crate::error::CliError> {
+    let gemini = route == ProviderRoute::Gemini;
+    if gemini {
+        crate::provider_auth::retain_only_gemini_credential(headers);
+    }
+    crate::upstream_auth::apply_for_destination(
+        headers,
+        destination,
+        route == ProviderRoute::Anthropic,
+        allow_configured_auth && !gemini,
+        config,
+    )
+    .await
+}
+
+// Whether a credential helper or OIDC would mint a credential for this route. Never for Gemini.
+pub(crate) fn mints_provider_credential(config: &GatewayConfig, route: ProviderRoute) -> bool {
+    route != ProviderRoute::Gemini
+        && crate::upstream_auth::mints_credential(config, route == ProviderRoute::Anthropic)
+}
+
+// The daemon does not support client-named upstreams for Gemini, so such a request is rejected.
+pub(crate) fn gemini_named_upstream_error(
+    route: ProviderRoute,
+    headers: &axum::http::HeaderMap,
+) -> Option<crate::error::CliError> {
+    (route == ProviderRoute::Gemini
+        && headers.contains_key(crate::agents::pi::alignment::UPSTREAM_BASE_URL_HEADER))
+    .then(|| {
+        crate::error::CliError::InvalidPayload(
+            "client-named upstreams are not supported for Gemini requests".into(),
+        )
+    })
+}

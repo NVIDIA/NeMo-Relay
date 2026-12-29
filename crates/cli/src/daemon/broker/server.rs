@@ -2328,6 +2328,11 @@ async fn forward_to_provider(
     route: ProviderRoute,
     access: ProviderAccess,
 ) -> Response<Body> {
+    if let Some(error) =
+        crate::daemon::common::routes::gemini_named_upstream_error(route, request.headers())
+    {
+        return error.into_response();
+    }
     let invocation_authenticated = access == ProviderAccess::BoundRoute;
     // Daemon-held provider credentials (configured auth headers or the daemon's own API key
     // environment) are only lent to requests attributed to a bound route, or to requests on
@@ -2369,10 +2374,10 @@ async fn forward_to_provider(
     request
         .headers_mut()
         .remove(crate::agents::pi::alignment::UPSTREAM_BASE_URL_HEADER);
-    if let Err(error) = crate::upstream_auth::apply_for_destination(
+    if let Err(error) = crate::daemon::common::routes::apply_provider_credentials(
         request.headers_mut(),
         &destination,
-        matches!(route, ProviderRoute::Anthropic),
+        route,
         allow_environment_provider_auth,
         &state.config,
     )
@@ -2381,10 +2386,7 @@ async fn forward_to_provider(
         return error.into_response();
     }
     let helper_auth = allow_environment_provider_auth
-        && crate::upstream_auth::mints_credential(
-            &state.config,
-            matches!(route, ProviderRoute::Anthropic),
-        );
+        && crate::daemon::common::routes::mints_provider_credential(&state.config, route);
     if crate::gateway::websocket::is_websocket(&request) {
         return crate::gateway::websocket::forward_to_provider(
             client_named,

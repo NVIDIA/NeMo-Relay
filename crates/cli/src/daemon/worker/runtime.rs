@@ -754,6 +754,23 @@ async fn proxy(State(state): State<Arc<WorkerState>>, request: Request<Body>) ->
     } else {
         None
     };
+    if let PublicRoute::Provider(ProviderRoute::Gemini) = route {
+        if request.method() != axum::http::Method::POST {
+            return crate::operational::unmatched_route(
+                "worker",
+                request.method(),
+                request.uri(),
+                StatusCode::METHOD_NOT_ALLOWED,
+            )
+            .into_response();
+        }
+        if let Some(error) = crate::daemon::common::routes::gemini_named_upstream_error(
+            ProviderRoute::Gemini,
+            request.headers(),
+        ) {
+            return error.into_response();
+        }
+    }
     let Some(in_flight) = state.admit() else {
         let mut response = message(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -862,10 +879,10 @@ async fn forward_to_provider(
     ) {
         *request.headers_mut() = aligned;
     }
-    if let Err(error) = crate::upstream_auth::apply_for_destination(
+    if let Err(error) = crate::daemon::common::routes::apply_provider_credentials(
         request.headers_mut(),
         &destination,
-        matches!(route, ProviderRoute::Anthropic),
+        route,
         allow_environment_provider_auth,
         &state.config,
     )
@@ -874,10 +891,7 @@ async fn forward_to_provider(
         return error.into_response();
     }
     let helper_auth = allow_environment_provider_auth
-        && crate::upstream_auth::mints_credential(
-            &state.config,
-            matches!(route, ProviderRoute::Anthropic),
-        );
+        && crate::daemon::common::routes::mints_provider_credential(&state.config, route);
     if crate::gateway::websocket::is_websocket(&request) {
         let shutdown_state = Arc::clone(&state);
         return match crate::gateway::websocket::forward_to_provider(
