@@ -54,6 +54,14 @@ function Assert-Failure {
     Assert-True ($RunStatus -ne 0) "expected failure: $RunOutput"
 }
 
+function Start-HeldRelayProcess([string]$Path, [string]$Command = 'rem') {
+    $startInfo = [System.Diagnostics.ProcessStartInfo]::new($Path)
+    $startInfo.Arguments = "/d /q /k $Command"
+    $startInfo.UseShellExecute = $false
+    $startInfo.RedirectStandardInput = $true
+    return [System.Diagnostics.Process]::Start($startInfo)
+}
+
 try {
     New-Item -ItemType Directory -Force -Path $TestRoot | Out-Null
 
@@ -204,12 +212,8 @@ try {
                 $ManagedDestination = Join-Path $ManagedDir 'nemo-relay.exe'
                 New-Item -ItemType Directory -Path $ManagedDir | Out-Null
                 Copy-Item -LiteralPath $env:ComSpec -Destination $ManagedDestination
-                # Keep a real executable alive with the managed command tokens in argv.
-                $ManagedProcess = Start-Process -FilePath $ManagedDestination -ArgumentList @(
-                    '/d', '/c', "ping -n 31 127.0.0.1 >NUL & rem $role"
-                ) -PassThru
+                $ManagedProcess = Start-HeldRelayProcess $ManagedDestination "rem $role"
                 try {
-                    Start-Sleep -Milliseconds 500
                     if ($imageName -ne 'nemo-relay.exe') {
                         $backupPath = Join-Path $ManagedDir $imageName
                         Move-Item -LiteralPath $ManagedDestination -Destination $backupPath
@@ -243,11 +247,8 @@ try {
         $ActiveDestination = Join-Path $ActiveDir 'nemo-relay.exe'
         New-Item -ItemType Directory -Force -Path $ActiveDir | Out-Null
         Copy-Item -LiteralPath $env:ComSpec -Destination $ActiveDestination
-        $ActiveProcess = Start-Process -FilePath $ActiveDestination -ArgumentList @(
-            '/d', '/c', 'timeout /t 30 /nobreak >NUL'
-        ) -PassThru
+        $ActiveProcess = Start-HeldRelayProcess $ActiveDestination
         try {
-            Start-Sleep -Milliseconds 500
             $ActiveBackup = Join-Path $ActiveDir ('.nemo-relay.backup.' + [guid]::NewGuid().ToString('N'))
             Move-Item -LiteralPath $ActiveDestination -Destination $ActiveBackup
             Copy-Item -LiteralPath $env:ComSpec -Destination $ActiveDestination
