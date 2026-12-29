@@ -167,7 +167,6 @@ jobs:
       }}
     uses: ./.github/workflows/dependency-approval.yml
     permissions:
-      contents: read
       pull-requests: write
       statuses: write
     with:

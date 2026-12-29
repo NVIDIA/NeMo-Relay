@@ -1,128 +1,152 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-import copy
+"""Exercise the approval workflow's Bash and jq with local GitHub API fixtures."""
+
+import json
 import os
+import subprocess
+import tempfile
 import unittest
-from unittest.mock import patch
+from pathlib import Path
 
-from scripts.licensing import dependency_approval as approval
+import yaml
+
+WORKFLOW = Path(__file__).resolve().parents[2] / ".github/workflows/dependency-approval.yml"
+JOB = yaml.safe_load(WORKFLOW.read_text())["jobs"]["update"]
+STEPS = {step["id"]: step["run"] for step in JOB["steps"] if "id" in step}
+LABEL = JOB["env"]["LABEL"]
+
+# Never call the real CLI. Each paginated response is a stream of JSON arrays.
+MOCK = r"""
+gh() {
+  case "$*" in
+    *"/pulls/1") cat current ;;
+    *"/pulls?"*) cat pages; return "${PAGE_ERROR:-0}" ;;
+    *"/commits/"*) cat history ;;
+    *"--input -") cat > "published-$sha" ;;
+    *"state=pending"*) echo pending > "published-$sha" ;;
+    *"/statuses/"*) printf '%s\n' "$@" | jq -Rn '[inputs | select(contains("=")) |
+        capture("^(?<key>[^=]+)=(?<value>.*)$")] | from_entries' ;;
+    *) echo "Unexpected request: $*" >&2; return 1 ;;
+  esac
+}
+"""
 
 
-def pull(number, base):
-    return {"number": number, "base": {"ref": base}, "head": {"sha": "shared"}, "labels": []}
+def pull(number, base, sha="shared"):
+    return {"number": number, "base": {"ref": base}, "head": {"sha": sha}, "labels": [], "state": "open"}
+
+
+def status(pr, state, description=""):
+    return {
+        "context": f"Dependency approval #{pr['number']} ({pr['base']['ref']})",
+        "state": state,
+        "description": description,
+        "creator": {"login": "github-actions[bot]"},
+        "created_at": "2026-12-20T12:00:00Z",
+    }
 
 
 class DependencyApprovalTests(unittest.TestCase):
     def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.main = pull(1, "main")
         self.release = pull(2, "release/1.0")
-        self.prs = [self.main, self.release]
-        self.history = {}
-        self.enterContext(patch.object(approval, "api", self.api))
-        self.enterContext(
-            patch.dict(
-                os.environ, GITHUB_SERVER_URL="https://github.com", GITHUB_REPOSITORY="org/repo", GITHUB_RUN_ID="1"
-            )
+        self.env = dict(
+            os.environ,
+            LABEL=LABEL,
+            REPO="repos/test/repo",
+            PR_NUMBER="1",
+            GITHUB_SHA="shared",
+            GITHUB_EVENT_PATH="event",
+            GITHUB_OUTPUT="outputs",
+            GITHUB_EVENT_NAME="push",
+            HEAD_SHA="shared",
+            COMPARISON_BASE="main",
+            DECISION="false",
+            RUN_URL="https://example.org/run",
         )
 
-    def api(self, path, method="GET", **data):
-        resource, *parts = path.split("/")
-        if resource.startswith("pulls?"):
-            return copy.deepcopy(self.prs)
-        if resource == "commits":
-            return self.history.get(parts[0], [])
-        if resource == "statuses":
-            self.history.setdefault(parts[0], []).insert(
-                0, dict(data, creator={"login": "github-actions[bot]"}, created_at="2026-12-20T12:00:00Z")
-            )
-            return
-        self.assertEqual(resource, "issues")
-        pr = next(pr for pr in self.prs if pr["number"] == int(parts[0]))
-        pr["labels"] = [] if method == "DELETE" else [{"name": name} for name in data["labels"]]
+    def step(self, name, **env):
+        (self.root / "outputs").write_text("")
+        subprocess.run(
+            ["bash", "-eo", "pipefail", "-c", MOCK + STEPS[name]], cwd=self.root, env={**self.env, **env}, check=True
+        )
+        return dict(line.split("=", 1) for line in (self.root / "outputs").read_text().splitlines())
 
-    def trigger(self, pr, kind="push", decision="false", **event):
-        with patch.dict(
-            os.environ,
-            GITHUB_EVENT_NAME=kind,
-            PR_NUMBER=str(pr["number"]),
-            GITHUB_SHA=pr["head"]["sha"],
-            COMPARISON_BASE=pr["base"]["ref"],
-            DECISION=decision,
-        ):
-            approval.update({"pull_request": pr, **event})
+    def resolve(self, *statuses, **event):
+        (self.root / "current").write_text(json.dumps(self.main))
+        (self.root / "event").write_text(json.dumps(event))
+        (self.root / "history").write_text("[]\n" + json.dumps(statuses))
+        return self.step("resolve")
 
-    def check(self, state, sha="shared"):
-        latest = self.history[sha][0]
-        self.assertEqual(latest["context"], "Dependency approval")
-        self.assertEqual(latest["state"], state)
+    def decide(self, **env):
+        result = self.step("decision", **env)
+        if "description" in result:
+            self.step("record", CONTEXT=result["context"], STATE=result["state"], DESCRIPTION=result["description"])
+        return result
 
-    def test_shared_head_requires_both_decisions_and_approval(self):
-        self.trigger(self.main)
-        self.check("pending")
-        self.trigger(self.release, decision="true")
-        self.trigger(self.main)
-        self.check("failure")
-        self.release["labels"].clear()
-        self.trigger(self.release, "pull_request_target", action="unlabeled")
-        self.assertTrue(approval.labeled(self.release))
-        self.trigger(self.release, "issue_comment", comment={"created_at": "2026-12-19T00:00:00Z"})
-        self.check("failure")
-        self.trigger(self.release, "issue_comment", comment={"created_at": "2026-12-21T00:00:00Z"})
-        self.assertFalse(approval.labeled(self.release))
-        self.check("success")
-        self.trigger(self.release, decision="true")
-        self.check("success")
+    def publish(self, *prs, sha="shared"):
+        (self.root / "pages").write_text("\n".join(json.dumps([pr]) for pr in prs))
+        self.step("collect")
+        self.step("publish")
+        return json.loads((self.root / f"published-{sha}").read_text())["state"]
+
+    def test_shared_head_requires_each_target_and_label_clearance(self):
+        self.resolve(status(self.release, "success"))
+        self.assertEqual(self.publish(self.main, self.release), "pending")
+        self.decide()
+        self.assertEqual(self.publish(self.main, self.release), "success")
+        self.release["labels"] = [{"name": LABEL}]
+        self.assertEqual(self.publish(self.main, self.release), "failure")
 
     def test_same_base_and_untrusted_status_cannot_supply_missing_decision(self):
-        self.release["base"]["ref"] = "main"
-        self.history["shared"] = [
-            {"context": approval.context(self.release), "creator": {"login": "outsider"}, "state": "success"}
-        ]
-        self.trigger(self.main)
-        self.check("pending")
-        self.trigger(self.release)
-        self.check("success")
+        sibling = pull(2, "main")
+        untrusted = status(sibling, "success")
+        untrusted["creator"]["login"] = "outsider"
+        self.resolve(status(self.main, "success"), untrusted)
+        self.assertEqual(self.publish(self.main, sibling), "pending")
 
-    def test_close_reopen_and_move_refresh_both_heads(self):
-        self.trigger(self.main)
-        self.trigger(self.release, decision="true")
-        self.prs.remove(self.release)
-        self.trigger(self.release, "pull_request_target", action="closed")
-        self.check("success")
-        self.prs.append(self.release)
-        self.trigger(self.release, "pull_request_target", action="reopened")
-        self.check("failure")
-        self.release["head"]["sha"] = "new"
-        self.trigger(self.release, "pull_request_target", action="synchronize", before="shared")
-        self.check("success")
-        self.check("failure", "new")
-        self.trigger(self.release)
-        self.check("success", "new")
+    def test_manual_removal_stale_comment_and_approved_rerun(self):
+        waiting = status(self.main, "failure", f"{LABEL} on PR #1")
+        self.resolve(waiting, comment={"created_at": "2026-12-19T00:00:00Z"})
+        result = self.decide(GITHUB_EVENT_NAME="pull_request_target")
+        self.assertEqual(result, {"state": "failure", "labeled": "false"})
+        self.assertEqual(self.decide(GITHUB_EVENT_NAME="issue_comment"), {})
+        self.resolve(waiting, comment={"created_at": "2026-12-21T00:00:00Z"})
+        self.assertEqual(self.decide(GITHUB_EVENT_NAME="issue_comment")["state"], "success")
+        self.assertEqual(self.decide(DECISION="true"), {})
+        self.assertEqual(self.publish(self.main), "success")
+
+    def test_move_refreshes_both_heads_and_close_unblocks_sibling(self):
+        self.env["GITHUB_EVENT_NAME"] = "pull_request_target"
+        self.main = pull(1, "main", "new")
+        self.resolve(status(self.release, "success"), action="synchronize", before="shared", pull_request=self.main)
+        self.assertEqual(self.publish(self.main, self.release), "success")
+        self.assertEqual(json.loads((self.root / "published-new").read_text())["state"], "pending")
+        self.main = {**pull(1, "main"), "state": "closed"}
+        self.assertEqual(self.resolve(status(self.release, "success"), pull_request=self.main)["open"], "false")
+        self.assertEqual(self.publish(self.release), "success")
 
     def test_retarget_and_stale_ci(self):
-        self.trigger(self.main)
-        self.trigger(self.release)
-        old = copy.deepcopy(self.release)
-        self.release["base"]["ref"] = "release/1.1"
-        self.trigger(self.release, "pull_request_target", action="edited")
-        self.check("pending")
-        with self.assertRaisesRegex(SystemExit, "target changed"):
-            self.trigger(old)
-        self.check("pending")
-        old["head"]["sha"] = "obsolete"
-        self.trigger(old)
-        self.assertNotIn("obsolete", self.history)
-        self.trigger(self.release)
-        self.check("success")
+        self.resolve()
+        self.assertIn("target changed", self.decide(COMPARISON_BASE="release/1.0")["error"])
+        self.assertEqual(self.publish(self.main), "pending")
+        self.env["GITHUB_SHA"] = "obsolete"
+        self.assertEqual(self.resolve(), {})
 
-    def test_manual_label_and_comment_cannot_override_comparison_error(self):
-        self.trigger(self.main)
-        with self.assertRaisesRegex(SystemExit, "comparison failed"):
-            self.trigger(self.release, decision="error")
-        self.release["labels"] = [{"name": approval.LABEL}]
-        self.trigger(self.release, "pull_request_target", action="labeled")
-        self.trigger(self.release, "issue_comment", comment={"created_at": "2026-12-21T00:00:00Z"})
-        self.check("error")
-        self.trigger(self.release)
-        self.check("success")
+    def test_label_and_comment_cannot_override_failed_comparison(self):
+        self.main["labels"] = [{"name": LABEL}]
+        self.resolve(status(self.main, "success"))
+        self.assertIn("error", self.decide(DECISION="error"))
+        self.assertEqual(self.decide(GITHUB_EVENT_NAME="pull_request_target"), {})
+        self.assertEqual(self.decide(GITHUB_EVENT_NAME="issue_comment"), {})
+        self.assertEqual(self.publish(self.main), "error")
+
+    def test_incomplete_page_keeps_status_pending(self):
+        self.resolve(status(self.main, "success"))
+        (self.root / "pages").write_text(json.dumps([self.main]))
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.step("collect", PAGE_ERROR="1")
+        self.assertEqual((self.root / "published-shared").read_text().strip(), "pending")
