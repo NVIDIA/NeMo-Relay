@@ -29,7 +29,7 @@ def check(root: Path) -> str:
     if manifest["package"]["version"] != {"workspace": True}:
         raise ValueError("native interface package must inherit the workspace release version")
     workspace = tomllib.loads((root / "Cargo.toml").read_text())["workspace"]
-    version = workspace["package"]["version"]
+    version = workspace["package"]["version"].partition("+")[0]
     pin = workspace["dependencies"]["nemo-relay-plugin-abi"]["version"]
     if pin != f"={version}":
         raise ValueError(f"native interface SDK pin must match workspace release ={version}")

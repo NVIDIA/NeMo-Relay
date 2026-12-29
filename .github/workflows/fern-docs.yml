@@ -102,10 +102,10 @@ jobs:
           repo-token: ${{ github.token }}
 
       - name: Set up Buf
-        uses: bufbuild/buf-setup-action@a47c93e0b1648d5651a065437926377d060baa99 # v1.50.0
+        uses: bufbuild/buf-action@37ac33d8960807670a6e9719080e885197b09cc6 # v1.7.0
         with:
           version: ${{ steps.ci-config.outputs.buf_version }}
-          github_token: ${{ github.token }}
+          setup_only: true
 
       - name: Setup Rust
         uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
@@ -115,7 +115,7 @@ jobs:
           rustflags: ""
 
       - name: Cache Rust docs dependencies
-        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
           shared-key: nemo-relay-rust-docs-${{ runner.os }}-${{ runner.arch }}-${{ steps.ci-config.outputs.rust_version }}
           workspaces: source-checkout -> target
@@ -129,7 +129,7 @@ jobs:
           python-version: ${{ steps.ci-config.outputs.default_python_version }}
 
       - name: Install just
-        uses: taiki-e/install-action@c070f87102a1c75b3183910f391c1cb887fe13c8 # v2.77.6
+        uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2.91.11
         with:
           tool: just@${{ steps.ci-config.outputs.just_version }}
 
@@ -310,10 +310,10 @@ jobs:
           repo-token: ${{ github.token }}
 
       - name: Set up Buf
-        uses: bufbuild/buf-setup-action@a47c93e0b1648d5651a065437926377d060baa99 # v1.50.0
+        uses: bufbuild/buf-action@37ac33d8960807670a6e9719080e885197b09cc6 # v1.7.0
         with:
           version: ${{ steps.ci-config.outputs.buf_version }}
-          github_token: ${{ github.token }}
+          setup_only: true
 
       - name: Setup Rust
         uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
@@ -323,7 +323,7 @@ jobs:
           rustflags: ""
 
       - name: Cache Rust docs dependencies
-        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
           shared-key: nemo-relay-rust-docs-${{ runner.os }}-${{ runner.arch }}-${{ steps.ci-config.outputs.rust_version }}
           workspaces: source-checkout -> target
@@ -337,7 +337,7 @@ jobs:
           python-version: ${{ steps.ci-config.outputs.default_python_version }}
 
       - name: Install just
-        uses: taiki-e/install-action@c070f87102a1c75b3183910f391c1cb887fe13c8 # v2.77.6
+        uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2.91.11
         with:
           tool: just@${{ steps.ci-config.outputs.just_version }}
 
@@ -509,10 +509,10 @@ jobs:
 
       - name: Set up Buf
         if: ${{ steps.ci-config.outputs.buf_version != '' }}
-        uses: bufbuild/buf-setup-action@a47c93e0b1648d5651a065437926377d060baa99 # v1.50.0
+        uses: bufbuild/buf-action@37ac33d8960807670a6e9719080e885197b09cc6 # v1.7.0
         with:
           version: ${{ steps.ci-config.outputs.buf_version }}
-          github_token: ${{ github.token }}
+          setup_only: true
 
       - name: Setup Rust
         uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
@@ -522,7 +522,7 @@ jobs:
           rustflags: ""
 
       - name: Cache Rust docs dependencies
-        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
           shared-key: nemo-relay-rust-docs-${{ runner.os }}-${{ runner.arch }}-${{ steps.ci-config.outputs.rust_version }}
           workspaces: source-checkout -> target
@@ -536,7 +536,7 @@ jobs:
           python-version: ${{ steps.ci-config.outputs.default_python_version }}
 
       - name: Install just
-        uses: taiki-e/install-action@c070f87102a1c75b3183910f391c1cb887fe13c8 # v2.77.6
+        uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2.91.11
         with:
           tool: just@${{ steps.ci-config.outputs.just_version }}
 

@@ -181,7 +181,7 @@ impl NativeEntries {
     fn transition(&self, next: impl Fn(Entries) -> Entries) -> Entries {
         let (Ok(bits) | Err(bits)) =
             self.state
-                .fetch_update(Ordering::AcqRel, Ordering::Acquire, |bits| {
+                .try_update(Ordering::AcqRel, Ordering::Acquire, |bits| {
                     Some(next(Entries::decode(bits)).encode())
                 });
         Entries::decode(bits)
@@ -190,7 +190,7 @@ impl NativeEntries {
     fn admit(&self) -> Option<Admission> {
         let previous = self
             .state
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |bits| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |bits| {
                 Entries::decode(bits)
                     .admitted()
                     .map(|(next, _)| next.encode())

@@ -492,6 +492,8 @@ import re
 import sys
 
 version = sys.argv[1]
+# Cargo ignores build metadata in dependency requirements.
+requirement = version.partition("+")[0]
 
 path = Path("Cargo.toml")
 text = path.read_text()
@@ -511,14 +513,11 @@ local_dependencies = (
     "nemo-relay-logging",
     "nemo-relay-runtime",
     "nemo-relay-plugin-host",
-    "nemo-relay",
     "nemo-relay-plugin",
     "nemo-relay-plugin-abi",
     "nemo-relay-adaptive",
     "nemo-relay-pii-redaction",
     "nemo-relay-builtins",
-    "nemo-relay-ffi",
-    "nemo-relay-cli",
 )
 found_dependencies = set()
 
@@ -542,7 +541,7 @@ for line in text.splitlines(keepends=True):
         for dependency in local_dependencies:
             updated, count = re.subn(
                 rf"^({re.escape(dependency)}\s*=\s*\{{[^}}]*\bversion\s*=\s*\")([^\"]+)(\".*)$",
-                lambda match: f'{match[1]}{"=" if match[2].startswith("=") else ""}{version}{match[3]}',
+                lambda match: f'{match[1]}{"=" if match[2].startswith("=") else ""}{requirement}{match[3]}',
                 updated,
             )
             if count == 1:
@@ -1100,7 +1099,13 @@ prepare_test_plugin_fixtures() {
 
 prepare_llvm_cov_workspace() {
     eval "$(cargo llvm-cov show-env --sh)"
-    cargo llvm-cov clean --workspace
+    # ABI fixtures can create target/ before Cargo marks it as a cache.
+    # Cargo refuses workspace cleanup in an unmarked directory.
+    if [[ -d "$CARGO_LLVM_COV_TARGET_DIR" && ! -f "$CARGO_LLVM_COV_TARGET_DIR/CACHEDIR.TAG" ]]; then
+        cargo llvm-cov clean --profraw-only
+    else
+        cargo llvm-cov clean --workspace
+    fi
 }
 
 # usage: export_llvm_cov_lcov OUTPUT [--package NAME]... -- NEXTEST_LIST_COMMAND...

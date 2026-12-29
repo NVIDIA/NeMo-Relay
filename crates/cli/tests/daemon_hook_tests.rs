@@ -3,9 +3,13 @@
 
 //! Managed hook credential failures at the CLI boundary.
 
+mod support;
+
 use std::io::Write;
 use std::net::TcpListener;
-use std::process::{Command, Stdio};
+#[cfg(feature = "__skip-implicit-config")]
+use std::process::Command;
+use std::process::Stdio;
 
 #[test]
 fn missing_hook_credential_honors_flags_events_and_environment() {
@@ -28,7 +32,7 @@ fn missing_hook_credential_honors_flags_events_and_environment() {
                 (None, Some("1"), "Stop", true),
                 (None, None, "Stop", false),
             ] {
-                let mut command = Command::new(env!("CARGO_BIN_EXE_nemo-relay"));
+                let mut command = support::gateway_command();
                 command
                     .args(["daemon", "hook", agent, "--daemon-address", &address])
                     .env("XDG_CONFIG_HOME", temp.path())
@@ -213,7 +217,7 @@ impl Drop for CrossAccountDaemon {
 #[cfg(feature = "__skip-implicit-config")]
 fn account_command(root: &std::path::Path, account: &str) -> Command {
     let home = root.join(account);
-    let mut command = Command::new(env!("CARGO_BIN_EXE_nemo-relay"));
+    let mut command = support::gateway_command();
     command
         .env("HOME", &home)
         .env("XDG_CONFIG_HOME", home.join(".config"))

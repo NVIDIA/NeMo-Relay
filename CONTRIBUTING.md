@@ -36,14 +36,16 @@ Go and the raw FFI surface are currently experimental and remain source-first.
 
 Install these tools before you start:
 
-- **Rust** (stable toolchain) -- install with [rustup](https://rustup.rs/)
+- **Rust 1.100.0** for development and CI. Install [rustup](https://rustup.rs/)
+  to use the version pinned in `rust-toolchain.toml` automatically. The published
+  crates support Rust 1.95 or later.
 - **Protocol Buffers compiler** (`protoc`) 31.1 or later -- needed to build worker validation code
 - **Buf** 1.75.0 or later -- downloads the worker validation schema version recorded in `buf.lock`
 - **Python** >= 3.11 -- use [uv](https://docs.astral.sh/uv/) for environment management
 - **just** -- `cargo install just --locked`
 - **Go** >= 1.21
 - **Node.js** (LTS)
-- **cargo-nextest** 0.9.133 -- `cargo install cargo-nextest --version 0.9.133 --locked`
+- **cargo-nextest** 0.9.154 -- `cargo install cargo-nextest --version 0.9.154 --locked`
 - **cargo-deny** -- `cargo install cargo-deny`
 - **cargo-about** 0.9.1 -- `cargo install cargo-about --version 0.9.1 --locked --features cli`
 
@@ -60,7 +62,7 @@ git clone <repo-url> && cd NeMo-Relay
 
 uv sync
 cargo install just --locked
-cargo install cargo-nextest --version 0.9.133 --locked
+cargo install cargo-nextest --version 0.9.154 --locked
 cargo install cargo-about --version 0.9.1 --locked --features cli
 uv run pre-commit install
 just build-rust

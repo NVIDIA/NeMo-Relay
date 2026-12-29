@@ -9,6 +9,9 @@ edition = "2024"
 publish = false
 description = "Example Rust native dynamic plugin for NeMo Relay"
 
+# These standalone examples do not expose a published crate API.
+[lints]
+
 [lib]
 name = "nemo_relay_rust_native_plugin_example"
 crate-type = ["cdylib", "rlib"]
