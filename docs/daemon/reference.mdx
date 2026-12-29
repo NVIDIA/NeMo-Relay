@@ -568,6 +568,9 @@ HTTP implementations can split or combine DATA frames. Relay keeps body bytes
 in order and makes them available as they arrive. It does not preserve the
 original TCP packets or HTTP frame boundaries.
 
+Managed workers always re-encode Gemini responses, so these details apply to
+Gemini only in pass-through mode; see [Gemini Requests](#gemini-requests).
+
 The shared connection pools reuse HTTP/1.1 connections and support concurrent
 HTTP/2 streams. A slow client slows delivery from the provider. If the client
 disconnects, Relay cancels the corresponding provider request. Relay limits
@@ -595,6 +598,10 @@ or without middleware, so they follow the
 support both streaming formats: Server-Sent Events with `alt=sse`, and a
 streamed JSON array otherwise. In pass-through mode, the daemon forwards them
 directly.
+
+Managed workers re-encode Gemini responses: Relay keeps each event's content and
+the stream format, but not SSE comments, heartbeats, event IDs, retry hints, the
+exact body bytes, or HTTP trailers.
 
 On these routes, Relay forwards only the caller's `x-goog-api-key`. It removes
 other credential headers, cookies, and the Relay client token, including from
@@ -647,7 +654,8 @@ without streaming, it includes the wait for the full response. It does not limit
 how long a stream can run after Relay sends its response headers.
 
 Without request intercepts, execution intercepts, or conditional execution
-guardrails, Relay forwards responses unchanged. Observers read
+guardrails, Relay forwards responses unchanged, except managed Gemini responses,
+which the gateway pipeline always re-encodes. Observers read
 a separate copy with a size limit. If an observer falls behind, its copy can be
 incomplete. It must never delay or change the client's response.
 
