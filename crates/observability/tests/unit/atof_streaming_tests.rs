@@ -1922,15 +1922,15 @@ fn websocket_pong_count_restarts_only_after_a_finished_send() {
         .unwrap();
         let (diagnostics, _recorder) = test_endpoint_diagnostics(AtofEndpointTransport::Websocket);
         let mut socket = Some(connect_websocket(&endpoint).await.unwrap());
-        // Windows takes a write of any size while its send buffer has room, so this one can finish.
-        // The connection has no room left after it, and the next event can't go out.
-        let filler = format!("\"{}\"", "x".repeat(15 * 1024 * 1024));
-        for (events, expected) in [
-            (vec![], Some((true, 5))),
-            (vec!["1".to_string(), "2".to_string()], Some((true, 0))),
-            (vec![filler], None),
-            (vec!["3".to_string()], Some((false, 5))),
-        ] {
+        // How much goes out before the unread events fill the connection depends on the system.
+        let large = format!("\"{}\"", "x".repeat(1024 * 1024));
+        let mut unfinished = false;
+        for step in 0..130 {
+            let events = match step {
+                0 => vec![],
+                1 => vec!["1".to_string(), "2".to_string()],
+                _ => vec![large.clone()],
+            };
             let mut retry = WebSocketRetryState {
                 queued_pongs: 5,
                 ..Default::default()
@@ -1945,11 +1945,16 @@ fn websocket_pong_count_restarts_only_after_a_finished_send() {
                 &diagnostics,
             )
             .await;
-            if let Some(expected) = expected {
-                assert_eq!((result, retry.queued_pongs), expected);
-            }
             assert!(socket.is_some(), "the connection ended");
+            assert!(result || step > 1, "a small event did not go out");
+            let finished_send = step > 0 && result;
+            assert_eq!(retry.queued_pongs, if finished_send { 0 } else { 5 });
+            unfinished = !result;
+            if unfinished {
+                break;
+            }
         }
+        assert!(unfinished, "every event went out");
         server.abort();
     });
 }
