@@ -332,10 +332,15 @@ impl ManagedRuntime {
             strip_worker_headers(request.headers_mut());
             strip_untrusted_dispatch_headers(request.headers_mut());
             // Only the caller's Gemini key reaches the gateway pipeline and the upstream.
-            crate::provider_auth::retain_only_gemini_credential(request.headers_mut());
+            crate::daemon::common::routes::apply_gemini_header_policy(request.headers_mut());
             return crate::gateway::daemon_execute(self.gateway.clone(), request, operational)
                 .await
-                .map(|response| response.map(box_body));
+                .map(|mut response| {
+                    crate::daemon::common::routes::strip_relay_response_headers(
+                        response.headers_mut(),
+                    );
+                    response.map(box_body)
+                });
         }
         let Some(surface) = provider_surface(request.uri().path()) else {
             return dispatch_unmanaged(upstream, request, route, &self.config).await;

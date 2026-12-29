@@ -4591,3 +4591,72 @@ async fn managed_runtime_routes_gemini_through_the_gateway_without_middleware() 
     runtime.close().await.expect("close managed runtime");
     provider.abort();
 }
+
+#[tokio::test]
+async fn managed_gemini_responses_never_carry_relay_control_headers() {
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let app = Router::new().route(
+        "/v1beta/models/{model_action}",
+        post({
+            let calls = Arc::clone(&calls);
+            move || {
+                let calls = Arc::clone(&calls);
+                async move {
+                    let first = calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0;
+                    let (status, body) = if first {
+                        (
+                            StatusCode::INTERNAL_SERVER_ERROR,
+                            r#"{"error":{"code":500,"message":"boom","status":"INTERNAL"}}"#
+                                .to_owned(),
+                        )
+                    } else {
+                        (StatusCode::OK, gemini_worker_chunk("hi", true).to_string())
+                    };
+                    Response::builder()
+                        .status(status)
+                        .header(CONTENT_TYPE, "application/json")
+                        .header("x-nemo-relay-worker-route-failure", "pass-through")
+                        .body(Body::from(body))
+                        .expect("provider response")
+                }
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind provider");
+    let address = listener.local_addr().expect("provider address");
+    let provider = tokio::spawn(async move {
+        axum::serve(listener, app).await.expect("serve provider");
+    });
+    let runtime = ManagedRuntime::initialize(
+        GatewayConfig {
+            gemini_base_url: format!("http://{address}"),
+            ..GatewayConfig::default()
+        },
+        Vec::new(),
+        "machine-owner".into(),
+    )
+    .await
+    .expect("initialize managed runtime");
+    for expected in [StatusCode::INTERNAL_SERVER_ERROR, StatusCode::OK] {
+        let response = runtime
+            .proxy_provider(
+                pooled_client().expect("provider client"),
+                gemini_worker_request("/v1beta/models/gemini-2.5-flash:generateContent"),
+                ProviderRoute::Gemini,
+            )
+            .await
+            .expect("Gemini response");
+        assert_eq!(response.status(), expected);
+        assert!(
+            !response
+                .headers()
+                .contains_key("x-nemo-relay-worker-route-failure")
+        );
+        response.into_body().collect().await.expect("body");
+    }
+    runtime.close().await.expect("close managed runtime");
+    provider.abort();
+}

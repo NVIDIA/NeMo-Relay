@@ -6637,6 +6637,7 @@ async fn gemini_capturing_provider()
                         Some((parts.headers, body));
                     Response::builder()
                         .header(axum::http::header::CONTENT_TYPE, "application/json")
+                        .header("x-nemo-relay-worker-route-failure", "pass-through")
                         .body(Body::from(r#"{"candidates":[]}"#))
                         .expect("provider response")
                 },
@@ -6680,6 +6681,7 @@ async fn pass_through_forwards_gemini_with_only_the_caller_key() {
                 .header("x-goog-api-key", "caller-key")
                 .header(AUTHORIZATION, "Bearer unrelated")
                 .header("x-api-key", "unrelated")
+                .header(axum::http::header::COOKIE, "session=caller")
                 .header(axum::http::header::CONTENT_TYPE, "application/json")
                 .body(Body::from(r#"{"contents":[]}"#))
                 .unwrap(),
@@ -6687,10 +6689,16 @@ async fn pass_through_forwards_gemini_with_only_the_caller_key() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
+    assert!(
+        !response
+            .headers()
+            .contains_key("x-nemo-relay-worker-route-failure")
+    );
     let (headers, body) = take_provider_request(&captured);
     assert_eq!(headers["x-goog-api-key"], "caller-key");
     assert!(!headers.contains_key(AUTHORIZATION));
     assert!(!headers.contains_key("x-api-key"));
+    assert!(!headers.contains_key(axum::http::header::COOKIE));
     assert_eq!(body, bytes::Bytes::from_static(br#"{"contents":[]}"#));
 
     let response = app
@@ -6719,7 +6727,7 @@ async fn pass_through_forwards_gemini_with_only_the_caller_key() {
         )
         .await
         .unwrap();
-    assert_ne!(response.status(), StatusCode::OK);
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     assert!(
         captured.lock().unwrap().is_none(),
         "provider must receive nothing"
@@ -6769,6 +6777,7 @@ async fn bound_gemini_routes_get_no_relay_credentials_and_cannot_name_an_upstrea
                 .header(CLIENT_TOKEN_HEADER, &token)
                 .header("x-goog-api-key", "caller-key")
                 .header(AUTHORIZATION, "Bearer unrelated")
+                .header(axum::http::header::COOKIE, "session=caller")
                 .body(Body::from(r#"{"contents":[]}"#))
                 .unwrap(),
         )
@@ -6779,6 +6788,7 @@ async fn bound_gemini_routes_get_no_relay_credentials_and_cannot_name_an_upstrea
     assert_eq!(headers["x-goog-api-key"], "caller-key");
     assert!(!headers.contains_key(AUTHORIZATION));
     assert!(!headers.contains_key(CLIENT_TOKEN_HEADER));
+    assert!(!headers.contains_key(axum::http::header::COOKIE));
 
     let response = app
         .oneshot(
@@ -6800,5 +6810,91 @@ async fn bound_gemini_routes_get_no_relay_credentials_and_cannot_name_an_upstrea
         captured.lock().unwrap().is_none(),
         "provider must receive nothing"
     );
+    provider_task.abort();
+}
+
+#[tokio::test]
+async fn pass_through_filters_gemini_request_trailers() {
+    use http_body_util::BodyExt;
+    type Captured = Arc<std::sync::Mutex<Option<(bytes::Bytes, Option<HeaderMap>)>>>;
+    let captured: Captured = Arc::new(std::sync::Mutex::new(None));
+    let provider = Router::new().route(
+        "/v1beta/models/{model_action}",
+        post({
+            let captured = Arc::clone(&captured);
+            move |request: Request<Body>| {
+                let captured = Arc::clone(&captured);
+                async move {
+                    let collected = request.into_body().collect().await.expect("provider body");
+                    let trailers = collected.trailers().cloned();
+                    *captured.lock().unwrap() = Some((collected.to_bytes(), trailers));
+                    "{}"
+                }
+            }
+        }),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind provider");
+    let origin = format!(
+        "http://{}",
+        listener.local_addr().expect("provider address")
+    );
+    let provider_task = tokio::spawn(async move {
+        axum::serve(listener, provider)
+            .await
+            .expect("serve provider");
+    });
+    let state = test_daemon_state(
+        true,
+        "unused",
+        GatewayConfig {
+            gemini_base_url: origin,
+            ..GatewayConfig::default()
+        },
+    );
+    let mut trailers = HeaderMap::new();
+    trailers.insert("x-goog-api-key", HeaderValue::from_static("caller-key"));
+    trailers.insert(AUTHORIZATION, HeaderValue::from_static("Bearer unrelated"));
+    trailers.insert(
+        axum::http::header::COOKIE,
+        HeaderValue::from_static("session=caller"),
+    );
+    trailers.insert("x-checksum", HeaderValue::from_static("abc"));
+    let frames = vec![
+        Ok::<_, std::convert::Infallible>(hyper::body::Frame::data(bytes::Bytes::from_static(
+            br#"{"contents":[]}"#,
+        ))),
+        Ok(hyper::body::Frame::trailers(trailers)),
+    ];
+    let body = Body::new(http_body_util::StreamBody::new(futures_util::stream::iter(
+        frames,
+    )));
+    let response = router(Arc::clone(&state))
+        .oneshot(
+            Request::post("/v1beta/models/gemini-2.5-flash:generateContent")
+                .header("x-goog-api-key", "caller-key")
+                .header("te", "trailers")
+                .header(
+                    "trailer",
+                    "x-goog-api-key, authorization, cookie, x-checksum",
+                )
+                .body(body)
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let (body, trailers) = captured
+        .lock()
+        .unwrap()
+        .take()
+        .expect("provider received request");
+    assert_eq!(body, bytes::Bytes::from_static(br#"{"contents":[]}"#));
+    let trailers = trailers.expect("provider received trailers");
+    assert_eq!(trailers["x-goog-api-key"], "caller-key");
+    assert_eq!(trailers["x-checksum"], "abc");
+    assert!(!trailers.contains_key(AUTHORIZATION));
+    assert!(!trailers.contains_key(axum::http::header::COOKIE));
     provider_task.abort();
 }

@@ -644,3 +644,47 @@ fn connection_nominated_headers(headers: &HeaderMap) -> Result<Vec<HeaderName>, 
 #[cfg(test)]
 #[path = "../../../tests/coverage/daemon/transport_tests.rs"]
 mod tests;
+
+/// Applies the Gemini header policy to trailer frames without changing data frames, demand, or the
+/// body's size hint.
+pub(crate) struct GeminiTrailerFilter<B> {
+    inner: B,
+}
+
+impl<B> GeminiTrailerFilter<B> {
+    pub(crate) fn new(inner: B) -> Self {
+        Self { inner }
+    }
+}
+
+impl<B> Body for GeminiTrailerFilter<B>
+where
+    B: Body<Data = Bytes> + Unpin,
+{
+    type Data = Bytes;
+    type Error = B::Error;
+
+    fn poll_frame(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<hyper::body::Frame<Self::Data>, Self::Error>>> {
+        Pin::new(&mut self.inner).poll_frame(cx).map(|frame| {
+            frame.map(|result| {
+                result.map(|mut frame| {
+                    if let Some(trailers) = frame.trailers_mut() {
+                        crate::daemon::common::routes::apply_gemini_header_policy(trailers);
+                    }
+                    frame
+                })
+            })
+        })
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.inner.is_end_stream()
+    }
+
+    fn size_hint(&self) -> hyper::body::SizeHint {
+        self.inner.size_hint()
+    }
+}

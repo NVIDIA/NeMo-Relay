@@ -2309,3 +2309,64 @@ async fn broker_worker_disconnect_expiry_rejects_new_work_but_preserves_admitted
 
 #[path = "hook_pool_isolation_tests.rs"]
 mod hook_pool_isolation_tests;
+
+#[tokio::test]
+async fn broker_applies_the_gemini_policy_before_the_worker_hop() {
+    let captured: Arc<std::sync::Mutex<Vec<axum::http::HeaderMap>>> =
+        Arc::new(std::sync::Mutex::new(Vec::new()));
+    let worker = Router::new().fallback({
+        let captured = Arc::clone(&captured);
+        move |request: axum::extract::Request| {
+            let captured = Arc::clone(&captured);
+            async move {
+                captured.lock().unwrap().push(request.headers().clone());
+                "{}"
+            }
+        }
+    });
+    let (worker_address, worker_task) = spawn_router(TestProtocol::Http1, worker).await;
+    let token = route_token();
+    let (daemon_router, _worker_target, _generation_state) =
+        daemon_router_with_ready_worker(TestProtocol::Http1, &token, worker_address);
+    let (daemon_address, daemon_task) = spawn_router(TestProtocol::Http1, daemon_router).await;
+    let client = client_for(TestProtocol::Http1);
+    let uri = format!("http://{daemon_address}/v1beta/models/gemini-2.5-flash:generateContent");
+
+    let request = Request::post(&uri)
+        .header(CLIENT_TOKEN_HEADER, &token)
+        .header("x-goog-api-key", "caller-key")
+        .header("authorization", "Bearer unrelated")
+        .header("cookie", "session=caller")
+        .body(box_body(Full::new(Bytes::from_static(b"{}"))))
+        .expect("Gemini request");
+    let response = client.request(request).await.expect("daemon answers");
+    assert_eq!(response.status(), StatusCode::OK);
+    response.into_body().collect().await.expect("response body");
+
+    let named = Request::post(&uri)
+        .header(CLIENT_TOKEN_HEADER, &token)
+        .header("x-goog-api-key", "caller-key")
+        .header("authorization", "Bearer named-upstream-key")
+        .header(
+            crate::agents::pi::alignment::UPSTREAM_BASE_URL_HEADER,
+            format!("http://{worker_address}"),
+        )
+        .body(box_body(Full::new(Bytes::from_static(b"{}"))))
+        .expect("named-upstream request");
+    let response = client.request(named).await.expect("daemon answers");
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    response.into_body().collect().await.expect("response body");
+
+    let requests = captured.lock().unwrap().clone();
+    assert_eq!(
+        requests.len(),
+        1,
+        "only the first request reaches the worker"
+    );
+    assert_eq!(requests[0]["x-goog-api-key"], "caller-key");
+    for name in ["authorization", "cookie", CLIENT_TOKEN_HEADER] {
+        assert!(!requests[0].contains_key(name), "{name}");
+    }
+    daemon_task.abort();
+    worker_task.abort();
+}

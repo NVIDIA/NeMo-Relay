@@ -943,7 +943,12 @@ async fn forward_to_provider(
             Err(error) => return message(StatusCode::BAD_GATEWAY, &error.to_string()),
         };
     let response = match state.config.wait_for_response(request).await {
-        Ok(Ok(response)) => response,
+        Ok(Ok(mut response)) => {
+            if route == ProviderRoute::Gemini {
+                crate::daemon::common::routes::strip_relay_response_headers(response.headers_mut());
+            }
+            response
+        }
         Ok(Err(error)) => {
             log_worker_upstream_request_failed(
                 &state,

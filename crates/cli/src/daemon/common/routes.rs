@@ -156,7 +156,7 @@ pub(crate) async fn apply_provider_credentials(
 ) -> Result<(), crate::error::CliError> {
     let gemini = route == ProviderRoute::Gemini;
     if gemini {
-        crate::provider_auth::retain_only_gemini_credential(headers);
+        apply_gemini_header_policy(headers);
     }
     crate::upstream_auth::apply_for_destination(
         headers,
@@ -186,4 +186,26 @@ pub(crate) fn gemini_named_upstream_error(
             "client-named upstreams are not supported for Gemini requests".into(),
         )
     })
+}
+
+// The Gemini header policy: among credentials, only the caller's `x-goog-api-key` is kept. Other
+// provider credentials, cookies, and the Relay client token are removed. The broker applies it
+// before either hop, the worker before recording, and the provider hop again before sending.
+pub(crate) fn apply_gemini_header_policy(headers: &mut axum::http::HeaderMap) {
+    crate::provider_auth::retain_only_gemini_credential(headers);
+    headers.remove(axum::http::header::COOKIE);
+    headers.remove(super::control::CLIENT_TOKEN_HEADER);
+}
+
+// Only Relay sets its own control headers. A provider response must not carry any `x-nemo-relay-*`
+// header, which the broker could otherwise read, for example as a worker route failure.
+pub(crate) fn strip_relay_response_headers(headers: &mut axum::http::HeaderMap) {
+    let names: Vec<_> = headers
+        .keys()
+        .filter(|name| name.as_str().starts_with("x-nemo-relay-"))
+        .cloned()
+        .collect();
+    for name in names {
+        headers.remove(name);
+    }
 }

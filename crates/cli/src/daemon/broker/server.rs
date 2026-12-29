@@ -2118,6 +2118,17 @@ async fn public_proxy_inner(
         )
         .into_response();
     }
+    // Gemini requests are checked and filtered here, before either the pass-through or the worker
+    // hop: a client-named upstream is rejected, and only the caller's Gemini key travels on.
+    if let PublicRoute::Provider(ProviderRoute::Gemini) = route {
+        if let Some(error) = crate::daemon::common::routes::gemini_named_upstream_error(
+            ProviderRoute::Gemini,
+            request.headers(),
+        ) {
+            return error.into_response();
+        }
+        crate::daemon::common::routes::apply_gemini_header_policy(request.headers_mut());
+    }
     let (target, access) = match credential {
         None => {
             log_anonymous_pass_through(route, AnonymousReason::MissingCredential);
@@ -2328,11 +2339,6 @@ async fn forward_to_provider(
     route: ProviderRoute,
     access: ProviderAccess,
 ) -> Response<Body> {
-    if let Some(error) =
-        crate::daemon::common::routes::gemini_named_upstream_error(route, request.headers())
-    {
-        return error.into_response();
-    }
     let invocation_authenticated = access == ProviderAccess::BoundRoute;
     // Daemon-held provider credentials (configured auth headers or the daemon's own API key
     // environment) are only lent to requests attributed to a bound route, or to requests on
@@ -2405,6 +2411,16 @@ async fn forward_to_provider(
             Ok(client) => client,
             Err(error) => return CliError::Launch(error.to_string()).into_response(),
         };
+    // Trailer fields on a pass-through Gemini request follow the same header policy.
+    let request = if route == ProviderRoute::Gemini {
+        request.map(|body| {
+            Body::new(crate::daemon::common::transport::GeminiTrailerFilter::new(
+                body,
+            ))
+        })
+    } else {
+        request
+    };
     let outcome = if client_named {
         match crate::daemon::common::transport::named_upstream_client() {
             Ok(client) => {
@@ -2436,7 +2452,11 @@ async fn forward_to_provider(
     if let Some(failure) = outcome.failure {
         log_upstream_request_failed(route, failure);
     }
-    outcome.response
+    let mut response = outcome.response;
+    if route == ProviderRoute::Gemini {
+        crate::daemon::common::routes::strip_relay_response_headers(response.headers_mut());
+    }
+    response
 }
 
 async fn forward_to_worker(

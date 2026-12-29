@@ -1650,7 +1650,13 @@ async fn worker_accepts_only_post_and_the_caller_key_for_gemini() {
                         .lock()
                         .unwrap()
                         .push((request.method().to_string(), request.headers().clone()));
-                    "{}"
+                    (
+                        [
+                            ("x-nemo-relay-worker-route-failure", "pass-through"),
+                            ("x-nemo-relay-unexpected", "1"),
+                        ],
+                        "{}",
+                    )
                 }
             }
         }),
@@ -1717,6 +1723,12 @@ async fn worker_accepts_only_post_and_the_caller_key_for_gemini() {
         .await
         .unwrap();
     assert_eq!(response.status(), axum::http::StatusCode::OK);
+    assert!(
+        !response
+            .headers()
+            .contains_key("x-nemo-relay-worker-route-failure")
+    );
+    assert!(!response.headers().contains_key("x-nemo-relay-unexpected"));
     let requests = captured.lock().unwrap().clone();
     assert_eq!(requests.len(), 1);
     assert_eq!(requests[0].0, "POST");
