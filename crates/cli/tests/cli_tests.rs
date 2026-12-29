@@ -3,6 +3,8 @@
 
 //! CLI-level gateway coverage tests.
 
+mod support;
+
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -23,9 +25,16 @@ fn gateway_bin() -> &'static str {
     env!("CARGO_BIN_EXE_nemo-relay")
 }
 
+fn clean_gateway_command() -> Command {
+    let mut command = Command::new(gateway_bin());
+    command.env_clear();
+    support::isolate_profile(&mut command);
+    command
+}
+
 // Exclude first-load overhead of the newly linked test binary from hook timing assertions.
 fn warm_gateway_binary() {
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .arg("--version")
         .output()
         .unwrap();
@@ -377,7 +386,7 @@ fn toml_basic_string_escapes_toml_control_characters() {
 
 #[test]
 fn cli_help_exits_successfully() {
-    let output = Command::new(gateway_bin()).arg("--help").output().unwrap();
+    let output = support::gateway_command().arg("--help").output().unwrap();
 
     assert!(output.status.success());
     assert!(String::from_utf8_lossy(&output.stdout).contains("Coding-agent gateway"));
@@ -386,7 +395,7 @@ fn cli_help_exits_successfully() {
 
 #[test]
 fn cli_version_exits_successfully() {
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .arg("--version")
         .output()
         .unwrap();
@@ -400,7 +409,7 @@ fn cli_jsonl_logging_records_successful_command_lifecycle_without_leaking_secret
     let temp = tempfile::tempdir().unwrap();
     let (config_path, log_path) = write_jsonl_logging_config(temp.path());
     let secret = "NEMO_RELAY_SECRET_SENTINEL_7a91";
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
         .env("NEMO_RELAY_TEST_SECRET", secret)
@@ -455,7 +464,7 @@ fn cli_jsonl_logging_records_successful_command_lifecycle_without_leaking_secret
 fn cli_logging_environment_overrides_keep_configured_file_output() {
     let temp = tempfile::tempdir().unwrap();
     let (config_path, log_path) = write_debug_jsonl_logging_config(temp.path());
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
         .env("NEMO_RELAY_LOG", "info")
@@ -517,7 +526,7 @@ format = "jsonl"
     )
     .unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -546,7 +555,7 @@ fn cli_logs_final_failure_before_shutdown_and_preserves_user_error() {
     let secret = "NEMO_RELAY_ARGV_SECRET_SENTINEL_2c48";
     let catalog = temp.path().join(format!("{secret}.json"));
     std::fs::write(&catalog, format!(r#"{{"secret":"{secret}"}}"#)).unwrap();
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .args(["--log-config-path"])
         .arg(&config_path)
         .args(["model-pricing", "validate"])
@@ -575,7 +584,7 @@ fn cli_logs_final_failure_before_shutdown_and_preserves_user_error() {
 
 #[test]
 fn managed_mcp_launch_removes_unresolved_environment_placeholders_before_cli_parsing() {
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .env("NEMO_RELAY_MCP_GENERATION_FILE", "/tmp/managed-generation")
         .env("NEMO_RELAY_MCP_GENERATION", "managed-token")
         .env(
@@ -600,7 +609,7 @@ fn managed_mcp_launch_removes_unresolved_environment_placeholders_before_cli_par
 
 #[test]
 fn ordinary_cli_launch_does_not_hide_invalid_environment_values() {
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .env_remove("NEMO_RELAY_MCP_GENERATION_FILE")
         .env_remove("NEMO_RELAY_MCP_GENERATION")
         .env(
@@ -617,7 +626,7 @@ fn ordinary_cli_launch_does_not_hide_invalid_environment_values() {
 
 #[test]
 fn managed_mcp_launch_rejects_unresolved_generation_placeholders() {
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .env(
             "NEMO_RELAY_MCP_GENERATION_FILE",
             "${NEMO_RELAY_MCP_GENERATION_FILE}",
@@ -634,7 +643,7 @@ fn managed_mcp_launch_rejects_unresolved_generation_placeholders() {
 
 #[test]
 fn cli_mcp_help_describes_lifecycle_bound_native_gateway() {
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .args(["mcp", "--help"])
         .output()
         .unwrap();
@@ -654,7 +663,7 @@ fn cli_gateway_start_and_stop_control_the_same_process() {
         drop(probe);
 
         let mut gateway = ChildGuard::new(
-            Command::new(gateway_bin())
+            support::gateway_command()
                 .args(["--bind", &address.to_string(), "gateway", "start"])
                 .env("HOME", temp.path())
                 .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
@@ -667,7 +676,7 @@ fn cli_gateway_start_and_stop_control_the_same_process() {
         );
         wait_for_port_open(address);
 
-        let mut stop = Command::new(gateway_bin());
+        let mut stop = support::gateway_command();
         stop.args(["--bind", &address.to_string(), "gateway", "stop"])
             .env("HOME", temp.path())
             .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
@@ -704,7 +713,7 @@ fn cli_gateway_stop_succeeds_when_its_output_streams_are_closed() {
         let address = probe.local_addr().unwrap();
         drop(probe);
         let relay = |subcommand: &str| {
-            let mut command = Command::new(gateway_bin());
+            let mut command = support::gateway_command();
             command
                 .args(["--bind", &address.to_string(), "gateway", subcommand])
                 .env("HOME", temp.path())
@@ -757,7 +766,7 @@ fn gateway_stop_commands(
     let default = default.local_addr().unwrap();
     let managed = managed.local_addr().unwrap();
     let relay = move |arguments: &[&str]| {
-        let mut command = Command::new(gateway_bin());
+        let mut command = support::gateway_command();
         command
             .args(arguments)
             .env_remove("NEMO_RELAY_GATEWAY_BIND")
@@ -1059,7 +1068,7 @@ fn cli_gateway_start_honors_explicit_logging_without_config() {
     let address = probe.local_addr().unwrap();
     drop(probe);
 
-    let gateway = Command::new(gateway_bin())
+    let gateway = support::gateway_command()
         .args([
             "--bind",
             &address.to_string(),
@@ -1080,7 +1089,7 @@ fn cli_gateway_start_honors_explicit_logging_without_config() {
         .unwrap();
     wait_for_port_open(address);
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .args(["--bind", &address.to_string(), "gateway", "stop"])
         .env("HOME", temp.path())
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
@@ -1106,7 +1115,7 @@ fn cli_gateway_logs_unmatched_routes_at_debug_level() {
     let address = probe.local_addr().unwrap();
     drop(probe);
 
-    let mut gateway = Command::new(gateway_bin())
+    let mut gateway = support::gateway_command()
         .args([
             "--bind",
             &address.to_string(),
@@ -1181,7 +1190,7 @@ fn cli_gateway_logs_unmatched_routes_at_debug_level() {
         );
     }
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .args(["--bind", &address.to_string(), "gateway", "stop"])
         .env("HOME", temp.path())
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
@@ -1233,7 +1242,7 @@ fn cli_diagnostics_distinguishes_a_missing_gateway_from_a_foreign_http_listener(
     let temp = tempfile::tempdir().unwrap();
     let config_home = temp.path().join("xdg");
     let inspect = |url: &str| {
-        let output = Command::new(gateway_bin())
+        let output = support::gateway_command()
             .args(["diagnostics", "--gateway-url", url])
             .env("HOME", temp.path())
             .env("XDG_CONFIG_HOME", &config_home)
@@ -1284,7 +1293,7 @@ fn cli_gateway_stop_refuses_a_foreign_loopback_listener() {
     let foreign = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = foreign.local_addr().unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .args(["--bind", &address.to_string(), "gateway", "stop"])
         .output()
         .unwrap();
@@ -1297,7 +1306,7 @@ fn cli_gateway_stop_refuses_a_foreign_loopback_listener() {
 #[test]
 fn cli_mcp_starts_gateway_before_initialize_and_exits_cleanly() {
     let temp = tempfile::tempdir().unwrap();
-    let mut child = Command::new(gateway_bin())
+    let mut child = support::gateway_command()
         .args(["--bind", "127.0.0.1:0", "mcp"])
         .env("HOME", temp.path())
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
@@ -1340,7 +1349,7 @@ fn cli_mcp_starts_gateway_before_initialize_and_exits_cleanly() {
 #[test]
 fn cli_mcp_starts_gateway_even_when_stdio_closes_before_request() {
     let temp = tempfile::tempdir().unwrap();
-    let mut child = Command::new(gateway_bin())
+    let mut child = support::gateway_command()
         .args(["--bind", "127.0.0.1:0", "mcp"])
         .env("HOME", temp.path())
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
@@ -1377,7 +1386,7 @@ fn cli_mcp_rejects_an_unauthenticated_transparent_gateway() {
         BOOTSTRAP_PROTOCOL_VERSION,
     );
     let (gateway_url, received) = spawn_single_request_server(200, &body);
-    let mut child = Command::new(gateway_bin())
+    let mut child = support::gateway_command()
         .args(["--bind", "127.0.0.1:1", "mcp"])
         .env("HOME", temp.path())
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
@@ -1445,7 +1454,7 @@ fn start_mcp_client_with_generation_and_logging(
     generation: Option<&std::path::Path>,
     logging_config: Option<&std::path::Path>,
 ) -> (Child, ChildStdin) {
-    let mut command = Command::new(gateway_bin());
+    let mut command = support::gateway_command();
     command.arg("--bind").arg(bind.to_string());
     if let Some(logging_config) = logging_config {
         command.arg("--log-config-path").arg(logging_config);
@@ -1514,7 +1523,7 @@ fn cli_hooks_and_mcp_share_the_same_persistent_identity_for_each_host() {
         let owner = wait_for_owned_sidecar(temp.path(), None);
         assert_eq!(owner["url"], gateway_url);
 
-        let mut hook = Command::new(gateway_bin())
+        let mut hook = support::gateway_command()
             .args(["hook-forward", agent, "--gateway-url", &gateway_url])
             .arg("--generation-file")
             .arg(&generation)
@@ -1703,7 +1712,7 @@ fn run_fake_bootstrap_listener_with_options(
         }
     });
 
-    let mut command = Command::new(gateway_bin());
+    let mut command = support::gateway_command();
     command.args([
         "hook-forward",
         "codex",
@@ -1942,7 +1951,7 @@ fn cli_codex_teardown_bounds_bootstrap_credential_contention() {
         ("Interrupt", "--fail-closed", 2, 0),
     ] {
         lock.set_len(key_len).unwrap();
-        let mut child = Command::new(gateway_bin())
+        let mut child = support::gateway_command()
             .args([
                 "hook-forward",
                 "codex",
@@ -1988,7 +1997,7 @@ fn cli_codex_hook_returns_promptly_with_an_absent_or_stale_startup_lock() {
         ("PreToolUse", "--fail-closed", 2),
     ] {
         let start = Instant::now();
-        let mut child = Command::new(gateway_bin())
+        let mut child = support::gateway_command()
             .args([
                 "hook-forward",
                 "codex",
@@ -2107,7 +2116,7 @@ fn run_codex_hook_with_launch_resolution_error(
     invalid_idle_timeout: bool,
 ) -> Output {
     let generation = write_active_generation(temp);
-    let mut command = Command::new(gateway_bin());
+    let mut command = support::gateway_command();
     command
         .args([
             "hook-forward",
@@ -2160,7 +2169,7 @@ fn cli_hook_forward_explicit_policy_overrides_the_environment() {
         ("--fail-open", Some("1"), true),
         ("--fail-closed", None, false),
     ] {
-        let mut command = Command::new(gateway_bin());
+        let mut command = support::gateway_command();
         command
             .args([
                 "hook-forward",
@@ -2197,7 +2206,7 @@ fn cli_hook_forward_explicit_policy_overrides_the_environment() {
 
 #[test]
 fn cli_hook_forward_rejects_conflicting_failure_policies() {
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .args(["hook-forward", "codex", "--fail-open", "--fail-closed"])
         .output()
         .unwrap();
@@ -2452,7 +2461,7 @@ fn persistent_hook_command(
     agent: &str,
     policy: Option<&str>,
 ) -> Command {
-    let mut command = Command::new(gateway_bin());
+    let mut command = support::gateway_command();
     command
         .args([
             "hook-forward",
@@ -2662,7 +2671,7 @@ fn cli_mcp_logs_static_heartbeat_configuration_failure_reason() {
     let temp = tempfile::tempdir().unwrap();
     let (logging_config, log_path) = write_jsonl_logging_config(temp.path());
     let secret = "NEMO_RELAY_HEARTBEAT_SECRET_SENTINEL";
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .args(["--log-config-path"])
         .arg(&logging_config)
         .args(["--bind", "127.0.0.1:0", "mcp"])
@@ -2693,7 +2702,7 @@ fn cli_mcp_logs_static_heartbeat_configuration_failure_reason() {
 fn cli_mcp_logs_gateway_acquisition_failure_reason() {
     let temp = tempfile::tempdir().unwrap();
     let (logging_config, log_path) = write_jsonl_logging_config(temp.path());
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .args(["--log-config-path"])
         .arg(&logging_config)
         .args(["--bind", "0.0.0.0:0", "mcp"])
@@ -2787,7 +2796,7 @@ fn cli_cached_mcp_and_hook_cannot_adopt_a_replacement_at_the_same_generation_pat
     let probe = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = probe.local_addr().unwrap();
     drop(probe);
-    let mcp = Command::new(gateway_bin())
+    let mcp = support::gateway_command()
         .args(["--bind", &address.to_string(), "mcp"])
         .env("HOME", temp.path())
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
@@ -2823,7 +2832,7 @@ fn cli_unfenced_persistent_hook_cannot_start_the_gateway() {
     let address = probe.local_addr().unwrap();
     drop(probe);
     let gateway_url = format!("http://{address}");
-    let mut hook = Command::new(gateway_bin())
+    let mut hook = support::gateway_command()
         .args([
             "hook-forward",
             "codex",
@@ -2864,7 +2873,7 @@ fn cli_path_only_persistent_hook_requires_its_expected_generation_identity() {
     let probe = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = probe.local_addr().unwrap();
     drop(probe);
-    let mut hook = Command::new(gateway_bin())
+    let mut hook = support::gateway_command()
         .args([
             "hook-forward",
             "codex",
@@ -2904,7 +2913,7 @@ fn cli_path_only_persistent_hook_requires_its_expected_generation_identity() {
 #[test]
 fn cli_agents_json_emits_supported_agent_shapes() {
     let temp = tempfile::tempdir().unwrap();
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
         .args(["agents", "--json"])
@@ -2933,7 +2942,7 @@ fn cli_test_hook_ignores_ambient_user_configuration() {
     std::fs::create_dir_all(config.parent().unwrap()).unwrap();
     std::fs::write(&config, "this is not valid TOML = [").unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .env("HOME", temp.path())
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1")
@@ -2954,7 +2963,7 @@ fn cli_doctor_json_emits_versioned_report() {
     let temp = tempfile::tempdir().unwrap();
     let cwd = temp.path().join("workdir");
     std::fs::create_dir_all(&cwd).unwrap();
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -2984,7 +2993,7 @@ fn cli_doctor_accepts_discovered_stderr_logging_opt_out() {
     )
     .unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", &xdg)
         .env("HOME", temp.path())
@@ -3033,7 +3042,7 @@ fn cli_plugins_enable_checks_local_plugin_trust_and_resolved_config() {
     std::fs::write(&runtime_config, "").unwrap();
     let plugin_config = temp.path().join("plugins.toml");
     let run = |args: &[&str]| {
-        Command::new(gateway_bin())
+        support::gateway_command()
             .current_dir(temp.path())
             .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
             .env("HOME", temp.path())
@@ -3176,7 +3185,7 @@ fn cli_plugins_validate_id_explains_native_incompatibility_with_and_without_conf
             )
             .unwrap();
             for json in [false, true] {
-                let mut command = Command::new(gateway_bin());
+                let mut command = support::gateway_command();
                 command
                     .current_dir(temp.path())
                     .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
@@ -3252,7 +3261,7 @@ fn cli_legacy_plugin_compatibility_is_visible_at_startup_and_fails_validation() 
     write_dynamic_plugin_manifest(&worker, worker_id);
 
     let cli = || {
-        let mut command = Command::new(gateway_bin());
+        let mut command = support::gateway_command();
         command
             .current_dir(temp.path())
             .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
@@ -3391,7 +3400,7 @@ fn cli_plugins_enable_warns_about_native_incompatibility_without_changing_enable
     )
     .unwrap();
     let run = |args: &[&str]| {
-        Command::new(gateway_bin())
+        support::gateway_command()
             .current_dir(temp.path())
             .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
             .env("HOME", temp.path())
@@ -3469,7 +3478,7 @@ fn cli_plugins_validate_json_emits_versioned_success_output() {
     )
     .unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
         .args(["plugins", "validate"])
@@ -3526,7 +3535,7 @@ fn cli_plugins_validate_rejects_malformed_python_entrypoints_by_path_and_id() {
         plugin_dir.to_string_lossy().into_owned(),
         plugin_id.to_owned(),
     ] {
-        let output = Command::new(gateway_bin())
+        let output = support::gateway_command()
             .current_dir(&cwd)
             .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
             .env("HOME", temp.path())
@@ -3556,7 +3565,7 @@ fn cli_plugins_list_json_emits_empty_versioned_success_output() {
     let temp = tempfile::tempdir().unwrap();
     let config_path = temp.path().join("config.toml");
     std::fs::write(&config_path, "").unwrap();
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(temp.path())
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -3581,7 +3590,7 @@ fn cli_plugins_list_json_emits_empty_versioned_success_output() {
 #[test]
 fn cli_plugins_inspect_json_missing_plugin_emits_not_found_error() {
     let temp = tempfile::tempdir().unwrap();
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
         .args(["plugins", "inspect", "missing.plugin", "--json"])
@@ -3607,7 +3616,7 @@ fn cli_plugins_list_all_json_includes_tombstoned_records() {
     write_dynamic_plugin_manifest(&plugin_dir, "acme.tombstoned");
     approve_plugin_fixture(temp.path(), &plugin_dir, "acme.tombstoned");
 
-    let add = Command::new(gateway_bin())
+    let add = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -3621,7 +3630,7 @@ fn cli_plugins_list_all_json_includes_tombstoned_records() {
         String::from_utf8_lossy(&add.stderr)
     );
 
-    let remove = Command::new(gateway_bin())
+    let remove = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -3634,7 +3643,7 @@ fn cli_plugins_list_all_json_includes_tombstoned_records() {
         String::from_utf8_lossy(&remove.stderr)
     );
 
-    let list = Command::new(gateway_bin())
+    let list = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -3677,7 +3686,7 @@ allowed = false
     )
     .unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(temp.path())
         .env("XDG_CONFIG_HOME", &xdg)
         .env("HOME", temp.path())
@@ -3727,7 +3736,7 @@ manifest = "plugin/relay-plugin.toml"
     .unwrap();
 
     for json in [false, true] {
-        let mut command = Command::new(gateway_bin());
+        let mut command = support::gateway_command();
         command
             .current_dir(temp.path())
             .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
@@ -3769,7 +3778,7 @@ fn cli_plugins_validate_applies_secure_defaults_when_policy_omits_them() {
     let plugin_dir = temp.path().join("plugins").join("acme");
     write_dynamic_plugin_manifest(&plugin_dir, "acme.cli-unsigned-default");
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
         .args(["plugins", "validate"])
@@ -3805,7 +3814,7 @@ fn cli_plugin_diagnostics_apply_secure_defaults_for_installed_id_target() {
     write_dynamic_plugin_manifest(&plugin_dir, "acme.cli-unsigned-id");
     approve_plugin_fixture(temp.path(), &plugin_dir, "acme.cli-unsigned-id");
 
-    let add = Command::new(gateway_bin())
+    let add = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -3820,7 +3829,7 @@ fn cli_plugin_diagnostics_apply_secure_defaults_for_installed_id_target() {
     );
 
     clear_fixture_plugin_approval(temp.path());
-    let validate = Command::new(gateway_bin())
+    let validate = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -3850,7 +3859,7 @@ fn cli_plugin_diagnostics_apply_secure_defaults_for_installed_id_target() {
         vec!["plugins", "list", "--user", "--json"],
         vec!["plugins", "inspect", "acme.cli-unsigned-id", "--json"],
     ] {
-        let output = Command::new(gateway_bin())
+        let output = support::gateway_command()
             .current_dir(&cwd)
             .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
             .env("HOME", temp.path())
@@ -3905,7 +3914,7 @@ fn cli_plugins_validate_json_reports_verified_signature_for_path_target() {
     )
     .unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .env("XDG_CONFIG_HOME", &xdg)
         .env("HOME", temp.path())
         .args(["plugins", "validate"])
@@ -3955,7 +3964,7 @@ fn cli_plugins_validate_json_reports_invalid_signature_for_wrong_trusted_key() {
     )
     .unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .env("XDG_CONFIG_HOME", &xdg)
         .env("HOME", temp.path())
         .args(["plugins", "validate"])
@@ -3998,7 +4007,7 @@ fn cli_plugins_list_json_reports_blocked_policy_for_installed_plugin() {
     write_dynamic_plugin_manifest(&plugin_dir, "acme.cli-blocked-list");
     approve_plugin_fixture(temp.path(), &plugin_dir, "acme.cli-blocked-list");
 
-    let add = Command::new(gateway_bin())
+    let add = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -4030,7 +4039,7 @@ fn cli_plugins_list_json_reports_blocked_policy_for_installed_plugin() {
     )
     .unwrap();
 
-    let list = Command::new(gateway_bin())
+    let list = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -4071,7 +4080,7 @@ fn cli_plugins_list_json_reports_invalid_trust_in_validation_state() {
     write_dynamic_plugin_manifest(&plugin_dir, "acme.cli-trust-list");
     approve_plugin_fixture(temp.path(), &plugin_dir, "acme.cli-trust-list");
 
-    let add = Command::new(gateway_bin())
+    let add = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -4100,7 +4109,7 @@ fn cli_plugins_list_json_reports_invalid_trust_in_validation_state() {
     )
     .unwrap();
 
-    let list = Command::new(gateway_bin())
+    let list = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -4134,7 +4143,7 @@ fn cli_plugins_validate_json_reports_blocked_policy_for_installed_id_target() {
     write_dynamic_plugin_manifest(&plugin_dir, "acme.cli-blocked-id");
     approve_plugin_fixture(temp.path(), &plugin_dir, "acme.cli-blocked-id");
 
-    let add = Command::new(gateway_bin())
+    let add = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -4164,7 +4173,7 @@ fn cli_plugins_validate_json_reports_blocked_policy_for_installed_id_target() {
     )
     .unwrap();
 
-    let validate = Command::new(gateway_bin())
+    let validate = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -4203,7 +4212,7 @@ fn cli_plugins_inspect_json_emits_installed_plugin_details() {
     write_dynamic_plugin_manifest(&plugin_dir, "acme.inspect-json");
     approve_plugin_fixture(temp.path(), &plugin_dir, "acme.inspect-json");
 
-    let add = Command::new(gateway_bin())
+    let add = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -4218,7 +4227,7 @@ fn cli_plugins_inspect_json_emits_installed_plugin_details() {
     );
 
     clear_fixture_plugin_approval(temp.path());
-    let inspect = Command::new(gateway_bin())
+    let inspect = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -4258,7 +4267,7 @@ fn cli_plugins_inspect_json_reports_blocked_policy_for_installed_plugin() {
     write_dynamic_plugin_manifest(&plugin_dir, "acme.inspect-blocked");
     approve_plugin_fixture(temp.path(), &plugin_dir, "acme.inspect-blocked");
 
-    let add = Command::new(gateway_bin())
+    let add = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -4288,7 +4297,7 @@ fn cli_plugins_inspect_json_reports_blocked_policy_for_installed_plugin() {
     )
     .unwrap();
 
-    let validate = Command::new(gateway_bin())
+    let validate = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -4301,7 +4310,7 @@ fn cli_plugins_inspect_json_reports_blocked_policy_for_installed_plugin() {
         String::from_utf8_lossy(&validate.stderr)
     );
 
-    let inspect = Command::new(gateway_bin())
+    let inspect = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -4332,7 +4341,7 @@ fn cli_plugins_mutation_commands_emit_terse_confirmation_output() {
     write_dynamic_plugin_manifest(&plugin_dir, "acme.mutate-output");
     approve_plugin_fixture(temp.path(), &plugin_dir, "acme.mutate-output");
 
-    let add = Command::new(gateway_bin())
+    let add = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -4357,7 +4366,7 @@ fn cli_plugins_mutation_commands_emit_terse_confirmation_output() {
         format!("{declaration}\n[plugins.policy.defaults]\nattestation = 'integrity_only'\n"),
     )
     .unwrap();
-    let enable = Command::new(gateway_bin())
+    let enable = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -4375,7 +4384,7 @@ fn cli_plugins_mutation_commands_emit_terse_confirmation_output() {
         "Enabled dynamic plugin acme.mutate-output"
     );
 
-    let disable = Command::new(gateway_bin())
+    let disable = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -4392,7 +4401,7 @@ fn cli_plugins_mutation_commands_emit_terse_confirmation_output() {
         "Disabled dynamic plugin acme.mutate-output"
     );
 
-    let remove = Command::new(gateway_bin())
+    let remove = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -4409,7 +4418,7 @@ fn cli_plugins_mutation_commands_emit_terse_confirmation_output() {
         "Removed dynamic plugin acme.mutate-output"
     );
 
-    let revive = Command::new(gateway_bin())
+    let revive = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -4438,7 +4447,7 @@ fn cli_plugins_validate_and_enable_refuse_tombstoned_plugins() {
     write_dynamic_plugin_manifest(&plugin_dir, "acme.tombstone-enable");
     approve_plugin_fixture(temp.path(), &plugin_dir, "acme.tombstone-enable");
 
-    let add = Command::new(gateway_bin())
+    let add = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -4452,7 +4461,7 @@ fn cli_plugins_validate_and_enable_refuse_tombstoned_plugins() {
         String::from_utf8_lossy(&add.stderr)
     );
 
-    let remove = Command::new(gateway_bin())
+    let remove = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -4466,7 +4475,7 @@ fn cli_plugins_validate_and_enable_refuse_tombstoned_plugins() {
     );
 
     for command in ["validate", "enable"] {
-        let output = Command::new(gateway_bin())
+        let output = support::gateway_command()
             .current_dir(&cwd)
             .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
             .env("HOME", temp.path())
@@ -4484,7 +4493,7 @@ fn cli_plugins_validate_and_enable_refuse_tombstoned_plugins() {
 
 #[test]
 fn cli_completions_prints_script_for_requested_shell() {
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .args(["completions", "zsh"])
         .output()
         .unwrap();
@@ -4500,7 +4509,7 @@ fn cli_completions_exits_quietly_when_output_pipe_is_closed() {
         let (reader, writer) = std::io::pipe().unwrap();
         drop(reader);
 
-        let output = Command::new(gateway_bin())
+        let output = support::gateway_command()
             .args(["--log-level", "error", "completions", shell])
             .stdout(writer)
             .output()
@@ -4519,7 +4528,7 @@ fn cli_completions_exits_quietly_when_output_pipe_is_closed() {
 #[test]
 fn cli_plugins_edit_requires_tty() {
     let temp = tempfile::tempdir().unwrap();
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
         .args(["plugins", "edit", "--user"])
@@ -4540,7 +4549,7 @@ fn cli_model_pricing_validate_accepts_valid_catalog() {
     let catalog = temp.path().join("pricing.json");
     std::fs::write(&catalog, pricing_catalog_json("test-model")).unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .args(["model-pricing", "validate"])
         .arg(&catalog)
         .output()
@@ -4571,7 +4580,7 @@ fn cli_model_pricing_validate_rejects_invalid_catalog() {
     )
     .unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .args(["model-pricing", "validate"])
         .arg(&catalog)
         .output()
@@ -4599,7 +4608,7 @@ fn cli_model_pricing_validate_reports_repeated_cache_write_duration() {
         ]);
         std::fs::write(&catalog, document.to_string()).unwrap();
 
-        let output = Command::new(gateway_bin())
+        let output = support::gateway_command()
             .args(["model-pricing", "validate"])
             .arg(&catalog)
             .output()
@@ -4637,7 +4646,7 @@ fn cli_model_pricing_validate_rejects_unknown_nested_field() {
     )
     .unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .args(["model-pricing", "validate"])
         .arg(&catalog)
         .output()
@@ -4654,7 +4663,7 @@ fn cli_model_pricing_init_creates_user_pricing_component() {
     let temp = tempfile::tempdir().unwrap();
     let xdg = temp.path().join("xdg");
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .env("XDG_CONFIG_HOME", &xdg)
         .env("HOME", temp.path())
         .args(["model-pricing", "init", "--user"])
@@ -4678,7 +4687,7 @@ fn cli_model_pricing_add_source_validates_and_updates_user_plugin_config() {
     std::fs::copy(&catalog, cwd.join("pricing.json")).unwrap();
     let canonical = std::fs::canonicalize(cwd.join("pricing.json")).unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -4727,7 +4736,7 @@ path = {}
     )
     .unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(&project)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -4799,7 +4808,7 @@ tiers = [
     )
     .unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", &xdg)
         .env("HOME", temp.path())
@@ -4829,7 +4838,7 @@ fn cli_model_pricing_resolve_reports_missing_sources_distinctly() {
     let cwd = temp.path().join("workdir");
     std::fs::create_dir_all(&cwd).unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -4847,7 +4856,7 @@ fn cli_model_pricing_resolve_reports_missing_sources_distinctly() {
 
 #[test]
 fn cli_help_lists_easy_path_agent_shortcuts() {
-    let output = Command::new(gateway_bin()).arg("--help").output().unwrap();
+    let output = support::gateway_command().arg("--help").output().unwrap();
     let stdout = String::from_utf8_lossy(&output.stdout);
 
     for agent in ["claude", "codex", "pi"] {
@@ -4884,7 +4893,7 @@ fn cli_pi_shortcut_prepares_a_pi_launch_with_the_extension() {
     .unwrap();
     std::fs::write(extension.join("index.ts"), "export default 1").unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(temp.path())
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -4937,10 +4946,9 @@ fn cli_pi_launch_warns_for_unverified_versions() {
         .unwrap();
         std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
 
-        let mut command = Command::new(gateway_bin());
+        let mut command = clean_gateway_command();
         command
             .current_dir(temp.path())
-            .env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
             .env("HOME", temp.path())
             .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
@@ -4952,10 +4960,6 @@ fn cli_pi_launch_warns_for_unverified_versions() {
             .arg("--plugin-config-path")
             .arg(&plugins)
             .arg("pi");
-        // Keep subprocess profiles in the coverage runner's output directory.
-        if let Some(profile_file) = std::env::var_os("LLVM_PROFILE_FILE") {
-            command.env("LLVM_PROFILE_FILE", profile_file);
-        }
         let output = command.output().unwrap();
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert_eq!(output.status.code(), Some(exit_code), "{version}: {stderr}");
@@ -4974,12 +4978,12 @@ fn cli_pi_launch_warns_for_unverified_versions() {
 
 #[test]
 fn cli_rejects_removed_cursor_entry_points() {
-    let output = Command::new(gateway_bin()).arg("cursor").output().unwrap();
+    let output = support::gateway_command().arg("cursor").output().unwrap();
 
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("unrecognized subcommand 'cursor'"));
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .args(["hook-forward", "cursor"])
         .output()
         .unwrap();
@@ -5000,7 +5004,7 @@ fn cli_rejects_removed_hermes_entry_points() {
         vec!["mcp", "--agent", "hermes"],
         vec!["hook-forward", "hermes"],
     ] {
-        let output = Command::new(gateway_bin())
+        let output = support::gateway_command()
             .args(&arguments)
             .output()
             .unwrap();
@@ -5016,7 +5020,7 @@ fn cli_rejects_removed_hermes_entry_points() {
 
 #[test]
 fn cli_rejects_removed_plugin_shim_entry_point() {
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .args(["plugin-shim", "--help"])
         .output()
         .unwrap();
@@ -5027,7 +5031,7 @@ fn cli_rejects_removed_plugin_shim_entry_point() {
 
 #[test]
 fn cli_help_lists_model_pricing_command_only() {
-    let output = Command::new(gateway_bin()).arg("--help").output().unwrap();
+    let output = support::gateway_command().arg("--help").output().unwrap();
     let stdout = String::from_utf8_lossy(&output.stdout);
 
     assert!(
@@ -5039,11 +5043,11 @@ fn cli_help_lists_model_pricing_command_only() {
         "expected `--help` not to list the old `pricing` subcommand, got:\n{stdout}"
     );
 
-    let old_command = Command::new(gateway_bin()).arg("pricing").output().unwrap();
+    let old_command = support::gateway_command().arg("pricing").output().unwrap();
     assert!(!old_command.status.success());
     assert!(String::from_utf8_lossy(&old_command.stderr).contains("unrecognized subcommand"));
 
-    let model_pricing_help = Command::new(gateway_bin())
+    let model_pricing_help = support::gateway_command()
         .args(["model-pricing", "--help"])
         .output()
         .unwrap();
@@ -5063,7 +5067,7 @@ fn cli_help_lists_model_pricing_command_only() {
 
 #[test]
 fn cli_help_lists_plugin_install_commands() {
-    let output = Command::new(gateway_bin()).arg("--help").output().unwrap();
+    let output = support::gateway_command().arg("--help").output().unwrap();
     let stdout = String::from_utf8_lossy(&output.stdout);
 
     for command in ["install", "uninstall"] {
@@ -5077,7 +5081,7 @@ fn cli_help_lists_plugin_install_commands() {
 #[test]
 fn cli_install_dry_run_plans_local_codex_marketplace() {
     let temp = tempfile::tempdir().unwrap();
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .args([
             "install",
             "codex",
@@ -5181,7 +5185,7 @@ impl ClaudePluginHost {
     }
 
     fn relay(&self, args: &[&str]) -> Output {
-        let mut command = Command::new(gateway_bin());
+        let mut command = support::gateway_command();
         command
             .args(args)
             .arg("--install-dir")
@@ -5432,7 +5436,7 @@ fn cli_claude_uninstall_force_keeps_invalid_settings_and_removes_local_files() {
 
 #[test]
 fn cli_doctor_plugin_help_accepts_plugin_flag() {
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .args(["doctor", "--help"])
         .output()
         .unwrap();
@@ -5445,7 +5449,7 @@ fn cli_doctor_plugin_help_accepts_plugin_flag() {
 #[test]
 fn cli_doctor_plugin_accepts_json_flag() {
     let temp = tempfile::tempdir().unwrap();
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .args(["doctor", "--plugin", "codex", "--json", "--install-dir"])
         .arg(temp.path())
         .output()
@@ -5501,7 +5505,7 @@ fn write_doctor_integration_fixtures(home: &Path, bind: SocketAddr) {
 }
 
 fn run_integration_doctor(home: &Path, args: &[&str]) -> Output {
-    Command::new(gateway_bin())
+    support::gateway_command()
         .current_dir(home)
         .env("HOME", home)
         .env("LOCALAPPDATA", home)
@@ -5608,7 +5612,7 @@ fn cli_doctor_reports_the_installed_integrations_gateway_port_conflict() {
 }
 
 fn run_user_plugins_command(home: &Path, args: &[&str]) {
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(home)
         .env("HOME", home)
         .env("XDG_CONFIG_HOME", home.join("xdg"))
@@ -5724,19 +5728,14 @@ manifest = "plugin/relay-plugin.toml"
     };
     write_worker_path(&configured);
     let command = || {
-        let mut command = Command::new(gateway_bin());
+        let mut command = clean_gateway_command();
         command
-            .env_clear()
             .current_dir(temp.path())
             .arg("--config")
             .arg(&config)
             .env("HOME", temp.path())
             .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
             .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1");
-        // Send profiles to the coverage runner without inheriting unrelated settings.
-        if let Some(profile_file) = std::env::var_os("LLVM_PROFILE_FILE") {
-            command.env("LLVM_PROFILE_FILE", profile_file);
-        }
         command
     };
     let enable = command()
@@ -5787,7 +5786,7 @@ fn cli_gateway_reports_a_required_plugin_startup_failure_beside_its_ready_file()
     enable_untrusted_user_plugin(home, plugin_id);
     let start_gateway = |ready_file: &Path| {
         wait_child_with_output_timeout(
-            Command::new(gateway_bin())
+            support::gateway_command()
                 .current_dir(home)
                 .args(["--bind", "127.0.0.1:0", "--ready-file"])
                 .arg(ready_file)
@@ -5842,7 +5841,7 @@ fn cli_gateway_reports_a_required_plugin_startup_failure_beside_its_ready_file()
 
 fn failed_mcp_launch_reason(home: &Path, bind: SocketAddr, plugin_id: &str) -> String {
     let launcher = wait_child_with_output_timeout(
-        Command::new(gateway_bin())
+        support::gateway_command()
             .current_dir(home)
             .args(["--bind", &bind.to_string(), "mcp"])
             .env("HOME", home)
@@ -6081,7 +6080,7 @@ fn cli_required_plugin_startup_failure_reaches_the_launcher_hooks_and_doctor() {
 }
 
 fn bound_relay_command(home: &Path, bind: SocketAddr) -> Command {
-    let mut relay = Command::new(gateway_bin());
+    let mut relay = support::gateway_command();
     relay
         .current_dir(home)
         .args(["--bind", &bind.to_string()])
@@ -6353,7 +6352,7 @@ fn cli_easy_path_invokes_setup_when_no_config_found() {
     std::fs::create_dir_all(&cwd).unwrap();
 
     for agent in ["claude", "codex", "pi"] {
-        let output = Command::new(gateway_bin())
+        let output = support::gateway_command()
             .current_dir(&cwd)
             .env("XDG_CONFIG_HOME", &xdg)
             .env("HOME", temp.path())
@@ -6388,7 +6387,7 @@ fn cli_bare_invocation_invokes_setup_when_no_config_found() {
     let cwd = temp.path().join("workdir");
     std::fs::create_dir_all(&cwd).unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", &xdg)
         .env("HOME", temp.path())
@@ -6417,7 +6416,7 @@ fn cli_bare_invocation_runs_doctor_when_config_exists() {
     std::fs::create_dir_all(xdg.join("nemo-relay")).unwrap();
     std::fs::write(xdg.join("nemo-relay/config.toml"), "[upstream]\n").unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", &xdg)
         .env("HOME", temp.path())
@@ -6447,7 +6446,7 @@ fn cli_bare_invocation_reports_invalid_config_resolution() {
     std::fs::write(xdg.join("nemo-relay/config.toml"), "[upstream]\n").unwrap();
     std::fs::write(xdg.join("nemo-relay/plugins.toml"), "components = [\n").unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", &xdg)
         .env("HOME", temp.path())
@@ -6473,7 +6472,7 @@ fn cli_doctor_reports_a_missing_explicit_config() {
     std::fs::create_dir_all(&xdg).unwrap();
     std::fs::create_dir_all(&cwd).unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", &xdg)
         .env("HOME", temp.path())
@@ -6501,7 +6500,7 @@ fn cli_doctor_json_reports_a_missing_explicit_config() {
     std::fs::create_dir_all(&xdg).unwrap();
     std::fs::create_dir_all(&cwd).unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", &xdg)
         .env("HOME", temp.path())
@@ -6530,7 +6529,7 @@ fn cli_doctor_reports_a_missing_explicit_logging_config() {
     std::fs::create_dir_all(&xdg).unwrap();
     std::fs::create_dir_all(&cwd).unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", &xdg)
         .env("HOME", temp.path())
@@ -6562,7 +6561,7 @@ fn cli_doctor_json_reports_a_missing_explicit_logging_config() {
     let runtime_config = temp.path().join("config.toml");
     for text in ["", "[upstream]\nmisspeled = 1\n"] {
         std::fs::write(&runtime_config, text).unwrap();
-        let output = Command::new(gateway_bin())
+        let output = support::gateway_command()
             .current_dir(&cwd)
             .env("XDG_CONFIG_HOME", &xdg)
             .env("HOME", temp.path())
@@ -6601,7 +6600,7 @@ fn cli_doctor_reports_invalid_explicit_logging_config_paths() {
             "must identify a .toml file",
         ),
     ] {
-        let output = Command::new(gateway_bin())
+        let output = support::gateway_command()
             .current_dir(&cwd)
             .env("XDG_CONFIG_HOME", &xdg)
             .env("HOME", temp.path())
@@ -6633,7 +6632,7 @@ fn cli_doctor_accepts_a_valid_explicit_logging_config() {
     std::fs::create_dir_all(&cwd).unwrap();
     let (config, _log_path) = write_jsonl_logging_config(temp.path());
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", &xdg)
         .env("HOME", temp.path())
@@ -6662,7 +6661,7 @@ fn cli_doctor_reports_unsupported_ancestor_project_config() {
     )
     .unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(&nested)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -6718,7 +6717,7 @@ anthropic_auth_header = "Basic project-anthropic"
     )
     .unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(&nested)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -6749,7 +6748,7 @@ fn cli_doctor_json_reports_unknown_upstream_auth_when_resolution_fails() {
     )
     .unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .env("OPENAI_API_KEY", "sk-runtime")
         .args(["--config", config.to_str().unwrap(), "doctor", "--json"])
         .output()
@@ -6785,7 +6784,7 @@ fn cli_doctor_explicit_config_warns_about_ignored_malformed_project_config() {
     std::fs::write(&workspace_config, "[upstream\n").unwrap();
     std::fs::write(&config, "[upstream]\n").unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", &xdg)
         .env("HOME", temp.path())
@@ -6828,7 +6827,7 @@ fn cli_doctor_explicit_config_warns_about_ignored_malformed_project_config() {
             .contains("replaced by explicit --config")
     );
 
-    let human_output = Command::new(gateway_bin())
+    let human_output = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", &xdg)
         .env("HOME", temp.path())
@@ -6859,7 +6858,7 @@ fn cli_doctor_reports_invalid_explicit_config_and_layered_plugins() {
     std::fs::write(&project_plugins, "components = [\n").unwrap();
 
     std::fs::write(&config, "[upstream\n").unwrap();
-    let invalid_config = Command::new(gateway_bin())
+    let invalid_config = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", &xdg)
         .env("HOME", temp.path())
@@ -6871,7 +6870,7 @@ fn cli_doctor_reports_invalid_explicit_config_and_layered_plugins() {
 
     std::fs::write(&config, "[upstream]\n").unwrap();
     std::fs::write(config_dir.join("plugins.toml"), "components = [\n").unwrap();
-    let invalid_plugins = Command::new(gateway_bin())
+    let invalid_plugins = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", &xdg)
         .env("HOME", temp.path())
@@ -6888,7 +6887,7 @@ fn cli_doctor_reports_invalid_explicit_config_and_layered_plugins() {
         "version = 1\ncomponents = []\n",
     )
     .unwrap();
-    let ignored_project_plugins = Command::new(gateway_bin())
+    let ignored_project_plugins = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", &xdg)
         .env("HOME", temp.path())
@@ -6901,7 +6900,7 @@ fn cli_doctor_reports_invalid_explicit_config_and_layered_plugins() {
     assert!(stdout.contains("ignored"));
 
     std::fs::write(&project_plugins, "version = 1\ncomponents = []\n").unwrap();
-    let valid_config = Command::new(gateway_bin())
+    let valid_config = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", &xdg)
         .env("HOME", temp.path())
@@ -6947,7 +6946,7 @@ fn cli_plugin_doctor_is_not_preempted_by_a_missing_runtime_config() {
     std::fs::create_dir_all(&xdg).unwrap();
     std::fs::create_dir_all(&cwd).unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", &xdg)
         .env("HOME", temp.path())
@@ -6986,7 +6985,7 @@ command = "codex exec"
     )
     .unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(temp.path())
         .env("XDG_CONFIG_HOME", &xdg)
         .env("HOME", temp.path())
@@ -7020,7 +7019,7 @@ fn invocation_diagnostic_cli_warns_with_default_logging() {
         vec!["run", "--agent", "claude", "--dry-run", "--print"],
     ] {
         let temp = tempfile::tempdir().unwrap();
-        let output = Command::new(gateway_bin())
+        let output = support::gateway_command()
             .current_dir(temp.path())
             .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
             .env("HOME", temp.path())
@@ -7069,7 +7068,7 @@ fn invocation_diagnostic_cli_warns_with_default_logging() {
 #[test]
 fn invocation_diagnostic_cli_keeps_stdout_empty_when_dry_run_cannot_build_plan() {
     let temp = tempfile::tempdir().unwrap();
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(temp.path())
         .env("HOME", temp.path())
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
@@ -7116,7 +7115,7 @@ anthropic_base_url = "http://127.0.0.1:1"
     )
     .unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(temp.path())
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -7182,7 +7181,7 @@ command = "mise --bare exec -- claude"
     )
     .unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(temp.path())
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -7260,7 +7259,7 @@ fn claude_bare_hook_warning_is_visible_in_a_default_non_tty_live_run() {
     )
     .unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(temp.path())
         .env("HOME", &home)
         .env("XDG_CONFIG_HOME", &xdg)
@@ -7313,7 +7312,7 @@ command = "nemo-relay-test-agent-that-does-not-exist"
     )
     .unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(temp.path())
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -7355,7 +7354,7 @@ anthropic_base_url = "http://127.0.0.1:1"
     )
     .unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(temp.path())
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -7391,7 +7390,7 @@ fn invocation_diagnostic_cli_warns_for_agent_shortcut() {
     let cwd = temp.path().join("workdir");
     std::fs::create_dir_all(&cwd).unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(&cwd)
         .env("XDG_CONFIG_HOME", &xdg)
         .env("HOME", temp.path())
@@ -7439,7 +7438,7 @@ fn cli_run_dry_run_rejects_missing_explicit_config() {
     let temp = tempfile::tempdir().unwrap();
     let missing = temp.path().join("missing-config.toml");
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .args([
             "run",
             "--config",
@@ -7513,7 +7512,7 @@ mode = "append"
     )
     .unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(&nested)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -7563,7 +7562,7 @@ anthropic_auth_header = "Basic project-anthropic"
     )
     .unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(&nested)
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
         .env("HOME", temp.path())
@@ -7587,7 +7586,7 @@ fn cli_run_rejects_zero_body_limit_env() {
     let config = temp.path().join("config.toml");
     std::fs::write(&config, "").unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .env("NEMO_RELAY_MAX_HOOK_PAYLOAD_BYTES", "0")
         .args([
             "--config",
@@ -7663,10 +7662,9 @@ timeout_millis = 30000
                 ),
             )
             .unwrap();
-            let mut command = Command::new(gateway_bin());
+            let mut command = clean_gateway_command();
             command
                 .current_dir(temp.path())
-                .env_clear()
                 .env("PATH", std::env::var_os("PATH").unwrap_or_default())
                 .env("HOME", temp.path())
                 .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
@@ -8084,9 +8082,8 @@ os.execl("/bin/sleep", "sleep", "60")
         let plugins = root.join("plugins.toml");
         std::fs::write(&plugins, "version = 1\ncomponents = []\n").unwrap();
         let mut relay = ChildGuard::new(
-            Command::new(gateway_bin())
+            clean_gateway_command()
                 .current_dir(root)
-                .env_clear()
                 .env("PATH", std::env::var_os("PATH").unwrap_or_default())
                 .arg("--config")
                 .arg(&config)
@@ -8164,7 +8161,7 @@ fn assert_non_tty_signal_forwarding(
     signal_name: &str,
 ) {
     let pids = root.join(format!("agent-pids-{signal_name}"));
-    let mut relay = Command::new(gateway_bin())
+    let mut relay = support::gateway_command()
         .current_dir(root)
         .args([
             "--config",
@@ -8236,7 +8233,7 @@ fn cli_hook_forward_posts_payload_headers_and_prints_response() {
     let temp = tempfile::tempdir().unwrap();
     let (server_url, received) =
         spawn_verified_hook_server(temp.path(), 200, r#"{"continue":true}"#);
-    let mut child = Command::new(gateway_bin())
+    let mut child = support::gateway_command()
         .args([
             "hook-forward",
             "codex",
@@ -8286,7 +8283,7 @@ fn cli_hook_forward_preserves_large_utf8_payload_through_verified_tls() {
         "context": "\u{03c0}".repeat(32 * 1024),
     })
     .to_string();
-    let mut child = Command::new(gateway_bin())
+    let mut child = support::gateway_command()
         .args(["hook-forward", "codex", "--fail-closed"])
         .env("NEMO_RELAY_GATEWAY_URL", &server_url)
         .env("HOME", temp.path())
@@ -8338,7 +8335,7 @@ fn cli_hook_forward_debug_records_are_safe_and_do_not_include_hook_details() {
         "prompt":"NEMO_RELAY_PROMPT_SENTINEL"
     }"#;
     let metadata = r#"{"provider":"NEMO_RELAY_PROVIDER_SENTINEL","model":"NEMO_RELAY_MODEL_SENTINEL","headers":"NEMO_RELAY_HEADER_SENTINEL","url":"NEMO_RELAY_URL_SENTINEL","credential":"NEMO_RELAY_CREDENTIAL_SENTINEL"}"#;
-    let mut child = Command::new(gateway_bin())
+    let mut child = support::gateway_command()
         .args(["--log-config-path"])
         .arg(&config_path)
         .args([
@@ -8528,7 +8525,7 @@ fn cli_forward_only_never_reconnects_payload_after_authenticated_connection_clos
         Ok(2)
     });
 
-    let mut child = Command::new(gateway_bin())
+    let mut child = support::gateway_command()
         .args([
             "hook-forward",
             "codex",
@@ -8657,7 +8654,7 @@ fn collect_replacement_requests(
 
 #[test]
 fn cli_transparent_run_suppresses_persistent_hooks_and_rejects_a_foreign_gateway() {
-    let persistent = Command::new(gateway_bin())
+    let persistent = support::gateway_command()
         .args([
             "hook-forward",
             "codex",
@@ -8687,7 +8684,7 @@ fn cli_transparent_run_suppresses_persistent_hooks_and_rejects_a_foreign_gateway
     let temp = tempfile::tempdir().unwrap();
     write_test_tls_identity(&temp.path().join("xdg/nemo-relay/bootstrap"));
     let (server_url, received) = spawn_single_request_server(200, r#"{"continue":true}"#);
-    let owned = Command::new(gateway_bin())
+    let owned = support::gateway_command()
         .args([
             "hook-forward",
             "codex",
@@ -8730,7 +8727,7 @@ fn cli_hook_forward_bypasses_ambient_proxies_for_loopback_delivery() {
     let temp = tempfile::tempdir().unwrap();
     let (server_url, received) =
         spawn_verified_hook_server(temp.path(), 200, r#"{"continue":true}"#);
-    let mut child = Command::new(gateway_bin())
+    let mut child = support::gateway_command()
         .args(["hook-forward", "codex", "--fail-closed"])
         .env("NEMO_RELAY_GATEWAY_URL", &server_url)
         .env("HOME", temp.path())
@@ -8760,7 +8757,7 @@ fn cli_hook_forward_bypasses_ambient_proxies_for_loopback_delivery() {
 fn cli_hook_forward_reports_http_failure_when_fail_closed() {
     let temp = tempfile::tempdir().unwrap();
     let (server_url, received) = spawn_verified_hook_server(temp.path(), 503, "unavailable");
-    let mut child = Command::new(gateway_bin())
+    let mut child = support::gateway_command()
         .args(["hook-forward", "codex", "--fail-closed"])
         .env("NEMO_RELAY_GATEWAY_URL", &server_url)
         .env("HOME", temp.path())
@@ -8787,7 +8784,7 @@ fn cli_hook_forward_exits_two_for_guardrail_rejection() {
         403,
         r#"{"error":{"message":"guardrail rejected: blocked by policy","type":"nemo_relay_guardrail_rejected","reason":"blocked by policy"}}"#,
     );
-    let mut child = Command::new(gateway_bin())
+    let mut child = support::gateway_command()
         .args(["hook-forward", "codex"])
         .env("NEMO_RELAY_GATEWAY_URL", &server_url)
         .env("HOME", temp.path())
@@ -8813,7 +8810,7 @@ fn cli_hook_delivery_transport_failures_respect_policy_in_gateway_and_daemon_mod
     for daemon in [false, true] {
         for agent in ["codex", "claude"] {
             for fail_closed in [false, true] {
-                let mut command = Command::new(gateway_bin());
+                let mut command = support::gateway_command();
                 if daemon {
                     command.args([
                         "daemon",
@@ -8861,7 +8858,7 @@ fn cli_hook_forward_bounds_responses_under_both_failure_policies() {
     for fail_closed in [false, true] {
         let (server_url, received) =
             spawn_verified_hook_server(temp.path(), 200, "x".repeat(MAX_HOOK_RESPONSE_BYTES + 1));
-        let mut command = Command::new(gateway_bin());
+        let mut command = support::gateway_command();
         command
             .args(["hook-forward", "codex"])
             .env("NEMO_RELAY_GATEWAY_URL", &server_url)
@@ -9038,7 +9035,7 @@ fn pricing_catalog_json(model_id: &str) -> String {
 fn install_pi_extension(temp: &std::path::Path) -> std::path::PathBuf {
     let pi_home = temp.join("pi-home");
     std::fs::create_dir_all(&pi_home).unwrap();
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(temp)
         .env("PI_CODING_AGENT_DIR", &pi_home)
         .env("HOME", temp)
@@ -9072,7 +9069,7 @@ fn cli_doctor_survives_a_managed_pi_install() {
         vec!["doctor", "--offline"],
         vec!["doctor", "claude", "--json", "--offline"],
     ] {
-        let output = Command::new(gateway_bin())
+        let output = support::gateway_command()
             .current_dir(temp.path())
             .env("PI_CODING_AGENT_DIR", &pi_home)
             .env("HOME", temp.path())
@@ -9104,7 +9101,7 @@ fn cli_doctor_survives_a_managed_pi_install() {
 fn cli_plugin_doctor_refuses_pi_instead_of_aborting() {
     let temp = tempfile::tempdir().unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(temp.path())
         .env("PI_CODING_AGENT_DIR", temp.path().join("pi-home"))
         .env("HOME", temp.path())
@@ -9144,7 +9141,7 @@ fn cli_install_pi_refuses_to_add_a_copy_beside_a_project_scoped_one() {
     .unwrap();
     std::fs::write(project_copy.join("index.ts"), "export default 1").unwrap();
 
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(&project)
         .env("PI_CODING_AGENT_DIR", &pi_home)
         .env("HOME", temp.path())
@@ -9176,7 +9173,7 @@ fn daemon_mcp_test_command() -> Command {
         command
     }
     #[cfg(not(unix))]
-    Command::new(gateway_bin())
+    support::gateway_command()
 }
 
 /// Exercises the deployed daemon topology through the real CLI processes. The MCP must complete
@@ -9193,7 +9190,7 @@ fn cli_daemon_mcp_launches_worker_and_forwards_pi_hook() {
     let config_home = temp.path().join("xdg");
 
     let daemon = ChildGuard::new(
-        Command::new(gateway_bin())
+        support::gateway_command()
             .current_dir(temp.path())
             .env("HOME", temp.path())
             .env("XDG_CONFIG_HOME", &config_home)
@@ -9357,7 +9354,7 @@ fn cli_daemon_mcp_launches_worker_and_forwards_pi_hook() {
     drop(daemon);
     wait_for_port_closed(address);
     let daemon = ChildGuard::new(
-        Command::new(gateway_bin())
+        support::gateway_command()
             .current_dir(temp.path())
             .env("HOME", temp.path())
             .env("XDG_CONFIG_HOME", &config_home)
@@ -9421,7 +9418,7 @@ fn cli_pass_through_daemon_serves_managed_hooks_and_pi_provider_routing() {
     let token = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode([0x3d_u8; 32]);
     let daemon_origin = format!("http://{address}");
     let daemon = ChildGuard::new(
-        Command::new(gateway_bin())
+        support::gateway_command()
             .current_dir(temp.path())
             .env("HOME", temp.path())
             .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
@@ -9485,7 +9482,7 @@ fn cli_pass_through_daemon_serves_managed_hooks_and_pi_provider_routing() {
         ("claude", r#"{"continue":true}"#),
         ("pi", "{}"),
     ] {
-        let mut hook = Command::new(gateway_bin())
+        let mut hook = support::gateway_command()
             .current_dir(temp.path())
             .env("HOME", temp.path())
             .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
@@ -9514,7 +9511,7 @@ fn cli_pass_through_daemon_serves_managed_hooks_and_pi_provider_routing() {
         assert_eq!(String::from_utf8(output.stdout).unwrap().trim(), expected);
     }
 
-    let unattached_worker = Command::new(gateway_bin())
+    let unattached_worker = support::gateway_command()
         .current_dir(temp.path())
         .env("HOME", temp.path())
         .env("XDG_CONFIG_HOME", temp.path().join("xdg"))
@@ -9573,7 +9570,7 @@ fn cli_daemon_mcp_initializes_while_activation_fails_and_honors_strict_routing()
         let occupied = TcpListener::bind("127.0.0.1:0").unwrap();
         let config_home = temp.path().join("xdg");
         let token = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode([0x71_u8; 32]);
-        let mut command = Command::new(gateway_bin());
+        let mut command = support::gateway_command();
         command
             .current_dir(temp.path())
             .env("XDG_CONFIG_HOME", &config_home)
@@ -9643,7 +9640,7 @@ fn cli_daemon_mcp_initializes_while_activation_fails_and_honors_strict_routing()
         );
         for agent in ["codex", "claude", "pi"] {
             for policy in [None, Some("--fail-open"), Some("--fail-closed")] {
-                let mut command = Command::new(gateway_bin());
+                let mut command = support::gateway_command();
                 command
                     .env("XDG_CONFIG_HOME", &config_home)
                     .env("NEMO_RELAY_CLIENT_TOKEN", &token)
@@ -9701,7 +9698,7 @@ fn daemon_token_ensure_creates_once_and_never_prints_the_token() {
     let xdg = temp.path().join("xdg");
     let token_path = xdg.join("nemo-relay").join(".client-token");
     let ensure = |json: bool| {
-        let mut command = Command::new(gateway_bin());
+        let mut command = support::gateway_command();
         command
             .env("XDG_CONFIG_HOME", &xdg)
             .env("HOME", temp.path())
@@ -9759,7 +9756,7 @@ fn cli_pi_extension_forwarding_authenticates_standalone_hooks_and_preserves_verd
     let probe = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = probe.local_addr().unwrap();
     drop(probe);
-    let mut server = Command::new(gateway_bin());
+    let mut server = support::gateway_command();
     server
         .args(["--bind", &address.to_string()])
         .current_dir(temp.path())
@@ -9772,7 +9769,7 @@ fn cli_pi_extension_forwarding_authenticates_standalone_hooks_and_preserves_verd
     assert_eq!(relay_health(address)["status"], "ok");
     let gateway_url = format!("http://{address}");
     let command = |client: &str, url: &str| {
-        let mut command = Command::new(gateway_bin());
+        let mut command = support::gateway_command();
         command
             .args([
                 "hook-forward",
@@ -9895,7 +9892,7 @@ fn cli_authentication_logout_reports_scope_selection_and_override_warnings() {
             "[upstream.openai_oidc]\nissuer = 'https://issuer.example'\nclient_id = 'scope-feedback-client'\nscope = 'openid offline_access'\n",
         )
         .unwrap();
-        let mut command = Command::new(gateway_bin());
+        let mut command = support::gateway_command();
         command
             .current_dir(directory.path())
             .env("HOME", directory.path())
@@ -9973,7 +9970,7 @@ fn cli_oidc_url_overrides_explain_ignored_sign_in() {
             }
             std::fs::write(&config, text).unwrap();
             let command = || {
-                let mut command = Command::new(gateway_bin());
+                let mut command = support::gateway_command();
                 command
                     .current_dir(temp.path())
                     .env("HOME", temp.path())
@@ -10049,7 +10046,7 @@ fn configured_api_key_helpers_warn_about_ignored_environment_without_executing()
         &config,
         "[upstream.openai_api_key_helper]\ncommand = 'helper-that-does-not-exist'\n\n[upstream.anthropic_api_key_helper]\ncommand = 'helper-that-does-not-exist'\n",
     ).unwrap();
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(temp.path())
         .env("HOME", temp.path())
         .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1")
@@ -10123,7 +10120,7 @@ fn overridden_api_key_helpers_do_not_warn_about_environment_authentication() {
         &config,
         "[upstream.openai_api_key_helper]\ncommand = 'helper-that-does-not-exist'\n\n[upstream.anthropic_api_key_helper]\ncommand = 'helper-that-does-not-exist'\n",
     ).unwrap();
-    let output = Command::new(gateway_bin())
+    let output = support::gateway_command()
         .current_dir(temp.path())
         .env("HOME", temp.path())
         .env("NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFIG", "1")
@@ -10177,7 +10174,7 @@ fn cli_legacy_hook_default_blocks_permission_delivery_failure() {
     let temp = tempfile::tempdir().unwrap();
     write_test_tls_identity(&temp.path().join("xdg/nemo-relay/bootstrap"));
     let (gateway, requests) = spawn_single_request_server(200, "{}");
-    let mut child = Command::new(gateway_bin())
+    let mut child = support::gateway_command()
         .args([
             "hook-forward",
             "claude",
