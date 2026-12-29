@@ -1,0 +1,123 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+name: Dependency approval
+
+on:
+  workflow_call:
+    inputs:
+      pr_number:
+        required: true
+        type: string
+      decision:
+        required: true
+        type: string
+  issue_comment:
+    types: [created]
+  pull_request_target:
+    types: [labeled, unlabeled]
+
+jobs:
+  update:
+    if: >-
+      ${{
+        github.repository == 'NVIDIA/NeMo-Relay' && (
+          github.event_name == 'push' ||
+          (github.event_name == 'issue_comment' && github.event.issue.pull_request && github.event.comment.body == '/approve') ||
+          (github.event_name == 'pull_request_target' && github.event.label.name == 'Needs Dep Approval')
+        )
+      }}
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+      statuses: write
+    concurrency:
+      group: dependency-approval-${{ inputs.pr_number || github.event.issue.number || github.event.pull_request.number }}
+      cancel-in-progress: false
+    env:
+      PR_NUMBER: ${{ inputs.pr_number || github.event.issue.number || github.event.pull_request.number }}
+      LABEL: Needs Dep Approval
+    steps:
+      # Only the default-branch issue_comment handler can access the organization credential.
+      - name: Verify the approver
+        if: github.event_name == 'issue_comment'
+        env:
+          GH_TOKEN: ${{ secrets.NEMO_RELAY_DEP_APPROVERS_TOKEN }}
+          AUTHOR: ${{ github.event.comment.user.login }}
+        run: |
+          set -euo pipefail
+          jq -e '.comment.body == "/approve"' "$GITHUB_EVENT_PATH" >/dev/null
+          state=$(gh api "orgs/NVIDIA/teams/nemo-relay-dep-approvers/memberships/$AUTHOR" --jq .state)
+          [[ "$state" == active ]]
+
+      # GITHUB_TOKEN label edits do not trigger another workflow. Refresh the required
+      # commit status here, including for issue_comment runs whose GITHUB_SHA is main.
+      - name: Reconcile the label and required commit status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DECISION: ${{ inputs.decision }}
+          COMMENT_TIME: ${{ github.event.comment.created_at }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          pr=$(gh api "$repo/pulls/$PR_NUMBER")
+          head=$(jq -r '.head.sha' <<< "$pr")
+          [[ "$(jq -r .state <<< "$pr")" == open ]] || exit 0
+          if [[ "$GITHUB_EVENT_NAME" == push && "$head" != "$GITHUB_SHA" ]]; then
+            exit 0
+          fi
+
+          context="Dependency approval"
+          labels="$repo/issues/$PR_NUMBER/labels"
+          previous=$(gh api --paginate "$repo/commits/$head/statuses?per_page=100" |
+            jq -cs --arg context "$context" 'first(.[][] | select(.context == $context and .creator.login == "github-actions[bot]")) // {}')
+          prior=$(jq -r '.description // ""' <<< "$previous")
+          approved="Approved dependencies for PR #$PR_NUMBER"
+          waiting="Needs Dep Approval on PR #$PR_NUMBER"
+
+          publish() {
+            gh api --silent --method POST "$repo/statuses/$head" -f context="$context" \
+              -f state="$1" -f description="$2" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          }
+
+          has_label=$(jq --arg label "$LABEL" 'any(.labels[]; .name == $label)' <<< "$pr")
+          remove_label() {
+            if [[ "$has_label" == true ]]; then
+              gh api --silent --method DELETE "$labels/Needs%20Dep%20Approval"
+            fi
+          }
+
+          case "$GITHUB_EVENT_NAME" in
+            push)
+              if [[ ! "$DECISION" =~ ^(true|false)$ ]]; then
+                publish error "License comparison failed"
+                exit 1
+              fi
+              if [[ "$DECISION" == false ]]; then
+                remove_label
+                publish success "No dependency approval required for PR #$PR_NUMBER"
+                exit 0
+              fi
+              # A rerun of the same revision must respect an existing approval.
+              if [[ "$prior" == "$approved" && "$has_label" == false ]]; then
+                exit 0
+              fi
+              publish failure "$waiting"
+              gh api --silent --method POST "$labels" -f "labels[]=$LABEL"
+              ;;
+            issue_comment)
+              # Never replay an approval against a later dependency change.
+              [[ "$prior" == "$waiting" ]] || exit 0
+              [[ "$COMMENT_TIME" < "$(jq -r .created_at <<< "$previous")" ]] && exit 0
+              remove_label
+              publish success "$approved"
+              ;;
+            pull_request_target)
+              if [[ "$has_label" == true ]]; then
+                publish failure "$waiting"
+              elif [[ "$prior" == "$waiting" ]]; then
+                # Removing the label by hand cannot substitute for team approval.
+                gh api --silent --method POST "$labels" -f "labels[]=$LABEL"
+              fi
+              ;;
+          esac

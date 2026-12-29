@@ -25,11 +25,12 @@ import sys
 import tempfile
 from pathlib import Path
 from typing import Any, cast
+from urllib.parse import quote
 
 import attributions_lockfile_md
 from attributions_lockfile_md import LicenseInventoryEntry
 
-LANGUAGES = ("rust", "node", "python")
+LANGUAGES = ("rust", "node", "python", "go")
 Language = str
 
 Inventory = dict[str, list[LicenseInventoryEntry]]
@@ -39,6 +40,7 @@ LANGUAGE_LABELS = {
     "rust": "Rust",
     "node": "Node",
     "python": "Python",
+    "go": "Go",
 }
 
 
@@ -52,6 +54,31 @@ def _configure_root(root: Path) -> None:
     resolved = root.resolve()
     attributions_lockfile_md.ROOT = resolved
     attributions_lockfile_md.NODE = resolved
+
+
+def _go_inventory(root: Path) -> list[LicenseInventoryEntry]:
+    """Read direct and indirect requirements without building or running Go code."""
+    manifest = root / "go/nemo_relay/go.mod"
+    if not manifest.exists():
+        return []
+    module = json.loads(subprocess.check_output(["go", "mod", "edit", "-json", str(manifest)], cwd=root))
+    replacements = {
+        (item["Old"]["Path"], item["Old"].get("Version")): item["New"] for item in module.get("Replace") or []
+    }
+    rows: list[LicenseInventoryEntry] = []
+    for requirement in module.get("Require") or []:
+        name, version = requirement["Path"], requirement["Version"]
+        source = replacements.get((name, version)) or replacements.get((name, None)) or requirement
+        if not source.get("Version"):
+            raise ValueError(f"Cannot verify the license of local Go replacement for {name}")
+        name, version = source["Path"], source["Version"]
+        url = f"https://api.deps.dev/v3/systems/go/packages/{quote(name, safe='')}/versions/{quote(version, safe='')}"
+        response = attributions_lockfile_md.HTTP.request("GET", url)
+        if response.status != 200:
+            raise ValueError(f"Go license lookup failed for {name}@{version} (HTTP {response.status})")
+        licenses = sorted(response.json().get("licenses", []))
+        rows.append(LicenseInventoryEntry(package=name, version=version, license=", ".join(licenses) or "UNKNOWN"))
+    return rows
 
 
 def generate_inventory(root: Path, languages: list[Language], *, label: str) -> Inventory:
@@ -68,6 +95,8 @@ def generate_inventory(root: Path, languages: list[Language], *, label: str) -> 
                 attributions_lockfile_md._cargo_about_json(),
                 workspace_members,
             )
+        elif language == "go":
+            inventory[language] = _go_inventory(root)
         elif language == "node":
             inventory[language] = attributions_lockfile_md._node_license_inventory()
         elif language == "python":
@@ -148,6 +177,27 @@ def compare_inventories(base: Inventory, current: Inventory) -> Diff:
         }
 
     return diff
+
+
+def _license_type(row: LicenseInventoryEntry) -> str:
+    return attributions_lockfile_md._normalize_license_name(row["license"]).strip().casefold()
+
+
+def requires_approval(diff: Diff) -> bool:
+    """Require review for new package names or new versions with changed licenses."""
+    for changes in diff.values():
+        if changes["added"]:
+            return True
+        for update in changes["updated_changed"]:
+            previous_versions = {row["version"] for row in update["before"]}
+            current_versions = {row["version"] for row in update["after"]}
+            # Retained versions can have different licenses from those being replaced.
+            replaced = [row for row in update["before"] if row["version"] not in current_versions]
+            licenses = {_license_type(row) for row in replaced or update["before"]}
+            for row in update["added"]:
+                if row["version"] not in previous_versions and _license_type(row) not in licenses:
+                    return True
+    return False
 
 
 def _markdown_package_row(entry: LicenseInventoryEntry) -> str:
@@ -270,7 +320,7 @@ def main() -> int:
     parser.add_argument(
         "languages",
         nargs="*",
-        metavar="{rust,node,python,all}",
+        metavar="{rust,node,python,go,all}",
         help="Language inventories to compare. Defaults to all.",
     )
     parser.add_argument(
@@ -284,6 +334,9 @@ def main() -> int:
         choices=("markdown", "json"),
         default="markdown",
         help="Output format. Defaults to markdown.",
+    )
+    parser.add_argument(
+        "--github-output", type=Path, help="Append the approval decision to a GitHub Actions output file."
     )
     parser.add_argument("--output", "-o", type=Path, help="Write output to this path instead of stdout.")
     args = parser.parse_args()
@@ -320,6 +373,9 @@ def main() -> int:
         _status(f"wrote {args.output}")
     else:
         sys.stdout.write(rendered)
+    if args.github_output:
+        with args.github_output.open("a", encoding="utf-8") as output:
+            print(f"approval_required={str(requires_approval(diff)).lower()}", file=output)
     _status("done")
     return 0
 
