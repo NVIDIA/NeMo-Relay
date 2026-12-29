@@ -356,7 +356,13 @@ jobs:
       - uses: taiki-e/install-action@c070f87102a1c75b3183910f391c1cb887fe13c8 # v2.77.6
         if: ${{ matrix.node_build_strategy == 'zig' }}
         with:
-          tool: cargo-zigbuild@${{ steps.ci-config.outputs.cargo_zigbuild_version }}
+          tool: cargo-binstall
+
+      - name: Install cargo-zigbuild
+        if: ${{ matrix.node_build_strategy == 'zig' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: cargo binstall --no-confirm --locked --disable-strategies compile cargo-zigbuild@${{ steps.ci-config.outputs.cargo_zigbuild_version }}
 
       - name: Create packaging output directory
         run: |
