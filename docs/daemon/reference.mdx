@@ -585,6 +585,23 @@ recovery before worker forwarding resumes.
 Middleware that needs a complete request must read it within the configured
 request body size limit.
 
+### Gemini Requests
+
+The daemon accepts Gemini `POST /v1beta/models/{model}:generateContent` and
+`:streamGenerateContent` requests and sends them to `gemini_base_url`. Managed
+workers always run these requests through the gateway's managed pipeline, with
+or without middleware, so they follow the
+[Gateway Reference](/nemo-relay-cli/gateway-reference) rules for Gemini and
+support both streaming formats: Server-Sent Events with `alt=sse`, and a
+streamed JSON array otherwise. In pass-through mode, the daemon forwards them
+directly.
+
+On these routes, Relay forwards only the caller's `x-goog-api-key`. It removes
+other credential headers, and never adds configured or environment credentials
+or runs a credential helper or OIDC for Gemini, so callers that authenticate
+with an OAuth bearer token cannot use these routes. Other methods return `405`,
+and requests that name their own upstream are rejected.
+
 ### LLM Middleware
 
 Daemon workers support all LLM middleware types for OpenAI Chat Completions,
