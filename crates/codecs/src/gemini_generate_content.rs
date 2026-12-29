@@ -2957,6 +2957,10 @@ pub struct GeminiGenerateContentStreamingCodec {
     state: std::sync::Arc<std::sync::Mutex<GeminiGenerateContentStreamingState>>,
 }
 
+/// Default limit, in bytes, on the arguments one streamed Gemini function call can assemble across
+/// chunks. Gemini's output-token limits keep legitimate arguments well below it.
+pub const DEFAULT_MAX_STREAMED_FUNCTION_ARGS_BYTES: usize = 1024 * 1024;
+
 impl GeminiGenerateContentStreamingCodec {
     /// Creates a fresh streaming codec with empty accumulator state.
     pub fn new() -> Self {
@@ -2965,6 +2969,16 @@ impl GeminiGenerateContentStreamingCodec {
                 GeminiGenerateContentStreamingState::default(),
             )),
         }
+    }
+
+    /// Creates a streaming codec whose streamed function calls may assemble at most `max` bytes of
+    /// arguments, instead of [`DEFAULT_MAX_STREAMED_FUNCTION_ARGS_BYTES`].
+    pub fn with_max_function_args_bytes(max: usize) -> Self {
+        let codec = Self::new();
+        if let Ok(mut state) = codec.state.lock() {
+            state.max_function_args_bytes = Some(max);
+        }
+        codec
     }
 }
 
@@ -3107,6 +3121,8 @@ impl LlmStreamInner for GeminiCompletionStream {
 
 #[derive(Debug, Default)]
 struct GeminiGenerateContentStreamingState {
+    /// Limit on a streamed function call's assembled arguments; the default applies when unset.
+    max_function_args_bytes: Option<usize>,
     parts: Vec<Json>,
     active_call: Option<GeminiStreamingFunctionCall>,
     candidate_index: Option<u64>,
@@ -3303,6 +3319,9 @@ impl GeminiGenerateContentStreamingState {
                 return Ok(());
             }
         }
+        let max_args = self
+            .max_function_args_bytes
+            .unwrap_or(DEFAULT_MAX_STREAMED_FUNCTION_ARGS_BYTES);
         let active = match &mut self.active_call {
             Some(active) => active,
             None => {
@@ -3327,6 +3346,11 @@ impl GeminiGenerateContentStreamingState {
         }
         for partial in &call.partial_args {
             active.apply_partial_arg(partial)?;
+        }
+        if active.assembled_bytes > max_args {
+            return Err(FlowError::InvalidArgument(format!(
+                "Gemini streamed function arguments exceed {max_args} bytes"
+            )));
         }
         if call.will_continue != Some(true) {
             self.flush_function_call();
@@ -3476,6 +3500,8 @@ struct GeminiStreamingFunctionCall {
     id: Option<String>,
     args: Json,
     chunks: Vec<(Vec<GeminiArgPathToken>, Vec<String>)>,
+    /// Bytes of arguments received for this call so far.
+    assembled_bytes: usize,
 }
 
 impl GeminiStreamingFunctionCall {
@@ -3487,6 +3513,7 @@ impl GeminiStreamingFunctionCall {
             id: None,
             args: Json::Object(serde_json::Map::new()),
             chunks: Vec::new(),
+            assembled_bytes: 0,
         }
     }
 
@@ -3495,6 +3522,7 @@ impl GeminiStreamingFunctionCall {
     }
 
     fn write_arg(&mut self, tokens: &[GeminiArgPathToken], value: Json) {
+        self.assembled_bytes = self.assembled_bytes.saturating_add(value.to_string().len());
         self.chunks
             .retain(|(chunked, _)| !chunked.starts_with(tokens));
         set_gemini_arg(&mut self.args, tokens, value);
@@ -3506,6 +3534,7 @@ impl GeminiStreamingFunctionCall {
         };
         let tokens = streamed_gemini_arg_path(path)?;
         if let Some(chunk) = &partial.string_value {
+            self.assembled_bytes = self.assembled_bytes.saturating_add(chunk.len());
             if let Some((_, chunks)) = self
                 .chunks
                 .iter_mut()

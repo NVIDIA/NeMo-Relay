@@ -4448,7 +4448,21 @@ async fn spawn_gemini_worker_provider()
                 let first = gemini_worker_chunk("Hel", false).to_string();
                 let last = gemini_worker_chunk("lo", true).to_string();
                 let error = r#"{"error":{"code":503,"status":"UNAVAILABLE","message":"provider-secret-text"}}"#;
-                let (content_type, body) = if path_and_query.contains("gemini-truncated") {
+                let (content_type, body) = if path_and_query.contains("gemini-big-args") {
+                    let chunk = serde_json::json!({"candidates": [{"index": 0, "content": {"role": "model", "parts": [{"functionCall": {
+                        "name": "write_file", "willContinue": true,
+                        "partialArgs": [{"jsonPath": "$.text", "stringValue": "a".repeat(600_000)}]
+                    }}]}}], "modelVersion": "gemini-2.5-flash"})
+                    .to_string();
+                    let last = serde_json::json!({"candidates": [{"index": 0, "content": {"role": "model", "parts": [{"functionCall": {"willContinue": false}}]}, "finishReason": "STOP"}],
+                        "usageMetadata": {"promptTokenCount": 1, "candidatesTokenCount": 2, "totalTokenCount": 3}, "modelVersion": "gemini-2.5-flash"})
+                    .to_string();
+                    if path_and_query.contains("alt=sse") {
+                        ("text/event-stream", format!("data: {chunk}\r\n\r\ndata: {chunk}\r\n\r\ndata: {last}\r\n\r\n"))
+                    } else {
+                        ("application/json", format!("[{chunk},\r\n{chunk},\r\n{last}]"))
+                    }
+                } else if path_and_query.contains("gemini-truncated") {
                     ("text/event-stream", format!("data: {first}\r\n\r\n"))
                 } else if path_and_query.contains("gemini-error-after") {
                     ("text/event-stream", format!("data: {first}\r\n\r\ndata: {error}\r\n\r\n"))
@@ -4866,6 +4880,62 @@ async fn managed_gemini_truncated_streams_are_recorded_safely() {
         "{description}"
     );
     assert!(!description.contains("caller-key"), "{description}");
+    runtime.close().await.expect("close managed runtime");
+    provider.abort();
+}
+
+#[tokio::test]
+async fn managed_gemini_streams_stop_when_function_arguments_exceed_the_limit() {
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let (origin, _captured, provider) = spawn_gemini_worker_provider().await;
+    let runtime = ManagedRuntime::initialize(
+        GatewayConfig {
+            gemini_base_url: origin,
+            ..GatewayConfig::default()
+        },
+        Vec::new(),
+        "machine-owner".into(),
+    )
+    .await
+    .expect("initialize managed runtime");
+    for query in ["?alt=sse", ""] {
+        let response = runtime
+            .proxy_provider(
+                pooled_client().expect("provider client"),
+                gemini_worker_request(&format!(
+                    "/v1beta/models/gemini-big-args:streamGenerateContent{query}"
+                )),
+                ProviderRoute::Gemini,
+            )
+            .await
+            .expect("Gemini stream");
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = response
+            .into_body()
+            .collect()
+            .await
+            .expect("body")
+            .to_bytes();
+        let text = String::from_utf8_lossy(&body).into_owned();
+        assert!(
+            text.contains(r#""status":"INTERNAL""#),
+            "the stream ends with a Gemini error ({query})"
+        );
+        if query.is_empty() {
+            let _: Vec<Value> = serde_json::from_slice(&body).expect("the JSON array stays valid");
+        }
+
+        let response = runtime
+            .proxy_provider(
+                pooled_client().expect("provider client"),
+                gemini_worker_request("/v1beta/models/gemini-2.5-flash:generateContent"),
+                ProviderRoute::Gemini,
+            )
+            .await
+            .expect("the worker stays usable");
+        assert_eq!(response.status(), StatusCode::OK);
+        response.into_body().collect().await.expect("body");
+    }
     runtime.close().await.expect("close managed runtime");
     provider.abort();
 }

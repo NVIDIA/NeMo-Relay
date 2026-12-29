@@ -7175,3 +7175,33 @@ fn test_decode_response_token_count_bounds() {
         }
     }
 }
+
+#[test]
+fn test_streaming_limits_the_total_size_of_partial_function_arguments() {
+    let chunk = |fragment: &str| {
+        json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": {
+            "name": "write_file", "willContinue": true,
+            "partialArgs": [{"jsonPath": "$.text", "stringValue": fragment}]
+        }}]}}]})
+    };
+    let over = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(16);
+    let mut collector = over.collector();
+    assert!(collector(chunk("0123456789")).is_ok());
+    assert!(collector(chunk("0123456789")).is_err());
+
+    let exact = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(16);
+    let mut collector = exact.collector();
+    assert!(collector(chunk("01234567")).is_ok());
+    assert!(collector(chunk("01234567")).is_ok());
+
+    let whole = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(16);
+    let mut collector = whole.collector();
+    assert!(
+        collector(
+            json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": {
+                "name": "write_file", "willContinue": true, "args": {"text": "0123456789abcdefgh"}
+            }}]}}]})
+        )
+        .is_err()
+    );
+}
