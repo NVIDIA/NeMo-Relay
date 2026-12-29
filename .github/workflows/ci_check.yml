@@ -304,6 +304,7 @@ jobs:
           uv run --no-sync python -m unittest \
             scripts.tests.test_sync_fern_docs_branch \
             scripts.tests.test_attributions_lockfile_md \
+            scripts.tests.test_dependency_approval \
             scripts.tests.test_license_diff
 
       - name: Test Rust coverage export
