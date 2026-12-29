@@ -395,6 +395,7 @@ impl HostRuntime {
                 .transpose()
         };
         match operation {
+            "host.relay_version" => Ok(Json::String(env!("CARGO_PKG_VERSION").into())),
             "scope.active" => Ok(json!(scope_stack_active())),
             "scope.snapshot" => serde_json::to_value(current_scope_stack_snapshot()?).map_err(err),
             "scope.current" => Ok(json!({"uuid":get_handle()?.uuid})),
