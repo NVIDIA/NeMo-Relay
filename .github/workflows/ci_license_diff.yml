@@ -5,6 +5,10 @@ name: License Diff
 
 on:
   workflow_call:
+    outputs:
+      approval_required:
+        description: Whether the license comparison requires dependency approval
+        value: ${{ jobs.license-diff.outputs.approval_required }}
     inputs:
       base:
         description: 'The comparison base used for the license diff'
@@ -29,6 +33,8 @@ jobs:
     name: Run
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      approval_required: ${{ steps.compare.outputs.approval_required }}
     permissions:
       contents: read
       pull-requests: write
@@ -59,6 +65,11 @@ jobs:
           cache: false
           toolchain: ${{ steps.ci-config.outputs.rust_version }}
 
+      - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6
+        with:
+          go-version: ${{ steps.ci-config.outputs.go_version }}
+          cache: false
+
       - name: Install cargo-about
         uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2.91.11
         with:
@@ -66,7 +77,6 @@ jobs:
 
       - name: Compare lockfile licenses
         id: compare
-        continue-on-error: true
         env:
           DEFAULT_BRANCH: ${{ inputs.default_branch }}
           LICENSE_DIFF_BASE: ${{ inputs.base }}
@@ -86,19 +96,20 @@ jobs:
             compare_ref="origin/${base_branch}"
           fi
 
+          compare_ref=$(git merge-base "$compare_ref" HEAD)
           echo "Comparing lockfile licenses against ${compare_ref}"
           printf 'compare_ref=%s\n' "$compare_ref" >> "$GITHUB_OUTPUT"
 
           : > license-diff.md
           set +e
           uv sync --frozen --no-default-groups --group dev --no-install-project > license-diff.status 2>&1 \
-            && uv run --no-sync python scripts/licensing/license_diff.py --base-ref "$compare_ref" > license-diff.md 2>> license-diff.status
+            && uv run --no-sync python scripts/licensing/license_diff.py --base-ref "$compare_ref" --github-output "$GITHUB_OUTPUT" > license-diff.md 2>> license-diff.status
           diff_status=$?
           set -e
           printf 'diff_status=%s\n' "$diff_status" >> "$GITHUB_OUTPUT"
 
           if [[ "$diff_status" -ne 0 ]]; then
-            echo "::warning title=License diff failed::license_diff.py exited with status ${diff_status}; see the PR comment for captured output."
+            echo "::error title=License diff failed::license_diff.py exited with status ${diff_status}; see the PR comment for captured output."
           fi
 
           cat license-diff.status >&2
@@ -109,6 +120,7 @@ jobs:
         if: ${{ steps.compare.outcome == 'success' }}
         env:
           COMPARE_REF: ${{ steps.compare.outputs.compare_ref }}
+          APPROVAL_REQUIRED: ${{ steps.compare.outputs.approval_required }}
           DIFF_STATUS: ${{ steps.compare.outputs.diff_status }}
         run: |
           set -euo pipefail
@@ -126,7 +138,10 @@ jobs:
             echo "Compared against \`${COMPARE_REF}\`."
             echo
             if [[ "$DIFF_STATUS" != "0" ]]; then
-              echo "> License diff failed with exit code \`${DIFF_STATUS}\`; this informational check does not block CI."
+              echo "> License diff failed with exit code \`${DIFF_STATUS}\`. Resolve the comparison failure before merging."
+              echo
+            elif [[ "$APPROVAL_REQUIRED" == true ]]; then
+              echo "This change requires dependency approval. A member of \`@NVIDIA/nemo-relay-dep-approvers\` can comment \`/approve\` to clear \`Needs Dep Approval\`."
               echo
             fi
             if [[ -s license-diff.md ]]; then
@@ -155,3 +170,7 @@ jobs:
           header: nemo-relay-license-diff
           number: ${{ steps.comment.outputs.pr_number }}
           path: license-diff-comment.md
+
+      - name: Require a completed license comparison
+        if: ${{ steps.compare.outputs.diff_status != '0' || steps.compare.outputs.approval_required == '' }}
+        run: exit 1
