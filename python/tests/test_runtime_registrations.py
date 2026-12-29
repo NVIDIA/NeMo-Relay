@@ -5,6 +5,8 @@
 
 from uuid import uuid4
 
+import pytest
+
 import nemo_relay._native as native
 from nemo_relay import intercepts, runtime_registrations, tools
 from nemo_relay.runtime_registrations import RuntimeRegistrationKind
@@ -12,6 +14,13 @@ from nemo_relay.runtime_registrations import RuntimeRegistrationKind
 
 def test_native_list_runtime_registrations_defaults_to_all_kinds() -> None:
     assert isinstance(native.list_runtime_registrations(), list)
+
+
+def test_unknown_registration_kind_is_rejected_before_registering() -> None:
+    with pytest.raises(ValueError, match="unknown runtime registration kind"):
+        native.list_runtime_registrations({"invalid"})
+    with pytest.raises(ValueError, match="unknown runtime registration kind"):
+        native.register_conditional_middleware_guardrail("gate", {"invalid"}, "target", lambda *_: None)
 
 
 def test_conditional_middleware_guardrail_toggles_existing_registration() -> None:

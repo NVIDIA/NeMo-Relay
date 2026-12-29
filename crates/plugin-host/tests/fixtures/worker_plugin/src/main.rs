@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+//! Worker plugin fixture for plugin host integration tests.
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use nemo_relay_worker::{

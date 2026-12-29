@@ -54,6 +54,7 @@ pub mod otel_signal;
 pub mod otel_tls;
 pub use otel_tls::OpenTelemetryTlsConfig;
 
+mod delivery_diagnostics;
 #[doc(hidden)]
 pub mod private_file;
 #[doc(hidden)]

@@ -5,3 +5,9 @@ self-hosted-runner:
   labels:
     - linux-amd64-cpu4
     - linux-arm64-cpu4
+
+# actionlint v1.7.12 predates GitHub's concurrency.queue option.
+paths:
+  .github/workflows/dependency-approval.yml:
+    ignore:
+      - '^unexpected key "queue" for "concurrency" section\.'

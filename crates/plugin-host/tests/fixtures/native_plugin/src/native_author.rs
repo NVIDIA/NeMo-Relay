@@ -104,12 +104,18 @@ impl NativePlugin for FixtureNativePlugin {
             {
                 tokio::time::sleep(std::time::Duration::from_millis(1)).await;
                 ctx.runtime()
-                    .emit_mark("fixture-registration-mark", None, None)?;
+                    .emit_mark("fixture-registration-mark", Some(&json!({"relay_version": ctx.relay_version()})), None)?;
             }
             if let Some(path) = plugin_config.get("context_observation_path").and_then(Json::as_str) {
                 return register_execution_context_fixture(ctx, path).map_err(nemo_relay_plugin::component::PluginError::RegistrationFailed);
             }
             let result: nemo_relay_plugin::Result<()> = async move {
+        if let Some(expected) = plugin_config.get("expected_host_version") {
+            if json!(ctx.relay_version()) != *expected {
+                return Err(format!("unexpected host version: {:?}", ctx.relay_version()));
+            }
+            return Ok(());
+        }
         if plugin_config
             .get("diagnostics_fixture")
             .and_then(Json::as_bool)

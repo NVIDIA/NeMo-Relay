@@ -8,6 +8,7 @@ use std::sync::{Arc, RwLock};
 
 use crate::error::{AdaptiveError, Result};
 use crate::learner::traits::Learner;
+use crate::runtime_diagnostics::{Operation, RuntimeDiagnostics};
 use crate::storage::traits::StorageBackendDyn;
 use crate::trie::builder::{PredictionTrieBuilder, SensitivityConfig};
 use crate::trie::data_models::PredictionTrieNode;
@@ -20,6 +21,7 @@ use crate::types::records::RunRecord;
 pub struct LatencySensitivityLearner {
     config: SensitivityConfig,
     agent_id: String,
+    diagnostics: RuntimeDiagnostics,
 }
 
 impl LatencySensitivityLearner {
@@ -35,7 +37,13 @@ impl LatencySensitivityLearner {
         Self {
             config,
             agent_id: agent_id.into(),
+            diagnostics: RuntimeDiagnostics::default(),
         }
+    }
+
+    pub(crate) fn with_diagnostics(mut self, diagnostics: RuntimeDiagnostics) -> Self {
+        self.diagnostics = diagnostics;
+        self
     }
 }
 
@@ -47,7 +55,17 @@ impl Learner for LatencySensitivityLearner {
         hot_cache: &'a Arc<RwLock<HotCache>>,
     ) -> Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>> {
         Box::pin(async move {
-            let existing = backend.load_accumulators(&self.agent_id).await?;
+            let existing = backend
+                .load_accumulators(&self.agent_id)
+                .await
+                .inspect_err(|error| {
+                    self.diagnostics.storage_failure(
+                        Operation::LatencyLearning,
+                        error,
+                        "Could not load latency learning accumulators",
+                        "Could not decode latency learning accumulators",
+                    );
+                })?;
             let mut builder = PredictionTrieBuilder::with_accumulators(
                 existing.unwrap_or_default(),
                 Some(self.config.clone()),
@@ -57,13 +75,37 @@ impl Learner for LatencySensitivityLearner {
 
             backend
                 .store_accumulators(&self.agent_id, builder.accumulators())
-                .await?;
+                .await
+                .inspect_err(|error| {
+                    self.diagnostics.storage_failure(
+                        Operation::LatencyLearning,
+                        error,
+                        "Could not store latency learning accumulators",
+                        "Could not encode latency learning accumulators",
+                    );
+                })?;
             let envelope = TrieEnvelope::new(trie_root.clone(), &self.agent_id);
-            backend.store_trie(&self.agent_id, &envelope).await?;
+            backend
+                .store_trie(&self.agent_id, &envelope)
+                .await
+                .inspect_err(|error| {
+                    self.diagnostics.storage_failure(
+                        Operation::LatencyLearning,
+                        error,
+                        "Could not store the learned prediction trie",
+                        "Could not encode the learned prediction trie",
+                    );
+                })?;
 
             {
                 let mut guard = hot_cache.write().map_err(|error| {
-                    AdaptiveError::Internal(format!("hot cache lock poisoned: {error}"))
+                    let failure = AdaptiveError::Internal(format!("hot cache lock poisoned: {error}"));
+                drop(error);
+                self.diagnostics.poisoned_cache(
+                    Operation::LatencyLearning,
+                    "Could not publish learned latency hints because the hot-cache lock is poisoned",
+                );
+                failure
                 })?;
                 guard.agent_hints_default =
                     compute_default_hints(&trie_root, self.config.sensitivity_scale);

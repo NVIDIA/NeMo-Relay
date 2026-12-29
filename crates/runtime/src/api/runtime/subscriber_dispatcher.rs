@@ -362,7 +362,7 @@ mod native {
             };
             lineage
                 .outstanding
-                .fetch_update(Ordering::AcqRel, Ordering::Acquire, |outstanding| {
+                .try_update(Ordering::AcqRel, Ordering::Acquire, |outstanding| {
                     (outstanding > 0).then_some(outstanding + 1)
                 })
                 .ok()?;

@@ -9,6 +9,7 @@ use std::pin::Pin;
 use std::sync::{Arc, RwLock};
 
 use crate::acg::canonicalize::sha256_hex;
+use crate::runtime_diagnostics::{Operation, RuntimeDiagnostics};
 use chrono::{DateTime, Utc};
 use serde_json::json;
 use uuid::Uuid;
@@ -24,6 +25,7 @@ use crate::types::records::{CallKind, RunRecord};
 /// Learner that discovers tool fan-out groups from run telemetry.
 pub struct ToolParallelismLearner {
     agent_id: String,
+    diagnostics: RuntimeDiagnostics,
 }
 
 impl ToolParallelismLearner {
@@ -37,7 +39,13 @@ impl ToolParallelismLearner {
     pub fn new(agent_id: impl Into<String>) -> Self {
         Self {
             agent_id: agent_id.into(),
+            diagnostics: RuntimeDiagnostics::default(),
         }
+    }
+
+    pub(crate) fn with_diagnostics(mut self, diagnostics: RuntimeDiagnostics) -> Self {
+        self.diagnostics = diagnostics;
+        self
     }
 }
 
@@ -56,15 +64,36 @@ impl Learner for ToolParallelismLearner {
 
             let mut plan = backend
                 .load_plan_dyn(&self.agent_id)
-                .await?
+                .await
+                .inspect_err(|error| {
+                    self.diagnostics.storage_failure(
+                        Operation::ToolLearning,
+                        error,
+                        "Could not load the execution plan for tool parallelism learning",
+                        "Could not decode the execution plan for tool parallelism learning",
+                    );
+                })?
                 .unwrap_or_else(|| empty_execution_plan(&self.agent_id, run.id));
             plan.agent_id = self.agent_id.clone();
 
             merge_observed_cohorts(&mut plan, &observed_cohorts, run.id);
-            backend.store_plan(&plan)?;
+            backend.store_plan(&plan).inspect_err(|error| {
+                self.diagnostics.storage_failure(
+                    Operation::ToolLearning,
+                    error,
+                    "Could not store the learned tool parallelism plan",
+                    "Could not encode the learned tool parallelism plan",
+                );
+            })?;
 
             let mut guard = hot_cache.write().map_err(|error| {
-                AdaptiveError::Internal(format!("hot cache lock poisoned: {error}"))
+                let failure = AdaptiveError::Internal(format!("hot cache lock poisoned: {error}"));
+                drop(error);
+                self.diagnostics.poisoned_cache(
+                    Operation::ToolLearning,
+                    "Could not publish the tool parallelism plan because the hot-cache lock is poisoned",
+                );
+                failure
             })?;
             guard.plan = Some(plan.clone());
             Ok(())

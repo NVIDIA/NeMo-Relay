@@ -184,6 +184,162 @@ fn parse_sse_frame(frame: &str) -> Result<Option<SseEvent>> {
     }))
 }
 
+/// Incremental decoder for a streamed JSON array of objects, such as Gemini's default
+/// `streamGenerateContent` response (`[{...}, {...}]`), yielding one JSON object per element.
+///
+/// Like [`SseEventDecoder`], it accumulates partial input across chunks, examines each byte once,
+/// and emits an element only when its closing brace arrives. It tracks the nesting depth and the
+/// string state of the element being read, so brackets, braces, and commas inside strings do not
+/// end it. Outside elements, only whitespace, the opening `[`, the separating `,`, and the closing
+/// `]` are accepted. The buffer holds only the element being read, up to a maximum size, so an
+/// upstream that never closes an element cannot make it grow without bound.
+pub struct JsonArrayEventDecoder {
+    element: Vec<u8>,
+    max_element_bytes: usize,
+    state: JsonArrayState,
+    depth: usize,
+    in_string: bool,
+    escaped: bool,
+    failed: bool,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum JsonArrayState {
+    #[default]
+    BeforeArray,
+    AfterOpen,
+    AfterComma,
+    InElement,
+    AfterElement,
+    Closed,
+}
+
+/// The largest JSON array element a [`JsonArrayEventDecoder`] buffers by default: 64 MiB. Gemini
+/// stream chunks are usually small, but one can carry inline media as base64.
+pub const DEFAULT_MAX_JSON_ARRAY_ELEMENT_BYTES: usize = 64 * 1024 * 1024;
+
+impl Default for JsonArrayEventDecoder {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl JsonArrayEventDecoder {
+    /// Creates a new decoder that expects the opening `[` of the array and limits each element
+    /// to [`DEFAULT_MAX_JSON_ARRAY_ELEMENT_BYTES`].
+    pub fn new() -> Self {
+        Self::with_max_element_bytes(DEFAULT_MAX_JSON_ARRAY_ELEMENT_BYTES)
+    }
+
+    /// Creates a new decoder that rejects any element larger than `max_element_bytes`.
+    pub fn with_max_element_bytes(max_element_bytes: usize) -> Self {
+        Self {
+            element: Vec::new(),
+            max_element_bytes,
+            state: JsonArrayState::default(),
+            depth: 0,
+            in_string: false,
+            escaped: false,
+            failed: false,
+        }
+    }
+
+    /// Appends `bytes` and returns each completed element's result in wire order.
+    ///
+    /// Successful elements that precede a malformed one in the same batch are preserved.
+    /// Decoding stops after the first error, and later input is ignored, so callers can emit the
+    /// preceding elements, surface the error, and terminate the stream.
+    pub fn push_bytes_results(&mut self, bytes: &[u8]) -> Vec<Result<Json>> {
+        let mut results = Vec::new();
+        if self.failed {
+            return results;
+        }
+        for &byte in bytes {
+            if let Err(error) = self.push_byte(byte, &mut results) {
+                self.failed = true;
+                results.push(Err(error));
+                break;
+            }
+        }
+        results
+    }
+
+    /// Checks that the array was closed at end of stream.
+    ///
+    /// A stream that ends before its closing `]`, including one that ends inside an element, is
+    /// reported as an error so a truncated response is not mistaken for a complete one.
+    pub fn finish(self) -> Result<()> {
+        if self.failed || self.state == JsonArrayState::Closed {
+            Ok(())
+        } else {
+            Err(json_array_error(
+                "the stream ended before the JSON array was closed",
+            ))
+        }
+    }
+
+    fn push_byte(&mut self, byte: u8, results: &mut Vec<Result<Json>>) -> Result<()> {
+        if self.state == JsonArrayState::InElement {
+            if self.element.len() >= self.max_element_bytes {
+                return Err(json_array_error("an element exceeds the maximum size"));
+            }
+            self.element.push(byte);
+            if self.in_string {
+                if self.escaped {
+                    self.escaped = false;
+                } else if byte == b'\\' {
+                    self.escaped = true;
+                } else if byte == b'"' {
+                    self.in_string = false;
+                }
+                return Ok(());
+            }
+            match byte {
+                b'"' => self.in_string = true,
+                b'{' | b'[' => self.depth += 1,
+                b'}' | b']' => {
+                    self.depth -= 1;
+                    if self.depth == 0 {
+                        let element = std::mem::take(&mut self.element);
+                        let value = serde_json::from_slice::<Json>(&element)
+                            .map_err(|_| json_array_error("an element is not valid JSON"))?;
+                        results.push(Ok(value));
+                        self.state = JsonArrayState::AfterElement;
+                    }
+                }
+                _ => {}
+            }
+            return Ok(());
+        }
+        if matches!(byte, b' ' | b'\t' | b'\r' | b'\n') {
+            return Ok(());
+        }
+        self.state = match (self.state, byte) {
+            (JsonArrayState::BeforeArray, b'[') => JsonArrayState::AfterOpen,
+            (JsonArrayState::AfterOpen, b']') | (JsonArrayState::AfterElement, b']') => {
+                JsonArrayState::Closed
+            }
+            (JsonArrayState::AfterElement, b',') => JsonArrayState::AfterComma,
+            (JsonArrayState::AfterOpen, b'{') | (JsonArrayState::AfterComma, b'{') => {
+                if self.max_element_bytes == 0 {
+                    return Err(json_array_error("an element exceeds the maximum size"));
+                }
+                self.element.push(byte);
+                self.depth = 1;
+                JsonArrayState::InElement
+            }
+            _ => return Err(json_array_error("unexpected byte outside an array element")),
+        };
+        Ok(())
+    }
+}
+
+fn json_array_error(reason: &str) -> FlowError {
+    FlowError::Internal(format!(
+        "streaming codec failed to parse JSON array stream: {reason}"
+    ))
+}
+
 #[cfg(test)]
 #[path = "../tests/unit/streaming_tests.rs"]
 mod tests;
