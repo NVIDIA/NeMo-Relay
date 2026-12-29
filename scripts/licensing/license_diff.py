@@ -340,6 +340,7 @@ def main() -> int:
     )
     parser.add_argument("--output", "-o", type=Path, help="Write output to this path instead of stdout.")
     args = parser.parse_args()
+    args.root = args.root.resolve()
 
     try:
         languages = _parse_languages(args.languages)

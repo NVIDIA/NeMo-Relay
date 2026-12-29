@@ -171,6 +171,7 @@ jobs:
       statuses: write
     with:
       pr_number: ${{ needs.prepare.outputs.pull_request_number }}
+      comparison_base: ${{ needs.ci_changes.outputs.base || fromJSON(needs.prepare.outputs.pr_info).base.ref }}
       decision: >-
         ${{
           needs.ci_changes.outputs.run_dependencies == 'false' && 'false'

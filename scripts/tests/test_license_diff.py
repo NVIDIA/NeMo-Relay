@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -14,6 +15,20 @@ with patch.object(sys, "path", [str(Path(__file__).resolve().parents[1] / "licen
 
 
 class DependencyApprovalTests(unittest.TestCase):
+    def test_go_inventory_with_relative_checkout(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = root / "checkout/go/nemo_relay/go.mod"
+            manifest.parent.mkdir(parents=True)
+            manifest.write_text("module example.com/test\n\ngo 1.24\n", encoding="utf-8")
+            (root / "base.json").write_text('{"go":[]}', encoding="utf-8")
+            subprocess.run(
+                [sys.executable, license_diff.__file__, "go", "--root", "checkout", "--base-json", "base.json"],
+                cwd=root,
+                check=True,
+                capture_output=True,
+            )
+
     def test_python_lock_preserves_versions_for_different_environments(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

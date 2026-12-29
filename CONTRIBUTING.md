@@ -335,9 +335,11 @@ pull request to clear the label. Approval applies to the reviewed commit.
 New commits trigger a fresh comparison.
 
 Maintainers must configure `NEMO_RELAY_DEP_APPROVERS_TOKEN` with read access
-to NVIDIA organization members and require the `Dependency approval` commit
-status from GitHub Actions. The comment and label handlers run from the
-default branch. Install them there before enabling enforcement.
+to NVIDIA organization members. Install the comment and label handlers on the
+default branch before enabling enforcement. Require the GitHub Actions commit
+status for each target branch, such as `Dependency approval (release/1.0)` for
+`release/1.0` and `Dependency approval (main)` for `main`. Use a separate rule
+per branch so PRs that share a commit cannot satisfy each other's checks.
 
 ### Review Expectations
 

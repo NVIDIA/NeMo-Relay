@@ -9,6 +9,9 @@ on:
       pr_number:
         required: true
         type: string
+      comparison_base:
+        required: true
+        type: string
       decision:
         required: true
         type: string
@@ -34,6 +37,7 @@ jobs:
     concurrency:
       group: dependency-approval-${{ inputs.pr_number || github.event.issue.number || github.event.pull_request.number }}
       cancel-in-progress: false
+      queue: max
     env:
       PR_NUMBER: ${{ inputs.pr_number || github.event.issue.number || github.event.pull_request.number }}
       LABEL: Needs Dep Approval
@@ -56,18 +60,25 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DECISION: ${{ inputs.decision }}
+          COMPARISON_BASE: ${{ inputs.comparison_base }}
           COMMENT_TIME: ${{ github.event.comment.created_at }}
         run: |
           set -euo pipefail
           repo="repos/$GITHUB_REPOSITORY"
           pr=$(gh api "$repo/pulls/$PR_NUMBER")
-          head=$(jq -r '.head.sha' <<< "$pr")
+          head=$(jq -er '.head.sha' <<< "$pr")
+          base=$(jq -er '.base.ref' <<< "$pr")
           [[ "$(jq -r .state <<< "$pr")" == open ]] || exit 0
-          if [[ "$GITHUB_EVENT_NAME" == push && "$head" != "$GITHUB_SHA" ]]; then
-            exit 0
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$head" == "$GITHUB_SHA" ]] || exit 0
+            if [[ "$base" != "$COMPARISON_BASE" ]]; then
+              echo "::error::The PR base differs from the comparison base. Rerun CI for the current target."
+              exit 1
+            fi
           fi
 
-          context="Dependency approval"
+          # Commit statuses are shared by all PRs using this head SHA.
+          context="Dependency approval ($base)"
           labels="$repo/issues/$PR_NUMBER/labels"
           previous=$(gh api --paginate "$repo/commits/$head/statuses?per_page=100" |
             jq -cs --arg context "$context" 'first(.[][] | select(.context == $context and .creator.login == "github-actions[bot]")) // {}')
