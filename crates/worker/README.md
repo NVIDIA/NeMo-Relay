@@ -18,6 +18,8 @@ SPDX-License-Identifier: Apache-2.0
 
 `nemo-relay-worker` is the Rust SDK for NeMo Relay worker plugins. A worker runs
 in a separate process and calls Relay through `nvidia.nemo.relay.worker.v1`.
+During registration, `ctx.relay_version()` returns the host build version from
+the worker handshake. Standalone contexts return `None`.
 
 The protocol is `nvidia.nemo.relay.worker.v1`, with contract version `1.0.0`.
 Upgrade the host and worker SDK together. Rebuild workers and set these manifest

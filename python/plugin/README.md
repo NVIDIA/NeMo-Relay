@@ -269,3 +269,6 @@ The NeMo Relay workspace skips SDK installation and tests on that platform.
 A custom index with a compatible wheel can help with local testing. Refer to the
 [Python Worker guide](https://docs.nvidia.com/nemo/relay/build-plugins/workers/python)
 to try x64 Python, set up a source build, or use a custom package index.
+
+During registration, `ctx.relay_version` gives the Relay host build version from
+the worker handshake. A standalone context defaults to `None`.
