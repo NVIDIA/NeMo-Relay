@@ -492,6 +492,8 @@ import re
 import sys
 
 version = sys.argv[1]
+# Cargo ignores build metadata in dependency requirements.
+requirement = version.partition("+")[0]
 
 path = Path("Cargo.toml")
 text = path.read_text()
@@ -539,7 +541,7 @@ for line in text.splitlines(keepends=True):
         for dependency in local_dependencies:
             updated, count = re.subn(
                 rf"^({re.escape(dependency)}\s*=\s*\{{[^}}]*\bversion\s*=\s*\")([^\"]+)(\".*)$",
-                lambda match: f'{match[1]}{"=" if match[2].startswith("=") else ""}{version}{match[3]}',
+                lambda match: f'{match[1]}{"=" if match[2].startswith("=") else ""}{requirement}{match[3]}',
                 updated,
             )
             if count == 1:
