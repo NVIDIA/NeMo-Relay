@@ -145,18 +145,39 @@ jobs:
     uses: ./.github/workflows/ci_license_diff.yml
     if: >-
       ${{
-        github.repository == 'NVIDIA/NeMo-Relay'
-        && (
-          needs.prepare.outputs.is_pr == 'true'
-          && needs.ci_changes.outputs.run_dependencies == 'true'
-        )
+        !cancelled() && github.repository == 'NVIDIA/NeMo-Relay'
+        && needs.prepare.outputs.is_pr == 'true'
+        && (needs.ci_changes.outputs.run_dependencies == 'true' || needs.prepare.outputs.has_skip_ci_label == 'true')
       }}
     permissions:
       contents: read
       pull-requests: write
     with:
-      base: ${{ needs.ci_changes.outputs.base }}
+      # skip-ci skips path detection. Still compare dependencies against the actual PR base.
+      base: ${{ needs.ci_changes.outputs.base || fromJSON(needs.prepare.outputs.pr_info).base.ref }}
       default_branch: ${{ github.event.repository.default_branch }}
+
+  dependency_approval:
+    name: Dependency approval
+    needs: [prepare, ci_changes, ci_license_diff]
+    if: >-
+      ${{
+        !cancelled() && needs.prepare.outputs.is_pr == 'true'
+        && (needs.ci_changes.result == 'success' || needs.prepare.outputs.has_skip_ci_label == 'true')
+      }}
+    uses: ./.github/workflows/dependency-approval.yml
+    permissions:
+      pull-requests: write
+      statuses: write
+    with:
+      pr_number: ${{ needs.prepare.outputs.pull_request_number }}
+      comparison_base: ${{ needs.ci_changes.outputs.base || fromJSON(needs.prepare.outputs.pr_info).base.ref }}
+      decision: >-
+        ${{
+          needs.ci_changes.outputs.run_dependencies == 'false' && 'false'
+          || needs.ci_license_diff.result == 'success' && needs.ci_license_diff.outputs.approval_required
+          || 'error'
+        }}
 
   ci_rust:
     name: Rust
@@ -231,6 +252,7 @@ jobs:
       - prepare
       - ci_changes
       - ci_check
+      - dependency_approval
       - ci_rust
       - ci_go
       - ci_node
@@ -243,6 +265,7 @@ jobs:
       - name: Verify required CI jobs
         env:
           CHANGES_RESULT: ${{ needs.ci_changes.result }}
+          APPROVAL_RESULT: ${{ needs.dependency_approval.result }}
           CHECK_RESULT: ${{ needs.ci_check.result }}
           RUST_RESULT: ${{ needs.ci_rust.result }}
           GO_RESULT: ${{ needs.ci_go.result }}
@@ -273,6 +296,9 @@ jobs:
 
           require_success "Changes" "$CHANGES_RESULT"
           require_success "Check" "$CHECK_RESULT"
+          if [[ "$GITHUB_REF_NAME" == pull-request/* ]]; then
+            require_success "Dependency approval evaluation" "$APPROVAL_RESULT"
+          fi
 
           if [[ "$publish_packages" == "true" ]]; then
             require_success "Rust" "$RUST_RESULT"

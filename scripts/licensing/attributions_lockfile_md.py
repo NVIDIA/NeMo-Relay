@@ -247,14 +247,14 @@ def _normalize_package_name(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
-def _lockfile_registry_packages() -> dict[str, dict[str, Any]]:
-    """Return {normalized_name: package_entry} for all third-party registry packages in uv.lock."""
+def _lockfile_registry_packages() -> dict[tuple[str, str], dict[str, Any]]:
+    """Keep every locked version, including versions selected by different environment markers."""
     import tomllib
 
     with open(ROOT / "uv.lock", "rb") as f:
         lock: dict[str, Any] = tomllib.load(f)
     return {
-        _normalize_package_name(str(pkg["name"])): pkg
+        (_normalize_package_name(str(pkg["name"])), str(pkg["version"])): pkg
         for pkg in cast(list[dict[str, Any]], lock.get("package", []))
         if pkg.get("name") and pkg.get("version") and cast(dict[str, Any], pkg.get("source", {})).get("registry")
     }
@@ -908,11 +908,13 @@ def _lockfile_only_python_package(pkg: dict[str, Any]) -> RenderedPythonPackage:
 
 
 def _lockfile_python_packages(
-    lockfile_pkgs: dict[str, dict[str, Any]], *, own_name: str, seen: set[str] | None = None
+    lockfile_pkgs: dict[tuple[str, str], dict[str, Any]], *, own_name: str, seen: set[str] | None = None
 ) -> list[RenderedPythonPackage]:
     """Render third-party Python packages directly from uv.lock."""
     seen = seen or set()
-    pending = [pkg for normalized, pkg in lockfile_pkgs.items() if normalized != own_name and normalized not in seen]
+    pending = [
+        pkg for (normalized, _), pkg in lockfile_pkgs.items() if normalized != own_name and normalized not in seen
+    ]
     executor = concurrent.futures.ThreadPoolExecutor(max_workers=FETCH_WORKERS)
     try:
         return list(executor.map(_lockfile_only_python_package, pending))

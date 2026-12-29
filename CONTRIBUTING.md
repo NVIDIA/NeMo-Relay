@@ -323,6 +323,24 @@ Include the following in your pull request description:
   as required by the [AI Usage Policy](AI_POLICY.md).
 - **Breaking changes**: Note any API changes that affect existing users.
 
+### Dependency approval
+
+The license comparison checks Rust, Python, Node.js, and Go dependencies. Adding
+a package or changing a package version and its license type triggers the
+`Needs Dep Approval` label. Removing a package or updating its version while
+keeping the same license type requires no dependency approval.
+
+A member of `@NVIDIA/nemo-relay-dep-approvers` can comment `/approve` on the
+pull request to clear the label. Approval applies to the reviewed commit.
+New commits trigger a fresh comparison.
+
+Maintainers must configure `NEMO_RELAY_DEP_APPROVERS_TOKEN` with read access
+to NVIDIA organization members. Install the comment and label handlers on the
+default branch before enabling enforcement. Require the GitHub Actions commit
+status for each target branch, such as `Dependency approval (release/1.0)` for
+`release/1.0` and `Dependency approval (main)` for `main`. Use a separate rule
+per branch so PRs that share a commit cannot satisfy each other's checks.
+
 ### Review Expectations
 
 The CI, NVSkills CI request, Fern docs, PR labeling, stale issue, and nightly
