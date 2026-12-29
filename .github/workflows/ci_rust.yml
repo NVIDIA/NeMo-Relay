@@ -112,13 +112,12 @@ jobs:
         id: ci-config
         uses: ./.github/actions/load-ci-tool-versions
 
-      - uses: ./.github/actions/setup-windows-unzip
-        if: ${{ runner.os == 'Windows' }}
-
       - name: Set up Protoc
-        uses: taiki-e/install-action@c070f87102a1c75b3183910f391c1cb887fe13c8 # v2.77.6
+        id: protoc
+        uses: rustfs/setup-protoc@a3705324d8f9bf5b6c3573fb6cf8ae421db55dd6 # v3.0.1
         with:
-          tool: protoc@${{ steps.ci-config.outputs.protoc_version }}
+          version: ${{ steps.ci-config.outputs.protoc_version }}
+          repo-token: ${{ github.token }}
 
       - name: Set up Buf
         uses: bufbuild/buf-action@37ac33d8960807670a6e9719080e885197b09cc6 # v1.7.0
@@ -150,14 +149,12 @@ jobs:
         with:
           python-version: ${{ steps.ci-config.outputs.default_python_version }}
 
-      - uses: taiki-e/install-action@c070f87102a1c75b3183910f391c1cb887fe13c8 # v2.77.6
-        with:
-          tool: cargo-llvm-cov@${{ steps.ci-config.outputs.cargo_llvm_cov_version }},cargo-binstall,just@${{ steps.ci-config.outputs.just_version }}
+      - uses: ./.github/actions/setup-windows-unzip
+        if: ${{ runner.os == 'Windows' }}
 
-      - name: Install cargo-nextest
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: cargo binstall --no-confirm --locked --disable-strategies compile cargo-nextest@${{ steps.ci-config.outputs.cargo_nextest_version }}
+      - uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2.91.11
+        with:
+          tool: cargo-llvm-cov@${{ steps.ci-config.outputs.cargo_llvm_cov_version }},cargo-nextest@${{ steps.ci-config.outputs.cargo_nextest_version }},just@${{ steps.ci-config.outputs.just_version }}
 
       - name: Check unchanged native binaries across Rust toolchains
         run: |
@@ -301,13 +298,12 @@ jobs:
         id: ci-config
         uses: ./.github/actions/load-ci-tool-versions
 
-      - uses: ./.github/actions/setup-windows-unzip
-        if: ${{ runner.os == 'Windows' }}
-
       - name: Set up Protoc
-        uses: taiki-e/install-action@c070f87102a1c75b3183910f391c1cb887fe13c8 # v2.77.6
+        id: protoc
+        uses: rustfs/setup-protoc@a3705324d8f9bf5b6c3573fb6cf8ae421db55dd6 # v3.0.1
         with:
-          tool: protoc@${{ steps.ci-config.outputs.protoc_version }}
+          version: ${{ steps.ci-config.outputs.protoc_version }}
+          repo-token: ${{ github.token }}
 
       - name: Set up Buf
         uses: bufbuild/buf-action@37ac33d8960807670a6e9719080e885197b09cc6 # v1.7.0
@@ -329,12 +325,15 @@ jobs:
           cache-bin: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
+      - uses: ./.github/actions/setup-windows-unzip
+        if: ${{ runner.os == 'Windows' }}
+
       - uses: astral-sh/setup-uv@cec208311dfd045dd5311c1add060b2062131d57 # v8
         with:
           version: ${{ steps.ci-config.outputs.uv_version }}
           enable-cache: false
 
-      - uses: taiki-e/install-action@c070f87102a1c75b3183910f391c1cb887fe13c8 # v2.77.6
+      - uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2.91.11
         with:
           tool: just@${{ steps.ci-config.outputs.just_version }}
 
@@ -379,8 +378,8 @@ jobs:
             --volume "$HOME/.cargo/git:/root/.cargo/git" \
             --workdir "${{ env.NEMO_RELAY_CI_WORKSPACE }}" \
             --volume "$(command -v buf):/usr/local/bin/buf:ro" \
-            --volume "$PROTOC:/usr/local/bin/protoc:ro" \
-            --volume "${PROTOC%/bin/protoc}/include/google:/usr/local/include/google:ro" \
+            --volume "${{ steps.protoc.outputs.path }}/bin/protoc:/usr/local/bin/protoc:ro" \
+            --volume "${{ steps.protoc.outputs.path }}/include/google:/usr/local/include/google:ro" \
             --env NEMO_RELAY_RUST_VERSION="${{ steps.ci-config.outputs.rust_version }}" \
             --env NEMO_RELAY_RUST_TARGET="${{ matrix.target }}" \
             "${{ matrix.build_image }}" \
