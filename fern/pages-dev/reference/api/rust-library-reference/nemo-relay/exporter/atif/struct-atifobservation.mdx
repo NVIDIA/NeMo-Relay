@@ -16,7 +16,7 @@ pub struct AtifObservation {
 }
 ```
 
-Referenced types: [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [AtifObservationResult](/reference/api/rust-library-reference/nemo-relay/exporter/atif/struct-atifobservationresult)
+Referenced types: [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [AtifObservationResult](/reference/api/rust-library-reference/nemo-relay/exporter/atif/struct-atifobservationresult)
 
 Observation results from tool execution.
 
@@ -34,7 +34,7 @@ List of observation results (one per tool call).
 impl Clone for AtifObservation
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [AtifObservation](/reference/api/rust-library-reference/nemo-relay/exporter/atif/struct-atifobservation)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [AtifObservation](/reference/api/rust-library-reference/nemo-relay/exporter/atif/struct-atifobservation)
 
 #### `clone`
 
@@ -42,7 +42,7 @@ Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone(&self) -> AtifObservation
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [AtifObservation](/reference/api/rust-library-reference/nemo-relay/exporter/atif/struct-atifobservation)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone), [AtifObservation](/reference/api/rust-library-reference/nemo-relay/exporter/atif/struct-atifobservation)
 
 #### `clone_from`
 
@@ -50,7 +50,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for AtifObservation`
 
@@ -58,7 +58,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for AtifObservation
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [AtifObservation](/reference/api/rust-library-reference/nemo-relay/exporter/atif/struct-atifobservation)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [AtifObservation](/reference/api/rust-library-reference/nemo-relay/exporter/atif/struct-atifobservation)
 
 #### `fmt`
 
@@ -66,7 +66,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)
 
 ### `impl<'de> Deserialize<'de> for AtifObservation`
 
@@ -85,7 +85,7 @@ fn deserialize<__D>(
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [AtifObservation](/reference/api/rust-library-reference/nemo-relay/exporter/atif/struct-atifobservation), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [AtifObservation](/reference/api/rust-library-reference/nemo-relay/exporter/atif/struct-atifobservation), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 ### `impl Serialize for AtifObservation`
 
@@ -105,4 +105,4 @@ fn serialize<__S>(
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)

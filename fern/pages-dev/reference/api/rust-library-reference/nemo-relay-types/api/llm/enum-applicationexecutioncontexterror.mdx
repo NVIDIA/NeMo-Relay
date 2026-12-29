@@ -54,15 +54,15 @@ The complete context exceeds the size limit.
 impl Clone for ApplicationExecutionContextError
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ApplicationExecutionContextError](/reference/api/rust-library-reference/nemo-relay-types/api/llm/enum-applicationexecutioncontexterror)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [ApplicationExecutionContextError](/reference/api/rust-library-reference/nemo-relay-types/api/llm/enum-applicationexecutioncontexterror)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> ApplicationExecutionContextError
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ApplicationExecutionContextError](/reference/api/rust-library-reference/nemo-relay-types/api/llm/enum-applicationexecutioncontexterror)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -70,103 +70,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
-
-### `impl Debug for ApplicationExecutionContextError`
-
-```rust
-impl Debug for ApplicationExecutionContextError
-```
-
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ApplicationExecutionContextError](/reference/api/rust-library-reference/nemo-relay-types/api/llm/enum-applicationexecutioncontexterror)
-
-#### `fmt`
-
-```rust
-fn fmt(&self, f: &mut Formatter<'_>) -> Result
-```
-
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
-
-### `impl Display for ApplicationExecutionContextError`
-
-```rust
-impl Display for ApplicationExecutionContextError
-```
-
-Referenced types: [Display](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html), [ApplicationExecutionContextError](/reference/api/rust-library-reference/nemo-relay-types/api/llm/enum-applicationexecutioncontexterror)
-
-#### `fmt`
-
-```rust
-fn fmt(&self, __formatter: &mut Formatter<'_>) -> Result
-```
-
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
-
-### `impl Error for ApplicationExecutionContextError`
-
-```rust
-impl Error for ApplicationExecutionContextError
-```
-
-Referenced types: [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html), [ApplicationExecutionContextError](/reference/api/rust-library-reference/nemo-relay-types/api/llm/enum-applicationexecutioncontexterror)
-
-#### `source`
-
-```rust
-fn source(&self) -> Option<&(dyn Error + 'static)>
-```
-
-Referenced types: [source](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.source), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html)
-
-#### `description`
-
-```rust
-fn description(&self) -> &str
-```
-
-Referenced types: [description](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.description), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
-
-#### `cause`
-
-```rust
-fn cause(&self) -> Option<&dyn Error>
-```
-
-Referenced types: [cause](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.cause), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html)
-
-#### `provide`
-
-```rust
-fn provide<'a>(&'a self, request: &mut Request<'a>)
-```
-
-Referenced types: [provide](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.provide), [Request](https://doc.rust-lang.org/1.96.1/core/error/struct.Request.html)
-
-### `impl PartialEq for ApplicationExecutionContextError`
-
-```rust
-impl PartialEq for ApplicationExecutionContextError
-```
-
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [ApplicationExecutionContextError](/reference/api/rust-library-reference/nemo-relay-types/api/llm/enum-applicationexecutioncontexterror)
-
-#### `eq`
-
-```rust
-fn eq(&self, other: &ApplicationExecutionContextError) -> bool
-```
-
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [ApplicationExecutionContextError](/reference/api/rust-library-reference/nemo-relay-types/api/llm/enum-applicationexecutioncontexterror), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
-
-#### `ne`
-
-```rust
-fn ne(&self, other: &Rhs) -> bool
-```
-
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Copy for ApplicationExecutionContextError`
 
@@ -174,7 +78,39 @@ Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 impl Copy for ApplicationExecutionContextError
 ```
 
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [ApplicationExecutionContextError](/reference/api/rust-library-reference/nemo-relay-types/api/llm/enum-applicationexecutioncontexterror)
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [ApplicationExecutionContextError](/reference/api/rust-library-reference/nemo-relay-types/api/llm/enum-applicationexecutioncontexterror)
+
+### `impl Debug for ApplicationExecutionContextError`
+
+```rust
+impl Debug for ApplicationExecutionContextError
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [ApplicationExecutionContextError](/reference/api/rust-library-reference/nemo-relay-types/api/llm/enum-applicationexecutioncontexterror)
+
+#### `fmt`
+
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
+
+### `impl Display for ApplicationExecutionContextError`
+
+```rust
+impl Display for ApplicationExecutionContextError
+```
+
+Referenced types: [Display](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Display.html), [ApplicationExecutionContextError](/reference/api/rust-library-reference/nemo-relay-types/api/llm/enum-applicationexecutioncontexterror)
+
+#### `fmt`
+
+```rust
+fn fmt(&self, __formatter: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Display.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl Eq for ApplicationExecutionContextError`
 
@@ -182,7 +118,71 @@ Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy
 impl Eq for ApplicationExecutionContextError
 ```
 
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [ApplicationExecutionContextError](/reference/api/rust-library-reference/nemo-relay-types/api/llm/enum-applicationexecutioncontexterror)
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [ApplicationExecutionContextError](/reference/api/rust-library-reference/nemo-relay-types/api/llm/enum-applicationexecutioncontexterror)
+
+### `impl Error for ApplicationExecutionContextError`
+
+```rust
+impl Error for ApplicationExecutionContextError
+```
+
+Referenced types: [Error](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html), [ApplicationExecutionContextError](/reference/api/rust-library-reference/nemo-relay-types/api/llm/enum-applicationexecutioncontexterror)
+
+#### `source`
+
+```rust
+fn source(&self) -> Option<&(dyn Error + 'static)>
+```
+
+Referenced types: [source](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html#method.source), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html)
+
+#### `description`
+
+```rust
+fn description(&self) -> &str
+```
+
+Referenced types: [description](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html#method.description), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
+
+#### `cause`
+
+```rust
+fn cause(&self) -> Option<&dyn Error>
+```
+
+Referenced types: [cause](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html#method.cause), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html)
+
+#### `provide`
+
+```rust
+fn provide<'a>(&'a self, request: &mut Request<'a>)
+```
+
+Referenced types: [provide](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html#method.provide), [Request](https://doc.rust-lang.org/1.100.0/core/error/struct.Request.html)
+
+### `impl PartialEq for ApplicationExecutionContextError`
+
+```rust
+impl PartialEq for ApplicationExecutionContextError
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [ApplicationExecutionContextError](/reference/api/rust-library-reference/nemo-relay-types/api/llm/enum-applicationexecutioncontexterror)
+
+#### `eq`
+
+```rust
+fn eq(&self, other: &Self) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
+
+#### `ne`
+
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl StructuralPartialEq for ApplicationExecutionContextError`
 
@@ -190,4 +190,4 @@ Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html),
 impl StructuralPartialEq for ApplicationExecutionContextError
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [ApplicationExecutionContextError](/reference/api/rust-library-reference/nemo-relay-types/api/llm/enum-applicationexecutioncontexterror)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [ApplicationExecutionContextError](/reference/api/rust-library-reference/nemo-relay-types/api/llm/enum-applicationexecutioncontexterror)

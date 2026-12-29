@@ -25,7 +25,7 @@ pub struct ToolCallExecuteParams {
 }
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Json](/reference/api/rust-library-reference/nemo-relay-runtime/json/type-json), [ToolExecutionNextFn](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/type-toolexecutionnextfn), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ScopeHandle](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/struct-scopehandle), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-runtime/api/tool/struct-toolattributes), [ExecutionOptions](/reference/api/rust-library-reference/nemo-relay-runtime/api/execution/struct-executionoptions), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/tool/struct-applicationexecutioncontext)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Json](/reference/api/rust-library-reference/nemo-relay-runtime/json/type-json), [ToolExecutionNextFn](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/type-toolexecutionnextfn), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [ScopeHandle](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/struct-scopehandle), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-runtime/api/tool/struct-toolattributes), [ExecutionOptions](/reference/api/rust-library-reference/nemo-relay-runtime/api/execution/struct-executionoptions), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/tool/struct-applicationexecutioncontext)
 
 Builder parameters for [`tool_call_execute`](/reference/api/rust-library-reference/nemo-relay-runtime/api/tool/fn-tool-call-execute).
 
@@ -87,6 +87,6 @@ Referenced types: [ToolCallExecuteParams](/reference/api/rust-library-reference/
 pub fn builder() -> ToolCallExecuteParamsBuilder<((), (), (), (), (), (), (), (), (), ())>
 ```
 
-Referenced types: [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Create a builder for building `ToolCallExecuteParams`. On the builder, call `.name(...)`, `.args(...)`, `.func(...)`, `.parent(...)`(optional), `.attributes(...)`(optional), `.data(...)`(optional), `.metadata(...)`(optional), `.tool_call_id(...)`(optional), `.execution_options(...)`(optional), `.execution_context(...)`(optional) to set the values of the fields. Finally, call `.build()` to create the instance of `ToolCallExecuteParams`.

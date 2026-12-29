@@ -14,15 +14,15 @@ Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnos
 pub fn global_context() -> Arc<RwLock<NemoRelayContextState>>
 ```
 
-Referenced types: [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [RwLock](https://doc.rust-lang.org/1.96.1/std/sync/poison/rwlock/struct.RwLock.html), [NemoRelayContextState](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/state/struct-nemorelaycontextstate)
+Referenced types: [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [RwLock](https://doc.rust-lang.org/1.100.0/std/sync/poison/rwlock/struct.RwLock.html), [NemoRelayContextState](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/state/struct-nemorelaycontextstate)
 
 Return the process-global runtime context state handle.
 
-This lazily initializes the shared [`NemoRelayContextState`](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/state/struct-nemorelaycontextstate) on first use and returns a cloned [`Arc`](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html) handle to the same underlying [`RwLock`](https://doc.rust-lang.org/1.96.1/std/sync/poison/rwlock/struct.RwLock.html) on every subsequent call.
+This lazily initializes the shared [`NemoRelayContextState`](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/state/struct-nemorelaycontextstate) on first use and returns a cloned [`Arc`](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html) handle to the same underlying [`RwLock`](https://doc.rust-lang.org/1.100.0/std/sync/poison/rwlock/struct.RwLock.html) on every subsequent call.
 
 ## Returns
 
-An [`Arc`](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html) pointing at the singleton [`RwLock`](https://doc.rust-lang.org/1.96.1/std/sync/poison/rwlock/struct.RwLock.html) that stores the runtime context state for the current process.
+An [`Arc`](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html) pointing at the singleton [`RwLock`](https://doc.rust-lang.org/1.100.0/std/sync/poison/rwlock/struct.RwLock.html) that stores the runtime context state for the current process.
 
 ## Notes
 

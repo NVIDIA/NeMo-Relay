@@ -21,7 +21,7 @@ pub struct PropagationContext {
 }
 ```
 
-Referenced types: [u16](https://doc.rust-lang.org/1.96.1/std/primitive.u16.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [u16](https://doc.rust-lang.org/1.100.0/std/primitive.u16.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 Versioned, transport-neutral causal context for crossing a Relay boundary.
 
@@ -65,7 +65,7 @@ Referenced types: [PropagationContext](/reference/api/rust-library-reference/nem
 pub const VERSION: u16 = 1
 ```
 
-Referenced types: [u16](https://doc.rust-lang.org/1.96.1/std/primitive.u16.html)
+Referenced types: [u16](https://doc.rust-lang.org/1.100.0/std/primitive.u16.html)
 
 The current wire-format version.
 
@@ -75,7 +75,7 @@ The current wire-format version.
 pub fn to_json(&self) -> Result<String>
 ```
 
-Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-runtime/error/type-result), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-runtime/error/type-result), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 Serialize this validated context for application-managed transport.
 
@@ -85,7 +85,7 @@ Serialize this validated context for application-managed transport.
 pub fn to_traceparent(&self) -> Result<String>
 ```
 
-Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-runtime/error/type-result), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-runtime/error/type-result), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 Convert this context to a W3C `traceparent` header value.
 
@@ -97,7 +97,7 @@ A valid imported W3C context is forwarded even without a Relay root; otherwise a
 pub fn from_json(value: &str) -> Result<Self>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay-runtime/error/type-result)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay-runtime/error/type-result)
 
 Deserialize and validate a context received from application-managed transport.
 
@@ -107,7 +107,7 @@ Deserialize and validate a context received from application-managed transport.
 pub fn validate(&self) -> Result<()>
 ```
 
-Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-runtime/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-runtime/error/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Validate a context received from an untrusted transport.
 
@@ -127,15 +127,15 @@ Discard invalid W3C headers while retaining valid Relay identifiers.
 impl Clone for PropagationContext
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [PropagationContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/scope_stack/struct-propagationcontext)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [PropagationContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/scope_stack/struct-propagationcontext)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> PropagationContext
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [PropagationContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/scope_stack/struct-propagationcontext)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -143,7 +143,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for PropagationContext`
 
@@ -151,7 +151,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for PropagationContext
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [PropagationContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/scope_stack/struct-propagationcontext)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [PropagationContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/scope_stack/struct-propagationcontext)
 
 #### `fmt`
 
@@ -159,7 +159,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl<'de> Deserialize<'de> for PropagationContext`
 
@@ -176,7 +176,15 @@ fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
+
+### `impl Eq for PropagationContext`
+
+```rust
+impl Eq for PropagationContext
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [PropagationContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/scope_stack/struct-propagationcontext)
 
 ### `impl PartialEq for PropagationContext`
 
@@ -184,15 +192,15 @@ Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de
 impl PartialEq for PropagationContext
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [PropagationContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/scope_stack/struct-propagationcontext)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [PropagationContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/scope_stack/struct-propagationcontext)
 
 #### `eq`
 
 ```rust
-fn eq(&self, other: &PropagationContext) -> bool
+fn eq(&self, other: &Self) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [PropagationContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/scope_stack/struct-propagationcontext), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -200,7 +208,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl Serialize for PropagationContext`
 
@@ -217,15 +225,7 @@ fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
-
-### `impl Eq for PropagationContext`
-
-```rust
-impl Eq for PropagationContext
-```
-
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [PropagationContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/scope_stack/struct-propagationcontext)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
 
 ### `impl StructuralPartialEq for PropagationContext`
 
@@ -233,4 +233,4 @@ Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html),
 impl StructuralPartialEq for PropagationContext
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [PropagationContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/scope_stack/struct-propagationcontext)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [PropagationContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/scope_stack/struct-propagationcontext)

@@ -18,7 +18,7 @@ pub trait RegistryEntry {
 }
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html)
 
 A named, priority-ordered registry entry.
 
@@ -32,7 +32,7 @@ Registry entries carry their own identity so snapshots can be cloned or copied w
 fn name(&self) -> &str
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Unique entry name within one registry.
 
@@ -42,9 +42,15 @@ Unique entry name within one registry.
 fn priority(&self) -> i32
 ```
 
-Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+Referenced types: [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html)
 
 Entry priority. Lower values run earlier.
+
+## Dyn Compatibility
+
+This trait is [dyn compatible](https://doc.rust-lang.org/1.100.0/reference/items/traits.html#dyn-compatibility).
+
+In older versions of Rust, dyn compatibility was called "object safety".
 
 ## Implementors
 

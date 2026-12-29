@@ -125,7 +125,7 @@ Referenced types: [DiagnosticReadReason](/reference/api/rust-library-reference/n
 pub const fn as_str(self) -> &'static str
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Stable wire spelling, also used by language error helpers.
 
@@ -137,15 +137,15 @@ Stable wire spelling, also used by language error helpers.
 impl Clone for DiagnosticReadReason
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-diagnosticreadreason)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-diagnosticreadreason)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> DiagnosticReadReason
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-diagnosticreadreason)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -153,7 +153,15 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
+
+### `impl Copy for DiagnosticReadReason`
+
+```rust
+impl Copy for DiagnosticReadReason
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-diagnosticreadreason)
 
 ### `impl Debug for DiagnosticReadReason`
 
@@ -161,7 +169,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for DiagnosticReadReason
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-diagnosticreadreason)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-diagnosticreadreason)
 
 #### `fmt`
 
@@ -169,7 +177,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl<'de> Deserialize<'de> for DiagnosticReadReason`
 
@@ -186,7 +194,7 @@ fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
 
 ### `impl Display for DiagnosticReadReason`
 
@@ -194,7 +202,7 @@ Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de
 impl Display for DiagnosticReadReason
 ```
 
-Referenced types: [Display](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-diagnosticreadreason)
+Referenced types: [Display](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Display.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-diagnosticreadreason)
 
 #### `fmt`
 
@@ -202,7 +210,15 @@ Referenced types: [Display](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Disp
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Display.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
+
+### `impl Eq for DiagnosticReadReason`
+
+```rust
+impl Eq for DiagnosticReadReason
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-diagnosticreadreason)
 
 ### `impl Error for DiagnosticReadReason`
 
@@ -210,7 +226,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.
 impl Error for DiagnosticReadReason
 ```
 
-Referenced types: [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-diagnosticreadreason)
+Referenced types: [Error](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-diagnosticreadreason)
 
 #### `source`
 
@@ -218,7 +234,7 @@ Referenced types: [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Erro
 fn source(&self) -> Option<&(dyn Error + 'static)>
 ```
 
-Referenced types: [source](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.source), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html)
+Referenced types: [source](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html#method.source), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html)
 
 #### `description`
 
@@ -226,7 +242,7 @@ Referenced types: [source](https://doc.rust-lang.org/1.96.1/core/error/trait.Err
 fn description(&self) -> &str
 ```
 
-Referenced types: [description](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.description), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [description](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html#method.description), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 #### `cause`
 
@@ -234,7 +250,7 @@ Referenced types: [description](https://doc.rust-lang.org/1.96.1/core/error/trai
 fn cause(&self) -> Option<&dyn Error>
 ```
 
-Referenced types: [cause](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.cause), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html)
+Referenced types: [cause](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html#method.cause), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html)
 
 #### `provide`
 
@@ -242,7 +258,7 @@ Referenced types: [cause](https://doc.rust-lang.org/1.96.1/core/error/trait.Erro
 fn provide<'a>(&'a self, request: &mut Request<'a>)
 ```
 
-Referenced types: [provide](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.provide), [Request](https://doc.rust-lang.org/1.96.1/core/error/struct.Request.html)
+Referenced types: [provide](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html#method.provide), [Request](https://doc.rust-lang.org/1.100.0/core/error/struct.Request.html)
 
 ### `impl From<DiagnosticReadReason> for DiagnosticHttpReason`
 
@@ -250,7 +266,7 @@ Referenced types: [provide](https://doc.rust-lang.org/1.96.1/core/error/trait.Er
 impl From<DiagnosticReadReason> for DiagnosticHttpReason
 ```
 
-Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-diagnosticreadreason), [DiagnosticHttpReason](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-diagnostichttpreason)
+Referenced types: [From](https://doc.rust-lang.org/1.100.0/core/convert/trait.From.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-diagnosticreadreason), [DiagnosticHttpReason](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-diagnostichttpreason)
 
 #### `from`
 
@@ -258,7 +274,7 @@ Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.Fro
 fn from(reason: DiagnosticReadReason) -> Self
 ```
 
-Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-diagnosticreadreason)
+Referenced types: [from](https://doc.rust-lang.org/1.100.0/core/convert/trait.From.html#tymethod.from), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-diagnosticreadreason)
 
 ### `impl JsonSchema for DiagnosticReadReason`
 
@@ -274,7 +290,7 @@ Referenced types: [DiagnosticReadReason](/reference/api/rust-library-reference/n
 fn schema_name() -> String
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 #### `schema_id`
 
@@ -282,7 +298,7 @@ Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.
 fn schema_id() -> Cow<'static, str>
 ```
 
-Referenced types: [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [Cow](https://doc.rust-lang.org/1.100.0/alloc/borrow/enum.Cow.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 #### `json_schema`
 
@@ -296,7 +312,7 @@ fn json_schema(generator: &mut SchemaGenerator) -> Schema
 fn is_referenceable() -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl PartialEq for DiagnosticReadReason`
 
@@ -304,15 +320,15 @@ Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.htm
 impl PartialEq for DiagnosticReadReason
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-diagnosticreadreason)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-diagnosticreadreason)
 
 #### `eq`
 
 ```rust
-fn eq(&self, other: &DiagnosticReadReason) -> bool
+fn eq(&self, other: &Self) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-diagnosticreadreason), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -320,7 +336,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl Serialize for DiagnosticReadReason`
 
@@ -337,23 +353,7 @@ fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
-
-### `impl Copy for DiagnosticReadReason`
-
-```rust
-impl Copy for DiagnosticReadReason
-```
-
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-diagnosticreadreason)
-
-### `impl Eq for DiagnosticReadReason`
-
-```rust
-impl Eq for DiagnosticReadReason
-```
-
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-diagnosticreadreason)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
 
 ### `impl StructuralPartialEq for DiagnosticReadReason`
 
@@ -361,4 +361,4 @@ Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html),
 impl StructuralPartialEq for DiagnosticReadReason
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-diagnosticreadreason)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/enum-diagnosticreadreason)

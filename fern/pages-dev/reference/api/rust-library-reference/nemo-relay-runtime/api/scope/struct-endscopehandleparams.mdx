@@ -19,7 +19,7 @@ pub struct EndScopeHandleParams<'a> {
 }
 ```
 
-Referenced types: [ScopeHandle](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/struct-scopehandle), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-runtime/json/type-json), [DateTime](https://docs.rs/chrono/latest/chrono/datetime/struct.DateTime.html), [Utc](https://docs.rs/chrono/latest/chrono/offset/utc/struct.Utc.html)
+Referenced types: [ScopeHandle](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/struct-scopehandle), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-runtime/json/type-json), [DateTime](https://docs.rs/chrono/latest/chrono/datetime/struct.DateTime.html), [Utc](https://docs.rs/chrono/latest/chrono/offset/utc/struct.Utc.html)
 
 Builder parameters for [`NemoRelayContextState::build_scope_end_event`](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/state/struct-nemorelaycontextstate).
 
@@ -57,7 +57,7 @@ Referenced types: [EndScopeHandleParams](/reference/api/rust-library-reference/n
 pub fn builder() -> EndScopeHandleParamsBuilder<'a, ((), (), (), ())>
 ```
 
-Referenced types: [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Create a builder for building `EndScopeHandleParams`. On the builder, call `.handle(...)`, `.data(...)`(optional), `.metadata(...)`(optional), `.timestamp(...)`(optional) to set the values of the fields. Finally, call `.build()` to create the instance of `EndScopeHandleParams`.
 
@@ -69,15 +69,15 @@ Create a builder for building `EndScopeHandleParams`. On the builder, call `.han
 impl<'a> Clone for EndScopeHandleParams<'a>
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [EndScopeHandleParams](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/struct-endscopehandleparams)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [EndScopeHandleParams](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/struct-endscopehandleparams)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> EndScopeHandleParams<'a>
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [EndScopeHandleParams](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/struct-endscopehandleparams)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -85,7 +85,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl<'a> Debug for EndScopeHandleParams<'a>`
 
@@ -93,7 +93,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl<'a> Debug for EndScopeHandleParams<'a>
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [EndScopeHandleParams](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/struct-endscopehandleparams)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [EndScopeHandleParams](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/struct-endscopehandleparams)
 
 #### `fmt`
 
@@ -101,4 +101,4 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)

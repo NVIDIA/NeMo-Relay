@@ -70,7 +70,7 @@ pub trait StorageBackendDyn:
 }
 ```
 
-Referenced types: [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [RunRecord](/reference/api/rust-library-reference/nemo-relay-adaptive/types/records/struct-runrecord), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ExecutionPlan](/reference/api/rust-library-reference/nemo-relay-adaptive/types/plan/struct-executionplan), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [TrieEnvelope](/reference/api/rust-library-reference/nemo-relay-adaptive/trie/serialization/struct-trieenvelope), [AccumulatorState](/reference/api/rust-library-reference/nemo-relay-adaptive/trie/accumulator/struct-accumulatorstate), [PromptIR](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/prompt_ir/struct-promptir), [StabilityAnalysisResult](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/stability/struct-stabilityanalysisresult)
+Referenced types: [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [RunRecord](/reference/api/rust-library-reference/nemo-relay-adaptive/types/records/struct-runrecord), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [ExecutionPlan](/reference/api/rust-library-reference/nemo-relay-adaptive/types/plan/struct-executionplan), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [TrieEnvelope](/reference/api/rust-library-reference/nemo-relay-adaptive/trie/serialization/struct-trieenvelope), [AccumulatorState](/reference/api/rust-library-reference/nemo-relay-adaptive/trie/accumulator/struct-accumulatorstate), [PromptIR](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/prompt_ir/struct-promptir), [StabilityAnalysisResult](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/stability/struct-stabilityanalysisresult)
 
 Object-safe storage interface used by the adaptive runtime.
 
@@ -87,7 +87,7 @@ fn store_run_dyn<'a>(
 ) -> Pin<Box<dyn Future<Output = Result<()>> + Send + 'a>>
 ```
 
-Referenced types: [RunRecord](/reference/api/rust-library-reference/nemo-relay-adaptive/types/records/struct-runrecord), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [RunRecord](/reference/api/rust-library-reference/nemo-relay-adaptive/types/records/struct-runrecord), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
 
 Persist one observed run.
 
@@ -100,7 +100,7 @@ fn load_plan_dyn<'a>(
 ) -> Pin<Box<dyn Future<Output = Result<Option<ExecutionPlan>>> + Send + 'a>>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ExecutionPlan](/reference/api/rust-library-reference/nemo-relay-adaptive/types/plan/struct-executionplan), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [ExecutionPlan](/reference/api/rust-library-reference/nemo-relay-adaptive/types/plan/struct-executionplan), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
 
 Load the current execution plan for an agent.
 
@@ -113,7 +113,7 @@ fn list_runs_dyn<'a>(
 ) -> Pin<Box<dyn Future<Output = Result<Vec<RunRecord>>> + Send + 'a>>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [RunRecord](/reference/api/rust-library-reference/nemo-relay-adaptive/types/records/struct-runrecord), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [RunRecord](/reference/api/rust-library-reference/nemo-relay-adaptive/types/records/struct-runrecord), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
 
 List stored runs for an agent.
 
@@ -127,7 +127,7 @@ fn store_trie<'a>(
 ) -> Pin<Box<dyn Future<Output = Result<()>> + Send + 'a>>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [TrieEnvelope](/reference/api/rust-library-reference/nemo-relay-adaptive/trie/serialization/struct-trieenvelope), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [TrieEnvelope](/reference/api/rust-library-reference/nemo-relay-adaptive/trie/serialization/struct-trieenvelope), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
 
 Persist a serialized prediction trie for an agent.
 
@@ -140,7 +140,7 @@ fn load_trie<'a>(
 ) -> Pin<Box<dyn Future<Output = Result<Option<TrieEnvelope>>> + Send + 'a>>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [TrieEnvelope](/reference/api/rust-library-reference/nemo-relay-adaptive/trie/serialization/struct-trieenvelope), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [TrieEnvelope](/reference/api/rust-library-reference/nemo-relay-adaptive/trie/serialization/struct-trieenvelope), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
 
 Load the serialized prediction trie for an agent.
 
@@ -154,7 +154,7 @@ fn store_accumulators<'a>(
 ) -> Pin<Box<dyn Future<Output = Result<()>> + Send + 'a>>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [AccumulatorState](/reference/api/rust-library-reference/nemo-relay-adaptive/trie/accumulator/struct-accumulatorstate), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [AccumulatorState](/reference/api/rust-library-reference/nemo-relay-adaptive/trie/accumulator/struct-accumulatorstate), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
 
 Persist trie accumulator state for an agent.
 
@@ -167,7 +167,7 @@ fn load_accumulators<'a>(
 ) -> Pin<Box<dyn Future<Output = Result<Option<AccumulatorState>>> + Send + 'a>>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [AccumulatorState](/reference/api/rust-library-reference/nemo-relay-adaptive/trie/accumulator/struct-accumulatorstate), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [AccumulatorState](/reference/api/rust-library-reference/nemo-relay-adaptive/trie/accumulator/struct-accumulatorstate), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
 
 Load trie accumulator state for an agent.
 
@@ -179,7 +179,7 @@ Load trie accumulator state for an agent.
 fn store_plan(&self, _plan: &ExecutionPlan) -> Result<()>
 ```
 
-Referenced types: [ExecutionPlan](/reference/api/rust-library-reference/nemo-relay-adaptive/types/plan/struct-executionplan), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [ExecutionPlan](/reference/api/rust-library-reference/nemo-relay-adaptive/types/plan/struct-executionplan), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Persist an execution plan for an agent.
 
@@ -197,7 +197,7 @@ fn store_observations<'a>(
 ) -> Pin<Box<dyn Future<Output = Result<()>> + Send + 'a>>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [PromptIR](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/prompt_ir/struct-promptir), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [PromptIR](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/prompt_ir/struct-promptir), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
 
 Persist prompt IR observations for an agent or derived Adaptive Cache Governor (ACG) profile.
 
@@ -214,7 +214,7 @@ fn load_observations<'a>(
 ) -> Pin<Box<dyn Future<Output = Result<Option<Vec<PromptIR>>>> + Send + 'a>>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [PromptIR](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/prompt_ir/struct-promptir), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [PromptIR](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/prompt_ir/struct-promptir), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
 
 Load prompt IR observations for an agent or derived Adaptive Cache Governor (ACG) profile.
 
@@ -232,7 +232,7 @@ fn store_stability<'a>(
 ) -> Pin<Box<dyn Future<Output = Result<()>> + Send + 'a>>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [StabilityAnalysisResult](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/stability/struct-stabilityanalysisresult), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [StabilityAnalysisResult](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/stability/struct-stabilityanalysisresult), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
 
 Persist an ACG stability result for an agent or derived profile.
 
@@ -249,7 +249,7 @@ fn load_stability<'a>(
 ) -> Pin<Box<dyn Future<Output = Result<Option<StabilityAnalysisResult>>> + Send + 'a>>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [StabilityAnalysisResult](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/stability/struct-stabilityanalysisresult), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [StabilityAnalysisResult](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/stability/struct-stabilityanalysisresult), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
 
 Load an ACG stability result for an agent or derived profile.
 
@@ -257,15 +257,13 @@ Load an ACG stability result for an agent or derived profile.
 
 The default implementation returns `Ok(None)`.
 
+## Dyn Compatibility
+
+This trait is [dyn compatible](https://doc.rust-lang.org/1.100.0/reference/items/traits.html#dyn-compatibility).
+
+In older versions of Rust, dyn compatibility was called "object safety".
+
 ## Implementors
-
-### `impl StorageBackendDyn for RedisBackend`
-
-```rust
-impl StorageBackendDyn for RedisBackend
-```
-
-Referenced types: [StorageBackendDyn](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/traits/trait-storagebackenddyn), [RedisBackend](/reference/api/rust-library-reference/nemo-relay-adaptive/redis/struct-redisbackend)
 
 ### `impl StorageBackendDyn for InMemoryBackend`
 
@@ -274,3 +272,11 @@ impl StorageBackendDyn for InMemoryBackend
 ```
 
 Referenced types: [StorageBackendDyn](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/traits/trait-storagebackenddyn), [InMemoryBackend](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/memory/struct-inmemorybackend)
+
+### `impl StorageBackendDyn for RedisBackend`
+
+```rust
+impl StorageBackendDyn for RedisBackend
+```
+
+Referenced types: [StorageBackendDyn](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/traits/trait-storagebackenddyn), [RedisBackend](/reference/api/rust-library-reference/nemo-relay-adaptive/redis/struct-redisbackend)

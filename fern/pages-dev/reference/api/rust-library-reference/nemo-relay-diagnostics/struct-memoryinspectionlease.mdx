@@ -32,7 +32,7 @@ Referenced types: [MemoryInspectionLease](/reference/api/rust-library-reference/
 pub fn as_bytes(&self) -> &[u8]
 ```
 
-Referenced types: [u8](https://doc.rust-lang.org/1.96.1/std/primitive.u8.html)
+Referenced types: [u8](https://doc.rust-lang.org/1.100.0/std/primitive.u8.html)
 
 Canonical bounded JSON; no allocation.
 
@@ -42,7 +42,7 @@ Canonical bounded JSON; no allocation.
 pub fn to_memory_page(&self) -> Result<DiagnosticMemoryPage, Error>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DiagnosticMemoryPage](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticmemorypage), [Error](https://docs.rs/serde_json/1.0.157/serde_json/error/struct.Error.html)
+Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [DiagnosticMemoryPage](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticmemorypage), [Error](https://docs.rs/serde_json/1.0.157/serde_json/error/struct.Error.html)
 
 Explicit caller-owned decode, outside the service budget.
 
@@ -54,7 +54,7 @@ pub fn components(
 ) -> impl ExactSizeIterator<Item = ComponentMemoryView<'_>>
 ```
 
-Referenced types: [ExactSizeIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/exact_size/trait.ExactSizeIterator.html), [ComponentMemoryView](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentmemoryview)
+Referenced types: [ExactSizeIterator](https://doc.rust-lang.org/1.100.0/core/iter/traits/exact_size/trait.ExactSizeIterator.html), [ComponentMemoryView](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentmemoryview)
 
 Allocation-free traversal of copied component rows.
 
@@ -64,7 +64,7 @@ Allocation-free traversal of copied component rows.
 pub fn entries(&self) -> impl ExactSizeIterator<Item = EntryMemoryView<'_>>
 ```
 
-Referenced types: [ExactSizeIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/exact_size/trait.ExactSizeIterator.html), [EntryMemoryView](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-entrymemoryview)
+Referenced types: [ExactSizeIterator](https://doc.rust-lang.org/1.100.0/core/iter/traits/exact_size/trait.ExactSizeIterator.html), [EntryMemoryView](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-entrymemoryview)
 
 Allocation-free traversal of copied entry rows.
 
@@ -116,7 +116,7 @@ Independently copied resource context; no collection or allocation.
 impl Debug for MemoryInspectionLease
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [MemoryInspectionLease](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-memoryinspectionlease)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [MemoryInspectionLease](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-memoryinspectionlease)
 
 #### `fmt`
 
@@ -124,4 +124,4 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)

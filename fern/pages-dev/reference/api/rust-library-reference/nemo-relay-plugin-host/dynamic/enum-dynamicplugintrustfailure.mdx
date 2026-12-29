@@ -43,7 +43,7 @@ pub enum DynamicPluginTrustFailure {
 }
 ```
 
-Referenced types: [PathBuf](https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html)
+Referenced types: [PathBuf](https://doc.rust-lang.org/1.100.0/std/path/struct.PathBuf.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html)
 
 A failed artifact trust check.
 
@@ -137,7 +137,7 @@ The worker would launch a different file from the approved artifact.
 PythonEntrypointMismatch(String)
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 The Python entry point cannot be tied to the approved artifact.
 
@@ -217,7 +217,7 @@ Referenced types: [DynamicPluginTrustFailure](/reference/api/rust-library-refere
 pub fn refusal_code(&self) -> &'static str
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Stable refusal code used in structured reports.
 
@@ -227,7 +227,7 @@ Stable refusal code used in structured reports.
 pub fn display(&self, plugin_id: &str) -> String
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 Human-readable failure description.
 
@@ -239,15 +239,15 @@ Human-readable failure description.
 impl Clone for DynamicPluginTrustFailure
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [DynamicPluginTrustFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicplugintrustfailure)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [DynamicPluginTrustFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicplugintrustfailure)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> DynamicPluginTrustFailure
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [DynamicPluginTrustFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicplugintrustfailure)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -255,7 +255,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for DynamicPluginTrustFailure`
 
@@ -263,7 +263,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for DynamicPluginTrustFailure
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [DynamicPluginTrustFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicplugintrustfailure)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [DynamicPluginTrustFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicplugintrustfailure)
 
 #### `fmt`
 
@@ -271,31 +271,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
-
-### `impl PartialEq for DynamicPluginTrustFailure`
-
-```rust
-impl PartialEq for DynamicPluginTrustFailure
-```
-
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [DynamicPluginTrustFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicplugintrustfailure)
-
-#### `eq`
-
-```rust
-fn eq(&self, other: &DynamicPluginTrustFailure) -> bool
-```
-
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [DynamicPluginTrustFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicplugintrustfailure), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
-
-#### `ne`
-
-```rust
-fn ne(&self, other: &Rhs) -> bool
-```
-
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl Eq for DynamicPluginTrustFailure`
 
@@ -303,7 +279,31 @@ Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 impl Eq for DynamicPluginTrustFailure
 ```
 
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [DynamicPluginTrustFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicplugintrustfailure)
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [DynamicPluginTrustFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicplugintrustfailure)
+
+### `impl PartialEq for DynamicPluginTrustFailure`
+
+```rust
+impl PartialEq for DynamicPluginTrustFailure
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [DynamicPluginTrustFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicplugintrustfailure)
+
+#### `eq`
+
+```rust
+fn eq(&self, other: &Self) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
+
+#### `ne`
+
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl StructuralPartialEq for DynamicPluginTrustFailure`
 
@@ -311,4 +311,4 @@ Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html),
 impl StructuralPartialEq for DynamicPluginTrustFailure
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [DynamicPluginTrustFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicplugintrustfailure)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [DynamicPluginTrustFailure](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/enum-dynamicplugintrustfailure)

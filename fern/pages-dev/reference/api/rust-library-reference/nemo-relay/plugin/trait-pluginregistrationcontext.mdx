@@ -17,7 +17,7 @@ Show 27 methods    // Required methods
     fn register_subscriber(
         &mut self,
         name: &str,
-        callback: Arc<dyn Fn(&Event) + Sync + Send>,
+        callback: Arc<dyn Fn(&Event) + Send + Sync>,
     ) -> Result<(), PluginError>;
     fn add_registration(&mut self, registration: PluginRegistration);
     fn record_activation_diagnostic(&mut self, diagnostic: ConfigDiagnostic);
@@ -33,99 +33,99 @@ Show 27 methods    // Required methods
         name: &str,
         kinds: BTreeSet<RuntimeRegistrationKind>,
         registration_name: &str,
-        guardrail: Arc<dyn Fn(&BTreeSet<RuntimeRegistrationKind>, &str) -> Option<String> + Sync + Send>,
+        guardrail: Arc<dyn Fn(&BTreeSet<RuntimeRegistrationKind>, &str) -> Option<String> + Send + Sync>,
     ) -> Result<(), PluginError>;
     fn register_event_metadata_injector(
         &mut self,
         name: &str,
         priority: i32,
-        callback: Arc<dyn Fn(Arc<Event>) -> Pin<Box<dyn Future<Output = Result<BTreeMap<String, Value>, FlowError>> + Send>> + Sync + Send>,
+        callback: Arc<dyn Fn(Arc<Event>) -> Pin<Box<dyn Future<Output = Result<BTreeMap<String, Value>, FlowError>> + Send>> + Send + Sync>,
     ) -> Result<(), PluginError>;
     fn register_mark_sanitize_guardrail(
         &mut self,
         name: &str,
         priority: i32,
-        callback: Arc<dyn Fn(Arc<Event>, EventSanitizeFields) -> Pin<Box<dyn Future<Output = Result<EventSanitizeFields, FlowError>> + Send>> + Sync + Send>,
+        callback: Arc<dyn Fn(Arc<Event>, EventSanitizeFields) -> Pin<Box<dyn Future<Output = Result<EventSanitizeFields, FlowError>> + Send>> + Send + Sync>,
     ) -> Result<(), PluginError>;
     fn register_scope_sanitize_start_guardrail(
         &mut self,
         name: &str,
         priority: i32,
-        callback: Arc<dyn Fn(Arc<Event>, EventSanitizeFields) -> Pin<Box<dyn Future<Output = Result<EventSanitizeFields, FlowError>> + Send>> + Sync + Send>,
+        callback: Arc<dyn Fn(Arc<Event>, EventSanitizeFields) -> Pin<Box<dyn Future<Output = Result<EventSanitizeFields, FlowError>> + Send>> + Send + Sync>,
     ) -> Result<(), PluginError>;
     fn register_scope_sanitize_end_guardrail(
         &mut self,
         name: &str,
         priority: i32,
-        callback: Arc<dyn Fn(Arc<Event>, EventSanitizeFields) -> Pin<Box<dyn Future<Output = Result<EventSanitizeFields, FlowError>> + Send>> + Sync + Send>,
+        callback: Arc<dyn Fn(Arc<Event>, EventSanitizeFields) -> Pin<Box<dyn Future<Output = Result<EventSanitizeFields, FlowError>> + Send>> + Send + Sync>,
     ) -> Result<(), PluginError>;
     fn register_llm_request_intercept(
         &mut self,
         name: &str,
         priority: i32,
         break_chain: bool,
-        callback: Arc<dyn Fn(String, LlmRequest, Option<AnnotatedLlmRequest>) -> Pin<Box<dyn Future<Output = Result<LlmRequestInterceptOutcome, FlowError>> + Send>> + Sync + Send>,
+        callback: Arc<dyn Fn(String, LlmRequest, Option<AnnotatedLlmRequest>) -> Pin<Box<dyn Future<Output = Result<LlmRequestInterceptOutcome, FlowError>> + Send>> + Send + Sync>,
     ) -> Result<(), PluginError>;
     fn register_tool_sanitize_request_guardrail(
         &mut self,
         name: &str,
         priority: i32,
-        callback: Arc<dyn Fn(String, Value) -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Sync + Send>,
+        callback: Arc<dyn Fn(String, Value) -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Send + Sync>,
     ) -> Result<(), PluginError>;
     fn register_tool_sanitize_response_guardrail(
         &mut self,
         name: &str,
         priority: i32,
-        callback: Arc<dyn Fn(String, Value) -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Sync + Send>,
+        callback: Arc<dyn Fn(String, Value) -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Send + Sync>,
     ) -> Result<(), PluginError>;
     fn register_tool_conditional_execution_guardrail(
         &mut self,
         name: &str,
         priority: i32,
-        callback: Arc<dyn Fn(String, Value) -> Pin<Box<dyn Future<Output = Result<Option<String>, FlowError>> + Send>> + Sync + Send>,
+        callback: Arc<dyn Fn(String, Value) -> Pin<Box<dyn Future<Output = Result<Option<String>, FlowError>> + Send>> + Send + Sync>,
     ) -> Result<(), PluginError>;
     fn register_llm_sanitize_request_guardrail(
         &mut self,
         name: &str,
         priority: i32,
-        callback: Arc<dyn Fn(LlmRequest, LlmSanitizeRequestContext) -> Pin<Box<dyn Future<Output = Result<Option<LlmRequest>, FlowError>> + Send>> + Sync + Send>,
+        callback: Arc<dyn Fn(LlmRequest, LlmSanitizeRequestContext) -> Pin<Box<dyn Future<Output = Result<Option<LlmRequest>, FlowError>> + Send>> + Send + Sync>,
     ) -> Result<(), PluginError>;
     fn register_llm_sanitize_response_guardrail(
         &mut self,
         name: &str,
         priority: i32,
-        callback: Arc<dyn Fn(Value, LlmSanitizeResponseContext) -> Pin<Box<dyn Future<Output = Result<Option<Value>, FlowError>> + Send>> + Sync + Send>,
+        callback: Arc<dyn Fn(Value, LlmSanitizeResponseContext) -> Pin<Box<dyn Future<Output = Result<Option<Value>, FlowError>> + Send>> + Send + Sync>,
     ) -> Result<(), PluginError>;
     fn register_llm_conditional_execution_guardrail(
         &mut self,
         name: &str,
         priority: i32,
-        callback: Arc<dyn Fn(LlmRequest) -> Pin<Box<dyn Future<Output = Result<Option<String>, FlowError>> + Send>> + Sync + Send>,
+        callback: Arc<dyn Fn(LlmRequest) -> Pin<Box<dyn Future<Output = Result<Option<String>, FlowError>> + Send>> + Send + Sync>,
     ) -> Result<(), PluginError>;
     fn register_llm_execution_intercept(
         &mut self,
         name: &str,
         priority: i32,
-        callback: Arc<dyn Fn(&str, LlmRequest, LlmExecutionContext, Arc<dyn Fn(LlmRequest) -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Sync + Send>) -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Sync + Send>,
+        callback: Arc<dyn Fn(&str, LlmRequest, LlmExecutionContext, Arc<dyn Fn(LlmRequest) -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Send + Sync>) -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Send + Sync>,
     ) -> Result<(), PluginError>;
     fn register_llm_stream_execution_intercept(
         &mut self,
         name: &str,
         priority: i32,
-        callback: Arc<dyn Fn(&str, LlmRequest, LlmExecutionContext, Arc<dyn Fn(LlmRequest) -> Pin<Box<dyn Future<Output = Result<LlmJsonStream, FlowError>> + Send>> + Sync + Send>) -> Pin<Box<dyn Future<Output = Result<LlmJsonStream, FlowError>> + Send>> + Sync + Send>,
+        callback: Arc<dyn Fn(&str, LlmRequest, LlmExecutionContext, Arc<dyn Fn(LlmRequest) -> Pin<Box<dyn Future<Output = Result<LlmJsonStream, FlowError>> + Send>> + Send + Sync>) -> Pin<Box<dyn Future<Output = Result<LlmJsonStream, FlowError>> + Send>> + Send + Sync>,
     ) -> Result<(), PluginError>;
     fn register_tool_request_intercept(
         &mut self,
         name: &str,
         priority: i32,
         break_chain: bool,
-        callback: Arc<dyn Fn(String, Value) -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Sync + Send>,
+        callback: Arc<dyn Fn(String, Value) -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Send + Sync>,
     ) -> Result<(), PluginError>;
     fn register_tool_execution_intercept(
         &mut self,
         name: &str,
         priority: i32,
-        callback: Arc<dyn Fn(ToolExecutionContext, Arc<dyn Fn(Value) -> Pin<Box<dyn Future<Output = Result<ToolExecutionResult, FlowError>> + Send>> + Sync + Send>) -> Pin<Box<dyn Future<Output = Result<ToolExecutionInterceptOutcome, FlowError>> + Send>> + Sync + Send>,
+        callback: Arc<dyn Fn(ToolExecutionContext, Arc<dyn Fn(Value) -> Pin<Box<dyn Future<Output = Result<ToolExecutionResult, FlowError>> + Send>> + Send + Sync>) -> Pin<Box<dyn Future<Output = Result<ToolExecutionInterceptOutcome, FlowError>> + Send>> + Send + Sync>,
     ) -> Result<(), PluginError>;
     fn uses_plugin_component_namespace(&self) -> bool;
     fn with_child_namespace(
@@ -135,12 +135,12 @@ Show 27 methods    // Required methods
     fn into_registrations(self: Box<Self>) -> Vec<PluginRegistration>;
 
     // Provided methods
-    fn diagnostics_context(&self) -> Option<&(dyn Any + Sync + Send + 'static)> { ... }
+    fn diagnostics_context(&self) -> Option<&(dyn Any + Send + Sync + 'static)> { ... }
     fn extend_registrations(&mut self, registrations: Vec<PluginRegistration>) { ... }
 }
 ```
 
-Referenced types: [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [Event](/reference/api/rust-library-reference/nemo-relay/enum-event), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror), [PluginRegistration](/reference/api/rust-library-reference/nemo-relay/plugin/struct-pluginregistration), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay/plugin/struct-configdiagnostic), [Classification](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-classification), [BTreeSet](https://doc.rust-lang.org/1.96.1/alloc/collections/btree/set/struct.BTreeSet.html), [RuntimeRegistrationKind](/reference/api/rust-library-reference/nemo-relay/registry/enum-runtimeregistrationkind), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [BTreeMap](https://doc.rust-lang.org/1.96.1/alloc/collections/btree/map/struct.BTreeMap.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay/event/struct-eventsanitizefields), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay/struct-llmrequest), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay/struct-annotatedllmrequest), [LlmRequestInterceptOutcome](/reference/api/rust-library-reference/nemo-relay/llm/struct-llmrequestinterceptoutcome), [LlmSanitizeRequestContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmsanitizerequestcontext), [LlmSanitizeResponseContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmsanitizeresponsecontext), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext), [LlmJsonStream](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmjsonstream), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-toolexecutioncontext), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay/tool/struct-toolexecutionresult), [ToolExecutionInterceptOutcome](/reference/api/rust-library-reference/nemo-relay/tool/struct-toolexecutioninterceptoutcome), [PluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay/plugin/trait-pluginregistrationcontext), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [Any](https://doc.rust-lang.org/1.96.1/core/any/trait.Any.html)
+Referenced types: [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [Event](/reference/api/rust-library-reference/nemo-relay/enum-event), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror), [PluginRegistration](/reference/api/rust-library-reference/nemo-relay/plugin/struct-pluginregistration), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay/plugin/struct-configdiagnostic), [Classification](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-classification), [BTreeSet](https://doc.rust-lang.org/1.100.0/alloc/collections/btree/set/struct.BTreeSet.html), [RuntimeRegistrationKind](/reference/api/rust-library-reference/nemo-relay/registry/enum-runtimeregistrationkind), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [BTreeMap](https://doc.rust-lang.org/1.100.0/alloc/collections/btree/map/struct.BTreeMap.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay/event/struct-eventsanitizefields), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay/struct-llmrequest), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay/struct-annotatedllmrequest), [LlmRequestInterceptOutcome](/reference/api/rust-library-reference/nemo-relay/llm/struct-llmrequestinterceptoutcome), [LlmSanitizeRequestContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmsanitizerequestcontext), [LlmSanitizeResponseContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmsanitizeresponsecontext), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext), [LlmJsonStream](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmjsonstream), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-toolexecutioncontext), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay/tool/struct-toolexecutionresult), [ToolExecutionInterceptOutcome](/reference/api/rust-library-reference/nemo-relay/tool/struct-toolexecutioninterceptoutcome), [PluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay/plugin/trait-pluginregistrationcontext), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [Any](https://doc.rust-lang.org/1.100.0/core/any/trait.Any.html)
 
 Host capabilities available to plugins during component activation.
 
@@ -154,7 +154,7 @@ Hosts retain ownership of registry mutation, namespacing, rollback, and activati
 fn qualify_name(&self, name: &str) -> String
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 Qualify a component-local registration name.
 
@@ -164,11 +164,11 @@ Qualify a component-local registration name.
 fn register_subscriber(
     &mut self,
     name: &str,
-    callback: Arc<dyn Fn(&Event) + Sync + Send>,
+    callback: Arc<dyn Fn(&Event) + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [Event](/reference/api/rust-library-reference/nemo-relay/enum-event), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [Event](/reference/api/rust-library-reference/nemo-relay/enum-event), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 Install a subscriber and track its rollback.
 
@@ -203,7 +203,7 @@ fn record_nonfatal_activation_failure(
 )
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Classification](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-classification), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay/plugin/struct-configdiagnostic)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Classification](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-classification), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay/plugin/struct-configdiagnostic)
 
 Record an optional exporter initialization failure without aborting activation.
 
@@ -225,11 +225,11 @@ fn register_conditional_middleware_guardrail(
     name: &str,
     kinds: BTreeSet<RuntimeRegistrationKind>,
     registration_name: &str,
-    guardrail: Arc<dyn Fn(&BTreeSet<RuntimeRegistrationKind>, &str) -> Option<String> + Sync + Send>,
+    guardrail: Arc<dyn Fn(&BTreeSet<RuntimeRegistrationKind>, &str) -> Option<String> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [BTreeSet](https://doc.rust-lang.org/1.96.1/alloc/collections/btree/set/struct.BTreeSet.html), [RuntimeRegistrationKind](/reference/api/rust-library-reference/nemo-relay/registry/enum-runtimeregistrationkind), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [BTreeSet](https://doc.rust-lang.org/1.100.0/alloc/collections/btree/set/struct.BTreeSet.html), [RuntimeRegistrationKind](/reference/api/rust-library-reference/nemo-relay/registry/enum-runtimeregistrationkind), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 Install middleware and track its rollback.
 
@@ -240,11 +240,11 @@ fn register_event_metadata_injector(
     &mut self,
     name: &str,
     priority: i32,
-    callback: Arc<dyn Fn(Arc<Event>) -> Pin<Box<dyn Future<Output = Result<BTreeMap<String, Value>, FlowError>> + Send>> + Sync + Send>,
+    callback: Arc<dyn Fn(Arc<Event>) -> Pin<Box<dyn Future<Output = Result<BTreeMap<String, Value>, FlowError>> + Send>> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [Event](/reference/api/rust-library-reference/nemo-relay/enum-event), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [BTreeMap](https://doc.rust-lang.org/1.96.1/alloc/collections/btree/map/struct.BTreeMap.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [Event](/reference/api/rust-library-reference/nemo-relay/enum-event), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [BTreeMap](https://doc.rust-lang.org/1.100.0/alloc/collections/btree/map/struct.BTreeMap.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 Install middleware and track its rollback.
 
@@ -255,11 +255,11 @@ fn register_mark_sanitize_guardrail(
     &mut self,
     name: &str,
     priority: i32,
-    callback: Arc<dyn Fn(Arc<Event>, EventSanitizeFields) -> Pin<Box<dyn Future<Output = Result<EventSanitizeFields, FlowError>> + Send>> + Sync + Send>,
+    callback: Arc<dyn Fn(Arc<Event>, EventSanitizeFields) -> Pin<Box<dyn Future<Output = Result<EventSanitizeFields, FlowError>> + Send>> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [Event](/reference/api/rust-library-reference/nemo-relay/enum-event), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay/event/struct-eventsanitizefields), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [Event](/reference/api/rust-library-reference/nemo-relay/enum-event), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay/event/struct-eventsanitizefields), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 Install middleware and track its rollback.
 
@@ -270,11 +270,11 @@ fn register_scope_sanitize_start_guardrail(
     &mut self,
     name: &str,
     priority: i32,
-    callback: Arc<dyn Fn(Arc<Event>, EventSanitizeFields) -> Pin<Box<dyn Future<Output = Result<EventSanitizeFields, FlowError>> + Send>> + Sync + Send>,
+    callback: Arc<dyn Fn(Arc<Event>, EventSanitizeFields) -> Pin<Box<dyn Future<Output = Result<EventSanitizeFields, FlowError>> + Send>> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [Event](/reference/api/rust-library-reference/nemo-relay/enum-event), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay/event/struct-eventsanitizefields), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [Event](/reference/api/rust-library-reference/nemo-relay/enum-event), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay/event/struct-eventsanitizefields), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 Install middleware and track its rollback.
 
@@ -285,11 +285,11 @@ fn register_scope_sanitize_end_guardrail(
     &mut self,
     name: &str,
     priority: i32,
-    callback: Arc<dyn Fn(Arc<Event>, EventSanitizeFields) -> Pin<Box<dyn Future<Output = Result<EventSanitizeFields, FlowError>> + Send>> + Sync + Send>,
+    callback: Arc<dyn Fn(Arc<Event>, EventSanitizeFields) -> Pin<Box<dyn Future<Output = Result<EventSanitizeFields, FlowError>> + Send>> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [Event](/reference/api/rust-library-reference/nemo-relay/enum-event), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay/event/struct-eventsanitizefields), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [Event](/reference/api/rust-library-reference/nemo-relay/enum-event), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay/event/struct-eventsanitizefields), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 Install middleware and track its rollback.
 
@@ -301,11 +301,11 @@ fn register_llm_request_intercept(
     name: &str,
     priority: i32,
     break_chain: bool,
-    callback: Arc<dyn Fn(String, LlmRequest, Option<AnnotatedLlmRequest>) -> Pin<Box<dyn Future<Output = Result<LlmRequestInterceptOutcome, FlowError>> + Send>> + Sync + Send>,
+    callback: Arc<dyn Fn(String, LlmRequest, Option<AnnotatedLlmRequest>) -> Pin<Box<dyn Future<Output = Result<LlmRequestInterceptOutcome, FlowError>> + Send>> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay/struct-llmrequest), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay/struct-annotatedllmrequest), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [LlmRequestInterceptOutcome](/reference/api/rust-library-reference/nemo-relay/llm/struct-llmrequestinterceptoutcome), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay/struct-llmrequest), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay/struct-annotatedllmrequest), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [LlmRequestInterceptOutcome](/reference/api/rust-library-reference/nemo-relay/llm/struct-llmrequestinterceptoutcome), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 Install middleware and track its rollback.
 
@@ -316,11 +316,11 @@ fn register_tool_sanitize_request_guardrail(
     &mut self,
     name: &str,
     priority: i32,
-    callback: Arc<dyn Fn(String, Value) -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Sync + Send>,
+    callback: Arc<dyn Fn(String, Value) -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 Install middleware and track its rollback.
 
@@ -331,11 +331,11 @@ fn register_tool_sanitize_response_guardrail(
     &mut self,
     name: &str,
     priority: i32,
-    callback: Arc<dyn Fn(String, Value) -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Sync + Send>,
+    callback: Arc<dyn Fn(String, Value) -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 Install middleware and track its rollback.
 
@@ -346,11 +346,11 @@ fn register_tool_conditional_execution_guardrail(
     &mut self,
     name: &str,
     priority: i32,
-    callback: Arc<dyn Fn(String, Value) -> Pin<Box<dyn Future<Output = Result<Option<String>, FlowError>> + Send>> + Sync + Send>,
+    callback: Arc<dyn Fn(String, Value) -> Pin<Box<dyn Future<Output = Result<Option<String>, FlowError>> + Send>> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 Install middleware and track its rollback.
 
@@ -361,11 +361,11 @@ fn register_llm_sanitize_request_guardrail(
     &mut self,
     name: &str,
     priority: i32,
-    callback: Arc<dyn Fn(LlmRequest, LlmSanitizeRequestContext) -> Pin<Box<dyn Future<Output = Result<Option<LlmRequest>, FlowError>> + Send>> + Sync + Send>,
+    callback: Arc<dyn Fn(LlmRequest, LlmSanitizeRequestContext) -> Pin<Box<dyn Future<Output = Result<Option<LlmRequest>, FlowError>> + Send>> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay/struct-llmrequest), [LlmSanitizeRequestContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmsanitizerequestcontext), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay/struct-llmrequest), [LlmSanitizeRequestContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmsanitizerequestcontext), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 Install middleware and track its rollback.
 
@@ -376,11 +376,11 @@ fn register_llm_sanitize_response_guardrail(
     &mut self,
     name: &str,
     priority: i32,
-    callback: Arc<dyn Fn(Value, LlmSanitizeResponseContext) -> Pin<Box<dyn Future<Output = Result<Option<Value>, FlowError>> + Send>> + Sync + Send>,
+    callback: Arc<dyn Fn(Value, LlmSanitizeResponseContext) -> Pin<Box<dyn Future<Output = Result<Option<Value>, FlowError>> + Send>> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [LlmSanitizeResponseContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmsanitizeresponsecontext), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [LlmSanitizeResponseContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmsanitizeresponsecontext), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 Install middleware and track its rollback.
 
@@ -391,11 +391,11 @@ fn register_llm_conditional_execution_guardrail(
     &mut self,
     name: &str,
     priority: i32,
-    callback: Arc<dyn Fn(LlmRequest) -> Pin<Box<dyn Future<Output = Result<Option<String>, FlowError>> + Send>> + Sync + Send>,
+    callback: Arc<dyn Fn(LlmRequest) -> Pin<Box<dyn Future<Output = Result<Option<String>, FlowError>> + Send>> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay/struct-llmrequest), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay/struct-llmrequest), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 Install middleware and track its rollback.
 
@@ -406,11 +406,11 @@ fn register_llm_execution_intercept(
     &mut self,
     name: &str,
     priority: i32,
-    callback: Arc<dyn Fn(&str, LlmRequest, LlmExecutionContext, Arc<dyn Fn(LlmRequest) -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Sync + Send>) -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Sync + Send>,
+    callback: Arc<dyn Fn(&str, LlmRequest, LlmExecutionContext, Arc<dyn Fn(LlmRequest) -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Send + Sync>) -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay/struct-llmrequest), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay/struct-llmrequest), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 Install middleware and track its rollback.
 
@@ -421,11 +421,11 @@ fn register_llm_stream_execution_intercept(
     &mut self,
     name: &str,
     priority: i32,
-    callback: Arc<dyn Fn(&str, LlmRequest, LlmExecutionContext, Arc<dyn Fn(LlmRequest) -> Pin<Box<dyn Future<Output = Result<LlmJsonStream, FlowError>> + Send>> + Sync + Send>) -> Pin<Box<dyn Future<Output = Result<LlmJsonStream, FlowError>> + Send>> + Sync + Send>,
+    callback: Arc<dyn Fn(&str, LlmRequest, LlmExecutionContext, Arc<dyn Fn(LlmRequest) -> Pin<Box<dyn Future<Output = Result<LlmJsonStream, FlowError>> + Send>> + Send + Sync>) -> Pin<Box<dyn Future<Output = Result<LlmJsonStream, FlowError>> + Send>> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay/struct-llmrequest), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [LlmJsonStream](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmjsonstream), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay/struct-llmrequest), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [LlmJsonStream](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmjsonstream), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 Install middleware and track its rollback.
 
@@ -437,11 +437,11 @@ fn register_tool_request_intercept(
     name: &str,
     priority: i32,
     break_chain: bool,
-    callback: Arc<dyn Fn(String, Value) -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Sync + Send>,
+    callback: Arc<dyn Fn(String, Value) -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 Install middleware and track its rollback.
 
@@ -452,11 +452,11 @@ fn register_tool_execution_intercept(
     &mut self,
     name: &str,
     priority: i32,
-    callback: Arc<dyn Fn(ToolExecutionContext, Arc<dyn Fn(Value) -> Pin<Box<dyn Future<Output = Result<ToolExecutionResult, FlowError>> + Send>> + Sync + Send>) -> Pin<Box<dyn Future<Output = Result<ToolExecutionInterceptOutcome, FlowError>> + Send>> + Sync + Send>,
+    callback: Arc<dyn Fn(ToolExecutionContext, Arc<dyn Fn(Value) -> Pin<Box<dyn Future<Output = Result<ToolExecutionResult, FlowError>> + Send>> + Send + Sync>) -> Pin<Box<dyn Future<Output = Result<ToolExecutionInterceptOutcome, FlowError>> + Send>> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-toolexecutioncontext), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay/tool/struct-toolexecutionresult), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [ToolExecutionInterceptOutcome](/reference/api/rust-library-reference/nemo-relay/tool/struct-toolexecutioninterceptoutcome), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-toolexecutioncontext), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay/tool/struct-toolexecutionresult), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [ToolExecutionInterceptOutcome](/reference/api/rust-library-reference/nemo-relay/tool/struct-toolexecutioninterceptoutcome), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 Install middleware and track its rollback.
 
@@ -466,7 +466,7 @@ Install middleware and track its rollback.
 fn uses_plugin_component_namespace(&self) -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 Whether registration names belong to a plugin component namespace.
 
@@ -476,7 +476,7 @@ Whether registration names belong to a plugin component namespace.
 fn with_child_namespace(&self, name: &str) -> Box<dyn PluginRegistrationContext>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [PluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay/plugin/trait-pluginregistrationcontext)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [PluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay/plugin/trait-pluginregistrationcontext)
 
 Create an independent registration context nested under this namespace.
 
@@ -486,7 +486,7 @@ Create an independent registration context nested under this namespace.
 fn into_registrations(self: Box<Self>) -> Vec<PluginRegistration>
 ```
 
-Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [PluginRegistration](/reference/api/rust-library-reference/nemo-relay/plugin/struct-pluginregistration)
+Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [PluginRegistration](/reference/api/rust-library-reference/nemo-relay/plugin/struct-pluginregistration)
 
 Consume this context's cleanup entries.
 
@@ -495,10 +495,10 @@ Consume this context's cleanup entries.
 #### `diagnostics_context`
 
 ```rust
-fn diagnostics_context(&self) -> Option<&(dyn Any + Sync + Send + 'static)>
+fn diagnostics_context(&self) -> Option<&(dyn Any + Send + Sync + 'static)>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Any](https://doc.rust-lang.org/1.96.1/core/any/trait.Any.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Any](https://doc.rust-lang.org/1.100.0/core/any/trait.Any.html), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html)
 
 Optional diagnostic producer context supplied by the embedding runtime.
 
@@ -510,9 +510,15 @@ Runtime-specific components may downcast this handle to their runtime's diagnost
 fn extend_registrations(&mut self, registrations: Vec<PluginRegistration>)
 ```
 
-Referenced types: [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [PluginRegistration](/reference/api/rust-library-reference/nemo-relay/plugin/struct-pluginregistration)
+Referenced types: [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [PluginRegistration](/reference/api/rust-library-reference/nemo-relay/plugin/struct-pluginregistration)
 
 Track cleanup entries returned by a nested context or language adapter.
+
+## Dyn Compatibility
+
+This trait is [dyn compatible](https://doc.rust-lang.org/1.100.0/reference/items/traits.html#dyn-compatibility).
+
+In older versions of Rust, dyn compatibility was called "object safety".
 
 ## Implementations on Foreign Types
 
@@ -527,10 +533,10 @@ Referenced types: [PluginRegistrationContext](/reference/api/rust-library-refere
 #### `diagnostics_context`
 
 ```rust
-fn diagnostics_context(&self) -> Option<&(dyn Any + Sync + Send + 'static)>
+fn diagnostics_context(&self) -> Option<&(dyn Any + Send + Sync + 'static)>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Any](https://doc.rust-lang.org/1.96.1/core/any/trait.Any.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Any](https://doc.rust-lang.org/1.100.0/core/any/trait.Any.html), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html)
 
 #### `qualify_name`
 
@@ -538,7 +544,7 @@ Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Opt
 fn qualify_name(&self, name: &str) -> String
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 #### `register_subscriber`
 
@@ -546,11 +552,11 @@ Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 fn register_subscriber(
     &mut self,
     name: &str,
-    callback: Arc<dyn Fn(&Event) + Sync + Send>,
+    callback: Arc<dyn Fn(&Event) + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [Event](/reference/api/rust-library-reference/nemo-relay/enum-event), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [Event](/reference/api/rust-library-reference/nemo-relay/enum-event), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 #### `add_registration`
 
@@ -579,7 +585,7 @@ fn record_nonfatal_activation_failure(
 )
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Classification](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-classification), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay/plugin/struct-configdiagnostic)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Classification](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-classification), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay/plugin/struct-configdiagnostic)
 
 #### `activation_diagnostics`
 
@@ -597,11 +603,11 @@ fn register_conditional_middleware_guardrail(
     name: &str,
     kinds: BTreeSet<RuntimeRegistrationKind>,
     registration_name: &str,
-    guardrail: Arc<dyn Fn(&BTreeSet<RuntimeRegistrationKind>, &str) -> Option<String> + Sync + Send>,
+    guardrail: Arc<dyn Fn(&BTreeSet<RuntimeRegistrationKind>, &str) -> Option<String> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [BTreeSet](https://doc.rust-lang.org/1.96.1/alloc/collections/btree/set/struct.BTreeSet.html), [RuntimeRegistrationKind](/reference/api/rust-library-reference/nemo-relay/registry/enum-runtimeregistrationkind), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [BTreeSet](https://doc.rust-lang.org/1.100.0/alloc/collections/btree/set/struct.BTreeSet.html), [RuntimeRegistrationKind](/reference/api/rust-library-reference/nemo-relay/registry/enum-runtimeregistrationkind), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 #### `register_event_metadata_injector`
 
@@ -610,11 +616,11 @@ fn register_event_metadata_injector(
     &mut self,
     name: &str,
     priority: i32,
-    callback: Arc<dyn Fn(Arc<Event>) -> Pin<Box<dyn Future<Output = Result<BTreeMap<String, Value>, FlowError>> + Send>> + Sync + Send>,
+    callback: Arc<dyn Fn(Arc<Event>) -> Pin<Box<dyn Future<Output = Result<BTreeMap<String, Value>, FlowError>> + Send>> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [Event](/reference/api/rust-library-reference/nemo-relay/enum-event), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [BTreeMap](https://doc.rust-lang.org/1.96.1/alloc/collections/btree/map/struct.BTreeMap.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [Event](/reference/api/rust-library-reference/nemo-relay/enum-event), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [BTreeMap](https://doc.rust-lang.org/1.100.0/alloc/collections/btree/map/struct.BTreeMap.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 #### `register_mark_sanitize_guardrail`
 
@@ -623,11 +629,11 @@ fn register_mark_sanitize_guardrail(
     &mut self,
     name: &str,
     priority: i32,
-    callback: Arc<dyn Fn(Arc<Event>, EventSanitizeFields) -> Pin<Box<dyn Future<Output = Result<EventSanitizeFields, FlowError>> + Send>> + Sync + Send>,
+    callback: Arc<dyn Fn(Arc<Event>, EventSanitizeFields) -> Pin<Box<dyn Future<Output = Result<EventSanitizeFields, FlowError>> + Send>> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [Event](/reference/api/rust-library-reference/nemo-relay/enum-event), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay/event/struct-eventsanitizefields), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [Event](/reference/api/rust-library-reference/nemo-relay/enum-event), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay/event/struct-eventsanitizefields), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 #### `register_scope_sanitize_start_guardrail`
 
@@ -636,11 +642,11 @@ fn register_scope_sanitize_start_guardrail(
     &mut self,
     name: &str,
     priority: i32,
-    callback: Arc<dyn Fn(Arc<Event>, EventSanitizeFields) -> Pin<Box<dyn Future<Output = Result<EventSanitizeFields, FlowError>> + Send>> + Sync + Send>,
+    callback: Arc<dyn Fn(Arc<Event>, EventSanitizeFields) -> Pin<Box<dyn Future<Output = Result<EventSanitizeFields, FlowError>> + Send>> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [Event](/reference/api/rust-library-reference/nemo-relay/enum-event), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay/event/struct-eventsanitizefields), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [Event](/reference/api/rust-library-reference/nemo-relay/enum-event), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay/event/struct-eventsanitizefields), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 #### `register_scope_sanitize_end_guardrail`
 
@@ -649,11 +655,11 @@ fn register_scope_sanitize_end_guardrail(
     &mut self,
     name: &str,
     priority: i32,
-    callback: Arc<dyn Fn(Arc<Event>, EventSanitizeFields) -> Pin<Box<dyn Future<Output = Result<EventSanitizeFields, FlowError>> + Send>> + Sync + Send>,
+    callback: Arc<dyn Fn(Arc<Event>, EventSanitizeFields) -> Pin<Box<dyn Future<Output = Result<EventSanitizeFields, FlowError>> + Send>> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [Event](/reference/api/rust-library-reference/nemo-relay/enum-event), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay/event/struct-eventsanitizefields), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [Event](/reference/api/rust-library-reference/nemo-relay/enum-event), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay/event/struct-eventsanitizefields), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 #### `register_llm_request_intercept`
 
@@ -663,11 +669,11 @@ fn register_llm_request_intercept(
     name: &str,
     priority: i32,
     break_chain: bool,
-    callback: Arc<dyn Fn(String, LlmRequest, Option<AnnotatedLlmRequest>) -> Pin<Box<dyn Future<Output = Result<LlmRequestInterceptOutcome, FlowError>> + Send>> + Sync + Send>,
+    callback: Arc<dyn Fn(String, LlmRequest, Option<AnnotatedLlmRequest>) -> Pin<Box<dyn Future<Output = Result<LlmRequestInterceptOutcome, FlowError>> + Send>> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay/struct-llmrequest), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay/struct-annotatedllmrequest), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [LlmRequestInterceptOutcome](/reference/api/rust-library-reference/nemo-relay/llm/struct-llmrequestinterceptoutcome), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay/struct-llmrequest), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay/struct-annotatedllmrequest), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [LlmRequestInterceptOutcome](/reference/api/rust-library-reference/nemo-relay/llm/struct-llmrequestinterceptoutcome), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 #### `register_tool_sanitize_request_guardrail`
 
@@ -676,11 +682,11 @@ fn register_tool_sanitize_request_guardrail(
     &mut self,
     name: &str,
     priority: i32,
-    callback: Arc<dyn Fn(String, Value) -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Sync + Send>,
+    callback: Arc<dyn Fn(String, Value) -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 #### `register_tool_sanitize_response_guardrail`
 
@@ -689,11 +695,11 @@ fn register_tool_sanitize_response_guardrail(
     &mut self,
     name: &str,
     priority: i32,
-    callback: Arc<dyn Fn(String, Value) -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Sync + Send>,
+    callback: Arc<dyn Fn(String, Value) -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 #### `register_tool_conditional_execution_guardrail`
 
@@ -702,11 +708,11 @@ fn register_tool_conditional_execution_guardrail(
     &mut self,
     name: &str,
     priority: i32,
-    callback: Arc<dyn Fn(String, Value) -> Pin<Box<dyn Future<Output = Result<Option<String>, FlowError>> + Send>> + Sync + Send>,
+    callback: Arc<dyn Fn(String, Value) -> Pin<Box<dyn Future<Output = Result<Option<String>, FlowError>> + Send>> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 #### `register_llm_sanitize_request_guardrail`
 
@@ -715,11 +721,11 @@ fn register_llm_sanitize_request_guardrail(
     &mut self,
     name: &str,
     priority: i32,
-    callback: Arc<dyn Fn(LlmRequest, LlmSanitizeRequestContext) -> Pin<Box<dyn Future<Output = Result<Option<LlmRequest>, FlowError>> + Send>> + Sync + Send>,
+    callback: Arc<dyn Fn(LlmRequest, LlmSanitizeRequestContext) -> Pin<Box<dyn Future<Output = Result<Option<LlmRequest>, FlowError>> + Send>> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay/struct-llmrequest), [LlmSanitizeRequestContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmsanitizerequestcontext), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay/struct-llmrequest), [LlmSanitizeRequestContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmsanitizerequestcontext), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 #### `register_llm_sanitize_response_guardrail`
 
@@ -728,11 +734,11 @@ fn register_llm_sanitize_response_guardrail(
     &mut self,
     name: &str,
     priority: i32,
-    callback: Arc<dyn Fn(Value, LlmSanitizeResponseContext) -> Pin<Box<dyn Future<Output = Result<Option<Value>, FlowError>> + Send>> + Sync + Send>,
+    callback: Arc<dyn Fn(Value, LlmSanitizeResponseContext) -> Pin<Box<dyn Future<Output = Result<Option<Value>, FlowError>> + Send>> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [LlmSanitizeResponseContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmsanitizeresponsecontext), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [LlmSanitizeResponseContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmsanitizeresponsecontext), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 #### `register_llm_conditional_execution_guardrail`
 
@@ -741,11 +747,11 @@ fn register_llm_conditional_execution_guardrail(
     &mut self,
     name: &str,
     priority: i32,
-    callback: Arc<dyn Fn(LlmRequest) -> Pin<Box<dyn Future<Output = Result<Option<String>, FlowError>> + Send>> + Sync + Send>,
+    callback: Arc<dyn Fn(LlmRequest) -> Pin<Box<dyn Future<Output = Result<Option<String>, FlowError>> + Send>> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay/struct-llmrequest), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay/struct-llmrequest), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 #### `register_llm_execution_intercept`
 
@@ -754,11 +760,11 @@ fn register_llm_execution_intercept(
     &mut self,
     name: &str,
     priority: i32,
-    callback: Arc<dyn Fn(&str, LlmRequest, LlmExecutionContext, Arc<dyn Fn(LlmRequest) -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Sync + Send>) -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Sync + Send>,
+    callback: Arc<dyn Fn(&str, LlmRequest, LlmExecutionContext, Arc<dyn Fn(LlmRequest) -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Send + Sync>) -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay/struct-llmrequest), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay/struct-llmrequest), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 #### `register_llm_stream_execution_intercept`
 
@@ -767,11 +773,11 @@ fn register_llm_stream_execution_intercept(
     &mut self,
     name: &str,
     priority: i32,
-    callback: Arc<dyn Fn(&str, LlmRequest, LlmExecutionContext, Arc<dyn Fn(LlmRequest) -> Pin<Box<dyn Future<Output = Result<LlmJsonStream, FlowError>> + Send>> + Sync + Send>) -> Pin<Box<dyn Future<Output = Result<LlmJsonStream, FlowError>> + Send>> + Sync + Send>,
+    callback: Arc<dyn Fn(&str, LlmRequest, LlmExecutionContext, Arc<dyn Fn(LlmRequest) -> Pin<Box<dyn Future<Output = Result<LlmJsonStream, FlowError>> + Send>> + Send + Sync>) -> Pin<Box<dyn Future<Output = Result<LlmJsonStream, FlowError>> + Send>> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay/struct-llmrequest), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [LlmJsonStream](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmjsonstream), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay/struct-llmrequest), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [LlmJsonStream](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmjsonstream), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 #### `register_tool_request_intercept`
 
@@ -781,11 +787,11 @@ fn register_tool_request_intercept(
     name: &str,
     priority: i32,
     break_chain: bool,
-    callback: Arc<dyn Fn(String, Value) -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Sync + Send>,
+    callback: Arc<dyn Fn(String, Value) -> Pin<Box<dyn Future<Output = Result<Value, FlowError>> + Send>> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 #### `register_tool_execution_intercept`
 
@@ -794,11 +800,11 @@ fn register_tool_execution_intercept(
     &mut self,
     name: &str,
     priority: i32,
-    callback: Arc<dyn Fn(ToolExecutionContext, Arc<dyn Fn(Value) -> Pin<Box<dyn Future<Output = Result<ToolExecutionResult, FlowError>> + Send>> + Sync + Send>) -> Pin<Box<dyn Future<Output = Result<ToolExecutionInterceptOutcome, FlowError>> + Send>> + Sync + Send>,
+    callback: Arc<dyn Fn(ToolExecutionContext, Arc<dyn Fn(Value) -> Pin<Box<dyn Future<Output = Result<ToolExecutionResult, FlowError>> + Send>> + Send + Sync>) -> Pin<Box<dyn Future<Output = Result<ToolExecutionInterceptOutcome, FlowError>> + Send>> + Send + Sync>,
 ) -> Result<(), PluginError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-toolexecutioncontext), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay/tool/struct-toolexecutionresult), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [ToolExecutionInterceptOutcome](/reference/api/rust-library-reference/nemo-relay/tool/struct-toolexecutioninterceptoutcome), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-toolexecutioncontext), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ToolExecutionResult](/reference/api/rust-library-reference/nemo-relay/tool/struct-toolexecutionresult), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [ToolExecutionInterceptOutcome](/reference/api/rust-library-reference/nemo-relay/tool/struct-toolexecutioninterceptoutcome), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay/plugin/enum-pluginerror)
 
 #### `uses_plugin_component_namespace`
 
@@ -806,7 +812,7 @@ Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 fn uses_plugin_component_namespace(&self) -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `with_child_namespace`
 
@@ -814,7 +820,7 @@ Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.htm
 fn with_child_namespace(&self, name: &str) -> Box<dyn PluginRegistrationContext>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [PluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay/plugin/trait-pluginregistrationcontext)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [PluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay/plugin/trait-pluginregistrationcontext)
 
 #### `into_registrations`
 
@@ -824,6 +830,6 @@ fn into_registrations(
 ) -> Vec<PluginRegistration>
 ```
 
-Referenced types: [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [HostPluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-hostpluginregistrationcontext), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [PluginRegistration](/reference/api/rust-library-reference/nemo-relay/plugin/struct-pluginregistration)
+Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [HostPluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-hostpluginregistrationcontext), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [PluginRegistration](/reference/api/rust-library-reference/nemo-relay/plugin/struct-pluginregistration)
 
 ## Implementors

@@ -20,7 +20,7 @@ pub struct AtifAgentInfo {
 }
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html)
 
 Information about the agent that produced the trajectory.
 
@@ -54,15 +54,15 @@ Extra metadata.
 impl Clone for AtifAgentInfo
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [AtifAgentInfo](/reference/api/rust-library-reference/nemo-relay-observability/atif/struct-atifagentinfo)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [AtifAgentInfo](/reference/api/rust-library-reference/nemo-relay-observability/atif/struct-atifagentinfo)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> AtifAgentInfo
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [AtifAgentInfo](/reference/api/rust-library-reference/nemo-relay-observability/atif/struct-atifagentinfo)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -70,7 +70,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for AtifAgentInfo`
 
@@ -78,7 +78,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for AtifAgentInfo
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [AtifAgentInfo](/reference/api/rust-library-reference/nemo-relay-observability/atif/struct-atifagentinfo)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [AtifAgentInfo](/reference/api/rust-library-reference/nemo-relay-observability/atif/struct-atifagentinfo)
 
 #### `fmt`
 
@@ -86,7 +86,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl<'de> Deserialize<'de> for AtifAgentInfo`
 
@@ -103,7 +103,7 @@ fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
 
 ### `impl Serialize for AtifAgentInfo`
 
@@ -120,4 +120,4 @@ fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)

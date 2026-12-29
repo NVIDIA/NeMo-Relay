@@ -18,7 +18,7 @@ pub struct ContentLocation {
 }
 ```
 
-Referenced types: [ContentRoot](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-contentroot), [ContentField](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-contentfield), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
+Referenced types: [ContentRoot](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-contentroot), [ContentField](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-contentfield), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [usize](https://doc.rust-lang.org/1.100.0/std/primitive.usize.html)
 
 Read-time location; not a stable edit handle or provider-wire offset.
 
@@ -44,7 +44,7 @@ Content-part or tool-call array index; `None` for a scalar or whole payload.
 impl Clone for ContentLocation
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ContentLocation](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contentlocation)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [ContentLocation](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contentlocation)
 
 #### `clone`
 
@@ -52,7 +52,7 @@ Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone(&self) -> ContentLocation
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ContentLocation](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contentlocation)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone), [ContentLocation](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contentlocation)
 
 #### `clone_from`
 
@@ -60,7 +60,15 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
+
+### `impl Copy for ContentLocation`
+
+```rust
+impl Copy for ContentLocation
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [ContentLocation](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contentlocation)
 
 ### `impl Debug for ContentLocation`
 
@@ -68,7 +76,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for ContentLocation
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ContentLocation](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contentlocation)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [ContentLocation](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contentlocation)
 
 #### `fmt`
 
@@ -76,7 +84,15 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)
+
+### `impl Eq for ContentLocation`
+
+```rust
+impl Eq for ContentLocation
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [ContentLocation](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contentlocation)
 
 ### `impl PartialEq for ContentLocation`
 
@@ -84,7 +100,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl PartialEq for ContentLocation
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [ContentLocation](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contentlocation)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [ContentLocation](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contentlocation)
 
 #### `eq`
 
@@ -92,7 +108,7 @@ Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Pa
 fn eq(&self, other: &ContentLocation) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [ContentLocation](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contentlocation), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [ContentLocation](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contentlocation), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -100,7 +116,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl Serialize for ContentLocation`
 
@@ -120,7 +136,15 @@ fn serialize<__S>(
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
+
+### `impl StructuralPartialEq for ContentLocation`
+
+```rust
+impl StructuralPartialEq for ContentLocation
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [ContentLocation](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contentlocation)
 
 ### `impl WireValue<LlmContentLocation> for ContentLocation`
 
@@ -128,7 +152,7 @@ Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/
 impl WireValue<LlmContentLocation> for ContentLocation
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmContentLocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmcontentlocation), [ContentLocation](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contentlocation)
+Referenced types: [ContentLocation](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contentlocation)
 
 #### `to_wire`
 
@@ -136,7 +160,7 @@ Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-w
 fn to_wire(self) -> Result<LlmContentLocation, ConversionError>
 ```
 
-Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [LlmContentLocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmcontentlocation), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
+Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html)
 
 #### `from_wire`
 
@@ -146,28 +170,4 @@ fn from_wire(
 ) -> Result<ContentLocation, ConversionError>
 ```
 
-Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmContentLocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmcontentlocation), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ContentLocation](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contentlocation), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
-
-### `impl Copy for ContentLocation`
-
-```rust
-impl Copy for ContentLocation
-```
-
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [ContentLocation](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contentlocation)
-
-### `impl Eq for ContentLocation`
-
-```rust
-impl Eq for ContentLocation
-```
-
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [ContentLocation](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contentlocation)
-
-### `impl StructuralPartialEq for ContentLocation`
-
-```rust
-impl StructuralPartialEq for ContentLocation
-```
-
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [ContentLocation](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contentlocation)
+Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ContentLocation](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contentlocation)

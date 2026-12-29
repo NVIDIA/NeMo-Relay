@@ -34,7 +34,7 @@ Referenced types: [ToolExecutionContext](/reference/api/rust-library-reference/n
 pub fn new(tool_name: impl Into<String>, args: Value) -> ToolExecutionContext
 ```
 
-Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-toolexecutioncontext)
+Referenced types: [Into](https://doc.rust-lang.org/1.100.0/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-toolexecutioncontext)
 
 Construct a context for a tool name and argument payload.
 
@@ -47,7 +47,7 @@ pub fn with_tool_call_id(
 ) -> ToolExecutionContext
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-toolexecutioncontext)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-toolexecutioncontext)
 
 Attach the provider-issued tool-call correlation identifier.
 
@@ -60,7 +60,7 @@ pub fn with_execution_context(
 ) -> ToolExecutionContext
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/tool/struct-applicationexecutioncontext), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-toolexecutioncontext)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/tool/struct-applicationexecutioncontext), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-toolexecutioncontext)
 
 Attach invocation-local application context, separate from tool arguments. Managed execution validates the Relay envelope and resource limits at admission. Application-specific keys and policy belong under its `data` field.
 
@@ -70,7 +70,7 @@ Attach invocation-local application context, separate from tool arguments. Manag
 pub fn execution_context(&self) -> Option<&ApplicationExecutionContext>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/tool/struct-applicationexecutioncontext)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/tool/struct-applicationexecutioncontext)
 
 Inspect the caller-supplied context. Relay assigns no authorization meaning. It is not emitted in lifecycle events or inherited by nested calls.
 
@@ -80,7 +80,7 @@ Inspect the caller-supplied context. Relay assigns no authorization meaning. It 
 pub fn tool_name(&self) -> &str
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Return the tool name associated with the execution.
 
@@ -110,7 +110,7 @@ Consume the context and return its JSON argument payload.
 pub fn tool_call_id(&self) -> Option<&str>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Return the provider-issued tool-call correlation identifier, when the managed tool call recorded one.
 
@@ -122,7 +122,7 @@ Return the provider-issued tool-call correlation identifier, when the managed to
 impl Clone for ToolExecutionContext
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-toolexecutioncontext)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-toolexecutioncontext)
 
 #### `clone`
 
@@ -130,7 +130,7 @@ Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone(&self) -> ToolExecutionContext
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-toolexecutioncontext)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-toolexecutioncontext)
 
 #### `clone_from`
 
@@ -138,7 +138,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for ToolExecutionContext`
 
@@ -146,7 +146,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for ToolExecutionContext
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-toolexecutioncontext)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-toolexecutioncontext)
 
 #### `fmt`
 
@@ -154,7 +154,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, formatter: &mut Formatter<'_>) -> Result<(), Error>
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)
 
 ### `impl Default for ToolExecutionContext`
 
@@ -162,7 +162,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl Default for ToolExecutionContext
 ```
 
-Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-toolexecutioncontext)
+Referenced types: [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-toolexecutioncontext)
 
 #### `default`
 
@@ -170,4 +170,4 @@ Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.
 fn default() -> ToolExecutionContext
 ```
 
-Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-toolexecutioncontext)
+Referenced types: [default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html#tymethod.default), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-toolexecutioncontext)

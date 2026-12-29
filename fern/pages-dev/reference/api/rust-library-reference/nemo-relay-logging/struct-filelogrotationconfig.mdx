@@ -34,7 +34,7 @@ Referenced types: [FileLogRotationConfig](/reference/api/rust-library-reference/
 pub fn new(max_file_size_bytes: u64, retained_files: usize) -> Result<Self>
 ```
 
-Referenced types: [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html), [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result)
+Referenced types: [u64](https://doc.rust-lang.org/1.100.0/std/primitive.u64.html), [usize](https://doc.rust-lang.org/1.100.0/std/primitive.usize.html)
 
 Creates validated size-based rotation settings.
 
@@ -44,7 +44,7 @@ Creates validated size-based rotation settings.
 pub fn max_file_size_bytes(self) -> u64
 ```
 
-Referenced types: [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html)
+Referenced types: [u64](https://doc.rust-lang.org/1.100.0/std/primitive.u64.html)
 
 Maximum active file size before the next record triggers rotation.
 
@@ -54,7 +54,7 @@ Maximum active file size before the next record triggers rotation.
 pub fn retained_files(self) -> usize
 ```
 
-Referenced types: [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
+Referenced types: [usize](https://doc.rust-lang.org/1.100.0/std/primitive.usize.html)
 
 Number of previous log files retained in addition to the active file.
 
@@ -66,15 +66,15 @@ Number of previous log files retained in addition to the active file.
 impl Clone for FileLogRotationConfig
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [FileLogRotationConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-filelogrotationconfig)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [FileLogRotationConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-filelogrotationconfig)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> FileLogRotationConfig
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [FileLogRotationConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-filelogrotationconfig)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -82,47 +82,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
-
-### `impl Debug for FileLogRotationConfig`
-
-```rust
-impl Debug for FileLogRotationConfig
-```
-
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [FileLogRotationConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-filelogrotationconfig)
-
-#### `fmt`
-
-```rust
-fn fmt(&self, f: &mut Formatter<'_>) -> Result
-```
-
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
-
-### `impl PartialEq for FileLogRotationConfig`
-
-```rust
-impl PartialEq for FileLogRotationConfig
-```
-
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [FileLogRotationConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-filelogrotationconfig)
-
-#### `eq`
-
-```rust
-fn eq(&self, other: &FileLogRotationConfig) -> bool
-```
-
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [FileLogRotationConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-filelogrotationconfig), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
-
-#### `ne`
-
-```rust
-fn ne(&self, other: &Rhs) -> bool
-```
-
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Copy for FileLogRotationConfig`
 
@@ -130,7 +90,23 @@ Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 impl Copy for FileLogRotationConfig
 ```
 
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [FileLogRotationConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-filelogrotationconfig)
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [FileLogRotationConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-filelogrotationconfig)
+
+### `impl Debug for FileLogRotationConfig`
+
+```rust
+impl Debug for FileLogRotationConfig
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [FileLogRotationConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-filelogrotationconfig)
+
+#### `fmt`
+
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl Eq for FileLogRotationConfig`
 
@@ -138,7 +114,31 @@ Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy
 impl Eq for FileLogRotationConfig
 ```
 
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [FileLogRotationConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-filelogrotationconfig)
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [FileLogRotationConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-filelogrotationconfig)
+
+### `impl PartialEq for FileLogRotationConfig`
+
+```rust
+impl PartialEq for FileLogRotationConfig
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [FileLogRotationConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-filelogrotationconfig)
+
+#### `eq`
+
+```rust
+fn eq(&self, other: &Self) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
+
+#### `ne`
+
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl StructuralPartialEq for FileLogRotationConfig`
 
@@ -146,4 +146,4 @@ Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html),
 impl StructuralPartialEq for FileLogRotationConfig
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [FileLogRotationConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-filelogrotationconfig)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [FileLogRotationConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-filelogrotationconfig)

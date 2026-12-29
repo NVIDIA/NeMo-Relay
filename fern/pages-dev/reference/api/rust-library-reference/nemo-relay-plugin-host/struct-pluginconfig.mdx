@@ -3,7 +3,7 @@ title: "Struct Plugin Config"
 sidebar-title: "PluginConfig"
 noindex: true
 description: "Canonical plugin configuration document."
-position: 12
+position: 14
 ---
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 SPDX-License-Identifier: Apache-2.0 */}
@@ -18,7 +18,7 @@ pub struct PluginConfig {
 }
 ```
 
-Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [PluginComponentSpec](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-plugincomponentspec), [ConfigPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configpolicy)
+Referenced types: [u32](https://doc.rust-lang.org/1.100.0/std/primitive.u32.html), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [PluginComponentSpec](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-plugincomponentspec), [ConfigPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configpolicy)
 
 Canonical plugin configuration document.
 
@@ -46,15 +46,15 @@ Non-default field values override the corresponding component policy.
 impl Clone for PluginConfig
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [PluginConfig](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-pluginconfig)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [PluginConfig](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-pluginconfig)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> PluginConfig
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [PluginConfig](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-pluginconfig)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -62,7 +62,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for PluginConfig`
 
@@ -70,7 +70,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for PluginConfig
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [PluginConfig](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-pluginconfig)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [PluginConfig](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-pluginconfig)
 
 #### `fmt`
 
@@ -78,7 +78,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl Default for PluginConfig`
 
@@ -86,7 +86,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl Default for PluginConfig
 ```
 
-Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [PluginConfig](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-pluginconfig)
+Referenced types: [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html), [PluginConfig](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-pluginconfig)
 
 #### `default`
 
@@ -94,7 +94,7 @@ Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.
 fn default() -> Self
 ```
 
-Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default)
+Referenced types: [default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html#tymethod.default)
 
 ### `impl<'de> Deserialize<'de> for PluginConfig`
 
@@ -111,7 +111,7 @@ fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
 
 ### `impl From<PluginConfig> for PluginHostConfig`
 
@@ -119,7 +119,7 @@ Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de
 impl From<PluginConfig> for PluginHostConfig
 ```
 
-Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [PluginConfig](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-pluginconfig), [PluginHostConfig](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-pluginhostconfig)
+Referenced types: [From](https://doc.rust-lang.org/1.100.0/core/convert/trait.From.html), [PluginConfig](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-pluginconfig), [PluginHostConfig](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-pluginhostconfig)
 
 #### `from`
 
@@ -127,7 +127,7 @@ Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.Fro
 fn from(plugins: PluginConfig) -> Self
 ```
 
-Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [PluginConfig](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-pluginconfig)
+Referenced types: [from](https://doc.rust-lang.org/1.100.0/core/convert/trait.From.html#tymethod.from), [PluginConfig](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-pluginconfig)
 
 ### `impl JsonSchema for PluginConfig`
 
@@ -143,7 +143,7 @@ Referenced types: [PluginConfig](/reference/api/rust-library-reference/nemo-rela
 fn schema_name() -> String
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 #### `schema_id`
 
@@ -151,7 +151,7 @@ Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.
 fn schema_id() -> Cow<'static, str>
 ```
 
-Referenced types: [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [Cow](https://doc.rust-lang.org/1.100.0/alloc/borrow/enum.Cow.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 #### `json_schema`
 
@@ -165,7 +165,7 @@ fn json_schema(generator: &mut SchemaGenerator) -> Schema
 fn is_referenceable() -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl Serialize for PluginConfig`
 
@@ -182,4 +182,4 @@ fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)

@@ -80,7 +80,7 @@ Referenced types: [LogSeverity](/reference/api/rust-library-reference/nemo-relay
 pub const fn as_str(self) -> &'static str
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Return the canonical lowercase wire value.
 
@@ -92,15 +92,15 @@ Return the canonical lowercase wire value.
 impl Clone for LogSeverity
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> LogSeverity
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -108,7 +108,15 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
+
+### `impl Copy for LogSeverity`
+
+```rust
+impl Copy for LogSeverity
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity)
 
 ### `impl Debug for LogSeverity`
 
@@ -116,7 +124,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for LogSeverity
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity)
 
 #### `fmt`
 
@@ -124,7 +132,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl Default for LogSeverity`
 
@@ -132,15 +140,15 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl Default for LogSeverity
 ```
 
-Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity)
+Referenced types: [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity)
 
 #### `default`
 
 ```rust
-fn default() -> LogSeverity
+fn default() -> Self
 ```
 
-Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity)
+Referenced types: [default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html#tymethod.default)
 
 ### `impl<'de> Deserialize<'de> for LogSeverity`
 
@@ -157,7 +165,7 @@ fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>where
     D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
 
 ### `impl Display for LogSeverity`
 
@@ -165,7 +173,7 @@ Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de
 impl Display for LogSeverity
 ```
 
-Referenced types: [Display](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity)
+Referenced types: [Display](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Display.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity)
 
 #### `fmt`
 
@@ -173,7 +181,15 @@ Referenced types: [Display](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Disp
 fn fmt(&self, formatter: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Display.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
+
+### `impl Eq for LogSeverity`
+
+```rust
+impl Eq for LogSeverity
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity)
 
 ### `impl FromStr for LogSeverity`
 
@@ -181,7 +197,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.
 impl FromStr for LogSeverity
 ```
 
-Referenced types: [FromStr](https://doc.rust-lang.org/1.96.1/core/str/traits/trait.FromStr.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity)
+Referenced types: [FromStr](https://doc.rust-lang.org/1.100.0/core/str/traits/trait.FromStr.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity)
 
 #### `Err`
 
@@ -189,7 +205,7 @@ Referenced types: [FromStr](https://doc.rust-lang.org/1.96.1/core/str/traits/tra
 type Err = ParseLogSeverityError
 ```
 
-Referenced types: [Err](https://doc.rust-lang.org/1.96.1/core/str/traits/trait.FromStr.html#associatedtype.Err), [ParseLogSeverityError](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-parselogseverityerror)
+Referenced types: [Err](https://doc.rust-lang.org/1.100.0/core/str/traits/trait.FromStr.html#associatedtype.Err), [ParseLogSeverityError](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-parselogseverityerror)
 
 #### `from_str`
 
@@ -197,7 +213,7 @@ Referenced types: [Err](https://doc.rust-lang.org/1.96.1/core/str/traits/trait.F
 fn from_str(value: &str) -> Result<Self, Self::Err>
 ```
 
-Referenced types: [from_str](https://doc.rust-lang.org/1.96.1/core/str/traits/trait.FromStr.html#tymethod.from_str), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Err](https://doc.rust-lang.org/1.96.1/core/str/traits/trait.FromStr.html#associatedtype.Err)
+Referenced types: [from_str](https://doc.rust-lang.org/1.100.0/core/str/traits/trait.FromStr.html#tymethod.from_str), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Err](https://doc.rust-lang.org/1.100.0/core/str/traits/trait.FromStr.html#associatedtype.Err)
 
 ### `impl Hash for LogSeverity`
 
@@ -205,7 +221,7 @@ Referenced types: [from_str](https://doc.rust-lang.org/1.96.1/core/str/traits/tr
 impl Hash for LogSeverity
 ```
 
-Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity)
+Referenced types: [Hash](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity)
 
 #### `hash`
 
@@ -213,7 +229,7 @@ Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.h
 fn hash<__H: Hasher>(&self, state: &mut __H)
 ```
 
-Referenced types: [hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [&amp;mut __H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html)
+Referenced types: [hash](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html#tymethod.hash), [Hasher](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hasher.html), [&amp;mut __H](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html)
 
 #### `hash_slice`
 
@@ -223,7 +239,7 @@ fn hash_slice<H>(data: &[Self], state: &mut H)where
     Self: Sized,
 ```
 
-Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [hash_slice](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 ### `impl Ord for LogSeverity`
 
@@ -231,15 +247,15 @@ Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.
 impl Ord for LogSeverity
 ```
 
-Referenced types: [Ord](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity)
+Referenced types: [Ord](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Ord.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity)
 
 #### `cmp`
 
 ```rust
-fn cmp(&self, other: &LogSeverity) -> Ordering
+fn cmp(&self, other: &Self) -> Ordering
 ```
 
-Referenced types: [cmp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#tymethod.cmp), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity), [Ordering](https://doc.rust-lang.org/1.96.1/core/cmp/enum.Ordering.html)
+Referenced types: [cmp](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Ord.html#tymethod.cmp), [Ordering](https://doc.rust-lang.org/1.100.0/core/cmp/enum.Ordering.html)
 
 #### `max`
 
@@ -248,7 +264,7 @@ fn max(self, other: Self) -> Selfwhere
     Self: Sized,
 ```
 
-Referenced types: [max](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.max), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [max](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Ord.html#method.max), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `min`
 
@@ -257,7 +273,7 @@ fn min(self, other: Self) -> Selfwhere
     Self: Sized,
 ```
 
-Referenced types: [min](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.min), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [min](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Ord.html#method.min), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `clamp`
 
@@ -266,7 +282,17 @@ fn clamp(self, min: Self, max: Self) -> Selfwhere
     Self: Sized,
 ```
 
-Referenced types: [clamp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.clamp), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [clamp](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Ord.html#method.clamp), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
+
+#### `clamp_to`
+
+```rust
+fn clamp_to<R>(self, range: R) -> Selfwhere
+    Self: Sized,
+    R: ClampBounds<Self>,
+```
+
+Referenced types: [clamp_to](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Ord.html#method.clamp_to), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html), [ClampBounds](https://doc.rust-lang.org/1.100.0/core/cmp/clamp/trait.ClampBounds.html)
 
 ### `impl PartialEq for LogSeverity`
 
@@ -274,15 +300,15 @@ Referenced types: [clamp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.ht
 impl PartialEq for LogSeverity
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity)
 
 #### `eq`
 
 ```rust
-fn eq(&self, other: &LogSeverity) -> bool
+fn eq(&self, other: &Self) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -290,7 +316,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl PartialOrd for LogSeverity`
 
@@ -298,15 +324,15 @@ Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 impl PartialOrd for LogSeverity
 ```
 
-Referenced types: [PartialOrd](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity)
+Referenced types: [PartialOrd](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialOrd.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity)
 
 #### `partial_cmp`
 
 ```rust
-fn partial_cmp(&self, other: &LogSeverity) -> Option<Ordering>
+fn partial_cmp(&self, other: &Self) -> Option<Ordering>
 ```
 
-Referenced types: [partial_cmp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#tymethod.partial_cmp), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Ordering](https://doc.rust-lang.org/1.96.1/core/cmp/enum.Ordering.html)
+Referenced types: [partial_cmp](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialOrd.html#tymethod.partial_cmp), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Ordering](https://doc.rust-lang.org/1.100.0/core/cmp/enum.Ordering.html)
 
 #### `lt`
 
@@ -314,7 +340,7 @@ Referenced types: [partial_cmp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.
 fn lt(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [lt](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.lt), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [lt](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialOrd.html#method.lt), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `le`
 
@@ -322,7 +348,7 @@ Referenced types: [lt](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOr
 fn le(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [le](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.le), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [le](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialOrd.html#method.le), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `gt`
 
@@ -330,7 +356,7 @@ Referenced types: [le](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOr
 fn gt(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [gt](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.gt), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [gt](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialOrd.html#method.gt), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ge`
 
@@ -338,7 +364,7 @@ Referenced types: [gt](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOr
 fn ge(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ge](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.ge), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ge](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialOrd.html#method.ge), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl Serialize for LogSeverity`
 
@@ -355,23 +381,7 @@ fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>where
     S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
-
-### `impl Copy for LogSeverity`
-
-```rust
-impl Copy for LogSeverity
-```
-
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity)
-
-### `impl Eq for LogSeverity`
-
-```rust
-impl Eq for LogSeverity
-```
-
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
 
 ### `impl StructuralPartialEq for LogSeverity`
 
@@ -379,4 +389,4 @@ Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html),
 impl StructuralPartialEq for LogSeverity
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-logseverity)

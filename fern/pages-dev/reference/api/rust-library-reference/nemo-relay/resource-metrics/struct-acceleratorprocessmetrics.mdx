@@ -22,7 +22,7 @@ pub struct AcceleratorProcessMetrics {
 }
 ```
 
-Referenced types: [AcceleratorVendor](/reference/api/rust-library-reference/nemo-relay/resource_metrics/enum-acceleratorvendor), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [ResourceMeasurement](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemeasurement), [ResourceMetricValue](/reference/api/rust-library-reference/nemo-relay/resource_metrics/enum-resourcemetricvalue), [CapacityUnit](/reference/api/rust-library-reference/nemo-relay/resource_metrics/enum-capacityunit), [f64](https://doc.rust-lang.org/1.96.1/std/primitive.f64.html), [UtilizationUnit](/reference/api/rust-library-reference/nemo-relay/resource_metrics/enum-utilizationunit)
+Referenced types: [AcceleratorVendor](/reference/api/rust-library-reference/nemo-relay/resource_metrics/enum-acceleratorvendor), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [u32](https://doc.rust-lang.org/1.100.0/std/primitive.u32.html), [ResourceMeasurement](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-resourcemeasurement), [ResourceMetricValue](/reference/api/rust-library-reference/nemo-relay/resource_metrics/enum-resourcemetricvalue), [CapacityUnit](/reference/api/rust-library-reference/nemo-relay/resource_metrics/enum-capacityunit), [f64](https://doc.rust-lang.org/1.100.0/std/primitive.f64.html), [UtilizationUnit](/reference/api/rust-library-reference/nemo-relay/resource_metrics/enum-utilizationunit)
 
 Accelerator measurements attributed to one process in the selected scope.
 
@@ -60,7 +60,7 @@ Compute-engine utilization attributed to this process.
 impl Clone for AcceleratorProcessMetrics
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [AcceleratorProcessMetrics](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-acceleratorprocessmetrics)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [AcceleratorProcessMetrics](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-acceleratorprocessmetrics)
 
 #### `clone`
 
@@ -68,7 +68,7 @@ Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone(&self) -> AcceleratorProcessMetrics
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [AcceleratorProcessMetrics](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-acceleratorprocessmetrics)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone), [AcceleratorProcessMetrics](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-acceleratorprocessmetrics)
 
 #### `clone_from`
 
@@ -76,7 +76,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for AcceleratorProcessMetrics`
 
@@ -84,7 +84,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for AcceleratorProcessMetrics
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [AcceleratorProcessMetrics](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-acceleratorprocessmetrics)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [AcceleratorProcessMetrics](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-acceleratorprocessmetrics)
 
 #### `fmt`
 
@@ -92,7 +92,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)
 
 ### `impl<'de> Deserialize<'de> for AcceleratorProcessMetrics`
 
@@ -111,7 +111,7 @@ fn deserialize<__D>(
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [AcceleratorProcessMetrics](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-acceleratorprocessmetrics), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [AcceleratorProcessMetrics](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-acceleratorprocessmetrics), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 ### `impl PartialEq for AcceleratorProcessMetrics`
 
@@ -119,7 +119,7 @@ Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de
 impl PartialEq for AcceleratorProcessMetrics
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [AcceleratorProcessMetrics](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-acceleratorprocessmetrics)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [AcceleratorProcessMetrics](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-acceleratorprocessmetrics)
 
 #### `eq`
 
@@ -127,7 +127,7 @@ Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Pa
 fn eq(&self, other: &AcceleratorProcessMetrics) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [AcceleratorProcessMetrics](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-acceleratorprocessmetrics), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [AcceleratorProcessMetrics](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-acceleratorprocessmetrics), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -135,7 +135,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl Serialize for AcceleratorProcessMetrics`
 
@@ -155,7 +155,7 @@ fn serialize<__S>(
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
 
 ### `impl StructuralPartialEq for AcceleratorProcessMetrics`
 
@@ -163,4 +163,4 @@ Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/
 impl StructuralPartialEq for AcceleratorProcessMetrics
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [AcceleratorProcessMetrics](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-acceleratorprocessmetrics)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [AcceleratorProcessMetrics](/reference/api/rust-library-reference/nemo-relay/resource_metrics/struct-acceleratorprocessmetrics)

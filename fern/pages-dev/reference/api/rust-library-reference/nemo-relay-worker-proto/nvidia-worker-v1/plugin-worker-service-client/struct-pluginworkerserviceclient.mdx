@@ -35,7 +35,7 @@ pub async fn connect<D>(dst: D) -> Result<Self, Error>where
     D::Error: Into<StdError>,
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [TryInto](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryInto.html), [Error](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryInto.html#associatedtype.Error), [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html)
+Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [TryInto](https://doc.rust-lang.org/1.100.0/core/convert/trait.TryInto.html), [Error](https://doc.rust-lang.org/1.100.0/core/convert/trait.TryInto.html#associatedtype.Error), [Into](https://doc.rust-lang.org/1.100.0/core/convert/trait.Into.html)
 
 Attempt to create a new client by connecting to a given endpoint.
 
@@ -49,7 +49,7 @@ impl<T> PluginWorkerServiceClient<T>where
     <T::ResponseBody as Body>::Error: Into<StdError> + Send,
 ```
 
-Referenced types: [PluginWorkerServiceClient](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/plugin_worker_service_client/struct-pluginworkerserviceclient), [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [PluginWorkerServiceClient](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/plugin_worker_service_client/struct-pluginworkerserviceclient), [Into](https://doc.rust-lang.org/1.100.0/core/convert/trait.Into.html), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
 
 #### `new`
 
@@ -76,7 +76,7 @@ pub fn with_interceptor<F>(
     <T as Service<Request<Body>>>::Error: Into<StdError> + Send + Sync,
 ```
 
-Referenced types: [PluginWorkerServiceClient](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/plugin_worker_service_client/struct-pluginworkerserviceclient), [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html)
+Referenced types: [PluginWorkerServiceClient](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/plugin_worker_service_client/struct-pluginworkerserviceclient), [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html), [Into](https://doc.rust-lang.org/1.100.0/core/convert/trait.Into.html), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html)
 
 #### `send_compressed`
 
@@ -102,7 +102,7 @@ Enable decompressing responses.
 pub fn max_decoding_message_size(self, limit: usize) -> Self
 ```
 
-Referenced types: [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
+Referenced types: [usize](https://doc.rust-lang.org/1.100.0/std/primitive.usize.html)
 
 Limits the maximum size of a decoded message.
 
@@ -114,7 +114,7 @@ Default: `4MB`
 pub fn max_encoding_message_size(self, limit: usize) -> Self
 ```
 
-Referenced types: [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
+Referenced types: [usize](https://doc.rust-lang.org/1.100.0/std/primitive.usize.html)
 
 Limits the maximum size of an encoded message.
 
@@ -129,7 +129,7 @@ pub async fn handshake(
 ) -> Result<Response<HandshakeResponse>, Status>
 ```
 
-Referenced types: [HandshakeRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-handshakerequest), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [HandshakeResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-handshakeresponse)
+Referenced types: [HandshakeRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-handshakerequest), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [HandshakeResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-handshakeresponse)
 
 Authenticates and confirms plugin identity and worker contract before registration.
 
@@ -142,7 +142,7 @@ pub async fn health(
 ) -> Result<Response<HealthResponse>, Status>
 ```
 
-Referenced types: [HealthRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-healthrequest), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [HealthResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-healthresponse)
+Referenced types: [HealthRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-healthrequest), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [HealthResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-healthresponse)
 
 Reports worker readiness and identity without installing callbacks.
 
@@ -155,7 +155,7 @@ pub async fn validate(
 ) -> Result<Response<ValidateResponse>, Status>
 ```
 
-Referenced types: [ValidateRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-validaterequest), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ValidateResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-validateresponse)
+Referenced types: [ValidateRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-validaterequest), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ValidateResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-validateresponse)
 
 Returns structured configuration diagnostics without registering the component.
 
@@ -168,7 +168,7 @@ pub async fn register(
 ) -> Result<Response<RegisterResponse>, Status>
 ```
 
-Referenced types: [RegisterRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-registerrequest), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [RegisterResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-registerresponse)
+Referenced types: [RegisterRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-registerrequest), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [RegisterResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-registerresponse)
 
 Installs once per activation and semantic configuration, returning an idempotent plan.
 
@@ -181,7 +181,7 @@ pub async fn invoke(
 ) -> Result<Response<InvokeResponse>, Status>
 ```
 
-Referenced types: [InvokeRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-invokerequest), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [InvokeResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-invokeresponse)
+Referenced types: [InvokeRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-invokerequest), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [InvokeResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-invokeresponse)
 
 Runs one registered unary callback and returns its surface-specific result.
 
@@ -194,7 +194,7 @@ pub async fn invoke_stream(
 ) -> Result<Response<Streaming<InvokeStreamResponse>>, Status>
 ```
 
-Referenced types: [InvokeStreamRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-invokestreamrequest), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [InvokeStreamResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-invokestreamresponse)
+Referenced types: [InvokeStreamRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-invokestreamrequest), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [InvokeStreamResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-invokestreamresponse)
 
 Runs a streaming LLM execution callback; errors are terminal stream items.
 
@@ -207,7 +207,7 @@ pub async fn cancel_invocation(
 ) -> Result<Response<CancelInvocationResponse>, Status>
 ```
 
-Referenced types: [CancelInvocationRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-cancelinvocationrequest), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [CancelInvocationResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-cancelinvocationresponse)
+Referenced types: [CancelInvocationRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-cancelinvocationrequest), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [CancelInvocationResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-cancelinvocationresponse)
 
 Idempotently cancels active work and performs invocation resource cleanup.
 
@@ -220,7 +220,7 @@ pub async fn shutdown(
 ) -> Result<Response<ShutdownResponse>, Status>
 ```
 
-Referenced types: [ShutdownRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-shutdownrequest), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ShutdownResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-shutdownresponse)
+Referenced types: [ShutdownRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-shutdownrequest), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ShutdownResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-shutdownresponse)
 
 Requests bounded drain and cleanup of the worker activation.
 
@@ -232,15 +232,15 @@ Requests bounded drain and cleanup of the worker activation.
 impl<T: Clone> Clone for PluginWorkerServiceClient<T>
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [PluginWorkerServiceClient](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/plugin_worker_service_client/struct-pluginworkerserviceclient)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [PluginWorkerServiceClient](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/plugin_worker_service_client/struct-pluginworkerserviceclient)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> PluginWorkerServiceClient<T>
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [PluginWorkerServiceClient](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/plugin_worker_service_client/struct-pluginworkerserviceclient)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -248,7 +248,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl<T: Debug> Debug for PluginWorkerServiceClient<T>`
 
@@ -256,7 +256,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl<T: Debug> Debug for PluginWorkerServiceClient<T>
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [PluginWorkerServiceClient](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/plugin_worker_service_client/struct-pluginworkerserviceclient)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [PluginWorkerServiceClient](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/plugin_worker_service_client/struct-pluginworkerserviceclient)
 
 #### `fmt`
 
@@ -264,4 +264,4 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)

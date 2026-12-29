@@ -34,7 +34,7 @@ pub enum OpenTelemetryError {
 }
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror)
 
 Errors produced while configuring or operating the OpenTelemetry subscriber.
 
@@ -96,7 +96,7 @@ Environment variable that was set.
 ExporterBuild(String)
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 Failed to build the OTLP exporter.
 
@@ -106,7 +106,7 @@ Failed to build the OTLP exporter.
 TraceProvider(String)
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 The underlying tracer provider returned an error.
 
@@ -116,7 +116,7 @@ The underlying tracer provider returned an error.
 LogProvider(String)
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 The underlying logger provider returned an error.
 
@@ -126,7 +126,7 @@ The underlying logger provider returned an error.
 MetricProvider(String)
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 The underlying meter provider returned an error.
 
@@ -136,7 +136,7 @@ The underlying meter provider returned an error.
 InvalidAttributeMappings(String)
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 Attribute mapping configuration was invalid.
 
@@ -146,7 +146,7 @@ Attribute mapping configuration was invalid.
 InvalidMetadataPromotionPrefixes(String)
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 Metadata promotion prefix configuration was invalid.
 
@@ -168,7 +168,7 @@ Registration errors from the core runtime.
 impl Debug for OpenTelemetryError
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [OpenTelemetryError](/reference/api/rust-library-reference/nemo-relay/exporter/otel/enum-opentelemetryerror)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [OpenTelemetryError](/reference/api/rust-library-reference/nemo-relay/exporter/otel/enum-opentelemetryerror)
 
 #### `fmt`
 
@@ -176,7 +176,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)
 
 ### `impl Display for OpenTelemetryError`
 
@@ -184,7 +184,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl Display for OpenTelemetryError
 ```
 
-Referenced types: [Display](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html), [OpenTelemetryError](/reference/api/rust-library-reference/nemo-relay/exporter/otel/enum-opentelemetryerror)
+Referenced types: [Display](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Display.html), [OpenTelemetryError](/reference/api/rust-library-reference/nemo-relay/exporter/otel/enum-opentelemetryerror)
 
 #### `fmt`
 
@@ -192,7 +192,7 @@ Referenced types: [Display](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Disp
 fn fmt(&self, __formatter: &mut Formatter<'_>) -> Result<(), Error>
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Display.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)
 
 ### `impl Error for OpenTelemetryError`
 
@@ -200,7 +200,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.
 impl Error for OpenTelemetryError
 ```
 
-Referenced types: [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html), [OpenTelemetryError](/reference/api/rust-library-reference/nemo-relay/exporter/otel/enum-opentelemetryerror)
+Referenced types: [Error](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html), [OpenTelemetryError](/reference/api/rust-library-reference/nemo-relay/exporter/otel/enum-opentelemetryerror)
 
 #### `source`
 
@@ -208,7 +208,7 @@ Referenced types: [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Erro
 fn source(&self) -> Option<&(dyn Error + 'static)>
 ```
 
-Referenced types: [source](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.source), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html)
+Referenced types: [source](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html#method.source), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html)
 
 #### `description`
 
@@ -216,7 +216,7 @@ Referenced types: [source](https://doc.rust-lang.org/1.96.1/core/error/trait.Err
 fn description(&self) -> &str
 ```
 
-Referenced types: [description](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.description), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [description](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html#method.description), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 #### `cause`
 
@@ -224,7 +224,7 @@ Referenced types: [description](https://doc.rust-lang.org/1.96.1/core/error/trai
 fn cause(&self) -> Option<&dyn Error>
 ```
 
-Referenced types: [cause](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.cause), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html)
+Referenced types: [cause](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html#method.cause), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html)
 
 #### `provide`
 
@@ -232,7 +232,7 @@ Referenced types: [cause](https://doc.rust-lang.org/1.96.1/core/error/trait.Erro
 fn provide<'a>(&'a self, request: &mut Request<'a>)
 ```
 
-Referenced types: [provide](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.provide), [Request](https://doc.rust-lang.org/1.96.1/core/error/struct.Request.html)
+Referenced types: [provide](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html#method.provide), [Request](https://doc.rust-lang.org/1.100.0/core/error/struct.Request.html)
 
 ### `impl From<FlowError> for OpenTelemetryError`
 
@@ -240,7 +240,7 @@ Referenced types: [provide](https://doc.rust-lang.org/1.96.1/core/error/trait.Er
 impl From<FlowError> for OpenTelemetryError
 ```
 
-Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [OpenTelemetryError](/reference/api/rust-library-reference/nemo-relay/exporter/otel/enum-opentelemetryerror)
+Referenced types: [From](https://doc.rust-lang.org/1.100.0/core/convert/trait.From.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [OpenTelemetryError](/reference/api/rust-library-reference/nemo-relay/exporter/otel/enum-opentelemetryerror)
 
 #### `from`
 
@@ -248,4 +248,4 @@ Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.Fro
 fn from(source: FlowError) -> OpenTelemetryError
 ```
 
-Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [OpenTelemetryError](/reference/api/rust-library-reference/nemo-relay/exporter/otel/enum-opentelemetryerror)
+Referenced types: [from](https://doc.rust-lang.org/1.100.0/core/convert/trait.From.html#tymethod.from), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [OpenTelemetryError](/reference/api/rust-library-reference/nemo-relay/exporter/otel/enum-opentelemetryerror)

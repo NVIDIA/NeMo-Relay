@@ -25,7 +25,7 @@ pub struct AnnotatedLlmResponse {
 }
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [MessageContent](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-messagecontent), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [ReasoningPart](/reference/api/rust-library-reference/nemo-relay-types/codec/response/enum-reasoningpart), [ResponseToolCall](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-responsetoolcall), [FinishReason](/reference/api/rust-library-reference/nemo-relay-types/codec/response/enum-finishreason), [Usage](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-usage), [LlmOptimizationSummary](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationsummary), [ApiSpecificResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/enum-apispecificresponse), [Map](https://docs.rs/serde_json/1.0.157/serde_json/map/struct.Map.html), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [MessageContent](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-messagecontent), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [ReasoningPart](/reference/api/rust-library-reference/nemo-relay-types/codec/response/enum-reasoningpart), [ResponseToolCall](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-responsetoolcall), [FinishReason](/reference/api/rust-library-reference/nemo-relay-types/codec/response/enum-finishreason), [Usage](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-usage), [LlmOptimizationSummary](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationsummary), [ApiSpecificResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/enum-apispecificresponse), [Map](https://docs.rs/serde_json/1.0.157/serde_json/map/struct.Map.html), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json)
 
 Structured view of an LLM response, produced by a response codec from raw JSON API output.
 
@@ -103,7 +103,7 @@ This does not reconstruct provider ordering between those fields.
 pub fn response_text(&self) -> Option<Cow<'_, str>>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Cow](https://doc.rust-lang.org/1.100.0/alloc/borrow/enum.Cow.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Join all explicit text/refusals in the current output, excluding tools.
 
@@ -113,7 +113,7 @@ Join all explicit text/refusals in the current output, excluding tools.
 pub fn has_tool_calls(&self) -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 Check if the response contains any tool calls.
 
@@ -127,15 +127,15 @@ Returns `true` if `tool_calls` is `Some` with at least one element.
 impl Clone for AnnotatedLlmResponse
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> AnnotatedLlmResponse
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -143,7 +143,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for AnnotatedLlmResponse`
 
@@ -151,7 +151,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for AnnotatedLlmResponse
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)
 
 #### `fmt`
 
@@ -159,7 +159,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl Default for AnnotatedLlmResponse`
 
@@ -167,15 +167,15 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl Default for AnnotatedLlmResponse
 ```
 
-Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)
+Referenced types: [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)
 
 #### `default`
 
 ```rust
-fn default() -> AnnotatedLlmResponse
+fn default() -> Self
 ```
 
-Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)
+Referenced types: [default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html#tymethod.default)
 
 ### `impl<'de> Deserialize<'de> for AnnotatedLlmResponse`
 
@@ -192,7 +192,7 @@ fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
 
 ### `impl PartialEq for AnnotatedLlmResponse`
 
@@ -200,15 +200,15 @@ Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de
 impl PartialEq for AnnotatedLlmResponse
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)
 
 #### `eq`
 
 ```rust
-fn eq(&self, other: &AnnotatedLlmResponse) -> bool
+fn eq(&self, other: &Self) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -216,7 +216,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl Serialize for AnnotatedLlmResponse`
 
@@ -233,7 +233,7 @@ fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
 
 ### `impl StructuralPartialEq for AnnotatedLlmResponse`
 
@@ -241,4 +241,4 @@ Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/
 impl StructuralPartialEq for AnnotatedLlmResponse
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)

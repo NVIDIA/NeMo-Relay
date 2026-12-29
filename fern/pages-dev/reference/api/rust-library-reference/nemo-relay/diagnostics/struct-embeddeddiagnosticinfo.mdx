@@ -22,7 +22,7 @@ pub struct EmbeddedDiagnosticInfo {
 }
 ```
 
-Referenced types: [DiagnosticDiscovery](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticdiscovery), [DiagnosticLimits](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticlimits), [DiagnosticMemoryUsage](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticmemoryusage), [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [DiagnosticDiscovery](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticdiscovery), [DiagnosticLimits](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticlimits), [DiagnosticMemoryUsage](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticmemoryusage), [usize](https://doc.rust-lang.org/1.100.0/std/primitive.usize.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Independent budgets and coverage of the binding adapter; excludes language object overhead and caller-retained copies, and is not an RSS measurement.
 
@@ -64,7 +64,7 @@ Logging attachment availability. Pre-startup log records are never replayed.
 impl Debug for EmbeddedDiagnosticInfo
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [EmbeddedDiagnosticInfo](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-embeddeddiagnosticinfo)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [EmbeddedDiagnosticInfo](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-embeddeddiagnosticinfo)
 
 #### `fmt`
 
@@ -72,7 +72,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)
 
 ### `impl Serialize for EmbeddedDiagnosticInfo`
 
@@ -92,4 +92,4 @@ fn serialize<__S>(
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)

@@ -18,7 +18,7 @@ pub struct PluginRegistration {
 }
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 Bookkeeping for one middleware/subscriber registration.
 
@@ -52,7 +52,7 @@ pub fn new(
 ) -> Self
 ```
 
-Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [FnMut](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnMut.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin/component/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [Into](https://doc.rust-lang.org/1.100.0/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [FnMut](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.FnMut.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin/component/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
 
 Creates a new registration bookkeeping entry.
 
@@ -66,7 +66,7 @@ pub fn new_with_outcome(
 ) -> Self
 ```
 
-Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [FnMut](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnMut.html), [PluginRegistrationCleanupOutcome](/reference/api/rust-library-reference/nemo-relay-plugin/component/enum-pluginregistrationcleanupoutcome), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [Into](https://doc.rust-lang.org/1.100.0/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [FnMut](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.FnMut.html), [PluginRegistrationCleanupOutcome](/reference/api/rust-library-reference/nemo-relay-plugin/component/enum-pluginregistrationcleanupoutcome), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
 
 Construct a cleanup entry that reports whether the resource was removed.
 
@@ -96,7 +96,7 @@ Execute this registration's tracked cleanup operation.
 impl Debug for PluginRegistration
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [PluginRegistration](/reference/api/rust-library-reference/nemo-relay-plugin/component/struct-pluginregistration)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [PluginRegistration](/reference/api/rust-library-reference/nemo-relay-plugin/component/struct-pluginregistration)
 
 #### `fmt`
 
@@ -104,4 +104,4 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)

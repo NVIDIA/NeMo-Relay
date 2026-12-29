@@ -16,7 +16,7 @@ pub struct ResourceMetricsCpuConfig {
 }
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 CPU observations, limits, and pressure.
 
@@ -34,15 +34,15 @@ Whether CPU data is included in snapshots.
 impl Clone for ResourceMetricsCpuConfig
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ResourceMetricsCpuConfig](/reference/api/rust-library-reference/nemo-relay-resource-metrics/config/struct-resourcemetricscpuconfig)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [ResourceMetricsCpuConfig](/reference/api/rust-library-reference/nemo-relay-resource-metrics/config/struct-resourcemetricscpuconfig)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> ResourceMetricsCpuConfig
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ResourceMetricsCpuConfig](/reference/api/rust-library-reference/nemo-relay-resource-metrics/config/struct-resourcemetricscpuconfig)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -50,7 +50,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for ResourceMetricsCpuConfig`
 
@@ -58,7 +58,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for ResourceMetricsCpuConfig
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ResourceMetricsCpuConfig](/reference/api/rust-library-reference/nemo-relay-resource-metrics/config/struct-resourcemetricscpuconfig)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [ResourceMetricsCpuConfig](/reference/api/rust-library-reference/nemo-relay-resource-metrics/config/struct-resourcemetricscpuconfig)
 
 #### `fmt`
 
@@ -66,7 +66,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl Default for ResourceMetricsCpuConfig`
 
@@ -74,7 +74,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl Default for ResourceMetricsCpuConfig
 ```
 
-Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [ResourceMetricsCpuConfig](/reference/api/rust-library-reference/nemo-relay-resource-metrics/config/struct-resourcemetricscpuconfig)
+Referenced types: [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html), [ResourceMetricsCpuConfig](/reference/api/rust-library-reference/nemo-relay-resource-metrics/config/struct-resourcemetricscpuconfig)
 
 #### `default`
 
@@ -82,7 +82,7 @@ Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.
 fn default() -> Self
 ```
 
-Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default)
+Referenced types: [default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html#tymethod.default)
 
 ### `impl<'de> Deserialize<'de> for ResourceMetricsCpuConfigwhere ResourceMetricsCpuConfig: Default,`
 
@@ -91,7 +91,7 @@ impl<'de> Deserialize<'de> for ResourceMetricsCpuConfigwhere
     ResourceMetricsCpuConfig: Default,
 ```
 
-Referenced types: [Deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html), [ResourceMetricsCpuConfig](/reference/api/rust-library-reference/nemo-relay-resource-metrics/config/struct-resourcemetricscpuconfig), [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html)
+Referenced types: [Deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html), [ResourceMetricsCpuConfig](/reference/api/rust-library-reference/nemo-relay-resource-metrics/config/struct-resourcemetricscpuconfig), [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html)
 
 #### `deserialize`
 
@@ -100,7 +100,7 @@ fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
 
 ### `impl EditorConfig for ResourceMetricsCpuConfig`
 
@@ -108,7 +108,7 @@ Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de
 impl EditorConfig for ResourceMetricsCpuConfig
 ```
 
-Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay-types/config_editor/trait-editorconfig), [ResourceMetricsCpuConfig](/reference/api/rust-library-reference/nemo-relay-resource-metrics/config/struct-resourcemetricscpuconfig)
+Referenced types: [ResourceMetricsCpuConfig](/reference/api/rust-library-reference/nemo-relay-resource-metrics/config/struct-resourcemetricscpuconfig)
 
 #### `editor_schema`
 
@@ -116,7 +116,13 @@ Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-rela
 fn editor_schema() -> &'static EditorSchema
 ```
 
-Referenced types: [editor_schema](/reference/api/rust-library-reference/nemo-relay-types/config_editor/trait-editorconfig), [EditorSchema](/reference/api/rust-library-reference/nemo-relay-types/config_editor/struct-editorschema)
+### `impl Eq for ResourceMetricsCpuConfig`
+
+```rust
+impl Eq for ResourceMetricsCpuConfig
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [ResourceMetricsCpuConfig](/reference/api/rust-library-reference/nemo-relay-resource-metrics/config/struct-resourcemetricscpuconfig)
 
 ### `impl PartialEq for ResourceMetricsCpuConfig`
 
@@ -124,15 +130,15 @@ Referenced types: [editor_schema](/reference/api/rust-library-reference/nemo-rel
 impl PartialEq for ResourceMetricsCpuConfig
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [ResourceMetricsCpuConfig](/reference/api/rust-library-reference/nemo-relay-resource-metrics/config/struct-resourcemetricscpuconfig)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [ResourceMetricsCpuConfig](/reference/api/rust-library-reference/nemo-relay-resource-metrics/config/struct-resourcemetricscpuconfig)
 
 #### `eq`
 
 ```rust
-fn eq(&self, other: &ResourceMetricsCpuConfig) -> bool
+fn eq(&self, other: &Self) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [ResourceMetricsCpuConfig](/reference/api/rust-library-reference/nemo-relay-resource-metrics/config/struct-resourcemetricscpuconfig), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -140,7 +146,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl Serialize for ResourceMetricsCpuConfig`
 
@@ -157,15 +163,7 @@ fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
-
-### `impl Eq for ResourceMetricsCpuConfig`
-
-```rust
-impl Eq for ResourceMetricsCpuConfig
-```
-
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [ResourceMetricsCpuConfig](/reference/api/rust-library-reference/nemo-relay-resource-metrics/config/struct-resourcemetricscpuconfig)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
 
 ### `impl StructuralPartialEq for ResourceMetricsCpuConfig`
 
@@ -173,4 +171,4 @@ Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html),
 impl StructuralPartialEq for ResourceMetricsCpuConfig
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [ResourceMetricsCpuConfig](/reference/api/rust-library-reference/nemo-relay-resource-metrics/config/struct-resourcemetricscpuconfig)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [ResourceMetricsCpuConfig](/reference/api/rust-library-reference/nemo-relay-resource-metrics/config/struct-resourcemetricscpuconfig)

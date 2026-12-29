@@ -55,7 +55,7 @@ pub fn with_output_directory(
 ) -> AtofExporterConfig
 ```
 
-Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [PathBuf](https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html), [AtofExporterConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofexporterconfig)
+Referenced types: [Into](https://doc.rust-lang.org/1.100.0/core/convert/trait.Into.html), [PathBuf](https://doc.rust-lang.org/1.100.0/std/path/struct.PathBuf.html), [AtofExporterConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofexporterconfig)
 
 Override the file sink output directory.
 
@@ -79,7 +79,7 @@ This has no effect after selecting a stream sink with [`Self::with_stream_sink`]
 pub fn with_filename(self, filename: impl Into<String>) -> AtofExporterConfig
 ```
 
-Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [AtofExporterConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofexporterconfig)
+Referenced types: [Into](https://doc.rust-lang.org/1.100.0/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [AtofExporterConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofexporterconfig)
 
 Override the file sink output filename.
 
@@ -113,7 +113,7 @@ This compatibility spelling replaces the configured file sink; use the observabi
 pub fn path(&self) -> Option<PathBuf>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [PathBuf](https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [PathBuf](https://doc.rust-lang.org/1.100.0/std/path/struct.PathBuf.html)
 
 Return the full output path for this config.
 
@@ -125,7 +125,7 @@ Return the full output path for this config.
 impl Clone for AtofExporterConfig
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [AtofExporterConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofexporterconfig)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [AtofExporterConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofexporterconfig)
 
 #### `clone`
 
@@ -133,7 +133,7 @@ Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone(&self) -> AtofExporterConfig
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [AtofExporterConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofexporterconfig)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone), [AtofExporterConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofexporterconfig)
 
 #### `clone_from`
 
@@ -141,7 +141,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for AtofExporterConfig`
 
@@ -149,7 +149,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for AtofExporterConfig
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [AtofExporterConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofexporterconfig)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [AtofExporterConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofexporterconfig)
 
 #### `fmt`
 
@@ -157,7 +157,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)
 
 ### `impl Default for AtofExporterConfig`
 
@@ -165,7 +165,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl Default for AtofExporterConfig
 ```
 
-Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [AtofExporterConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofexporterconfig)
+Referenced types: [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html), [AtofExporterConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofexporterconfig)
 
 #### `default`
 
@@ -173,7 +173,7 @@ Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.
 fn default() -> AtofExporterConfig
 ```
 
-Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [AtofExporterConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofexporterconfig)
+Referenced types: [default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html#tymethod.default), [AtofExporterConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofexporterconfig)
 
 ### `impl<'de> Deserialize<'de> for AtofExporterConfig`
 
@@ -192,7 +192,15 @@ fn deserialize<__D>(
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [AtofExporterConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofexporterconfig), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [AtofExporterConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofexporterconfig), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+
+### `impl Eq for AtofExporterConfig`
+
+```rust
+impl Eq for AtofExporterConfig
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [AtofExporterConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofexporterconfig)
 
 ### `impl PartialEq for AtofExporterConfig`
 
@@ -200,7 +208,7 @@ Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de
 impl PartialEq for AtofExporterConfig
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [AtofExporterConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofexporterconfig)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [AtofExporterConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofexporterconfig)
 
 #### `eq`
 
@@ -208,7 +216,7 @@ Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Pa
 fn eq(&self, other: &AtofExporterConfig) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [AtofExporterConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofexporterconfig), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [AtofExporterConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofexporterconfig), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -216,7 +224,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl Serialize for AtofExporterConfig`
 
@@ -236,15 +244,7 @@ fn serialize<__S>(
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
-
-### `impl Eq for AtofExporterConfig`
-
-```rust
-impl Eq for AtofExporterConfig
-```
-
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [AtofExporterConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofexporterconfig)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
 
 ### `impl StructuralPartialEq for AtofExporterConfig`
 
@@ -252,4 +252,4 @@ Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html),
 impl StructuralPartialEq for AtofExporterConfig
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [AtofExporterConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofexporterconfig)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [AtofExporterConfig](/reference/api/rust-library-reference/nemo-relay/exporter/atof/struct-atofexporterconfig)

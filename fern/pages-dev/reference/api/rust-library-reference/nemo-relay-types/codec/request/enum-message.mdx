@@ -58,7 +58,7 @@ pub enum Message {
 }
 ```
 
-Referenced types: [MessageContent](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-messagecontent), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [ToolCall](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-toolcall), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [Map](https://docs.rs/serde_json/1.0.157/serde_json/map/struct.Map.html)
+Referenced types: [MessageContent](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-messagecontent), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [ToolCall](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-toolcall), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [Map](https://docs.rs/serde_json/1.0.157/serde_json/map/struct.Map.html)
 
 A single message in a conversation, tagged by role.
 
@@ -270,7 +270,7 @@ Referenced types: [Message](/reference/api/rust-library-reference/nemo-relay-typ
 pub fn native_message_role(&self) -> Option<&str>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Return the role of a recognized provider-native message envelope.
 
@@ -294,15 +294,15 @@ Inspect every part of this item without copying its content.
 impl Clone for Message
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [Message](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-message)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [Message](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-message)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> Message
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [Message](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-message)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -310,7 +310,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for Message`
 
@@ -318,7 +318,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for Message
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [Message](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-message)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [Message](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-message)
 
 #### `fmt`
 
@@ -326,7 +326,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl<'de> Deserialize<'de> for Message`
 
@@ -343,7 +343,7 @@ fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
 
 ### `impl PartialEq for Message`
 
@@ -351,15 +351,15 @@ Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de
 impl PartialEq for Message
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [Message](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-message)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [Message](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-message)
 
 #### `eq`
 
 ```rust
-fn eq(&self, other: &Message) -> bool
+fn eq(&self, other: &Self) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [Message](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-message), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -367,7 +367,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl Serialize for Message`
 
@@ -384,7 +384,7 @@ fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
 
 ### `impl StructuralPartialEq for Message`
 
@@ -392,4 +392,4 @@ Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/
 impl StructuralPartialEq for Message
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [Message](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-message)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [Message](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-message)

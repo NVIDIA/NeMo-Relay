@@ -25,7 +25,7 @@ pub struct LlmOptimizationContribution {
 }
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [LlmOptimizationModelTransition](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationmodeltransition), [LlmOptimizationTokenImpact](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationtokenimpact), [DataSchema](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-dataschema), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [BTreeMap](https://doc.rust-lang.org/1.96.1/alloc/collections/btree/map/struct.BTreeMap.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [u64](https://doc.rust-lang.org/1.100.0/std/primitive.u64.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html), [LlmOptimizationModelTransition](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationmodeltransition), [LlmOptimizationTokenImpact](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationtokenimpact), [DataSchema](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-dataschema), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [BTreeMap](https://doc.rust-lang.org/1.100.0/alloc/collections/btree/map/struct.BTreeMap.html)
 
 One optimizer's evidence for a change to an LLM call.
 
@@ -90,7 +90,7 @@ pub fn new(
 ) -> Self
 ```
 
-Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
+Referenced types: [Into](https://doc.rust-lang.org/1.100.0/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
 
 Construct an applied contribution with no model, token, or custom evidence.
 
@@ -103,7 +103,7 @@ pub fn with_payload<T: LlmOptimizationPayload>(
 ) -> Result<Self, Error>
 ```
 
-Referenced types: [LlmOptimizationPayload](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/trait-llmoptimizationpayload), [&amp;T](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_json/1.0.157/serde_json/error/struct.Error.html)
+Referenced types: [LlmOptimizationPayload](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/trait-llmoptimizationpayload), [&amp;T](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Error](https://docs.rs/serde_json/1.0.157/serde_json/error/struct.Error.html)
 
 Attach a schema-tagged custom payload.
 
@@ -115,15 +115,15 @@ Attach a schema-tagged custom payload.
 impl Clone for LlmOptimizationContribution
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationcontribution)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationcontribution)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> LlmOptimizationContribution
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationcontribution)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -131,7 +131,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for LlmOptimizationContribution`
 
@@ -139,7 +139,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for LlmOptimizationContribution
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationcontribution)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationcontribution)
 
 #### `fmt`
 
@@ -147,7 +147,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl<'de> Deserialize<'de> for LlmOptimizationContribution`
 
@@ -164,7 +164,7 @@ fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
 
 ### `impl PartialEq for LlmOptimizationContribution`
 
@@ -172,15 +172,15 @@ Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de
 impl PartialEq for LlmOptimizationContribution
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationcontribution)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationcontribution)
 
 #### `eq`
 
 ```rust
-fn eq(&self, other: &LlmOptimizationContribution) -> bool
+fn eq(&self, other: &Self) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationcontribution), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -188,7 +188,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl Serialize for LlmOptimizationContribution`
 
@@ -205,7 +205,7 @@ fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
 
 ### `impl StructuralPartialEq for LlmOptimizationContribution`
 
@@ -213,4 +213,4 @@ Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/
 impl StructuralPartialEq for LlmOptimizationContribution
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationcontribution)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationcontribution)

@@ -31,7 +31,7 @@ pub trait StorageBackend:
 }
 ```
 
-Referenced types: [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [RunRecord](/reference/api/rust-library-reference/nemo-relay-adaptive/types/records/struct-runrecord), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ExecutionPlan](/reference/api/rust-library-reference/nemo-relay-adaptive/types/plan/struct-executionplan), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html)
+Referenced types: [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [RunRecord](/reference/api/rust-library-reference/nemo-relay-adaptive/types/records/struct-runrecord), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [ExecutionPlan](/reference/api/rust-library-reference/nemo-relay-adaptive/types/plan/struct-executionplan), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html)
 
 Minimal async storage interface required by the adaptive runtime.
 
@@ -46,7 +46,7 @@ fn store_run(
 ) -> impl Future<Output = Result<()>> + Send
 ```
 
-Referenced types: [RunRecord](/reference/api/rust-library-reference/nemo-relay-adaptive/types/records/struct-runrecord), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [RunRecord](/reference/api/rust-library-reference/nemo-relay-adaptive/types/records/struct-runrecord), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
 
 Persist one observed run.
 
@@ -59,7 +59,7 @@ fn load_plan(
 ) -> impl Future<Output = Result<Option<ExecutionPlan>>> + Send
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ExecutionPlan](/reference/api/rust-library-reference/nemo-relay-adaptive/types/plan/struct-executionplan), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [ExecutionPlan](/reference/api/rust-library-reference/nemo-relay-adaptive/types/plan/struct-executionplan), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
 
 Load the current execution plan for an agent.
 
@@ -72,25 +72,17 @@ fn list_runs(
 ) -> impl Future<Output = Result<Vec<RunRecord>>> + Send
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [RunRecord](/reference/api/rust-library-reference/nemo-relay-adaptive/types/records/struct-runrecord), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [RunRecord](/reference/api/rust-library-reference/nemo-relay-adaptive/types/records/struct-runrecord), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
 
 List stored runs for an agent.
 
 ## Dyn Compatibility
 
-This trait is not [dyn compatible](https://doc.rust-lang.org/1.96.1/reference/items/traits.html#dyn-compatibility).
+This trait is not [dyn compatible](https://doc.rust-lang.org/1.100.0/reference/items/traits.html#dyn-compatibility).
 
-In older versions of Rust, dyn compatibility was called "object safety", so this trait is not object safe.
+In older versions of Rust, dyn compatibility was called "object safety".
 
 ## Implementors
-
-### `impl StorageBackend for RedisBackend`
-
-```rust
-impl StorageBackend for RedisBackend
-```
-
-Referenced types: [StorageBackend](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/traits/trait-storagebackend), [RedisBackend](/reference/api/rust-library-reference/nemo-relay-adaptive/redis/struct-redisbackend)
 
 ### `impl StorageBackend for InMemoryBackend`
 
@@ -99,3 +91,11 @@ impl StorageBackend for InMemoryBackend
 ```
 
 Referenced types: [StorageBackend](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/traits/trait-storagebackend), [InMemoryBackend](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/memory/struct-inmemorybackend)
+
+### `impl StorageBackend for RedisBackend`
+
+```rust
+impl StorageBackend for RedisBackend
+```
+
+Referenced types: [StorageBackend](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/traits/trait-storagebackend), [RedisBackend](/reference/api/rust-library-reference/nemo-relay-adaptive/redis/struct-redisbackend)

@@ -144,7 +144,7 @@ Referenced types: [ScopeType](/reference/api/rust-library-reference/nemo-relay-w
 pub fn is_valid(value: i32) -> bool
 ```
 
-Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 Returns `true` if `value` is a variant of `ScopeType`.
 
@@ -154,7 +154,7 @@ Returns `true` if `value` is a variant of `ScopeType`.
 pub fn from_i32(value: i32) -> Option<ScopeType>
 ```
 
-Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype)
+Referenced types: [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype)
 
 Converts an `i32` to a `ScopeType`, or `None` if `value` is not a valid variant.
 
@@ -172,7 +172,7 @@ Referenced types: [ScopeType](/reference/api/rust-library-reference/nemo-relay-w
 pub fn as_str_name(&self) -> &'static str
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 String value of the enum field names used in the ProtoBuf definition.
 
@@ -184,7 +184,7 @@ The values are not transformed in any way and thus are considered stable (if the
 pub fn from_str_name(value: &str) -> Option<Self>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html)
 
 Creates an enum from field names used in the ProtoBuf definition.
 
@@ -196,15 +196,15 @@ Creates an enum from field names used in the ProtoBuf definition.
 impl Clone for ScopeType
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> ScopeType
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -212,7 +212,15 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
+
+### `impl Copy for ScopeType`
+
+```rust
+impl Copy for ScopeType
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype)
 
 ### `impl Debug for ScopeType`
 
@@ -220,7 +228,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for ScopeType
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype)
 
 #### `fmt`
 
@@ -228,7 +236,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl Default for ScopeType`
 
@@ -236,7 +244,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl Default for ScopeType
 ```
 
-Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype)
+Referenced types: [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype)
 
 #### `default`
 
@@ -244,7 +252,15 @@ Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.
 fn default() -> ScopeType
 ```
 
-Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype)
+Referenced types: [default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html#tymethod.default), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype)
+
+### `impl Eq for ScopeType`
+
+```rust
+impl Eq for ScopeType
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype)
 
 ### `impl From<ScopeType> for i32`
 
@@ -252,7 +268,7 @@ Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.
 impl From<ScopeType> for i32
 ```
 
-Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+Referenced types: [From](https://doc.rust-lang.org/1.100.0/core/convert/trait.From.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html)
 
 #### `from`
 
@@ -260,7 +276,7 @@ Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.Fro
 fn from(value: ScopeType) -> i32
 ```
 
-Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+Referenced types: [from](https://doc.rust-lang.org/1.100.0/core/convert/trait.From.html#tymethod.from), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html)
 
 ### `impl Hash for ScopeType`
 
@@ -268,7 +284,7 @@ Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.Fro
 impl Hash for ScopeType
 ```
 
-Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype)
+Referenced types: [Hash](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype)
 
 #### `hash`
 
@@ -276,7 +292,7 @@ Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.h
 fn hash<__H: Hasher>(&self, state: &mut __H)
 ```
 
-Referenced types: [hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [&amp;mut __H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html)
+Referenced types: [hash](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html#tymethod.hash), [Hasher](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hasher.html), [&amp;mut __H](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html)
 
 #### `hash_slice`
 
@@ -286,7 +302,7 @@ fn hash_slice<H>(data: &[Self], state: &mut H)where
     Self: Sized,
 ```
 
-Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [hash_slice](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 ### `impl Ord for ScopeType`
 
@@ -294,15 +310,15 @@ Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.
 impl Ord for ScopeType
 ```
 
-Referenced types: [Ord](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype)
+Referenced types: [Ord](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Ord.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype)
 
 #### `cmp`
 
 ```rust
-fn cmp(&self, other: &ScopeType) -> Ordering
+fn cmp(&self, other: &Self) -> Ordering
 ```
 
-Referenced types: [cmp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#tymethod.cmp), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype), [Ordering](https://doc.rust-lang.org/1.96.1/core/cmp/enum.Ordering.html)
+Referenced types: [cmp](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Ord.html#tymethod.cmp), [Ordering](https://doc.rust-lang.org/1.100.0/core/cmp/enum.Ordering.html)
 
 #### `max`
 
@@ -311,7 +327,7 @@ fn max(self, other: Self) -> Selfwhere
     Self: Sized,
 ```
 
-Referenced types: [max](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.max), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [max](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Ord.html#method.max), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `min`
 
@@ -320,7 +336,7 @@ fn min(self, other: Self) -> Selfwhere
     Self: Sized,
 ```
 
-Referenced types: [min](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.min), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [min](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Ord.html#method.min), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `clamp`
 
@@ -329,7 +345,17 @@ fn clamp(self, min: Self, max: Self) -> Selfwhere
     Self: Sized,
 ```
 
-Referenced types: [clamp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.clamp), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [clamp](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Ord.html#method.clamp), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
+
+#### `clamp_to`
+
+```rust
+fn clamp_to<R>(self, range: R) -> Selfwhere
+    Self: Sized,
+    R: ClampBounds<Self>,
+```
+
+Referenced types: [clamp_to](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Ord.html#method.clamp_to), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html), [ClampBounds](https://doc.rust-lang.org/1.100.0/core/cmp/clamp/trait.ClampBounds.html)
 
 ### `impl PartialEq for ScopeType`
 
@@ -337,15 +363,15 @@ Referenced types: [clamp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.ht
 impl PartialEq for ScopeType
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype)
 
 #### `eq`
 
 ```rust
-fn eq(&self, other: &ScopeType) -> bool
+fn eq(&self, other: &Self) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -353,7 +379,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl PartialOrd for ScopeType`
 
@@ -361,15 +387,15 @@ Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 impl PartialOrd for ScopeType
 ```
 
-Referenced types: [PartialOrd](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype)
+Referenced types: [PartialOrd](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialOrd.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype)
 
 #### `partial_cmp`
 
 ```rust
-fn partial_cmp(&self, other: &ScopeType) -> Option<Ordering>
+fn partial_cmp(&self, other: &Self) -> Option<Ordering>
 ```
 
-Referenced types: [partial_cmp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#tymethod.partial_cmp), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Ordering](https://doc.rust-lang.org/1.96.1/core/cmp/enum.Ordering.html)
+Referenced types: [partial_cmp](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialOrd.html#tymethod.partial_cmp), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Ordering](https://doc.rust-lang.org/1.100.0/core/cmp/enum.Ordering.html)
 
 #### `lt`
 
@@ -377,7 +403,7 @@ Referenced types: [partial_cmp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.
 fn lt(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [lt](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.lt), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [lt](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialOrd.html#method.lt), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `le`
 
@@ -385,7 +411,7 @@ Referenced types: [lt](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOr
 fn le(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [le](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.le), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [le](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialOrd.html#method.le), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `gt`
 
@@ -393,7 +419,7 @@ Referenced types: [le](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOr
 fn gt(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [gt](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.gt), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [gt](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialOrd.html#method.gt), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ge`
 
@@ -401,47 +427,7 @@ Referenced types: [gt](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOr
 fn ge(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ge](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.ge), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
-
-### `impl TryFrom<i32> for ScopeType`
-
-```rust
-impl TryFrom<i32> for ScopeType
-```
-
-Referenced types: [TryFrom](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype)
-
-#### `Error`
-
-```rust
-type Error = UnknownEnumValue
-```
-
-Referenced types: [Error](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#associatedtype.Error), [UnknownEnumValue](https://docs.rs/prost/0.14.3/prost/error/struct.UnknownEnumValue.html)
-
-#### `try_from`
-
-```rust
-fn try_from(value: i32) -> Result<ScopeType, UnknownEnumValue>
-```
-
-Referenced types: [try_from](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#tymethod.try_from), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype), [UnknownEnumValue](https://docs.rs/prost/0.14.3/prost/error/struct.UnknownEnumValue.html)
-
-### `impl Copy for ScopeType`
-
-```rust
-impl Copy for ScopeType
-```
-
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype)
-
-### `impl Eq for ScopeType`
-
-```rust
-impl Eq for ScopeType
-```
-
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype)
+Referenced types: [ge](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialOrd.html#method.ge), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl StructuralPartialEq for ScopeType`
 
@@ -449,4 +435,28 @@ Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html),
 impl StructuralPartialEq for ScopeType
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype)
+
+### `impl TryFrom<i32> for ScopeType`
+
+```rust
+impl TryFrom<i32> for ScopeType
+```
+
+Referenced types: [TryFrom](https://doc.rust-lang.org/1.100.0/core/convert/trait.TryFrom.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype)
+
+#### `Error`
+
+```rust
+type Error = UnknownEnumValue
+```
+
+Referenced types: [Error](https://doc.rust-lang.org/1.100.0/core/convert/trait.TryFrom.html#associatedtype.Error), [UnknownEnumValue](https://docs.rs/prost/0.14.3/prost/error/struct.UnknownEnumValue.html)
+
+#### `try_from`
+
+```rust
+fn try_from(value: i32) -> Result<ScopeType, UnknownEnumValue>
+```
+
+Referenced types: [try_from](https://doc.rust-lang.org/1.100.0/core/convert/trait.TryFrom.html#tymethod.try_from), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-scopetype), [UnknownEnumValue](https://docs.rs/prost/0.14.3/prost/error/struct.UnknownEnumValue.html)

@@ -3,7 +3,7 @@ title: "Struct Host Plugin Registration Context"
 sidebar-title: "HostPluginRegistrationContext"
 noindex: true
 description: "Host implementation of the shared `PluginRegistrationContext` interface."
-position: 9
+position: 11
 ---
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 SPDX-License-Identifier: Apache-2.0 */}
@@ -60,7 +60,7 @@ Diagnostic admission failure never prevents plugin registration. Disabled collec
 pub fn with_namespace(namespace: impl Into<String>) -> Self
 ```
 
-Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [Into](https://doc.rust-lang.org/1.100.0/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 Creates a plugin registration context that namespaces all registration names.
 
@@ -70,7 +70,7 @@ Creates a plugin registration context that namespaces all registration names.
 pub fn with_child_namespace(&self, local_namespace: &str) -> Self
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Creates a child context that extends this context's namespace.
 
@@ -82,7 +82,7 @@ Child contexts preserve Relay-created plugin component qualification so their lo
 pub fn qualify_name(&self, name: &str) -> String
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 Returns the runtime-qualified name for a plugin-local registration.
 
@@ -98,7 +98,7 @@ pub fn register_subscriber(
 ) -> Result<()>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [EventSubscriberFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-eventsubscriberfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Registers an event subscriber and records its rollback closure.
 
@@ -114,7 +114,7 @@ pub fn register_conditional_middleware_guardrail(
 ) -> Result<()>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [BTreeSet](https://doc.rust-lang.org/1.96.1/alloc/collections/btree/set/struct.BTreeSet.html), [RuntimeRegistrationKind](/reference/api/rust-library-reference/nemo-relay-types/api/registry/enum-runtimeregistrationkind), [ConditionalMiddlewareGuardrailFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-conditionalmiddlewareguardrailfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [BTreeSet](https://doc.rust-lang.org/1.100.0/alloc/collections/btree/set/struct.BTreeSet.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Registers a global conditional middleware guardrail and records its rollback closure.
 
@@ -129,7 +129,7 @@ pub fn register_event_metadata_injector(
 ) -> Result<()>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [EventMetadataInjectorFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-eventmetadatainjectorfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Registers an Event metadata injector and records its rollback closure.
 
@@ -144,7 +144,7 @@ pub fn register_mark_sanitize_guardrail(
 ) -> Result<()>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [EventSanitizeFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-eventsanitizefn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Registers a mark event sanitizer and records its rollback closure.
 
@@ -159,7 +159,7 @@ pub fn register_scope_sanitize_start_guardrail(
 ) -> Result<()>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [EventSanitizeFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-eventsanitizefn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Registers a scope-start event sanitizer and records its rollback closure.
 
@@ -174,7 +174,7 @@ pub fn register_scope_sanitize_end_guardrail(
 ) -> Result<()>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [EventSanitizeFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-eventsanitizefn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Registers a scope-end event sanitizer and records its rollback closure.
 
@@ -190,7 +190,7 @@ pub fn register_llm_request_intercept(
 ) -> Result<()>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [LlmRequestInterceptFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmrequestinterceptfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Registers an LLM request intercept and records its rollback closure.
 
@@ -205,7 +205,7 @@ pub fn register_tool_sanitize_request_guardrail(
 ) -> Result<()>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [ToolSanitizeFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-toolsanitizefn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Registers a tool sanitize-request guardrail and records its rollback closure.
 
@@ -220,7 +220,7 @@ pub fn register_tool_sanitize_response_guardrail(
 ) -> Result<()>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [ToolSanitizeFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-toolsanitizefn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Registers a tool sanitize-response guardrail and records its rollback closure.
 
@@ -235,7 +235,7 @@ pub fn register_tool_conditional_execution_guardrail(
 ) -> Result<()>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [ToolConditionalFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-toolconditionalfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Registers a tool conditional-execution guardrail and records its rollback closure.
 
@@ -250,7 +250,7 @@ pub fn register_llm_sanitize_request_guardrail(
 ) -> Result<()>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [LlmSanitizeRequestFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmsanitizerequestfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Registers an LLM sanitize-request guardrail and records its rollback closure.
 
@@ -265,7 +265,7 @@ pub fn register_llm_sanitize_response_guardrail(
 ) -> Result<()>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [LlmSanitizeResponseFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmsanitizeresponsefn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Registers an LLM sanitize-response guardrail and records its rollback closure.
 
@@ -280,7 +280,7 @@ pub fn register_llm_conditional_execution_guardrail(
 ) -> Result<()>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [LlmConditionalFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmconditionalfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Registers an LLM conditional-execution guardrail and records its rollback closure.
 
@@ -295,7 +295,7 @@ pub fn register_llm_execution_intercept(
 ) -> Result<()>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [LlmExecutionFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmexecutionfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Registers an LLM execution intercept and records its rollback closure.
 
@@ -310,7 +310,7 @@ pub fn register_llm_stream_execution_intercept(
 ) -> Result<()>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [LlmStreamExecutionFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmstreamexecutionfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Registers an LLM stream execution intercept and records its rollback closure.
 
@@ -326,7 +326,7 @@ pub fn register_tool_request_intercept(
 ) -> Result<()>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [ToolInterceptFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-toolinterceptfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Registers a tool request intercept and records its rollback closure.
 
@@ -341,9 +341,9 @@ pub fn register_tool_execution_intercept(
 ) -> Result<()>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [ToolExecutionFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-toolexecutionfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
-Registers a tool execution intercept that receives the full [`ToolExecutionContext`](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/struct-toolexecutioncontext) and records its rollback closure.
+Registers a tool execution intercept that receives the full `ToolExecutionContext` and records its rollback closure.
 
 #### `add_registration`
 
@@ -361,7 +361,7 @@ Adds a prebuilt registration to the context.
 pub fn extend_registrations(&mut self, registrations: Vec<PluginRegistration>)
 ```
 
-Referenced types: [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [PluginRegistration](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-pluginregistration)
+Referenced types: [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [PluginRegistration](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-pluginregistration)
 
 Extends the context with prebuilt registrations.
 
@@ -381,7 +381,7 @@ Diagnostics accumulated while activating this component.
 pub fn into_registrations(self) -> Vec<PluginRegistration>
 ```
 
-Referenced types: [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [PluginRegistration](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-pluginregistration)
+Referenced types: [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [PluginRegistration](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-pluginregistration)
 
 Consumes the context and returns the recorded registrations.
 
@@ -393,7 +393,7 @@ Consumes the context and returns the recorded registrations.
 impl Default for HostPluginRegistrationContext
 ```
 
-Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [HostPluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-hostpluginregistrationcontext)
+Referenced types: [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html), [HostPluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-hostpluginregistrationcontext)
 
 #### `default`
 
@@ -401,7 +401,7 @@ Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.
 fn default() -> Self
 ```
 
-Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default)
+Referenced types: [default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html#tymethod.default)
 
 ### `impl PluginRegistrationContext for HostPluginRegistrationContext`
 
@@ -417,7 +417,7 @@ Referenced types: [PluginRegistrationContext](/reference/api/rust-library-refere
 fn diagnostics_context(&self) -> Option<&(dyn Any + Send + Sync)>
 ```
 
-Referenced types: [diagnostics_context](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Any](https://doc.rust-lang.org/1.96.1/core/any/trait.Any.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html)
+Referenced types: [diagnostics_context](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Any](https://doc.rust-lang.org/1.100.0/core/any/trait.Any.html), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html)
 
 #### `qualify_name`
 
@@ -425,7 +425,7 @@ Referenced types: [diagnostics_context](/reference/api/rust-library-reference/ne
 fn qualify_name(&self, name: &str) -> String
 ```
 
-Referenced types: [qualify_name](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [qualify_name](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 #### `register_subscriber`
 
@@ -437,7 +437,7 @@ fn register_subscriber(
 ) -> Result<()>
 ```
 
-Referenced types: [register_subscriber](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [EventSubscriberFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-eventsubscriberfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [register_subscriber](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 #### `add_registration`
 
@@ -466,7 +466,7 @@ fn record_nonfatal_activation_failure(
 )
 ```
 
-Referenced types: [record_nonfatal_activation_failure](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configdiagnostic)
+Referenced types: [record_nonfatal_activation_failure](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configdiagnostic)
 
 #### `activation_diagnostics`
 
@@ -488,7 +488,7 @@ fn register_conditional_middleware_guardrail(
 ) -> Result<()>
 ```
 
-Referenced types: [register_conditional_middleware_guardrail](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [BTreeSet](https://doc.rust-lang.org/1.96.1/alloc/collections/btree/set/struct.BTreeSet.html), [RuntimeRegistrationKind](/reference/api/rust-library-reference/nemo-relay-types/api/registry/enum-runtimeregistrationkind), [ConditionalMiddlewareGuardrailFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-conditionalmiddlewareguardrailfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [register_conditional_middleware_guardrail](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [BTreeSet](https://doc.rust-lang.org/1.100.0/alloc/collections/btree/set/struct.BTreeSet.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 #### `register_event_metadata_injector`
 
@@ -501,7 +501,7 @@ fn register_event_metadata_injector(
 ) -> Result<()>
 ```
 
-Referenced types: [register_event_metadata_injector](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [EventMetadataInjectorFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-eventmetadatainjectorfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [register_event_metadata_injector](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 #### `register_mark_sanitize_guardrail`
 
@@ -514,7 +514,7 @@ fn register_mark_sanitize_guardrail(
 ) -> Result<()>
 ```
 
-Referenced types: [register_mark_sanitize_guardrail](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [EventSanitizeFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-eventsanitizefn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [register_mark_sanitize_guardrail](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 #### `register_scope_sanitize_start_guardrail`
 
@@ -527,7 +527,7 @@ fn register_scope_sanitize_start_guardrail(
 ) -> Result<()>
 ```
 
-Referenced types: [register_scope_sanitize_start_guardrail](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [EventSanitizeFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-eventsanitizefn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [register_scope_sanitize_start_guardrail](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 #### `register_scope_sanitize_end_guardrail`
 
@@ -540,7 +540,7 @@ fn register_scope_sanitize_end_guardrail(
 ) -> Result<()>
 ```
 
-Referenced types: [register_scope_sanitize_end_guardrail](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [EventSanitizeFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-eventsanitizefn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [register_scope_sanitize_end_guardrail](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 #### `register_llm_request_intercept`
 
@@ -554,7 +554,7 @@ fn register_llm_request_intercept(
 ) -> Result<()>
 ```
 
-Referenced types: [register_llm_request_intercept](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [LlmRequestInterceptFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmrequestinterceptfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [register_llm_request_intercept](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 #### `register_tool_sanitize_request_guardrail`
 
@@ -567,7 +567,7 @@ fn register_tool_sanitize_request_guardrail(
 ) -> Result<()>
 ```
 
-Referenced types: [register_tool_sanitize_request_guardrail](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [ToolSanitizeFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-toolsanitizefn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [register_tool_sanitize_request_guardrail](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 #### `register_tool_sanitize_response_guardrail`
 
@@ -580,7 +580,7 @@ fn register_tool_sanitize_response_guardrail(
 ) -> Result<()>
 ```
 
-Referenced types: [register_tool_sanitize_response_guardrail](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [ToolSanitizeFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-toolsanitizefn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [register_tool_sanitize_response_guardrail](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 #### `register_tool_conditional_execution_guardrail`
 
@@ -593,7 +593,7 @@ fn register_tool_conditional_execution_guardrail(
 ) -> Result<()>
 ```
 
-Referenced types: [register_tool_conditional_execution_guardrail](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [ToolConditionalFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-toolconditionalfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [register_tool_conditional_execution_guardrail](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 #### `register_llm_sanitize_request_guardrail`
 
@@ -606,7 +606,7 @@ fn register_llm_sanitize_request_guardrail(
 ) -> Result<()>
 ```
 
-Referenced types: [register_llm_sanitize_request_guardrail](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [LlmSanitizeRequestFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmsanitizerequestfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [register_llm_sanitize_request_guardrail](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 #### `register_llm_sanitize_response_guardrail`
 
@@ -619,7 +619,7 @@ fn register_llm_sanitize_response_guardrail(
 ) -> Result<()>
 ```
 
-Referenced types: [register_llm_sanitize_response_guardrail](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [LlmSanitizeResponseFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmsanitizeresponsefn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [register_llm_sanitize_response_guardrail](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 #### `register_llm_conditional_execution_guardrail`
 
@@ -632,7 +632,7 @@ fn register_llm_conditional_execution_guardrail(
 ) -> Result<()>
 ```
 
-Referenced types: [register_llm_conditional_execution_guardrail](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [LlmConditionalFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmconditionalfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [register_llm_conditional_execution_guardrail](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 #### `register_llm_execution_intercept`
 
@@ -645,7 +645,7 @@ fn register_llm_execution_intercept(
 ) -> Result<()>
 ```
 
-Referenced types: [register_llm_execution_intercept](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [LlmExecutionFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmexecutionfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [register_llm_execution_intercept](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 #### `register_llm_stream_execution_intercept`
 
@@ -658,7 +658,7 @@ fn register_llm_stream_execution_intercept(
 ) -> Result<()>
 ```
 
-Referenced types: [register_llm_stream_execution_intercept](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [LlmStreamExecutionFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmstreamexecutionfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [register_llm_stream_execution_intercept](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 #### `register_tool_request_intercept`
 
@@ -672,7 +672,7 @@ fn register_tool_request_intercept(
 ) -> Result<()>
 ```
 
-Referenced types: [register_tool_request_intercept](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [ToolInterceptFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-toolinterceptfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [register_tool_request_intercept](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 #### `register_tool_execution_intercept`
 
@@ -685,7 +685,7 @@ fn register_tool_execution_intercept(
 ) -> Result<()>
 ```
 
-Referenced types: [register_tool_execution_intercept](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [ToolExecutionFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-toolexecutionfn), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [register_tool_execution_intercept](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](/reference/api/rust-library-reference/nemo-relay-plugin-host/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 #### `uses_plugin_component_namespace`
 
@@ -693,7 +693,7 @@ Referenced types: [register_tool_execution_intercept](/reference/api/rust-librar
 fn uses_plugin_component_namespace(&self) -> bool
 ```
 
-Referenced types: [uses_plugin_component_namespace](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [uses_plugin_component_namespace](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `with_child_namespace`
 
@@ -701,7 +701,7 @@ Referenced types: [uses_plugin_component_namespace](/reference/api/rust-library-
 fn with_child_namespace(&self, name: &str) -> Box<dyn PluginRegistrationContext>
 ```
 
-Referenced types: [with_child_namespace](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [PluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext)
+Referenced types: [with_child_namespace](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [PluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext)
 
 #### `into_registrations`
 
@@ -709,7 +709,7 @@ Referenced types: [with_child_namespace](/reference/api/rust-library-reference/n
 fn into_registrations(self: Box<Self>) -> Vec<PluginRegistration>
 ```
 
-Referenced types: [into_registrations](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [PluginRegistration](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-pluginregistration)
+Referenced types: [into_registrations](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [PluginRegistration](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-pluginregistration)
 
 #### `extend_registrations`
 
@@ -717,4 +717,4 @@ Referenced types: [into_registrations](/reference/api/rust-library-reference/nem
 fn extend_registrations(&mut self, registrations: Vec<PluginRegistration>)
 ```
 
-Referenced types: [extend_registrations](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [PluginRegistration](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-pluginregistration)
+Referenced types: [extend_registrations](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [PluginRegistration](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-pluginregistration)

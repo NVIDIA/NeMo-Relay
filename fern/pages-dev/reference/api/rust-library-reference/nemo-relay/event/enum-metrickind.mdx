@@ -71,7 +71,7 @@ Referenced types: [MetricKind](/reference/api/rust-library-reference/nemo-relay/
 pub const fn as_str(self) -> &'static str
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Return the canonical lowercase wire value.
 
@@ -83,7 +83,7 @@ Return the canonical lowercase wire value.
 impl Clone for MetricKind
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [MetricKind](/reference/api/rust-library-reference/nemo-relay/event/enum-metrickind)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [MetricKind](/reference/api/rust-library-reference/nemo-relay/event/enum-metrickind)
 
 #### `clone`
 
@@ -91,7 +91,7 @@ Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone(&self) -> MetricKind
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [MetricKind](/reference/api/rust-library-reference/nemo-relay/event/enum-metrickind)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone), [MetricKind](/reference/api/rust-library-reference/nemo-relay/event/enum-metrickind)
 
 #### `clone_from`
 
@@ -99,7 +99,15 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
+
+### `impl Copy for MetricKind`
+
+```rust
+impl Copy for MetricKind
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [MetricKind](/reference/api/rust-library-reference/nemo-relay/event/enum-metrickind)
 
 ### `impl Debug for MetricKind`
 
@@ -107,7 +115,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for MetricKind
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [MetricKind](/reference/api/rust-library-reference/nemo-relay/event/enum-metrickind)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [MetricKind](/reference/api/rust-library-reference/nemo-relay/event/enum-metrickind)
 
 #### `fmt`
 
@@ -115,7 +123,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)
 
 ### `impl<'de> Deserialize<'de> for MetricKind`
 
@@ -134,7 +142,7 @@ fn deserialize<__D>(
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [MetricKind](/reference/api/rust-library-reference/nemo-relay/event/enum-metrickind), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [MetricKind](/reference/api/rust-library-reference/nemo-relay/event/enum-metrickind), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 ### `impl Display for MetricKind`
 
@@ -142,7 +150,7 @@ Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de
 impl Display for MetricKind
 ```
 
-Referenced types: [Display](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html), [MetricKind](/reference/api/rust-library-reference/nemo-relay/event/enum-metrickind)
+Referenced types: [Display](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Display.html), [MetricKind](/reference/api/rust-library-reference/nemo-relay/event/enum-metrickind)
 
 #### `fmt`
 
@@ -150,7 +158,15 @@ Referenced types: [Display](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Disp
 fn fmt(&self, formatter: &mut Formatter<'_>) -> Result<(), Error>
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Display.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)
+
+### `impl Eq for MetricKind`
+
+```rust
+impl Eq for MetricKind
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [MetricKind](/reference/api/rust-library-reference/nemo-relay/event/enum-metrickind)
 
 ### `impl Hash for MetricKind`
 
@@ -158,7 +174,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.
 impl Hash for MetricKind
 ```
 
-Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [MetricKind](/reference/api/rust-library-reference/nemo-relay/event/enum-metrickind)
+Referenced types: [Hash](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html), [MetricKind](/reference/api/rust-library-reference/nemo-relay/event/enum-metrickind)
 
 #### `hash`
 
@@ -167,7 +183,7 @@ fn hash<__H>(&self, state: &mut __H)where
     __H: Hasher,
 ```
 
-Referenced types: [hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash), [&amp;mut __H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html)
+Referenced types: [hash](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html#tymethod.hash), [&amp;mut __H](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hasher.html)
 
 #### `hash_slice`
 
@@ -177,7 +193,7 @@ fn hash_slice<H>(data: &[Self], state: &mut H)where
     Self: Sized,
 ```
 
-Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [hash_slice](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 ### `impl PartialEq for MetricKind`
 
@@ -185,7 +201,7 @@ Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.
 impl PartialEq for MetricKind
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [MetricKind](/reference/api/rust-library-reference/nemo-relay/event/enum-metrickind)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [MetricKind](/reference/api/rust-library-reference/nemo-relay/event/enum-metrickind)
 
 #### `eq`
 
@@ -193,7 +209,7 @@ Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Pa
 fn eq(&self, other: &MetricKind) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [MetricKind](/reference/api/rust-library-reference/nemo-relay/event/enum-metrickind), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [MetricKind](/reference/api/rust-library-reference/nemo-relay/event/enum-metrickind), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -201,7 +217,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl Serialize for MetricKind`
 
@@ -221,23 +237,7 @@ fn serialize<__S>(
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
-
-### `impl Copy for MetricKind`
-
-```rust
-impl Copy for MetricKind
-```
-
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [MetricKind](/reference/api/rust-library-reference/nemo-relay/event/enum-metrickind)
-
-### `impl Eq for MetricKind`
-
-```rust
-impl Eq for MetricKind
-```
-
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [MetricKind](/reference/api/rust-library-reference/nemo-relay/event/enum-metrickind)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
 
 ### `impl StructuralPartialEq for MetricKind`
 
@@ -245,4 +245,4 @@ Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html),
 impl StructuralPartialEq for MetricKind
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [MetricKind](/reference/api/rust-library-reference/nemo-relay/event/enum-metrickind)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [MetricKind](/reference/api/rust-library-reference/nemo-relay/event/enum-metrickind)

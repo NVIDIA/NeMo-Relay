@@ -45,15 +45,15 @@ Serialized response annotation, including codec-normalized reasoning.
 impl Clone for LocalDocument
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [LocalDocument](/reference/api/rust-library-reference/nemo-relay-pii-redaction/component/enum-localdocument)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [LocalDocument](/reference/api/rust-library-reference/nemo-relay-pii-redaction/component/enum-localdocument)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> LocalDocument
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [LocalDocument](/reference/api/rust-library-reference/nemo-relay-pii-redaction/component/enum-localdocument)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -61,47 +61,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
-
-### `impl Debug for LocalDocument`
-
-```rust
-impl Debug for LocalDocument
-```
-
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [LocalDocument](/reference/api/rust-library-reference/nemo-relay-pii-redaction/component/enum-localdocument)
-
-#### `fmt`
-
-```rust
-fn fmt(&self, f: &mut Formatter<'_>) -> Result
-```
-
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
-
-### `impl PartialEq for LocalDocument`
-
-```rust
-impl PartialEq for LocalDocument
-```
-
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [LocalDocument](/reference/api/rust-library-reference/nemo-relay-pii-redaction/component/enum-localdocument)
-
-#### `eq`
-
-```rust
-fn eq(&self, other: &LocalDocument) -> bool
-```
-
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [LocalDocument](/reference/api/rust-library-reference/nemo-relay-pii-redaction/component/enum-localdocument), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
-
-#### `ne`
-
-```rust
-fn ne(&self, other: &Rhs) -> bool
-```
-
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Copy for LocalDocument`
 
@@ -109,7 +69,23 @@ Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 impl Copy for LocalDocument
 ```
 
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [LocalDocument](/reference/api/rust-library-reference/nemo-relay-pii-redaction/component/enum-localdocument)
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [LocalDocument](/reference/api/rust-library-reference/nemo-relay-pii-redaction/component/enum-localdocument)
+
+### `impl Debug for LocalDocument`
+
+```rust
+impl Debug for LocalDocument
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [LocalDocument](/reference/api/rust-library-reference/nemo-relay-pii-redaction/component/enum-localdocument)
+
+#### `fmt`
+
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl Eq for LocalDocument`
 
@@ -117,7 +93,31 @@ Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy
 impl Eq for LocalDocument
 ```
 
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [LocalDocument](/reference/api/rust-library-reference/nemo-relay-pii-redaction/component/enum-localdocument)
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [LocalDocument](/reference/api/rust-library-reference/nemo-relay-pii-redaction/component/enum-localdocument)
+
+### `impl PartialEq for LocalDocument`
+
+```rust
+impl PartialEq for LocalDocument
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [LocalDocument](/reference/api/rust-library-reference/nemo-relay-pii-redaction/component/enum-localdocument)
+
+#### `eq`
+
+```rust
+fn eq(&self, other: &Self) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
+
+#### `ne`
+
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl StructuralPartialEq for LocalDocument`
 
@@ -125,4 +125,4 @@ Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html),
 impl StructuralPartialEq for LocalDocument
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [LocalDocument](/reference/api/rust-library-reference/nemo-relay-pii-redaction/component/enum-localdocument)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [LocalDocument](/reference/api/rust-library-reference/nemo-relay-pii-redaction/component/enum-localdocument)

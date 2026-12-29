@@ -17,7 +17,7 @@ pub struct DiagnosticCount {
 }
 ```
 
-Referenced types: [DiagnosticNumber](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticnumber), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [DiagnosticNumber](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticnumber), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 Magnitude of an occurrence or loss counter, including overflow visibility.
 
@@ -47,7 +47,7 @@ Referenced types: [DiagnosticCount](/reference/api/rust-library-reference/nemo-r
 pub fn add(&mut self, amount: u64)
 ```
 
-Referenced types: [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html)
+Referenced types: [u64](https://doc.rust-lang.org/1.100.0/std/primitive.u64.html)
 
 Add occurrences, preserving overflow as an explicit lower-bound marker.
 
@@ -59,7 +59,7 @@ Add occurrences, preserving overflow as an explicit lower-bound marker.
 impl Clone for DiagnosticCount
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcount)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcount)
 
 #### `clone`
 
@@ -67,7 +67,7 @@ Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone(&self) -> DiagnosticCount
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcount)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcount)
 
 #### `clone_from`
 
@@ -75,7 +75,15 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
+
+### `impl Copy for DiagnosticCount`
+
+```rust
+impl Copy for DiagnosticCount
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcount)
 
 ### `impl Debug for DiagnosticCount`
 
@@ -83,7 +91,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for DiagnosticCount
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcount)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcount)
 
 #### `fmt`
 
@@ -91,7 +99,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)
 
 ### `impl Default for DiagnosticCount`
 
@@ -99,7 +107,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl Default for DiagnosticCount
 ```
 
-Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcount)
+Referenced types: [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcount)
 
 #### `default`
 
@@ -107,7 +115,7 @@ Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.
 fn default() -> DiagnosticCount
 ```
 
-Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcount)
+Referenced types: [default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html#tymethod.default), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcount)
 
 ### `impl<'de> Deserialize<'de> for DiagnosticCount`
 
@@ -126,7 +134,15 @@ fn deserialize<__D>(
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcount), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcount), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+
+### `impl Eq for DiagnosticCount`
+
+```rust
+impl Eq for DiagnosticCount
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcount)
 
 ### `impl JsonSchema for DiagnosticCount`
 
@@ -142,7 +158,7 @@ Referenced types: [DiagnosticCount](/reference/api/rust-library-reference/nemo-r
 fn schema_name() -> String
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 #### `schema_id`
 
@@ -150,7 +166,7 @@ Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.
 fn schema_id() -> Cow<'static, str>
 ```
 
-Referenced types: [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [Cow](https://doc.rust-lang.org/1.100.0/alloc/borrow/enum.Cow.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 #### `json_schema`
 
@@ -164,7 +180,7 @@ fn json_schema(generator: &mut SchemaGenerator) -> Schema
 fn is_referenceable() -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl PartialEq for DiagnosticCount`
 
@@ -172,7 +188,7 @@ Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.htm
 impl PartialEq for DiagnosticCount
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcount)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcount)
 
 #### `eq`
 
@@ -180,7 +196,7 @@ Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Pa
 fn eq(&self, other: &DiagnosticCount) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcount), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcount), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -188,7 +204,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl Serialize for DiagnosticCount`
 
@@ -208,7 +224,15 @@ fn serialize<__S>(
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
+
+### `impl StructuralPartialEq for DiagnosticCount`
+
+```rust
+impl StructuralPartialEq for DiagnosticCount
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcount)
 
 ### `impl WireValue<Box<DiagnosticCount>> for DiagnosticCount`
 
@@ -216,7 +240,7 @@ Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/
 impl WireValue<Box<DiagnosticCount>> for DiagnosticCount
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticcount), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcount)
+Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcount)
 
 #### `to_wire`
 
@@ -224,7 +248,7 @@ Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-w
 fn to_wire(self) -> Result<Box<DiagnosticCount>, ConversionError>
 ```
 
-Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticcount), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
+Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html)
 
 #### `from_wire`
 
@@ -234,7 +258,7 @@ fn from_wire(
 ) -> Result<DiagnosticCount, ConversionError>
 ```
 
-Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticcount), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcount), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
+Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcount)
 
 ### `impl WireValue<DiagnosticCount> for DiagnosticCount`
 
@@ -242,7 +266,7 @@ Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-w
 impl WireValue<DiagnosticCount> for DiagnosticCount
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticcount), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcount)
+Referenced types: [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcount)
 
 #### `to_wire`
 
@@ -250,7 +274,7 @@ Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-w
 fn to_wire(self) -> Result<DiagnosticCount, ConversionError>
 ```
 
-Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticcount), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
+Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html)
 
 #### `from_wire`
 
@@ -258,28 +282,4 @@ Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-wor
 fn from_wire(value: DiagnosticCount) -> Result<DiagnosticCount, ConversionError>
 ```
 
-Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticcount), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcount), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
-
-### `impl Copy for DiagnosticCount`
-
-```rust
-impl Copy for DiagnosticCount
-```
-
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcount)
-
-### `impl Eq for DiagnosticCount`
-
-```rust
-impl Eq for DiagnosticCount
-```
-
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcount)
-
-### `impl StructuralPartialEq for DiagnosticCount`
-
-```rust
-impl StructuralPartialEq for DiagnosticCount
-```
-
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcount)
+Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [DiagnosticCount](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcount)

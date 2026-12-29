@@ -145,15 +145,15 @@ Nested configuration section.
 impl Clone for EditorFieldKind
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [EditorFieldKind](/reference/api/rust-library-reference/nemo-relay-types/config_editor/enum-editorfieldkind)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [EditorFieldKind](/reference/api/rust-library-reference/nemo-relay-types/config_editor/enum-editorfieldkind)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> EditorFieldKind
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [EditorFieldKind](/reference/api/rust-library-reference/nemo-relay-types/config_editor/enum-editorfieldkind)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -161,47 +161,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
-
-### `impl Debug for EditorFieldKind`
-
-```rust
-impl Debug for EditorFieldKind
-```
-
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [EditorFieldKind](/reference/api/rust-library-reference/nemo-relay-types/config_editor/enum-editorfieldkind)
-
-#### `fmt`
-
-```rust
-fn fmt(&self, f: &mut Formatter<'_>) -> Result
-```
-
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
-
-### `impl PartialEq for EditorFieldKind`
-
-```rust
-impl PartialEq for EditorFieldKind
-```
-
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [EditorFieldKind](/reference/api/rust-library-reference/nemo-relay-types/config_editor/enum-editorfieldkind)
-
-#### `eq`
-
-```rust
-fn eq(&self, other: &EditorFieldKind) -> bool
-```
-
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [EditorFieldKind](/reference/api/rust-library-reference/nemo-relay-types/config_editor/enum-editorfieldkind), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
-
-#### `ne`
-
-```rust
-fn ne(&self, other: &Rhs) -> bool
-```
-
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Copy for EditorFieldKind`
 
@@ -209,7 +169,23 @@ Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 impl Copy for EditorFieldKind
 ```
 
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [EditorFieldKind](/reference/api/rust-library-reference/nemo-relay-types/config_editor/enum-editorfieldkind)
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [EditorFieldKind](/reference/api/rust-library-reference/nemo-relay-types/config_editor/enum-editorfieldkind)
+
+### `impl Debug for EditorFieldKind`
+
+```rust
+impl Debug for EditorFieldKind
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [EditorFieldKind](/reference/api/rust-library-reference/nemo-relay-types/config_editor/enum-editorfieldkind)
+
+#### `fmt`
+
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl Eq for EditorFieldKind`
 
@@ -217,7 +193,31 @@ Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy
 impl Eq for EditorFieldKind
 ```
 
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [EditorFieldKind](/reference/api/rust-library-reference/nemo-relay-types/config_editor/enum-editorfieldkind)
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [EditorFieldKind](/reference/api/rust-library-reference/nemo-relay-types/config_editor/enum-editorfieldkind)
+
+### `impl PartialEq for EditorFieldKind`
+
+```rust
+impl PartialEq for EditorFieldKind
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [EditorFieldKind](/reference/api/rust-library-reference/nemo-relay-types/config_editor/enum-editorfieldkind)
+
+#### `eq`
+
+```rust
+fn eq(&self, other: &Self) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
+
+#### `ne`
+
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl StructuralPartialEq for EditorFieldKind`
 
@@ -225,4 +225,4 @@ Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html),
 impl StructuralPartialEq for EditorFieldKind
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [EditorFieldKind](/reference/api/rust-library-reference/nemo-relay-types/config_editor/enum-editorfieldkind)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [EditorFieldKind](/reference/api/rust-library-reference/nemo-relay-types/config_editor/enum-editorfieldkind)

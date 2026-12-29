@@ -22,7 +22,7 @@ pub trait CostEstimator: Send + Sync {
 }
 ```
 
-Referenced types: [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Usage](/reference/api/rust-library-reference/nemo-relay/struct-usage), [CostEstimate](/reference/api/rust-library-reference/nemo-relay/codec/response/struct-costestimate)
+Referenced types: [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Usage](/reference/api/rust-library-reference/nemo-relay/struct-usage), [CostEstimate](/reference/api/rust-library-reference/nemo-relay/codec/response/struct-costestimate)
 
 Immutable price-estimation capability for a provider/model and token usage.
 
@@ -39,9 +39,15 @@ fn estimate_cost_for_provider(
 ) -> Option<CostEstimate>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Usage](/reference/api/rust-library-reference/nemo-relay/struct-usage), [CostEstimate](/reference/api/rust-library-reference/nemo-relay/codec/response/struct-costestimate)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Usage](/reference/api/rust-library-reference/nemo-relay/struct-usage), [CostEstimate](/reference/api/rust-library-reference/nemo-relay/codec/response/struct-costestimate)
 
 Estimate cost using one consistent resolver snapshot.
+
+## Dyn Compatibility
+
+This trait is [dyn compatible](https://doc.rust-lang.org/1.100.0/reference/items/traits.html#dyn-compatibility).
+
+In older versions of Rust, dyn compatibility was called "object safety".
 
 ## Implementations on Foreign Types
 
@@ -51,7 +57,7 @@ Estimate cost using one consistent resolver snapshot.
 impl CostEstimator for PricingResolver
 ```
 
-Referenced types: [CostEstimator](/reference/api/rust-library-reference/nemo-relay/codec/pricing/trait-costestimator), [PricingResolver](/reference/api/rust-library-reference/nemo-relay-model-pricing/struct-pricingresolver)
+Referenced types: [CostEstimator](/reference/api/rust-library-reference/nemo-relay/codec/pricing/trait-costestimator)
 
 #### `estimate_cost_for_provider`
 
@@ -64,6 +70,6 @@ fn estimate_cost_for_provider(
 ) -> Option<CostEstimate>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Usage](/reference/api/rust-library-reference/nemo-relay/struct-usage), [CostEstimate](/reference/api/rust-library-reference/nemo-relay/codec/response/struct-costestimate)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Usage](/reference/api/rust-library-reference/nemo-relay/struct-usage), [CostEstimate](/reference/api/rust-library-reference/nemo-relay/codec/response/struct-costestimate)
 
 ## Implementors

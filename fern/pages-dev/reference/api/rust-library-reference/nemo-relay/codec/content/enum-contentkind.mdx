@@ -28,7 +28,7 @@ Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnos
 }
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [ToolCallView](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-toolcallview), [ToolResultView](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-toolresultview), [OpenAiImageUrl](/reference/api/rust-library-reference/nemo-relay/codec/request/struct-openaiimageurl), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [ToolCallView](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-toolcallview), [ToolResultView](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-toolresultview), [OpenAiImageUrl](/reference/api/rust-library-reference/nemo-relay/codec/request/struct-openaiimageurl), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 Typed content without cloning the normalized source.
 
@@ -40,7 +40,7 @@ Typed content without cloning the normalized source.
 Text(&'a str)
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Explicit text.
 
@@ -50,7 +50,7 @@ Explicit text.
 Refusal(&'a str)
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Explicit refusal text.
 
@@ -144,7 +144,7 @@ Original payload.
 impl<'a> Clone for ContentKind<'a>
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ContentKind](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-contentkind)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [ContentKind](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-contentkind)
 
 #### `clone`
 
@@ -152,7 +152,7 @@ Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone(&self) -> ContentKind<'a>
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ContentKind](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-contentkind)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone), [ContentKind](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-contentkind)
 
 #### `clone_from`
 
@@ -160,23 +160,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
-
-### `impl<'a> Debug for ContentKind<'a>`
-
-```rust
-impl<'a> Debug for ContentKind<'a>
-```
-
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ContentKind](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-contentkind)
-
-#### `fmt`
-
-```rust
-fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
-```
-
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl<'a> Copy for ContentKind<'a>`
 
@@ -184,4 +168,20 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl<'a> Copy for ContentKind<'a>
 ```
 
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [ContentKind](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-contentkind)
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [ContentKind](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-contentkind)
+
+### `impl<'a> Debug for ContentKind<'a>`
+
+```rust
+impl<'a> Debug for ContentKind<'a>
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [ContentKind](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-contentkind)
+
+#### `fmt`
+
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)

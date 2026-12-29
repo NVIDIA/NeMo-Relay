@@ -36,7 +36,7 @@ pub struct DiagnosticLimits {Show 21 fields
 }
 ```
 
-Referenced types: [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
+Referenced types: [usize](https://doc.rust-lang.org/1.100.0/std/primitive.usize.html)
 
 Independent capacities of one diagnostic context. All backing allocations are admitted during startup; these limits are not a whole-process RSS ceiling.
 
@@ -142,7 +142,7 @@ Referenced types: [DiagnosticLimits](/reference/api/rust-library-reference/nemo-
 pub fn validate(&self) -> Result<(), DiagnosticError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
+Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
 
 Validate capacities and checked backing sizes without allocating a store.
 
@@ -154,15 +154,15 @@ Validate capacities and checked backing sizes without allocating a store.
 impl Clone for DiagnosticLimits
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [DiagnosticLimits](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticlimits)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [DiagnosticLimits](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticlimits)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> DiagnosticLimits
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [DiagnosticLimits](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticlimits)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -170,7 +170,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for DiagnosticLimits`
 
@@ -178,7 +178,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for DiagnosticLimits
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [DiagnosticLimits](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticlimits)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [DiagnosticLimits](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticlimits)
 
 #### `fmt`
 
@@ -186,7 +186,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl Default for DiagnosticLimits`
 
@@ -194,7 +194,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl Default for DiagnosticLimits
 ```
 
-Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [DiagnosticLimits](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticlimits)
+Referenced types: [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html), [DiagnosticLimits](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticlimits)
 
 #### `default`
 
@@ -202,7 +202,7 @@ Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.
 fn default() -> Self
 ```
 
-Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default)
+Referenced types: [default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html#tymethod.default)
 
 ### `impl<'de> Deserialize<'de> for DiagnosticLimitswhere DiagnosticLimits: Default,`
 
@@ -211,7 +211,7 @@ impl<'de> Deserialize<'de> for DiagnosticLimitswhere
     DiagnosticLimits: Default,
 ```
 
-Referenced types: [Deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html), [DiagnosticLimits](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticlimits), [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html)
+Referenced types: [Deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html), [DiagnosticLimits](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticlimits), [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html)
 
 #### `deserialize`
 
@@ -220,7 +220,15 @@ fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
+
+### `impl Eq for DiagnosticLimits`
+
+```rust
+impl Eq for DiagnosticLimits
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [DiagnosticLimits](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticlimits)
 
 ### `impl PartialEq for DiagnosticLimits`
 
@@ -228,15 +236,15 @@ Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de
 impl PartialEq for DiagnosticLimits
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [DiagnosticLimits](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticlimits)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [DiagnosticLimits](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticlimits)
 
 #### `eq`
 
 ```rust
-fn eq(&self, other: &DiagnosticLimits) -> bool
+fn eq(&self, other: &Self) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [DiagnosticLimits](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticlimits), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -244,7 +252,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl Serialize for DiagnosticLimits`
 
@@ -261,15 +269,7 @@ fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
-
-### `impl Eq for DiagnosticLimits`
-
-```rust
-impl Eq for DiagnosticLimits
-```
-
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [DiagnosticLimits](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticlimits)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
 
 ### `impl StructuralPartialEq for DiagnosticLimits`
 
@@ -277,4 +277,4 @@ Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html),
 impl StructuralPartialEq for DiagnosticLimits
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [DiagnosticLimits](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticlimits)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [DiagnosticLimits](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticlimits)

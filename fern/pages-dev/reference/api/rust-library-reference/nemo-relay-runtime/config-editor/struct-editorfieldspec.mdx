@@ -25,7 +25,7 @@ pub struct EditorFieldSpec {
 }
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [EditorFieldKind](/reference/api/rust-library-reference/nemo-relay-runtime/config_editor/enum-editorfieldkind), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [fn](https://doc.rust-lang.org/1.96.1/std/primitive.fn.html), [EditorSchema](/reference/api/rust-library-reference/nemo-relay-runtime/config_editor/struct-editorschema), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [EditorListItemSpec](/reference/api/rust-library-reference/nemo-relay-runtime/config_editor/struct-editorlistitemspec), [EditorTaggedUnionSpec](/reference/api/rust-library-reference/nemo-relay-runtime/config_editor/struct-editortaggedunionspec)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [EditorFieldKind](/reference/api/rust-library-reference/nemo-relay-runtime/config_editor/enum-editorfieldkind), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [fn](https://doc.rust-lang.org/1.100.0/std/primitive.fn.html), [EditorSchema](/reference/api/rust-library-reference/nemo-relay-runtime/config_editor/struct-editorschema), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [EditorListItemSpec](/reference/api/rust-library-reference/nemo-relay-runtime/config_editor/struct-editorlistitemspec), [EditorTaggedUnionSpec](/reference/api/rust-library-reference/nemo-relay-runtime/config_editor/struct-editortaggedunionspec)
 
 Static editor metadata for one configuration field.
 
@@ -83,7 +83,7 @@ Referenced types: [EditorFieldSpec](/reference/api/rust-library-reference/nemo-r
 pub fn schema(self) -> Option<&'static EditorSchema>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [EditorSchema](/reference/api/rust-library-reference/nemo-relay-runtime/config_editor/struct-editorschema)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [EditorSchema](/reference/api/rust-library-reference/nemo-relay-runtime/config_editor/struct-editorschema)
 
 Returns the nested schema for this field, if it is a section.
 
@@ -93,7 +93,7 @@ Returns the nested schema for this field, if it is a section.
 pub fn default_value(self) -> Option<Value>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html)
 
 Returns the typed default value for this field's nested section.
 
@@ -105,7 +105,7 @@ Returns the typed default value for this field's nested section.
 impl Clone for EditorFieldSpec
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [EditorFieldSpec](/reference/api/rust-library-reference/nemo-relay-runtime/config_editor/struct-editorfieldspec)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [EditorFieldSpec](/reference/api/rust-library-reference/nemo-relay-runtime/config_editor/struct-editorfieldspec)
 
 #### `clone`
 
@@ -113,7 +113,7 @@ Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone(&self) -> EditorFieldSpec
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [EditorFieldSpec](/reference/api/rust-library-reference/nemo-relay-runtime/config_editor/struct-editorfieldspec)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone), [EditorFieldSpec](/reference/api/rust-library-reference/nemo-relay-runtime/config_editor/struct-editorfieldspec)
 
 #### `clone_from`
 
@@ -121,7 +121,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Copy for EditorFieldSpec`
 
@@ -129,4 +129,4 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Copy for EditorFieldSpec
 ```
 
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [EditorFieldSpec](/reference/api/rust-library-reference/nemo-relay-runtime/config_editor/struct-editorfieldspec)
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [EditorFieldSpec](/reference/api/rust-library-reference/nemo-relay-runtime/config_editor/struct-editorfieldspec)

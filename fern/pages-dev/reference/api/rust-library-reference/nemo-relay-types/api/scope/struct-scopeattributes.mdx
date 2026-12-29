@@ -72,7 +72,7 @@ Get a flags value with all known bits set.
 pub const fn bits(&self) -> u32
 ```
 
-Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html)
+Referenced types: [u32](https://doc.rust-lang.org/1.100.0/std/primitive.u32.html)
 
 Get the underlying bits value.
 
@@ -84,7 +84,7 @@ The returned value is exactly the bits set in this flags value.
 pub const fn from_bits(bits: u32) -> Option<Self>
 ```
 
-Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
+Referenced types: [u32](https://doc.rust-lang.org/1.100.0/std/primitive.u32.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html)
 
 Convert from a bits value.
 
@@ -96,7 +96,7 @@ This method will return `None` if any unknown bits are set.
 pub const fn from_bits_truncate(bits: u32) -> Self
 ```
 
-Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html)
+Referenced types: [u32](https://doc.rust-lang.org/1.100.0/std/primitive.u32.html)
 
 Convert from a bits value, unsetting any unknown bits.
 
@@ -106,7 +106,7 @@ Convert from a bits value, unsetting any unknown bits.
 pub const fn from_bits_retain(bits: u32) -> Self
 ```
 
-Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html)
+Referenced types: [u32](https://doc.rust-lang.org/1.100.0/std/primitive.u32.html)
 
 Convert from a bits value exactly.
 
@@ -116,7 +116,7 @@ Convert from a bits value exactly.
 pub fn from_name(name: &str) -> Option<Self>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html)
 
 Get a flags value with the bits of a flag with the given name set.
 
@@ -128,7 +128,7 @@ This method will return `None` if `name` is empty or doesn't correspond to any n
 pub const fn is_empty(&self) -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 Whether all bits in this flags value are unset.
 
@@ -138,7 +138,7 @@ Whether all bits in this flags value are unset.
 pub const fn is_all(&self) -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 Whether all known bits in this flags value are set.
 
@@ -148,7 +148,7 @@ Whether all known bits in this flags value are set.
 pub const fn intersects(&self, other: Self) -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 Whether any set bits in a source flags value are also set in a target flags value.
 
@@ -158,7 +158,7 @@ Whether any set bits in a source flags value are also set in a target flags valu
 pub const fn contains(&self, other: Self) -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 Whether all set bits in a source flags value are also set in a target flags value.
 
@@ -194,7 +194,7 @@ The bitwise exclusive-or (`^`) of the bits in two flags values.
 pub fn set(&mut self, other: Self, value: bool)
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 Call `insert` when `value` is `true` or `remove` when `value` is `false`.
 
@@ -280,7 +280,7 @@ This method is like `iter`, except only yields bits in contained named flags. An
 impl Binary for ScopeAttributes
 ```
 
-Referenced types: [Binary](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Binary.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
+Referenced types: [Binary](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Binary.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 #### `fmt`
 
@@ -288,7 +288,7 @@ Referenced types: [Binary](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Binar
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Binary.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Binary.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl BitAnd for ScopeAttributes`
 
@@ -296,7 +296,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Binary.h
 impl BitAnd for ScopeAttributes
 ```
 
-Referenced types: [BitAnd](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitAnd.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
+Referenced types: [BitAnd](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.BitAnd.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 #### `bitand`
 
@@ -304,7 +304,7 @@ Referenced types: [BitAnd](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.B
 fn bitand(self, other: Self) -> Self
 ```
 
-Referenced types: [bitand](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitAnd.html#tymethod.bitand)
+Referenced types: [bitand](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.BitAnd.html#tymethod.bitand)
 
 The bitwise and (`&`) of the bits in two flags values.
 
@@ -314,7 +314,7 @@ The bitwise and (`&`) of the bits in two flags values.
 type Output = ScopeAttributes
 ```
 
-Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitAnd.html#associatedtype.Output), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
+Referenced types: [Output](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.BitAnd.html#associatedtype.Output), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 ### `impl BitAndAssign for ScopeAttributes`
 
@@ -322,7 +322,7 @@ Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.B
 impl BitAndAssign for ScopeAttributes
 ```
 
-Referenced types: [BitAndAssign](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitAndAssign.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
+Referenced types: [BitAndAssign](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.BitAndAssign.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 #### `bitand_assign`
 
@@ -330,7 +330,7 @@ Referenced types: [BitAndAssign](https://doc.rust-lang.org/1.96.1/core/ops/bit/t
 fn bitand_assign(&mut self, other: Self)
 ```
 
-Referenced types: [bitand_assign](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitAndAssign.html#tymethod.bitand_assign)
+Referenced types: [bitand_assign](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.BitAndAssign.html#tymethod.bitand_assign)
 
 The bitwise and (`&`) of the bits in two flags values.
 
@@ -340,7 +340,7 @@ The bitwise and (`&`) of the bits in two flags values.
 impl BitOr for ScopeAttributes
 ```
 
-Referenced types: [BitOr](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitOr.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
+Referenced types: [BitOr](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.BitOr.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 #### `bitor`
 
@@ -348,7 +348,7 @@ Referenced types: [BitOr](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.Bi
 fn bitor(self, other: ScopeAttributes) -> Self
 ```
 
-Referenced types: [bitor](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitOr.html#tymethod.bitor), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
+Referenced types: [bitor](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.BitOr.html#tymethod.bitor), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 The bitwise or (`|`) of the bits in two flags values.
 
@@ -358,7 +358,7 @@ The bitwise or (`|`) of the bits in two flags values.
 type Output = ScopeAttributes
 ```
 
-Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitOr.html#associatedtype.Output), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
+Referenced types: [Output](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.BitOr.html#associatedtype.Output), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 ### `impl BitOrAssign for ScopeAttributes`
 
@@ -366,7 +366,7 @@ Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.B
 impl BitOrAssign for ScopeAttributes
 ```
 
-Referenced types: [BitOrAssign](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitOrAssign.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
+Referenced types: [BitOrAssign](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.BitOrAssign.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 #### `bitor_assign`
 
@@ -374,7 +374,7 @@ Referenced types: [BitOrAssign](https://doc.rust-lang.org/1.96.1/core/ops/bit/tr
 fn bitor_assign(&mut self, other: Self)
 ```
 
-Referenced types: [bitor_assign](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitOrAssign.html#tymethod.bitor_assign)
+Referenced types: [bitor_assign](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.BitOrAssign.html#tymethod.bitor_assign)
 
 The bitwise or (`|`) of the bits in two flags values.
 
@@ -384,7 +384,7 @@ The bitwise or (`|`) of the bits in two flags values.
 impl BitXor for ScopeAttributes
 ```
 
-Referenced types: [BitXor](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitXor.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
+Referenced types: [BitXor](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.BitXor.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 #### `bitxor`
 
@@ -392,7 +392,7 @@ Referenced types: [BitXor](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.B
 fn bitxor(self, other: Self) -> Self
 ```
 
-Referenced types: [bitxor](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitXor.html#tymethod.bitxor)
+Referenced types: [bitxor](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.BitXor.html#tymethod.bitxor)
 
 The bitwise exclusive-or (`^`) of the bits in two flags values.
 
@@ -402,7 +402,7 @@ The bitwise exclusive-or (`^`) of the bits in two flags values.
 type Output = ScopeAttributes
 ```
 
-Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitXor.html#associatedtype.Output), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
+Referenced types: [Output](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.BitXor.html#associatedtype.Output), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 ### `impl BitXorAssign for ScopeAttributes`
 
@@ -410,7 +410,7 @@ Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.B
 impl BitXorAssign for ScopeAttributes
 ```
 
-Referenced types: [BitXorAssign](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitXorAssign.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
+Referenced types: [BitXorAssign](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.BitXorAssign.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 #### `bitxor_assign`
 
@@ -418,7 +418,7 @@ Referenced types: [BitXorAssign](https://doc.rust-lang.org/1.96.1/core/ops/bit/t
 fn bitxor_assign(&mut self, other: Self)
 ```
 
-Referenced types: [bitxor_assign](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitXorAssign.html#tymethod.bitxor_assign)
+Referenced types: [bitxor_assign](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.BitXorAssign.html#tymethod.bitxor_assign)
 
 The bitwise exclusive-or (`^`) of the bits in two flags values.
 
@@ -428,15 +428,15 @@ The bitwise exclusive-or (`^`) of the bits in two flags values.
 impl Clone for ScopeAttributes
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> ScopeAttributes
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -444,7 +444,15 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
+
+### `impl Copy for ScopeAttributes`
+
+```rust
+impl Copy for ScopeAttributes
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 ### `impl Debug for ScopeAttributes`
 
@@ -452,7 +460,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for ScopeAttributes
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 #### `fmt`
 
@@ -460,7 +468,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl<'de> Deserialize<'de> for ScopeAttributes`
 
@@ -477,7 +485,15 @@ fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
+
+### `impl Eq for ScopeAttributes`
+
+```rust
+impl Eq for ScopeAttributes
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 ### `impl Extend<ScopeAttributes> for ScopeAttributes`
 
@@ -485,7 +501,7 @@ Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de
 impl Extend<ScopeAttributes> for ScopeAttributes
 ```
 
-Referenced types: [Extend](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.Extend.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
+Referenced types: [Extend](https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.Extend.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 #### `extend`
 
@@ -493,17 +509,17 @@ Referenced types: [Extend](https://doc.rust-lang.org/1.96.1/core/iter/traits/col
 fn extend<T: IntoIterator<Item = Self>>(&mut self, iterator: T)
 ```
 
-Referenced types: [extend](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.Extend.html#tymethod.extend), [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html)
+Referenced types: [extend](https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.Extend.html#tymethod.extend), [IntoIterator](https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.IntoIterator.html)
 
 The bitwise or (`|`) of the bits in each flags value.
 
 #### `extend_one`
 
 ```rust
-fn extend_one(&mut self, item: A)
+fn extend_one(&mut self, item: T)
 ```
 
-Referenced types: [extend_one](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.Extend.html#method.extend_one)
+Referenced types: [extend_one](https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.Extend.html#method.extend_one)
 
 #### `extend_reserve`
 
@@ -511,7 +527,7 @@ Referenced types: [extend_one](https://doc.rust-lang.org/1.96.1/core/iter/traits
 fn extend_reserve(&mut self, additional: usize)
 ```
 
-Referenced types: [extend_reserve](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.Extend.html#method.extend_reserve), [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
+Referenced types: [extend_reserve](https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.Extend.html#method.extend_reserve), [usize](https://doc.rust-lang.org/1.100.0/std/primitive.usize.html)
 
 ### `impl Flags for ScopeAttributes`
 
@@ -535,7 +551,7 @@ Referenced types: [ScopeAttributes](/reference/api/rust-library-reference/nemo-r
 type Bits = u32
 ```
 
-Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html)
+Referenced types: [u32](https://doc.rust-lang.org/1.100.0/std/primitive.u32.html)
 
 #### `bits`
 
@@ -543,7 +559,7 @@ Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html)
 fn bits(&self) -> u32
 ```
 
-Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html)
+Referenced types: [u32](https://doc.rust-lang.org/1.100.0/std/primitive.u32.html)
 
 #### `from_bits_retain`
 
@@ -551,7 +567,7 @@ Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html)
 fn from_bits_retain(bits: u32) -> ScopeAttributes
 ```
 
-Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
+Referenced types: [u32](https://doc.rust-lang.org/1.100.0/std/primitive.u32.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 #### `empty`
 
@@ -583,7 +599,7 @@ fn unknown_bits(&self) -> Self::Bits
 fn contains_unknown_bits(&self) -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `from_bits`
 
@@ -591,7 +607,7 @@ Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.htm
 fn from_bits(bits: Self::Bits) -> Option<Self>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html)
 
 #### `from_bits_truncate`
 
@@ -605,7 +621,7 @@ fn from_bits_truncate(bits: Self::Bits) -> Self
 fn from_name(name: &str) -> Option<Self>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html)
 
 #### `iter`
 
@@ -631,7 +647,7 @@ fn iter_defined_names() -> IterDefinedNames<Self>
 fn is_empty(&self) -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `is_all`
 
@@ -639,7 +655,7 @@ Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.htm
 fn is_all(&self) -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `intersects`
 
@@ -648,7 +664,7 @@ fn intersects(&self, other: Self) -> boolwhere
     Self: Sized,
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `contains`
 
@@ -657,7 +673,7 @@ fn contains(&self, other: Self) -> boolwhere
     Self: Sized,
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `truncate`
 
@@ -666,7 +682,7 @@ fn truncate(&mut self)where
     Self: Sized,
 ```
 
-Referenced types: [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `insert`
 
@@ -675,7 +691,7 @@ fn insert(&mut self, other: Self)where
     Self: Sized,
 ```
 
-Referenced types: [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `remove`
 
@@ -684,7 +700,7 @@ fn remove(&mut self, other: Self)where
     Self: Sized,
 ```
 
-Referenced types: [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `toggle`
 
@@ -693,7 +709,7 @@ fn toggle(&mut self, other: Self)where
     Self: Sized,
 ```
 
-Referenced types: [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `set`
 
@@ -702,7 +718,7 @@ fn set(&mut self, other: Self, value: bool)where
     Self: Sized,
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `clear`
 
@@ -711,7 +727,7 @@ fn clear(&mut self)where
     Self: Sized,
 ```
 
-Referenced types: [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `intersection`
 
@@ -749,7 +765,7 @@ fn complement(self) -> Self
 impl FromIterator<ScopeAttributes> for ScopeAttributes
 ```
 
-Referenced types: [FromIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.FromIterator.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
+Referenced types: [FromIterator](https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.FromIterator.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 #### `from_iter`
 
@@ -757,7 +773,7 @@ Referenced types: [FromIterator](https://doc.rust-lang.org/1.96.1/core/iter/trai
 fn from_iter<T: IntoIterator<Item = Self>>(iterator: T) -> Self
 ```
 
-Referenced types: [from_iter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.FromIterator.html#tymethod.from_iter), [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html)
+Referenced types: [from_iter](https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.FromIterator.html#tymethod.from_iter), [IntoIterator](https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.IntoIterator.html)
 
 The bitwise or (`|`) of the bits in each flags value.
 
@@ -767,7 +783,7 @@ The bitwise or (`|`) of the bits in each flags value.
 impl Hash for ScopeAttributes
 ```
 
-Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
+Referenced types: [Hash](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 #### `hash`
 
@@ -775,7 +791,7 @@ Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.h
 fn hash<__H: Hasher>(&self, state: &mut __H)
 ```
 
-Referenced types: [hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [&amp;mut __H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html)
+Referenced types: [hash](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html#tymethod.hash), [Hasher](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hasher.html), [&amp;mut __H](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html)
 
 #### `hash_slice`
 
@@ -785,7 +801,7 @@ fn hash_slice<H>(data: &[Self], state: &mut H)where
     Self: Sized,
 ```
 
-Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [hash_slice](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 ### `impl IntoIterator for ScopeAttributes`
 
@@ -793,7 +809,7 @@ Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.
 impl IntoIterator for ScopeAttributes
 ```
 
-Referenced types: [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
+Referenced types: [IntoIterator](https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.IntoIterator.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 #### `Item`
 
@@ -801,7 +817,7 @@ Referenced types: [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/trai
 type Item = ScopeAttributes
 ```
 
-Referenced types: [Item](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.Item), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
+Referenced types: [Item](https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.Item), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 #### `IntoIter`
 
@@ -809,7 +825,7 @@ Referenced types: [Item](https://doc.rust-lang.org/1.96.1/core/iter/traits/colle
 type IntoIter = Iter<ScopeAttributes>
 ```
 
-Referenced types: [IntoIter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.IntoIter), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
+Referenced types: [IntoIter](https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.IntoIter), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 #### `into_iter`
 
@@ -817,7 +833,7 @@ Referenced types: [IntoIter](https://doc.rust-lang.org/1.96.1/core/iter/traits/c
 fn into_iter(self) -> Self::IntoIter
 ```
 
-Referenced types: [into_iter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#tymethod.into_iter), [IntoIter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.IntoIter)
+Referenced types: [into_iter](https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.IntoIterator.html#tymethod.into_iter), [IntoIter](https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.IntoIter)
 
 ### `impl LowerHex for ScopeAttributes`
 
@@ -825,7 +841,7 @@ Referenced types: [into_iter](https://doc.rust-lang.org/1.96.1/core/iter/traits/
 impl LowerHex for ScopeAttributes
 ```
 
-Referenced types: [LowerHex](https://doc.rust-lang.org/1.96.1/core/fmt/trait.LowerHex.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
+Referenced types: [LowerHex](https://doc.rust-lang.org/1.100.0/core/fmt/trait.LowerHex.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 #### `fmt`
 
@@ -833,7 +849,7 @@ Referenced types: [LowerHex](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Low
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.LowerHex.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.LowerHex.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl Not for ScopeAttributes`
 
@@ -841,7 +857,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.LowerHex
 impl Not for ScopeAttributes
 ```
 
-Referenced types: [Not](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.Not.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
+Referenced types: [Not](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.Not.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 #### `not`
 
@@ -849,7 +865,7 @@ Referenced types: [Not](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.Not.
 fn not(self) -> Self
 ```
 
-Referenced types: [not](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.Not.html#tymethod.not)
+Referenced types: [not](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.Not.html#tymethod.not)
 
 The bitwise negation (`!`) of the bits in a flags value, truncating the result.
 
@@ -859,7 +875,7 @@ The bitwise negation (`!`) of the bits in a flags value, truncating the result.
 type Output = ScopeAttributes
 ```
 
-Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.Not.html#associatedtype.Output), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
+Referenced types: [Output](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.Not.html#associatedtype.Output), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 ### `impl Octal for ScopeAttributes`
 
@@ -867,7 +883,7 @@ Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.N
 impl Octal for ScopeAttributes
 ```
 
-Referenced types: [Octal](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Octal.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
+Referenced types: [Octal](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Octal.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 #### `fmt`
 
@@ -875,7 +891,7 @@ Referenced types: [Octal](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Octal.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Octal.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Octal.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl PartialEq for ScopeAttributes`
 
@@ -883,15 +899,15 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Octal.ht
 impl PartialEq for ScopeAttributes
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 #### `eq`
 
 ```rust
-fn eq(&self, other: &ScopeAttributes) -> bool
+fn eq(&self, other: &Self) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -899,7 +915,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl PublicFlags for ScopeAttributes`
 
@@ -915,7 +931,7 @@ Referenced types: [ScopeAttributes](/reference/api/rust-library-reference/nemo-r
 type Primitive = u32
 ```
 
-Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html)
+Referenced types: [u32](https://doc.rust-lang.org/1.100.0/std/primitive.u32.html)
 
 #### `Internal`
 
@@ -938,7 +954,15 @@ fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
+
+### `impl StructuralPartialEq for ScopeAttributes`
+
+```rust
+impl StructuralPartialEq for ScopeAttributes
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 ### `impl Sub for ScopeAttributes`
 
@@ -946,7 +970,7 @@ Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/
 impl Sub for ScopeAttributes
 ```
 
-Referenced types: [Sub](https://doc.rust-lang.org/1.96.1/core/ops/arith/trait.Sub.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
+Referenced types: [Sub](https://doc.rust-lang.org/1.100.0/core/ops/arith/trait.Sub.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 #### `sub`
 
@@ -954,7 +978,7 @@ Referenced types: [Sub](https://doc.rust-lang.org/1.96.1/core/ops/arith/trait.Su
 fn sub(self, other: Self) -> Self
 ```
 
-Referenced types: [sub](https://doc.rust-lang.org/1.96.1/core/ops/arith/trait.Sub.html#tymethod.sub)
+Referenced types: [sub](https://doc.rust-lang.org/1.100.0/core/ops/arith/trait.Sub.html#tymethod.sub)
 
 The intersection of a source flags value with the complement of a target flags value (`&!`).
 
@@ -966,7 +990,7 @@ This method is not equivalent to `self & !other` when `other` has unknown bits s
 type Output = ScopeAttributes
 ```
 
-Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/arith/trait.Sub.html#associatedtype.Output), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
+Referenced types: [Output](https://doc.rust-lang.org/1.100.0/core/ops/arith/trait.Sub.html#associatedtype.Output), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 ### `impl SubAssign for ScopeAttributes`
 
@@ -974,7 +998,7 @@ Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/arith/trait
 impl SubAssign for ScopeAttributes
 ```
 
-Referenced types: [SubAssign](https://doc.rust-lang.org/1.96.1/core/ops/arith/trait.SubAssign.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
+Referenced types: [SubAssign](https://doc.rust-lang.org/1.100.0/core/ops/arith/trait.SubAssign.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 #### `sub_assign`
 
@@ -982,7 +1006,7 @@ Referenced types: [SubAssign](https://doc.rust-lang.org/1.96.1/core/ops/arith/tr
 fn sub_assign(&mut self, other: Self)
 ```
 
-Referenced types: [sub_assign](https://doc.rust-lang.org/1.96.1/core/ops/arith/trait.SubAssign.html#tymethod.sub_assign)
+Referenced types: [sub_assign](https://doc.rust-lang.org/1.100.0/core/ops/arith/trait.SubAssign.html#tymethod.sub_assign)
 
 The intersection of a source flags value with the complement of a target flags value (`&!`).
 
@@ -994,7 +1018,7 @@ This method is not equivalent to `self & !other` when `other` has unknown bits s
 impl UpperHex for ScopeAttributes
 ```
 
-Referenced types: [UpperHex](https://doc.rust-lang.org/1.96.1/core/fmt/trait.UpperHex.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
+Referenced types: [UpperHex](https://doc.rust-lang.org/1.100.0/core/fmt/trait.UpperHex.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
 
 #### `fmt`
 
@@ -1002,28 +1026,4 @@ Referenced types: [UpperHex](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Upp
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.UpperHex.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
-
-### `impl Copy for ScopeAttributes`
-
-```rust
-impl Copy for ScopeAttributes
-```
-
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
-
-### `impl Eq for ScopeAttributes`
-
-```rust
-impl Eq for ScopeAttributes
-```
-
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
-
-### `impl StructuralPartialEq for ScopeAttributes`
-
-```rust
-impl StructuralPartialEq for ScopeAttributes
-```
-
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-types/api/scope/struct-scopeattributes)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.UpperHex.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)

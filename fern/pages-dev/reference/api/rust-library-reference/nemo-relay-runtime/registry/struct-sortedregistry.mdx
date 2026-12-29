@@ -59,7 +59,7 @@ pub fn register(&mut self, entry: T) -> Result<(), String>where
     T: Clone,
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html)
+Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html)
 
 Register a new entry under its embedded name.
 
@@ -86,7 +86,7 @@ pub fn deregister(&mut self, name: &str) -> boolwhere
     T: Clone,
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html), [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html)
 
 Deregister an entry by name.
 
@@ -108,7 +108,7 @@ Successful removal eagerly re-sorts the cached priority order.
 pub fn sorted_values(&self) -> impl Iterator<Item = &T>
 ```
 
-Referenced types: [Iterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/iterator/trait.Iterator.html), [&amp;T](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html)
+Referenced types: [Iterator](https://doc.rust-lang.org/1.100.0/core/iter/traits/iterator/trait.Iterator.html), [&amp;T](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html)
 
 Return entries sorted by priority (ascending).
 
@@ -124,7 +124,7 @@ Shared references ordered from lowest priority to highest priority, without allo
 pub fn is_empty(&self) -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 Whether this registry contains no entries, without scanning retained storage.
 
@@ -134,7 +134,7 @@ Whether this registry contains no entries, without scanning retained storage.
 pub fn values(&self) -> impl Iterator<Item = &T>
 ```
 
-Referenced types: [Iterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/iterator/trait.Iterator.html), [&amp;T](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html)
+Referenced types: [Iterator](https://doc.rust-lang.org/1.100.0/core/iter/traits/iterator/trait.Iterator.html), [&amp;T](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html)
 
 Return every entry without imposing priority order.
 
@@ -146,15 +146,15 @@ Return every entry without imposing priority order.
 impl<T: Clone + RegistryEntry> Clone for SortedRegistry<T>
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [RegistryEntry](/reference/api/rust-library-reference/nemo-relay-runtime/registry/trait-registryentry), [SortedRegistry](/reference/api/rust-library-reference/nemo-relay-runtime/registry/struct-sortedregistry)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [RegistryEntry](/reference/api/rust-library-reference/nemo-relay-runtime/registry/trait-registryentry), [SortedRegistry](/reference/api/rust-library-reference/nemo-relay-runtime/registry/struct-sortedregistry)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> SortedRegistry<T>
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [SortedRegistry](/reference/api/rust-library-reference/nemo-relay-runtime/registry/struct-sortedregistry)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -162,7 +162,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl<T: RegistryEntry> Default for SortedRegistry<T>`
 
@@ -170,7 +170,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl<T: RegistryEntry> Default for SortedRegistry<T>
 ```
 
-Referenced types: [RegistryEntry](/reference/api/rust-library-reference/nemo-relay-runtime/registry/trait-registryentry), [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [SortedRegistry](/reference/api/rust-library-reference/nemo-relay-runtime/registry/struct-sortedregistry)
+Referenced types: [RegistryEntry](/reference/api/rust-library-reference/nemo-relay-runtime/registry/trait-registryentry), [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html), [SortedRegistry](/reference/api/rust-library-reference/nemo-relay-runtime/registry/struct-sortedregistry)
 
 #### `default`
 
@@ -178,4 +178,4 @@ Referenced types: [RegistryEntry](/reference/api/rust-library-reference/nemo-rel
 fn default() -> Self
 ```
 
-Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default)
+Referenced types: [default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html#tymethod.default)

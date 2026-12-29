@@ -18,7 +18,7 @@ pub struct RuntimeServices {
 }
 ```
 
-Referenced types: [fn](https://doc.rust-lang.org/1.96.1/std/primitive.fn.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [CostEstimator](/reference/api/rust-library-reference/nemo-relay-types/codec/pricing/trait-costestimator), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)
+Referenced types: [fn](https://doc.rust-lang.org/1.100.0/std/primitive.fn.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 Composition callbacks owned by the embedding host, independent from the runtime engine.
 
@@ -44,15 +44,15 @@ Attach estimates without replacing provider-reported costs.
 impl Clone for RuntimeServices
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [RuntimeServices](/reference/api/rust-library-reference/nemo-relay-runtime/composition/struct-runtimeservices)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [RuntimeServices](/reference/api/rust-library-reference/nemo-relay-runtime/composition/struct-runtimeservices)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> RuntimeServices
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [RuntimeServices](/reference/api/rust-library-reference/nemo-relay-runtime/composition/struct-runtimeservices)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -60,23 +60,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
-
-### `impl Default for RuntimeServices`
-
-```rust
-impl Default for RuntimeServices
-```
-
-Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [RuntimeServices](/reference/api/rust-library-reference/nemo-relay-runtime/composition/struct-runtimeservices)
-
-#### `default`
-
-```rust
-fn default() -> Self
-```
-
-Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Copy for RuntimeServices`
 
@@ -84,4 +68,20 @@ Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.
 impl Copy for RuntimeServices
 ```
 
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [RuntimeServices](/reference/api/rust-library-reference/nemo-relay-runtime/composition/struct-runtimeservices)
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [RuntimeServices](/reference/api/rust-library-reference/nemo-relay-runtime/composition/struct-runtimeservices)
+
+### `impl Default for RuntimeServices`
+
+```rust
+impl Default for RuntimeServices
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html), [RuntimeServices](/reference/api/rust-library-reference/nemo-relay-runtime/composition/struct-runtimeservices)
+
+#### `default`
+
+```rust
+fn default() -> Self
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html#tymethod.default)

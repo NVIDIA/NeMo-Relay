@@ -26,7 +26,7 @@ pub trait LlmStreamInner: Stream<Item = Result<Value, FlowError>> + Send {
 }
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay-runtime/error/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [LlmStreamCloseOutcome](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-llmstreamcloseoutcome)
+Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay-runtime/error/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [LlmStreamCloseOutcome](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-llmstreamcloseoutcome)
 
 Internal close-aware stream implementation.
 
@@ -40,7 +40,7 @@ fn close(
 ) -> Pin<Box<dyn Future<Output = Result<(), FlowError>> + Send + '_>>
 ```
 
-Referenced types: [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [FlowError](/reference/api/rust-library-reference/nemo-relay-runtime/error/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [FlowError](/reference/api/rust-library-reference/nemo-relay-runtime/error/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
 
 Stop the producer and wait for cleanup. Implementations must be idempotent.
 
@@ -52,7 +52,7 @@ Stop the producer and wait for cleanup. Implementations must be idempotent.
 fn terminalize(self: Pin<&mut Self>)
 ```
 
-Referenced types: [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html)
+Referenced types: [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html)
 
 Release lifecycle guards once the consumer-visible stream has ended while retaining the producer for a later explicit close.
 
@@ -62,7 +62,7 @@ Release lifecycle guards once the consumer-visible stream has ended while retain
 fn cancel(self: Pin<&mut Self>)
 ```
 
-Referenced types: [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html)
+Referenced types: [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html)
 
 Record that the consumer stopped reading before the stream ended.
 
@@ -74,9 +74,15 @@ fn close_outcome(
 ) -> Pin<Box<dyn Future<Output = LlmStreamCloseOutcome> + Send + '_>>
 ```
 
-Referenced types: [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [LlmStreamCloseOutcome](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-llmstreamcloseoutcome), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [LlmStreamCloseOutcome](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-llmstreamcloseoutcome), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
 
 Close the stream and return cleanup and finalizer results apart.
+
+## Dyn Compatibility
+
+This trait is [dyn compatible](https://doc.rust-lang.org/1.100.0/reference/items/traits.html#dyn-compatibility).
+
+In older versions of Rust, dyn compatibility was called "object safety".
 
 ## Implementors
 

@@ -119,15 +119,15 @@ Backend reports per-chunk token counts in streaming responses.
 impl Clone for ProviderFeature
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ProviderFeature](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/enum-providerfeature)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [ProviderFeature](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/enum-providerfeature)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> ProviderFeature
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ProviderFeature](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/enum-providerfeature)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -135,7 +135,15 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
+
+### `impl Copy for ProviderFeature`
+
+```rust
+impl Copy for ProviderFeature
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [ProviderFeature](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/enum-providerfeature)
 
 ### `impl Debug for ProviderFeature`
 
@@ -143,7 +151,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for ProviderFeature
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ProviderFeature](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/enum-providerfeature)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [ProviderFeature](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/enum-providerfeature)
 
 #### `fmt`
 
@@ -151,7 +159,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl<'de> Deserialize<'de> for ProviderFeature`
 
@@ -168,7 +176,15 @@ fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
+
+### `impl Eq for ProviderFeature`
+
+```rust
+impl Eq for ProviderFeature
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [ProviderFeature](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/enum-providerfeature)
 
 ### `impl Hash for ProviderFeature`
 
@@ -176,7 +192,7 @@ Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de
 impl Hash for ProviderFeature
 ```
 
-Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [ProviderFeature](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/enum-providerfeature)
+Referenced types: [Hash](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html), [ProviderFeature](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/enum-providerfeature)
 
 #### `hash`
 
@@ -184,7 +200,7 @@ Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.h
 fn hash<__H: Hasher>(&self, state: &mut __H)
 ```
 
-Referenced types: [hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [&amp;mut __H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html)
+Referenced types: [hash](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html#tymethod.hash), [Hasher](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hasher.html), [&amp;mut __H](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html)
 
 #### `hash_slice`
 
@@ -194,7 +210,7 @@ fn hash_slice<H>(data: &[Self], state: &mut H)where
     Self: Sized,
 ```
 
-Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [hash_slice](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 ### `impl PartialEq for ProviderFeature`
 
@@ -202,15 +218,15 @@ Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.
 impl PartialEq for ProviderFeature
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [ProviderFeature](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/enum-providerfeature)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [ProviderFeature](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/enum-providerfeature)
 
 #### `eq`
 
 ```rust
-fn eq(&self, other: &ProviderFeature) -> bool
+fn eq(&self, other: &Self) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [ProviderFeature](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/enum-providerfeature), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -218,7 +234,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl Serialize for ProviderFeature`
 
@@ -235,23 +251,7 @@ fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
-
-### `impl Copy for ProviderFeature`
-
-```rust
-impl Copy for ProviderFeature
-```
-
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [ProviderFeature](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/enum-providerfeature)
-
-### `impl Eq for ProviderFeature`
-
-```rust
-impl Eq for ProviderFeature
-```
-
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [ProviderFeature](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/enum-providerfeature)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
 
 ### `impl StructuralPartialEq for ProviderFeature`
 
@@ -259,4 +259,4 @@ Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html),
 impl StructuralPartialEq for ProviderFeature
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [ProviderFeature](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/enum-providerfeature)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [ProviderFeature](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/enum-providerfeature)

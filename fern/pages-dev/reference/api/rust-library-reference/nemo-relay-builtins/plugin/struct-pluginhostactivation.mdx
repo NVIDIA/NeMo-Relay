@@ -34,7 +34,7 @@ Referenced types: [PluginHostActivation](/reference/api/rust-library-reference/n
 pub fn is_active(&self) -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 Returns whether this activation handle has not begun teardown.
 
@@ -49,7 +49,7 @@ pub fn required_worker_health(
 ) -> RequiredWorkerHealth
 ```
 
-Referenced types: [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 Tracks the readiness of worker components selected by plugin ID.
 
@@ -69,7 +69,7 @@ Returns the host report, including runtime and teardown diagnostics observed so 
 pub fn close(&mut self) -> Result<(), PluginError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay-builtins/plugin/enum-pluginerror)
+Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay-builtins/plugin/enum-pluginerror)
 
 Deterministically tears down static registrations and dynamic runtimes.
 
@@ -81,7 +81,7 @@ Deterministically tears down static registrations and dynamic runtimes.
 impl Drop for PluginHostActivation
 ```
 
-Referenced types: [Drop](https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html), [PluginHostActivation](/reference/api/rust-library-reference/nemo-relay-builtins/plugin/struct-pluginhostactivation)
+Referenced types: [Drop](https://doc.rust-lang.org/1.100.0/core/ops/drop/trait.Drop.html), [PluginHostActivation](/reference/api/rust-library-reference/nemo-relay-builtins/plugin/struct-pluginhostactivation)
 
 #### `drop`
 
@@ -89,4 +89,12 @@ Referenced types: [Drop](https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Dr
 fn drop(&mut self)
 ```
 
-Referenced types: [drop](https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html#tymethod.drop)
+Referenced types: [drop](https://doc.rust-lang.org/1.100.0/core/ops/drop/trait.Drop.html#method.drop)
+
+#### `pin_drop`
+
+```rust
+fn pin_drop(self: Pin<&mut Self>)
+```
+
+Referenced types: [pin_drop](https://doc.rust-lang.org/1.100.0/core/ops/drop/trait.Drop.html#method.pin_drop), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html)

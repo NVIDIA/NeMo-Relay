@@ -23,7 +23,7 @@ pub struct ScopeHandle {
 }
 ```
 
-Referenced types: [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [DateTime](https://docs.rs/chrono/latest/chrono/datetime/struct.DateTime.html), [Utc](https://docs.rs/chrono/latest/chrono/offset/utc/struct.Utc.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/enum-scopetype), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-runtime/json/type-json), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/struct-scopeattributes)
+Referenced types: [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [DateTime](https://docs.rs/chrono/latest/chrono/datetime/struct.DateTime.html), [Utc](https://docs.rs/chrono/latest/chrono/offset/utc/struct.Utc.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/enum-scopetype), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-runtime/json/type-json), [ScopeAttributes](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/struct-scopeattributes)
 
 Runtime-owned handle identifying an active or completed scope.
 
@@ -77,7 +77,7 @@ Referenced types: [ScopeHandle](/reference/api/rust-library-reference/nemo-relay
 pub fn builder() -> ScopeHandleBuilder<((), (), (), (), (), (), (), ())>
 ```
 
-Referenced types: [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Create a builder for building `ScopeHandle`. On the builder, call `.uuid(...)`(optional), `.started_at(...)`(optional), `.scope_type(...)`, `.name(...)`, `.data(...)`(optional), `.metadata(...)`(optional), `.attributes(...)`(optional), `.parent_uuid(...)`(optional) to set the values of the fields. Finally, call `.build()` to create the instance of `ScopeHandle`.
 
@@ -89,15 +89,15 @@ Create a builder for building `ScopeHandle`. On the builder, call `.uuid(...)`(o
 impl Clone for ScopeHandle
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ScopeHandle](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/struct-scopehandle)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [ScopeHandle](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/struct-scopehandle)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> ScopeHandle
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ScopeHandle](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/struct-scopehandle)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -105,7 +105,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for ScopeHandle`
 
@@ -113,7 +113,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for ScopeHandle
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ScopeHandle](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/struct-scopehandle)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [ScopeHandle](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/struct-scopehandle)
 
 #### `fmt`
 
@@ -121,7 +121,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl<'de> Deserialize<'de> for ScopeHandle`
 
@@ -138,7 +138,7 @@ fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
 
 ### `impl Serialize for ScopeHandle`
 
@@ -155,4 +155,4 @@ fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)

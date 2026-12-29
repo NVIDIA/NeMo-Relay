@@ -188,7 +188,7 @@ An [`EventCategory`](/reference/api/rust-library-reference/nemo-relay-runtime/ap
 pub fn new(value: impl Into<String>) -> EventCategory
 ```
 
-Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory)
+Referenced types: [Into](https://doc.rust-lang.org/1.100.0/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory)
 
 Create a category from an arbitrary producer-provided string.
 
@@ -206,7 +206,7 @@ An [`EventCategory`](/reference/api/rust-library-reference/nemo-relay-runtime/ap
 pub fn as_str(&self) -> &str
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Return the string form serialized on the wire.
 
@@ -236,7 +236,7 @@ The closest matching [`ScopeType`](/reference/api/rust-library-reference/nemo-re
 impl Clone for EventCategory
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory)
 
 #### `clone`
 
@@ -244,7 +244,7 @@ Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone(&self) -> EventCategory
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory)
 
 #### `clone_from`
 
@@ -252,7 +252,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for EventCategory`
 
@@ -260,7 +260,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for EventCategory
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory)
 
 #### `fmt`
 
@@ -268,7 +268,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)
 
 ### `impl<'de> Deserialize<'de> for EventCategory`
 
@@ -287,7 +287,15 @@ fn deserialize<__D>(
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+
+### `impl Eq for EventCategory`
+
+```rust
+impl Eq for EventCategory
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory)
 
 ### `impl From<&EventCategory> for ScopeType`
 
@@ -295,7 +303,7 @@ Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de
 impl From<&EventCategory> for ScopeType
 ```
 
-Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory), [ScopeType](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/enum-scopetype)
+Referenced types: [From](https://doc.rust-lang.org/1.100.0/core/convert/trait.From.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory), [ScopeType](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/enum-scopetype)
 
 #### `from`
 
@@ -303,7 +311,7 @@ Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.Fro
 fn from(value: &EventCategory) -> ScopeType
 ```
 
-Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory), [ScopeType](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/enum-scopetype)
+Referenced types: [from](https://doc.rust-lang.org/1.100.0/core/convert/trait.From.html#tymethod.from), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory), [ScopeType](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/enum-scopetype)
 
 ### `impl From<ScopeType> for EventCategory`
 
@@ -311,7 +319,7 @@ Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.Fro
 impl From<ScopeType> for EventCategory
 ```
 
-Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/enum-scopetype), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory)
+Referenced types: [From](https://doc.rust-lang.org/1.100.0/core/convert/trait.From.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/enum-scopetype), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory)
 
 #### `from`
 
@@ -319,7 +327,7 @@ Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.Fro
 fn from(value: ScopeType) -> EventCategory
 ```
 
-Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [ScopeType](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/enum-scopetype), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory)
+Referenced types: [from](https://doc.rust-lang.org/1.100.0/core/convert/trait.From.html#tymethod.from), [ScopeType](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/enum-scopetype), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory)
 
 ### `impl Hash for EventCategory`
 
@@ -327,7 +335,7 @@ Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.Fro
 impl Hash for EventCategory
 ```
 
-Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory)
+Referenced types: [Hash](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory)
 
 #### `hash`
 
@@ -336,7 +344,7 @@ fn hash<__H>(&self, state: &mut __H)where
     __H: Hasher,
 ```
 
-Referenced types: [hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash), [&amp;mut __H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html)
+Referenced types: [hash](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html#tymethod.hash), [&amp;mut __H](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hasher.html)
 
 #### `hash_slice`
 
@@ -346,7 +354,7 @@ fn hash_slice<H>(data: &[Self], state: &mut H)where
     Self: Sized,
 ```
 
-Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [hash_slice](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 ### `impl Ord for EventCategory`
 
@@ -354,7 +362,7 @@ Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.
 impl Ord for EventCategory
 ```
 
-Referenced types: [Ord](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory)
+Referenced types: [Ord](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Ord.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory)
 
 #### `cmp`
 
@@ -362,7 +370,7 @@ Referenced types: [Ord](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html
 fn cmp(&self, other: &EventCategory) -> Ordering
 ```
 
-Referenced types: [cmp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#tymethod.cmp), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory), [Ordering](https://doc.rust-lang.org/1.96.1/core/cmp/enum.Ordering.html)
+Referenced types: [cmp](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Ord.html#tymethod.cmp), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory), [Ordering](https://doc.rust-lang.org/1.100.0/core/cmp/enum.Ordering.html)
 
 #### `max`
 
@@ -371,7 +379,7 @@ fn max(self, other: Self) -> Selfwhere
     Self: Sized,
 ```
 
-Referenced types: [max](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.max), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [max](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Ord.html#method.max), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `min`
 
@@ -380,7 +388,7 @@ fn min(self, other: Self) -> Selfwhere
     Self: Sized,
 ```
 
-Referenced types: [min](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.min), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [min](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Ord.html#method.min), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `clamp`
 
@@ -389,7 +397,17 @@ fn clamp(self, min: Self, max: Self) -> Selfwhere
     Self: Sized,
 ```
 
-Referenced types: [clamp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.clamp), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [clamp](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Ord.html#method.clamp), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
+
+#### `clamp_to`
+
+```rust
+fn clamp_to<R>(self, range: R) -> Selfwhere
+    Self: Sized,
+    R: ClampBounds<Self>,
+```
+
+Referenced types: [clamp_to](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Ord.html#method.clamp_to), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html), [ClampBounds](https://doc.rust-lang.org/1.100.0/core/cmp/clamp/trait.ClampBounds.html)
 
 ### `impl PartialEq for EventCategory`
 
@@ -397,7 +415,7 @@ Referenced types: [clamp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.ht
 impl PartialEq for EventCategory
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory)
 
 #### `eq`
 
@@ -405,7 +423,7 @@ Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Pa
 fn eq(&self, other: &EventCategory) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -413,7 +431,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl PartialOrd for EventCategory`
 
@@ -421,7 +439,7 @@ Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 impl PartialOrd for EventCategory
 ```
 
-Referenced types: [PartialOrd](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory)
+Referenced types: [PartialOrd](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialOrd.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory)
 
 #### `partial_cmp`
 
@@ -429,7 +447,7 @@ Referenced types: [PartialOrd](https://doc.rust-lang.org/1.96.1/core/cmp/trait.P
 fn partial_cmp(&self, other: &EventCategory) -> Option<Ordering>
 ```
 
-Referenced types: [partial_cmp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#tymethod.partial_cmp), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Ordering](https://doc.rust-lang.org/1.96.1/core/cmp/enum.Ordering.html)
+Referenced types: [partial_cmp](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialOrd.html#tymethod.partial_cmp), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Ordering](https://doc.rust-lang.org/1.100.0/core/cmp/enum.Ordering.html)
 
 #### `lt`
 
@@ -437,7 +455,7 @@ Referenced types: [partial_cmp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.
 fn lt(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [lt](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.lt), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [lt](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialOrd.html#method.lt), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `le`
 
@@ -445,7 +463,7 @@ Referenced types: [lt](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOr
 fn le(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [le](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.le), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [le](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialOrd.html#method.le), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `gt`
 
@@ -453,7 +471,7 @@ Referenced types: [le](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOr
 fn gt(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [gt](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.gt), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [gt](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialOrd.html#method.gt), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ge`
 
@@ -461,7 +479,7 @@ Referenced types: [gt](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOr
 fn ge(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ge](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.ge), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ge](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialOrd.html#method.ge), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl Serialize for EventCategory`
 
@@ -481,15 +499,7 @@ fn serialize<__S>(
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
-
-### `impl Eq for EventCategory`
-
-```rust
-impl Eq for EventCategory
-```
-
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
 
 ### `impl StructuralPartialEq for EventCategory`
 
@@ -497,4 +507,4 @@ Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html),
 impl StructuralPartialEq for EventCategory
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-eventcategory)

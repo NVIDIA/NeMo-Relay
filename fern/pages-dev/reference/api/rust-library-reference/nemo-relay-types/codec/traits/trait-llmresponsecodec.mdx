@@ -22,7 +22,7 @@ pub trait LlmResponseCodec: Send + Sync {
 }
 ```
 
-Referenced types: [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [LlmResponseRedaction](/reference/api/rust-library-reference/nemo-relay-types/codec/redaction/trait-llmresponseredaction), [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-relay-types/codec/identity/enum-llmcodecidentity), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [LlmResponseRedaction](/reference/api/rust-library-reference/nemo-relay-types/codec/redaction/trait-llmresponseredaction), [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-relay-types/codec/identity/enum-llmcodecidentity), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 Decode-only codec for LLM API responses.
 
@@ -64,7 +64,7 @@ Implementations should return `Err` only for genuinely unparseable input.
 fn redaction(&self) -> Option<&dyn LlmResponseRedaction>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [LlmResponseRedaction](/reference/api/rust-library-reference/nemo-relay-types/codec/redaction/trait-llmresponseredaction)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [LlmResponseRedaction](/reference/api/rust-library-reference/nemo-relay-types/codec/redaction/trait-llmresponseredaction)
 
 Explicit redaction capabilities; unsupported operations fail closed.
 
@@ -86,10 +86,16 @@ Custom codecs should keep the default [`LlmCodecIdentity::Opaque`](/reference/ap
 fn allows_estimated_cost(&self, _response: &Json) -> bool
 ```
 
-Referenced types: [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 Return whether aggregate response usage can be priced from its response model.
 
 Most providers report usage for one model, so the default permits model-based cost enrichment. A provider can opt out when its response combines usage from multiple models and no provider-reported cost is available.
+
+## Dyn Compatibility
+
+This trait is [dyn compatible](https://doc.rust-lang.org/1.100.0/reference/items/traits.html#dyn-compatibility).
+
+In older versions of Rust, dyn compatibility was called "object safety".
 
 ## Implementors

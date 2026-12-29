@@ -20,7 +20,7 @@ pub struct LoggingConfig {
 }
 ```
 
-Referenced types: [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [LogFormat](/reference/api/rust-library-reference/nemo-relay-logging/enum-logformat), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [LogSinkConfig](/reference/api/rust-library-reference/nemo-relay-logging/enum-logsinkconfig), [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html)
+Referenced types: [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html), [LogFormat](/reference/api/rust-library-reference/nemo-relay-logging/enum-logformat), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [LogSinkConfig](/reference/api/rust-library-reference/nemo-relay-logging/enum-logsinkconfig), [u64](https://doc.rust-lang.org/1.100.0/std/primitive.u64.html)
 
 Operational logging configuration for [`LoggingRuntime::configure`](/reference/api/rust-library-reference/nemo-relay-logging/struct-loggingruntime).
 
@@ -64,7 +64,7 @@ Referenced types: [LoggingConfig](/reference/api/rust-library-reference/nemo-rel
 pub fn from_environment() -> Result<Option<Self>>
 ```
 
-Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html)
 
 Resolves logging configuration from the supported process environment.
 
@@ -76,7 +76,7 @@ Returns `None` when no logging environment variables are present. Direct level, 
 pub fn from_file_path(path: impl AsRef<Path>) -> Result<Self>
 ```
 
-Referenced types: [AsRef](https://doc.rust-lang.org/1.96.1/core/convert/trait.AsRef.html), [Path](https://doc.rust-lang.org/1.96.1/std/path/struct.Path.html), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result)
+Referenced types: [AsRef](https://doc.rust-lang.org/1.100.0/core/convert/trait.AsRef.html), [Path](https://doc.rust-lang.org/1.100.0/std/path/struct.Path.html)
 
 Loads logging configuration from an absolute TOML file containing `[logging]`.
 
@@ -88,15 +88,15 @@ Loads logging configuration from an absolute TOML file containing `[logging]`.
 impl Clone for LoggingConfig
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [LoggingConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-loggingconfig)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [LoggingConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-loggingconfig)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> LoggingConfig
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [LoggingConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-loggingconfig)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -104,7 +104,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for LoggingConfig`
 
@@ -112,7 +112,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for LoggingConfig
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [LoggingConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-loggingconfig)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [LoggingConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-loggingconfig)
 
 #### `fmt`
 
@@ -120,7 +120,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl Default for LoggingConfig`
 
@@ -128,7 +128,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl Default for LoggingConfig
 ```
 
-Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [LoggingConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-loggingconfig)
+Referenced types: [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html), [LoggingConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-loggingconfig)
 
 #### `default`
 
@@ -136,31 +136,7 @@ Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.
 fn default() -> Self
 ```
 
-Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default)
-
-### `impl PartialEq for LoggingConfig`
-
-```rust
-impl PartialEq for LoggingConfig
-```
-
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [LoggingConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-loggingconfig)
-
-#### `eq`
-
-```rust
-fn eq(&self, other: &LoggingConfig) -> bool
-```
-
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [LoggingConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-loggingconfig), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
-
-#### `ne`
-
-```rust
-fn ne(&self, other: &Rhs) -> bool
-```
-
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html#tymethod.default)
 
 ### `impl Eq for LoggingConfig`
 
@@ -168,7 +144,31 @@ Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 impl Eq for LoggingConfig
 ```
 
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [LoggingConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-loggingconfig)
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [LoggingConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-loggingconfig)
+
+### `impl PartialEq for LoggingConfig`
+
+```rust
+impl PartialEq for LoggingConfig
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [LoggingConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-loggingconfig)
+
+#### `eq`
+
+```rust
+fn eq(&self, other: &Self) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
+
+#### `ne`
+
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl StructuralPartialEq for LoggingConfig`
 
@@ -176,4 +176,4 @@ Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html),
 impl StructuralPartialEq for LoggingConfig
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [LoggingConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-loggingconfig)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [LoggingConfig](/reference/api/rust-library-reference/nemo-relay-logging/struct-loggingconfig)

@@ -72,7 +72,7 @@ No verified root relationship.
 impl Clone for ResourceAssociation
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ResourceAssociation](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-resourceassociation)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [ResourceAssociation](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-resourceassociation)
 
 #### `clone`
 
@@ -80,7 +80,7 @@ Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone(&self) -> ResourceAssociation
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ResourceAssociation](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-resourceassociation)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone), [ResourceAssociation](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-resourceassociation)
 
 #### `clone_from`
 
@@ -88,7 +88,15 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
+
+### `impl Copy for ResourceAssociation`
+
+```rust
+impl Copy for ResourceAssociation
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [ResourceAssociation](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-resourceassociation)
 
 ### `impl Debug for ResourceAssociation`
 
@@ -96,7 +104,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for ResourceAssociation
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ResourceAssociation](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-resourceassociation)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [ResourceAssociation](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-resourceassociation)
 
 #### `fmt`
 
@@ -104,7 +112,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)
 
 ### `impl<'de> Deserialize<'de> for ResourceAssociation`
 
@@ -123,7 +131,7 @@ fn deserialize<__D>(
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ResourceAssociation](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-resourceassociation), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ResourceAssociation](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-resourceassociation), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 ### `impl JsonSchema for ResourceAssociation`
 
@@ -139,7 +147,7 @@ Referenced types: [ResourceAssociation](/reference/api/rust-library-reference/ne
 fn schema_name() -> String
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 #### `schema_id`
 
@@ -147,7 +155,7 @@ Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.
 fn schema_id() -> Cow<'static, str>
 ```
 
-Referenced types: [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [Cow](https://doc.rust-lang.org/1.100.0/alloc/borrow/enum.Cow.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 #### `json_schema`
 
@@ -161,7 +169,7 @@ fn json_schema(generator: &mut SchemaGenerator) -> Schema
 fn is_referenceable() -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl PartialEq for ResourceAssociation`
 
@@ -169,7 +177,7 @@ Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.htm
 impl PartialEq for ResourceAssociation
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [ResourceAssociation](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-resourceassociation)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [ResourceAssociation](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-resourceassociation)
 
 #### `eq`
 
@@ -177,7 +185,7 @@ Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Pa
 fn eq(&self, other: &ResourceAssociation) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [ResourceAssociation](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-resourceassociation), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [ResourceAssociation](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-resourceassociation), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -185,7 +193,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl Serialize for ResourceAssociation`
 
@@ -205,39 +213,7 @@ fn serialize<__S>(
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
-
-### `impl WireValue<i32> for ResourceAssociation`
-
-```rust
-impl WireValue<i32> for ResourceAssociation
-```
-
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [ResourceAssociation](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-resourceassociation)
-
-#### `to_wire`
-
-```rust
-fn to_wire(self) -> Result<i32, ConversionError>
-```
-
-Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
-
-#### `from_wire`
-
-```rust
-fn from_wire(value: i32) -> Result<ResourceAssociation, ConversionError>
-```
-
-Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ResourceAssociation](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-resourceassociation), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
-
-### `impl Copy for ResourceAssociation`
-
-```rust
-impl Copy for ResourceAssociation
-```
-
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [ResourceAssociation](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-resourceassociation)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
 
 ### `impl StructuralPartialEq for ResourceAssociation`
 
@@ -245,4 +221,28 @@ Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy
 impl StructuralPartialEq for ResourceAssociation
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [ResourceAssociation](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-resourceassociation)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [ResourceAssociation](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-resourceassociation)
+
+### `impl WireValue<i32> for ResourceAssociation`
+
+```rust
+impl WireValue<i32> for ResourceAssociation
+```
+
+Referenced types: [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [ResourceAssociation](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-resourceassociation)
+
+#### `to_wire`
+
+```rust
+fn to_wire(self) -> Result<i32, ConversionError>
+```
+
+Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html)
+
+#### `from_wire`
+
+```rust
+fn from_wire(value: i32) -> Result<ResourceAssociation, ConversionError>
+```
+
+Referenced types: [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ResourceAssociation](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-resourceassociation)

@@ -27,7 +27,7 @@ pub struct CostEstimate {
 }
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [f64](https://doc.rust-lang.org/1.96.1/std/primitive.f64.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [f64](https://doc.rust-lang.org/1.100.0/std/primitive.f64.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html)
 
 Normalized monetary cost with provenance for estimates and provider-reported values.
 
@@ -93,7 +93,7 @@ Referenced types: [CostEstimate](/reference/api/rust-library-reference/nemo-rela
 pub fn total(&self) -> f64
 ```
 
-Referenced types: [f64](https://doc.rust-lang.org/1.96.1/std/primitive.f64.html)
+Referenced types: [f64](https://doc.rust-lang.org/1.100.0/std/primitive.f64.html)
 
 Returns the value of `total`, or the default value if `total` is unset.
 
@@ -103,7 +103,7 @@ Returns the value of `total`, or the default value if `total` is unset.
 pub fn input(&self) -> f64
 ```
 
-Referenced types: [f64](https://doc.rust-lang.org/1.96.1/std/primitive.f64.html)
+Referenced types: [f64](https://doc.rust-lang.org/1.100.0/std/primitive.f64.html)
 
 Returns the value of `input`, or the default value if `input` is unset.
 
@@ -113,7 +113,7 @@ Returns the value of `input`, or the default value if `input` is unset.
 pub fn output(&self) -> f64
 ```
 
-Referenced types: [f64](https://doc.rust-lang.org/1.96.1/std/primitive.f64.html)
+Referenced types: [f64](https://doc.rust-lang.org/1.100.0/std/primitive.f64.html)
 
 Returns the value of `output`, or the default value if `output` is unset.
 
@@ -123,7 +123,7 @@ Returns the value of `output`, or the default value if `output` is unset.
 pub fn cache_read(&self) -> f64
 ```
 
-Referenced types: [f64](https://doc.rust-lang.org/1.96.1/std/primitive.f64.html)
+Referenced types: [f64](https://doc.rust-lang.org/1.100.0/std/primitive.f64.html)
 
 Returns the value of `cache_read`, or the default value if `cache_read` is unset.
 
@@ -133,7 +133,7 @@ Returns the value of `cache_read`, or the default value if `cache_read` is unset
 pub fn cache_write(&self) -> f64
 ```
 
-Referenced types: [f64](https://doc.rust-lang.org/1.96.1/std/primitive.f64.html)
+Referenced types: [f64](https://doc.rust-lang.org/1.100.0/std/primitive.f64.html)
 
 Returns the value of `cache_write`, or the default value if `cache_write` is unset.
 
@@ -163,7 +163,7 @@ Sets `source` to the provided enum value.
 pub fn pricing_provider(&self) -> &str
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Returns the value of `pricing_provider`, or the default value if `pricing_provider` is unset.
 
@@ -173,7 +173,7 @@ Returns the value of `pricing_provider`, or the default value if `pricing_provid
 pub fn pricing_model(&self) -> &str
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Returns the value of `pricing_model`, or the default value if `pricing_model` is unset.
 
@@ -183,7 +183,7 @@ Returns the value of `pricing_model`, or the default value if `pricing_model` is
 pub fn pricing_as_of(&self) -> &str
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Returns the value of `pricing_as_of`, or the default value if `pricing_as_of` is unset.
 
@@ -193,7 +193,7 @@ Returns the value of `pricing_as_of`, or the default value if `pricing_as_of` is
 pub fn pricing_source(&self) -> &str
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Returns the value of `pricing_source`, or the default value if `pricing_source` is unset.
 
@@ -205,15 +205,15 @@ Returns the value of `pricing_source`, or the default value if `pricing_source` 
 impl Clone for CostEstimate
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [CostEstimate](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-costestimate)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [CostEstimate](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-costestimate)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> CostEstimate
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [CostEstimate](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-costestimate)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -221,7 +221,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for CostEstimate`
 
@@ -229,7 +229,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for CostEstimate
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [CostEstimate](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-costestimate)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [CostEstimate](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-costestimate)
 
 #### `fmt`
 
@@ -237,7 +237,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl Default for CostEstimate`
 
@@ -245,7 +245,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl Default for CostEstimate
 ```
 
-Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [CostEstimate](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-costestimate)
+Referenced types: [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html), [CostEstimate](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-costestimate)
 
 #### `default`
 
@@ -253,7 +253,7 @@ Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.
 fn default() -> Self
 ```
 
-Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default)
+Referenced types: [default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html#tymethod.default)
 
 ### `impl Message for CostEstimate`
 
@@ -269,7 +269,7 @@ Referenced types: [Message](https://docs.rs/prost/0.14.3/prost/message/trait.Mes
 fn encoded_len(&self) -> usize
 ```
 
-Referenced types: [encoded_len](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#tymethod.encoded_len), [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
+Referenced types: [encoded_len](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#tymethod.encoded_len), [usize](https://doc.rust-lang.org/1.100.0/std/primitive.usize.html)
 
 #### `clear`
 
@@ -286,7 +286,7 @@ fn encode(&self, buf: &mut impl BufMut) -> Result<(), EncodeError>where
     Self: Sized,
 ```
 
-Referenced types: [encode](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [EncodeError](https://docs.rs/prost/0.14.3/prost/error/struct.EncodeError.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [encode](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [EncodeError](https://docs.rs/prost/0.14.3/prost/error/struct.EncodeError.html), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `encode_to_vec`
 
@@ -295,7 +295,7 @@ fn encode_to_vec(&self) -> Vec<u8> where
     Self: Sized,
 ```
 
-Referenced types: [encode_to_vec](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode_to_vec), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [u8](https://doc.rust-lang.org/1.96.1/std/primitive.u8.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [encode_to_vec](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode_to_vec), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [u8](https://doc.rust-lang.org/1.100.0/std/primitive.u8.html), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `encode_length_delimited`
 
@@ -307,7 +307,7 @@ fn encode_length_delimited(
     Self: Sized,
 ```
 
-Referenced types: [encode_length_delimited](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode_length_delimited), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [EncodeError](https://docs.rs/prost/0.14.3/prost/error/struct.EncodeError.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [encode_length_delimited](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode_length_delimited), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [EncodeError](https://docs.rs/prost/0.14.3/prost/error/struct.EncodeError.html), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `encode_length_delimited_to_vec`
 
@@ -316,7 +316,7 @@ fn encode_length_delimited_to_vec(&self) -> Vec<u8> where
     Self: Sized,
 ```
 
-Referenced types: [encode_length_delimited_to_vec](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode_length_delimited_to_vec), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [u8](https://doc.rust-lang.org/1.96.1/std/primitive.u8.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [encode_length_delimited_to_vec](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode_length_delimited_to_vec), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [u8](https://doc.rust-lang.org/1.100.0/std/primitive.u8.html), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `decode`
 
@@ -325,7 +325,7 @@ fn decode(buf: impl Buf) -> Result<Self, DecodeError>where
     Self: Default,
 ```
 
-Referenced types: [decode](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.decode), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html), [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html)
+Referenced types: [decode](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.decode), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html), [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html)
 
 #### `decode_length_delimited`
 
@@ -334,7 +334,7 @@ fn decode_length_delimited(buf: impl Buf) -> Result<Self, DecodeError>where
     Self: Default,
 ```
 
-Referenced types: [decode_length_delimited](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.decode_length_delimited), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html), [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html)
+Referenced types: [decode_length_delimited](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.decode_length_delimited), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html), [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html)
 
 #### `merge`
 
@@ -343,7 +343,7 @@ fn merge(&mut self, buf: impl Buf) -> Result<(), DecodeError>where
     Self: Sized,
 ```
 
-Referenced types: [merge](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.merge), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [merge](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.merge), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `merge_length_delimited`
 
@@ -352,7 +352,7 @@ fn merge_length_delimited(&mut self, buf: impl Buf) -> Result<(), DecodeError>wh
     Self: Sized,
 ```
 
-Referenced types: [merge_length_delimited](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.merge_length_delimited), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [merge_length_delimited](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.merge_length_delimited), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 ### `impl Name for CostEstimate`
 
@@ -368,7 +368,7 @@ Referenced types: [Name](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html
 const NAME: &'static str = "CostEstimate"
 ```
 
-Referenced types: [NAME](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#associatedconstant.NAME), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [NAME](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#associatedconstant.NAME), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 #### `PACKAGE`
 
@@ -376,7 +376,7 @@ Referenced types: [NAME](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html
 const PACKAGE: &'static str = "nvidia.nemo.relay.worker.v1"
 ```
 
-Referenced types: [PACKAGE](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#associatedconstant.PACKAGE), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [PACKAGE](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#associatedconstant.PACKAGE), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 #### `full_name`
 
@@ -384,7 +384,7 @@ Referenced types: [PACKAGE](https://docs.rs/prost/0.14.3/prost/name/trait.Name.h
 fn full_name() -> String
 ```
 
-Referenced types: [full_name](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#method.full_name), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [full_name](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#method.full_name), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 #### `type_url`
 
@@ -392,7 +392,7 @@ Referenced types: [full_name](https://docs.rs/prost/0.14.3/prost/name/trait.Name
 fn type_url() -> String
 ```
 
-Referenced types: [type_url](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#method.type_url), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [type_url](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#method.type_url), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 ### `impl PartialEq for CostEstimate`
 
@@ -400,15 +400,15 @@ Referenced types: [type_url](https://docs.rs/prost/0.14.3/prost/name/trait.Name.
 impl PartialEq for CostEstimate
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [CostEstimate](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-costestimate)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [CostEstimate](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-costestimate)
 
 #### `eq`
 
 ```rust
-fn eq(&self, other: &CostEstimate) -> bool
+fn eq(&self, other: &Self) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [CostEstimate](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-costestimate), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -416,7 +416,39 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
+
+### `impl StructuralPartialEq for CostEstimate`
+
+```rust
+impl StructuralPartialEq for CostEstimate
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [CostEstimate](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-costestimate)
+
+### `impl WireValue<Box<CostEstimate>> for CostEstimate`
+
+```rust
+impl WireValue<Box<CostEstimate>> for CostEstimate
+```
+
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [CostEstimate](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-costestimate)
+
+#### `to_wire`
+
+```rust
+fn to_wire(self) -> Result<Box<CostEstimate>>
+```
+
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [CostEstimate](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-costestimate)
+
+#### `from_wire`
+
+```rust
+fn from_wire(value: Box<CostEstimate>) -> Result<Self>
+```
+
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [CostEstimate](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-costestimate), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
 
 ### `impl WireValue<CostEstimate> for CostEstimate`
 
@@ -424,7 +456,7 @@ Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 impl WireValue<CostEstimate> for CostEstimate
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [CostEstimate](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-costestimate), [CostEstimate](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-costestimate)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [CostEstimate](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-costestimate)
 
 #### `to_wire`
 
@@ -441,11 +473,3 @@ fn from_wire(value: CostEstimate) -> Result<Self>
 ```
 
 Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [CostEstimate](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-costestimate), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
-
-### `impl StructuralPartialEq for CostEstimate`
-
-```rust
-impl StructuralPartialEq for CostEstimate
-```
-
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [CostEstimate](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-costestimate)

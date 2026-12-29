@@ -14,6 +14,6 @@ Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnos
 pub type NemoRelayToolExecCb = unsafe extern "C" fn(user_data: *mut c_void, args_json: *const c_char) -> *mut c_char;
 ```
 
-Referenced types: [fn](https://doc.rust-lang.org/1.96.1/std/primitive.fn.html), [*mut](https://doc.rust-lang.org/1.96.1/std/primitive.pointer.html), [c_void](https://doc.rust-lang.org/1.96.1/core/ffi/enum.c_void.html), [*const](https://doc.rust-lang.org/1.96.1/std/primitive.pointer.html), [c_char](https://doc.rust-lang.org/1.96.1/core/ffi/primitives/type.c_char.html)
+Referenced types: [fn](https://doc.rust-lang.org/1.100.0/std/primitive.fn.html), [*mut](https://doc.rust-lang.org/1.100.0/std/primitive.pointer.html), [c_void](https://doc.rust-lang.org/1.100.0/core/ffi/enum.c_void.html), [*const](https://doc.rust-lang.org/1.100.0/std/primitive.pointer.html), [c_char](https://doc.rust-lang.org/1.100.0/core/ffi/primitives/type.c_char.html)
 
 Callback for tool execution (default callable). Receives arguments as JSON and returns a serialized `ToolExecutionResult` with required `result` and optional `annotation` fields. Allocate the returned string with `nemo_relay_string_clone`.

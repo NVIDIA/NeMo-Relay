@@ -62,7 +62,7 @@ Borrow the backing normalized item so callers can retain selected storage.
 pub fn parts(self) -> impl Iterator<Item = ContentEntry<'a>> + 'a
 ```
 
-Referenced types: [Iterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/iterator/trait.Iterator.html), [ContentEntry](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contententry)
+Referenced types: [Iterator](https://doc.rust-lang.org/1.100.0/core/iter/traits/iterator/trait.Iterator.html), [ContentEntry](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contententry)
 
 Enumerate content in normalized array order, then separate tool calls.
 
@@ -74,7 +74,7 @@ Tool-result messages yield one result containing the entire payload. Original pr
 pub fn text_parts(self) -> impl Iterator<Item = &'a str> + 'a
 ```
 
-Referenced types: [Iterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/iterator/trait.Iterator.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [Iterator](https://doc.rust-lang.org/1.100.0/core/iter/traits/iterator/trait.Iterator.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Iterate explicit text/refusal strings, including known native fallbacks.
 
@@ -86,7 +86,7 @@ Tool payloads, media, reasoning, and arbitrary nested JSON are excluded.
 pub fn text(self) -> Option<Cow<'a, str>>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Cow](https://doc.rust-lang.org/1.100.0/alloc/borrow/enum.Cow.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Borrow a single text part, or join multiple parts with newlines.
 
@@ -118,7 +118,7 @@ Copy selected typed content and eligible text into an owned transport snapshot.
 impl<'a> Clone for MessageView<'a>
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [MessageView](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-messageview)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [MessageView](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-messageview)
 
 #### `clone`
 
@@ -126,7 +126,7 @@ Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone(&self) -> MessageView<'a>
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [MessageView](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-messageview)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone), [MessageView](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-messageview)
 
 #### `clone_from`
 
@@ -134,23 +134,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
-
-### `impl<'a> Debug for MessageView<'a>`
-
-```rust
-impl<'a> Debug for MessageView<'a>
-```
-
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [MessageView](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-messageview)
-
-#### `fmt`
-
-```rust
-fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
-```
-
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl<'a> Copy for MessageView<'a>`
 
@@ -158,4 +142,20 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl<'a> Copy for MessageView<'a>
 ```
 
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [MessageView](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-messageview)
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [MessageView](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-messageview)
+
+### `impl<'a> Debug for MessageView<'a>`
+
+```rust
+impl<'a> Debug for MessageView<'a>
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [MessageView](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-messageview)
+
+#### `fmt`
+
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)

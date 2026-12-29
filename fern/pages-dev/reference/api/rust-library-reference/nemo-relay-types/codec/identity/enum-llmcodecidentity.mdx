@@ -19,7 +19,7 @@ pub enum LlmCodecIdentity {
 }
 ```
 
-Referenced types: [BuiltinLlmCodec](/reference/api/rust-library-reference/nemo-relay-types/codec/identity/enum-builtinllmcodec), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [BuiltinLlmCodec](/reference/api/rust-library-reference/nemo-relay-types/codec/identity/enum-builtinllmcodec), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 Per-call LLM codec identity supplied to sanitizer and SDK callbacks.
 
@@ -49,7 +49,7 @@ A Relay built-in codec was active.
 Runtime(String)
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 A runtime-registered codec was active, identified by its stable ID.
 
@@ -69,15 +69,15 @@ A codec was active but does not expose a registered identity.
 impl Clone for LlmCodecIdentity
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-relay-types/codec/identity/enum-llmcodecidentity)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-relay-types/codec/identity/enum-llmcodecidentity)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> LlmCodecIdentity
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-relay-types/codec/identity/enum-llmcodecidentity)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -85,7 +85,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for LlmCodecIdentity`
 
@@ -93,7 +93,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for LlmCodecIdentity
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-relay-types/codec/identity/enum-llmcodecidentity)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-relay-types/codec/identity/enum-llmcodecidentity)
 
 #### `fmt`
 
@@ -101,7 +101,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl Default for LlmCodecIdentity`
 
@@ -109,15 +109,15 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl Default for LlmCodecIdentity
 ```
 
-Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-relay-types/codec/identity/enum-llmcodecidentity)
+Referenced types: [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html), [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-relay-types/codec/identity/enum-llmcodecidentity)
 
 #### `default`
 
 ```rust
-fn default() -> LlmCodecIdentity
+fn default() -> Self
 ```
 
-Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-relay-types/codec/identity/enum-llmcodecidentity)
+Referenced types: [default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html#tymethod.default)
 
 ### `impl<'de> Deserialize<'de> for LlmCodecIdentity`
 
@@ -134,7 +134,15 @@ fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
+
+### `impl Eq for LlmCodecIdentity`
+
+```rust
+impl Eq for LlmCodecIdentity
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-relay-types/codec/identity/enum-llmcodecidentity)
 
 ### `impl PartialEq for LlmCodecIdentity`
 
@@ -142,15 +150,15 @@ Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de
 impl PartialEq for LlmCodecIdentity
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-relay-types/codec/identity/enum-llmcodecidentity)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-relay-types/codec/identity/enum-llmcodecidentity)
 
 #### `eq`
 
 ```rust
-fn eq(&self, other: &LlmCodecIdentity) -> bool
+fn eq(&self, other: &Self) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-relay-types/codec/identity/enum-llmcodecidentity), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -158,7 +166,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl Serialize for LlmCodecIdentity`
 
@@ -175,15 +183,7 @@ fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
-
-### `impl Eq for LlmCodecIdentity`
-
-```rust
-impl Eq for LlmCodecIdentity
-```
-
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-relay-types/codec/identity/enum-llmcodecidentity)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
 
 ### `impl StructuralPartialEq for LlmCodecIdentity`
 
@@ -191,4 +191,4 @@ Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html),
 impl StructuralPartialEq for LlmCodecIdentity
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-relay-types/codec/identity/enum-llmcodecidentity)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [LlmCodecIdentity](/reference/api/rust-library-reference/nemo-relay-types/codec/identity/enum-llmcodecidentity)

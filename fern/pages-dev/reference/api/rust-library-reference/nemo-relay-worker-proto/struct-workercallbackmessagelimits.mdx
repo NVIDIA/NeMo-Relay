@@ -3,7 +3,7 @@ title: "Struct Worker Callback Message Limits"
 sidebar-title: "WorkerCallbackMessageLimits"
 noindex: true
 description: "Resolved worker transport limits shared by the host and maintained SDKs."
-position: 5
+position: 4
 ---
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 SPDX-License-Identifier: Apache-2.0 */}
@@ -17,7 +17,7 @@ pub struct WorkerCallbackMessageLimits {
 }
 ```
 
-Referenced types: [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html), [BTreeMap](https://doc.rust-lang.org/1.96.1/alloc/collections/btree/map/struct.BTreeMap.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [usize](https://doc.rust-lang.org/1.100.0/std/primitive.usize.html), [BTreeMap](https://doc.rust-lang.org/1.100.0/alloc/collections/btree/map/struct.BTreeMap.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 Resolved worker transport limits shared by the host and maintained SDKs.
 
@@ -47,7 +47,7 @@ Referenced types: [WorkerCallbackMessageLimits](/reference/api/rust-library-refe
 pub fn from_env_with_defaults(self) -> Result<Self, String>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 Resolve host named/default overrides ahead of plugin named/default settings.
 
@@ -61,7 +61,7 @@ Rejects invalid finite byte limits or malformed callback names/override JSON.
 pub fn for_callback(&self, name: &str) -> usize
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [usize](https://doc.rust-lang.org/1.100.0/std/primitive.usize.html)
 
 Return the finite send/receive limit for one callback (empty for control RPCs).
 
@@ -73,15 +73,15 @@ Return the finite send/receive limit for one callback (empty for control RPCs).
 impl Clone for WorkerCallbackMessageLimits
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [WorkerCallbackMessageLimits](/reference/api/rust-library-reference/nemo-relay-worker-proto/struct-workercallbackmessagelimits)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [WorkerCallbackMessageLimits](/reference/api/rust-library-reference/nemo-relay-worker-proto/struct-workercallbackmessagelimits)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> WorkerCallbackMessageLimits
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [WorkerCallbackMessageLimits](/reference/api/rust-library-reference/nemo-relay-worker-proto/struct-workercallbackmessagelimits)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -89,7 +89,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for WorkerCallbackMessageLimits`
 
@@ -97,7 +97,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for WorkerCallbackMessageLimits
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [WorkerCallbackMessageLimits](/reference/api/rust-library-reference/nemo-relay-worker-proto/struct-workercallbackmessagelimits)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [WorkerCallbackMessageLimits](/reference/api/rust-library-reference/nemo-relay-worker-proto/struct-workercallbackmessagelimits)
 
 #### `fmt`
 
@@ -105,7 +105,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl Default for WorkerCallbackMessageLimits`
 
@@ -113,7 +113,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl Default for WorkerCallbackMessageLimits
 ```
 
-Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [WorkerCallbackMessageLimits](/reference/api/rust-library-reference/nemo-relay-worker-proto/struct-workercallbackmessagelimits)
+Referenced types: [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html), [WorkerCallbackMessageLimits](/reference/api/rust-library-reference/nemo-relay-worker-proto/struct-workercallbackmessagelimits)
 
 #### `default`
 
@@ -121,4 +121,4 @@ Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.
 fn default() -> Self
 ```
 
-Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default)
+Referenced types: [default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html#tymethod.default)

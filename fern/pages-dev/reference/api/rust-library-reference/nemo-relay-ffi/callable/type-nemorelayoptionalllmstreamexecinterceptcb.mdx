@@ -14,7 +14,7 @@ Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnos
 pub type NemoRelayOptionalLlmStreamExecInterceptCb = Option<unsafe extern "C" fn(user_data: *mut c_void, name: *const c_char, request_json: *const c_char, context: NemoRelayLlmExecutionContext, next: NemoRelayLlmStreamExecNextFn, next_context: *mut c_void) -> *mut FfiLlmStreamSource>;
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [fn](https://doc.rust-lang.org/1.96.1/std/primitive.fn.html), [*mut](https://doc.rust-lang.org/1.96.1/std/primitive.pointer.html), [c_void](https://doc.rust-lang.org/1.96.1/core/ffi/enum.c_void.html), [*const](https://doc.rust-lang.org/1.96.1/std/primitive.pointer.html), [c_char](https://doc.rust-lang.org/1.96.1/core/ffi/primitives/type.c_char.html), [NemoRelayLlmExecutionContext](/reference/api/rust-library-reference/nemo-relay-ffi/callable/struct-nemorelayllmexecutioncontext), [NemoRelayLlmStreamExecNextFn](/reference/api/rust-library-reference/nemo-relay-ffi/callable/type-nemorelayllmstreamexecnextfn), [FfiLlmStreamSource](/reference/api/rust-library-reference/nemo-relay-ffi/api/struct-ffillmstreamsource)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [fn](https://doc.rust-lang.org/1.100.0/std/primitive.fn.html), [*mut](https://doc.rust-lang.org/1.100.0/std/primitive.pointer.html), [c_void](https://doc.rust-lang.org/1.100.0/core/ffi/enum.c_void.html), [*const](https://doc.rust-lang.org/1.100.0/std/primitive.pointer.html), [c_char](https://doc.rust-lang.org/1.100.0/core/ffi/primitives/type.c_char.html), [NemoRelayLlmExecutionContext](/reference/api/rust-library-reference/nemo-relay-ffi/callable/struct-nemorelayllmexecutioncontext), [NemoRelayLlmStreamExecNextFn](/reference/api/rust-library-reference/nemo-relay-ffi/callable/type-nemorelayllmstreamexecnextfn), [FfiLlmStreamSource](/reference/api/rust-library-reference/nemo-relay-ffi/api/struct-ffillmstreamsource)
 
 Nullable version of [`NemoRelayLlmStreamExecInterceptCb`](/reference/api/rust-library-reference/nemo-relay-ffi/callable/type-nemorelayllmstreamexecinterceptcb). Pass null to omit this callback.
 
@@ -27,7 +27,7 @@ pub enum NemoRelayOptionalLlmStreamExecInterceptCb {
 }
 ```
 
-Referenced types: [fn](https://doc.rust-lang.org/1.96.1/std/primitive.fn.html), [*mut](https://doc.rust-lang.org/1.96.1/std/primitive.pointer.html), [c_void](https://doc.rust-lang.org/1.96.1/core/ffi/enum.c_void.html), [*const](https://doc.rust-lang.org/1.96.1/std/primitive.pointer.html), [i8](https://doc.rust-lang.org/1.96.1/std/primitive.i8.html), [NemoRelayLlmExecutionContext](/reference/api/rust-library-reference/nemo-relay-ffi/callable/struct-nemorelayllmexecutioncontext), [FfiLlmStreamSource](/reference/api/rust-library-reference/nemo-relay-ffi/api/struct-ffillmstreamsource)
+Referenced types: [fn](https://doc.rust-lang.org/1.100.0/std/primitive.fn.html), [*mut](https://doc.rust-lang.org/1.100.0/std/primitive.pointer.html), [c_void](https://doc.rust-lang.org/1.100.0/core/ffi/enum.c_void.html), [*const](https://doc.rust-lang.org/1.100.0/std/primitive.pointer.html), [i8](https://doc.rust-lang.org/1.100.0/std/primitive.i8.html), [NemoRelayLlmExecutionContext](/reference/api/rust-library-reference/nemo-relay-ffi/callable/struct-nemorelayllmexecutioncontext), [FfiLlmStreamSource](/reference/api/rust-library-reference/nemo-relay-ffi/api/struct-ffillmstreamsource)
 
 ## Variants
 
@@ -45,6 +45,6 @@ No value.
 Some(unsafe extern "C" fn(*mut c_void, *const i8, *const i8, NemoRelayLlmExecutionContext, unsafe extern "C" fn(*const i8, *mut c_void) -> *mut FfiLlmStreamSource, *mut c_void) -> *mut FfiLlmStreamSource)
 ```
 
-Referenced types: [fn](https://doc.rust-lang.org/1.96.1/std/primitive.fn.html), [*mut](https://doc.rust-lang.org/1.96.1/std/primitive.pointer.html), [c_void](https://doc.rust-lang.org/1.96.1/core/ffi/enum.c_void.html), [*const](https://doc.rust-lang.org/1.96.1/std/primitive.pointer.html), [i8](https://doc.rust-lang.org/1.96.1/std/primitive.i8.html), [NemoRelayLlmExecutionContext](/reference/api/rust-library-reference/nemo-relay-ffi/callable/struct-nemorelayllmexecutioncontext), [FfiLlmStreamSource](/reference/api/rust-library-reference/nemo-relay-ffi/api/struct-ffillmstreamsource)
+Referenced types: [fn](https://doc.rust-lang.org/1.100.0/std/primitive.fn.html), [*mut](https://doc.rust-lang.org/1.100.0/std/primitive.pointer.html), [c_void](https://doc.rust-lang.org/1.100.0/core/ffi/enum.c_void.html), [*const](https://doc.rust-lang.org/1.100.0/std/primitive.pointer.html), [i8](https://doc.rust-lang.org/1.100.0/std/primitive.i8.html), [NemoRelayLlmExecutionContext](/reference/api/rust-library-reference/nemo-relay-ffi/callable/struct-nemorelayllmexecutioncontext), [FfiLlmStreamSource](/reference/api/rust-library-reference/nemo-relay-ffi/api/struct-ffillmstreamsource)
 
 Some value of type `T`.

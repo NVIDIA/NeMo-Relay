@@ -32,7 +32,7 @@ Referenced types: [DiagnosticReader](/reference/api/rust-library-reference/nemo-
 pub fn discovery(&self) -> Result<DiagnosticDiscovery, DiagnosticError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DiagnosticDiscovery](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/struct-diagnosticdiscovery), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/enum-diagnosticerror)
+Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [DiagnosticDiscovery](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/struct-diagnosticdiscovery), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/enum-diagnosticerror)
 
 Canonical discovery for the selected source.
 
@@ -45,7 +45,7 @@ pub fn snapshot(
 ) -> Result<DiagnosticSnapshot, DiagnosticError>
 ```
 
-Referenced types: [DiagnosticQuery](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/struct-diagnosticquery), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/struct-diagnosticsnapshot), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/enum-diagnosticerror)
+Referenced types: [DiagnosticQuery](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/struct-diagnosticquery), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/struct-diagnosticsnapshot), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/enum-diagnosticerror)
 
 Independently owned canonical snapshot, outside the host memory ceiling.
 
@@ -58,7 +58,7 @@ pub fn inspect_memory(
 ) -> Result<DiagnosticMemoryPage, DiagnosticError>
 ```
 
-Referenced types: [DiagnosticQuery](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/struct-diagnosticquery), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DiagnosticMemoryPage](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/struct-diagnosticmemorypage), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/enum-diagnosticerror)
+Referenced types: [DiagnosticQuery](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/struct-diagnosticquery), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [DiagnosticMemoryPage](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/struct-diagnosticmemorypage), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/enum-diagnosticerror)
 
 Independently owned canonical memory page; starts no resource collector.
 
@@ -71,7 +71,7 @@ pub fn snapshot_json(
 ) -> Result<String, DiagnosticError>
 ```
 
-Referenced types: [DiagnosticQuery](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/struct-diagnosticquery), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/enum-diagnosticerror)
+Referenced types: [DiagnosticQuery](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/struct-diagnosticquery), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/enum-diagnosticerror)
 
 Complete canonical JSON snapshot, preserving exact decimal counter strings.
 
@@ -84,7 +84,7 @@ pub fn inspect_memory_json(
 ) -> Result<String, DiagnosticError>
 ```
 
-Referenced types: [DiagnosticQuery](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/struct-diagnosticquery), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/enum-diagnosticerror)
+Referenced types: [DiagnosticQuery](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/struct-diagnosticquery), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/enum-diagnosticerror)
 
 Complete canonical JSON memory page.
 
@@ -96,15 +96,15 @@ Complete canonical JSON memory page.
 impl Clone for DiagnosticReader
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [DiagnosticReader](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/struct-diagnosticreader)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [DiagnosticReader](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/struct-diagnosticreader)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> DiagnosticReader
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [DiagnosticReader](/reference/api/rust-library-reference/nemo-relay-plugin/diagnostics/struct-diagnosticreader)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -112,4 +112,4 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)

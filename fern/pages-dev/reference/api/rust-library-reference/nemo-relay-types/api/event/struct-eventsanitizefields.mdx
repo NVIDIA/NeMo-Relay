@@ -18,7 +18,7 @@ pub struct EventSanitizeFields {
 }
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [CategoryProfile](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-categoryprofile)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [CategoryProfile](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-categoryprofile)
 
 Observability fields that event sanitizers may rewrite.
 
@@ -54,7 +54,7 @@ Referenced types: [EventSanitizeFields](/reference/api/rust-library-reference/ne
 pub fn builder() -> EventSanitizeFieldsBuilder<((), (), ())>
 ```
 
-Referenced types: [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Create a builder for building `EventSanitizeFields`. On the builder, call `.data(...)`(optional), `.category_profile(...)`(optional), `.metadata(...)`(optional) to set the values of the fields. Finally, call `.build()` to create the instance of `EventSanitizeFields`.
 
@@ -66,15 +66,15 @@ Create a builder for building `EventSanitizeFields`. On the builder, call `.data
 impl Clone for EventSanitizeFields
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-eventsanitizefields)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-eventsanitizefields)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> EventSanitizeFields
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-eventsanitizefields)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -82,7 +82,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for EventSanitizeFields`
 
@@ -90,7 +90,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for EventSanitizeFields
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-eventsanitizefields)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-eventsanitizefields)
 
 #### `fmt`
 
@@ -98,7 +98,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl Default for EventSanitizeFields`
 
@@ -106,15 +106,15 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl Default for EventSanitizeFields
 ```
 
-Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-eventsanitizefields)
+Referenced types: [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-eventsanitizefields)
 
 #### `default`
 
 ```rust
-fn default() -> EventSanitizeFields
+fn default() -> Self
 ```
 
-Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-eventsanitizefields)
+Referenced types: [default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html#tymethod.default)
 
 ### `impl<'de> Deserialize<'de> for EventSanitizeFields`
 
@@ -131,7 +131,7 @@ fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
 
 ### `impl PartialEq for EventSanitizeFields`
 
@@ -139,15 +139,15 @@ Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de
 impl PartialEq for EventSanitizeFields
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-eventsanitizefields)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-eventsanitizefields)
 
 #### `eq`
 
 ```rust
-fn eq(&self, other: &EventSanitizeFields) -> bool
+fn eq(&self, other: &Self) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-eventsanitizefields), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -155,7 +155,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl Serialize for EventSanitizeFields`
 
@@ -172,7 +172,7 @@ fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
 
 ### `impl StructuralPartialEq for EventSanitizeFields`
 
@@ -180,4 +180,4 @@ Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/
 impl StructuralPartialEq for EventSanitizeFields
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-eventsanitizefields)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-eventsanitizefields)

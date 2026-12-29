@@ -24,15 +24,15 @@ Stateless provider normalization, preserving usage and provider-reported costs.
 impl Clone for BuiltinLlmNormalizer
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [BuiltinLlmNormalizer](/reference/api/rust-library-reference/nemo-relay-codecs/resolve/struct-builtinllmnormalizer)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [BuiltinLlmNormalizer](/reference/api/rust-library-reference/nemo-relay-codecs/resolve/struct-builtinllmnormalizer)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> BuiltinLlmNormalizer
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [BuiltinLlmNormalizer](/reference/api/rust-library-reference/nemo-relay-codecs/resolve/struct-builtinllmnormalizer)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -40,7 +40,15 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
+
+### `impl Copy for BuiltinLlmNormalizer`
+
+```rust
+impl Copy for BuiltinLlmNormalizer
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [BuiltinLlmNormalizer](/reference/api/rust-library-reference/nemo-relay-codecs/resolve/struct-builtinllmnormalizer)
 
 ### `impl Debug for BuiltinLlmNormalizer`
 
@@ -48,7 +56,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for BuiltinLlmNormalizer
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [BuiltinLlmNormalizer](/reference/api/rust-library-reference/nemo-relay-codecs/resolve/struct-builtinllmnormalizer)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [BuiltinLlmNormalizer](/reference/api/rust-library-reference/nemo-relay-codecs/resolve/struct-builtinllmnormalizer)
 
 #### `fmt`
 
@@ -56,7 +64,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl Default for BuiltinLlmNormalizer`
 
@@ -64,15 +72,15 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl Default for BuiltinLlmNormalizer
 ```
 
-Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [BuiltinLlmNormalizer](/reference/api/rust-library-reference/nemo-relay-codecs/resolve/struct-builtinllmnormalizer)
+Referenced types: [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html), [BuiltinLlmNormalizer](/reference/api/rust-library-reference/nemo-relay-codecs/resolve/struct-builtinllmnormalizer)
 
 #### `default`
 
 ```rust
-fn default() -> BuiltinLlmNormalizer
+fn default() -> Self
 ```
 
-Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [BuiltinLlmNormalizer](/reference/api/rust-library-reference/nemo-relay-codecs/resolve/struct-builtinllmnormalizer)
+Referenced types: [default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html#tymethod.default)
 
 ### `impl LlmNormalizer for BuiltinLlmNormalizer`
 
@@ -80,7 +88,7 @@ Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.
 impl LlmNormalizer for BuiltinLlmNormalizer
 ```
 
-Referenced types: [LlmNormalizer](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/trait-llmnormalizer), [BuiltinLlmNormalizer](/reference/api/rust-library-reference/nemo-relay-codecs/resolve/struct-builtinllmnormalizer)
+Referenced types: [BuiltinLlmNormalizer](/reference/api/rust-library-reference/nemo-relay-codecs/resolve/struct-builtinllmnormalizer)
 
 #### `normalize_request`
 
@@ -92,7 +100,7 @@ fn normalize_request(
 ) -> Option<AnnotatedLlmRequest>
 ```
 
-Referenced types: [normalize_request](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/trait-llmnormalizer), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-types/api/llm/struct-llmrequest), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 #### `normalize_response`
 
@@ -100,7 +108,7 @@ Referenced types: [normalize_request](/reference/api/rust-library-reference/nemo
 fn normalize_response(&self, raw: &Json) -> Option<AnnotatedLlmResponse>
 ```
 
-Referenced types: [normalize_response](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/trait-llmnormalizer), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html)
 
 #### `telemetry_request`
 
@@ -111,7 +119,7 @@ fn telemetry_request<'a>(
 ) -> Cow<'a, AnnotatedLlmRequest>
 ```
 
-Referenced types: [telemetry_request](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/trait-llmnormalizer), [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest)
+Referenced types: [Cow](https://doc.rust-lang.org/1.100.0/alloc/borrow/enum.Cow.html)
 
 #### `telemetry_tool_calls`
 
@@ -123,12 +131,4 @@ fn telemetry_tool_calls(
 ) -> Option<Vec<TelemetryToolCall>>
 ```
 
-Referenced types: [telemetry_tool_calls](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/trait-llmnormalizer), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [TelemetryToolCall](/reference/api/rust-library-reference/nemo-relay-types/codec/normalization/struct-telemetrytoolcall)
-
-### `impl Copy for BuiltinLlmNormalizer`
-
-```rust
-impl Copy for BuiltinLlmNormalizer
-```
-
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [BuiltinLlmNormalizer](/reference/api/rust-library-reference/nemo-relay-codecs/resolve/struct-builtinllmnormalizer)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html)

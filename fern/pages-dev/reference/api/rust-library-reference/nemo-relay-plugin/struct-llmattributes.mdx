@@ -80,7 +80,7 @@ Get a flags value with all known bits set.
 pub const fn bits(&self) -> u32
 ```
 
-Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html)
+Referenced types: [u32](https://doc.rust-lang.org/1.100.0/std/primitive.u32.html)
 
 Get the underlying bits value.
 
@@ -92,7 +92,7 @@ The returned value is exactly the bits set in this flags value.
 pub const fn from_bits(bits: u32) -> Option<LlmAttributes>
 ```
 
-Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [u32](https://doc.rust-lang.org/1.100.0/std/primitive.u32.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 Convert from a bits value.
 
@@ -104,7 +104,7 @@ This method will return `None` if any unknown bits are set.
 pub const fn from_bits_truncate(bits: u32) -> LlmAttributes
 ```
 
-Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [u32](https://doc.rust-lang.org/1.100.0/std/primitive.u32.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 Convert from a bits value, unsetting any unknown bits.
 
@@ -114,7 +114,7 @@ Convert from a bits value, unsetting any unknown bits.
 pub const fn from_bits_retain(bits: u32) -> LlmAttributes
 ```
 
-Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [u32](https://doc.rust-lang.org/1.100.0/std/primitive.u32.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 Convert from a bits value exactly.
 
@@ -124,7 +124,7 @@ Convert from a bits value exactly.
 pub fn from_name(name: &str) -> Option<LlmAttributes>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 Get a flags value with the bits of a flag with the given name set.
 
@@ -136,7 +136,7 @@ This method will return `None` if `name` is empty or doesn't correspond to any n
 pub const fn is_empty(&self) -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 Whether all bits in this flags value are unset.
 
@@ -146,7 +146,7 @@ Whether all bits in this flags value are unset.
 pub const fn is_all(&self) -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 Whether all known bits in this flags value are set.
 
@@ -156,7 +156,7 @@ Whether all known bits in this flags value are set.
 pub const fn intersects(&self, other: LlmAttributes) -> bool
 ```
 
-Referenced types: [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 Whether any set bits in a source flags value are also set in a target flags value.
 
@@ -166,7 +166,7 @@ Whether any set bits in a source flags value are also set in a target flags valu
 pub const fn contains(&self, other: LlmAttributes) -> bool
 ```
 
-Referenced types: [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 Whether all set bits in a source flags value are also set in a target flags value.
 
@@ -208,7 +208,7 @@ The bitwise exclusive-or (`^`) of the bits in two flags values.
 pub fn set(&mut self, other: LlmAttributes, value: bool)
 ```
 
-Referenced types: [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 Call `insert` when `value` is `true` or `remove` when `value` is `false`.
 
@@ -304,7 +304,7 @@ This method is like `iter`, except only yields bits in contained named flags. An
 impl Binary for LlmAttributes
 ```
 
-Referenced types: [Binary](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Binary.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [Binary](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Binary.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 #### `fmt`
 
@@ -312,7 +312,7 @@ Referenced types: [Binary](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Binar
 fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Binary.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Binary.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)
 
 ### `impl BitAnd for LlmAttributes`
 
@@ -320,7 +320,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Binary.h
 impl BitAnd for LlmAttributes
 ```
 
-Referenced types: [BitAnd](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitAnd.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [BitAnd](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.BitAnd.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 #### `bitand`
 
@@ -328,7 +328,7 @@ Referenced types: [BitAnd](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.B
 fn bitand(self, other: LlmAttributes) -> LlmAttributes
 ```
 
-Referenced types: [bitand](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitAnd.html#tymethod.bitand), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [bitand](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.BitAnd.html#tymethod.bitand), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 The bitwise and (`&`) of the bits in two flags values.
 
@@ -338,7 +338,7 @@ The bitwise and (`&`) of the bits in two flags values.
 type Output = LlmAttributes
 ```
 
-Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitAnd.html#associatedtype.Output), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [Output](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.BitAnd.html#associatedtype.Output), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 ### `impl BitAndAssign for LlmAttributes`
 
@@ -346,7 +346,7 @@ Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.B
 impl BitAndAssign for LlmAttributes
 ```
 
-Referenced types: [BitAndAssign](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitAndAssign.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [BitAndAssign](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.BitAndAssign.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 #### `bitand_assign`
 
@@ -354,7 +354,7 @@ Referenced types: [BitAndAssign](https://doc.rust-lang.org/1.96.1/core/ops/bit/t
 fn bitand_assign(&mut self, other: LlmAttributes)
 ```
 
-Referenced types: [bitand_assign](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitAndAssign.html#tymethod.bitand_assign), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [bitand_assign](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.BitAndAssign.html#tymethod.bitand_assign), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 The bitwise and (`&`) of the bits in two flags values.
 
@@ -364,7 +364,7 @@ The bitwise and (`&`) of the bits in two flags values.
 impl BitOr for LlmAttributes
 ```
 
-Referenced types: [BitOr](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitOr.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [BitOr](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.BitOr.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 #### `bitor`
 
@@ -372,7 +372,7 @@ Referenced types: [BitOr](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.Bi
 fn bitor(self, other: LlmAttributes) -> LlmAttributes
 ```
 
-Referenced types: [bitor](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitOr.html#tymethod.bitor), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [bitor](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.BitOr.html#tymethod.bitor), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 The bitwise or (`|`) of the bits in two flags values.
 
@@ -382,7 +382,7 @@ The bitwise or (`|`) of the bits in two flags values.
 type Output = LlmAttributes
 ```
 
-Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitOr.html#associatedtype.Output), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [Output](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.BitOr.html#associatedtype.Output), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 ### `impl BitOrAssign for LlmAttributes`
 
@@ -390,7 +390,7 @@ Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.B
 impl BitOrAssign for LlmAttributes
 ```
 
-Referenced types: [BitOrAssign](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitOrAssign.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [BitOrAssign](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.BitOrAssign.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 #### `bitor_assign`
 
@@ -398,7 +398,7 @@ Referenced types: [BitOrAssign](https://doc.rust-lang.org/1.96.1/core/ops/bit/tr
 fn bitor_assign(&mut self, other: LlmAttributes)
 ```
 
-Referenced types: [bitor_assign](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitOrAssign.html#tymethod.bitor_assign), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [bitor_assign](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.BitOrAssign.html#tymethod.bitor_assign), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 The bitwise or (`|`) of the bits in two flags values.
 
@@ -408,7 +408,7 @@ The bitwise or (`|`) of the bits in two flags values.
 impl BitXor for LlmAttributes
 ```
 
-Referenced types: [BitXor](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitXor.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [BitXor](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.BitXor.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 #### `bitxor`
 
@@ -416,7 +416,7 @@ Referenced types: [BitXor](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.B
 fn bitxor(self, other: LlmAttributes) -> LlmAttributes
 ```
 
-Referenced types: [bitxor](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitXor.html#tymethod.bitxor), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [bitxor](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.BitXor.html#tymethod.bitxor), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 The bitwise exclusive-or (`^`) of the bits in two flags values.
 
@@ -426,7 +426,7 @@ The bitwise exclusive-or (`^`) of the bits in two flags values.
 type Output = LlmAttributes
 ```
 
-Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitXor.html#associatedtype.Output), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [Output](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.BitXor.html#associatedtype.Output), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 ### `impl BitXorAssign for LlmAttributes`
 
@@ -434,7 +434,7 @@ Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.B
 impl BitXorAssign for LlmAttributes
 ```
 
-Referenced types: [BitXorAssign](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitXorAssign.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [BitXorAssign](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.BitXorAssign.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 #### `bitxor_assign`
 
@@ -442,7 +442,7 @@ Referenced types: [BitXorAssign](https://doc.rust-lang.org/1.96.1/core/ops/bit/t
 fn bitxor_assign(&mut self, other: LlmAttributes)
 ```
 
-Referenced types: [bitxor_assign](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.BitXorAssign.html#tymethod.bitxor_assign), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [bitxor_assign](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.BitXorAssign.html#tymethod.bitxor_assign), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 The bitwise exclusive-or (`^`) of the bits in two flags values.
 
@@ -452,7 +452,7 @@ The bitwise exclusive-or (`^`) of the bits in two flags values.
 impl Clone for LlmAttributes
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 #### `clone`
 
@@ -460,7 +460,7 @@ Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone(&self) -> LlmAttributes
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 #### `clone_from`
 
@@ -468,7 +468,15 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
+
+### `impl Copy for LlmAttributes`
+
+```rust
+impl Copy for LlmAttributes
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 ### `impl Debug for LlmAttributes`
 
@@ -476,7 +484,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for LlmAttributes
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 #### `fmt`
 
@@ -484,7 +492,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)
 
 ### `impl<'de> Deserialize<'de> for LlmAttributes`
 
@@ -503,7 +511,15 @@ fn deserialize<__D>(
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+
+### `impl Eq for LlmAttributes`
+
+```rust
+impl Eq for LlmAttributes
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 ### `impl Extend<LlmAttributes> for LlmAttributes`
 
@@ -511,7 +527,7 @@ Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de
 impl Extend<LlmAttributes> for LlmAttributes
 ```
 
-Referenced types: [Extend](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.Extend.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [Extend](https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.Extend.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 #### `extend`
 
@@ -520,17 +536,17 @@ fn extend<T>(&mut self, iterator: T)where
     T: IntoIterator<Item = LlmAttributes>,
 ```
 
-Referenced types: [extend](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.Extend.html#tymethod.extend), [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [extend](https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.Extend.html#tymethod.extend), [IntoIterator](https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.IntoIterator.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 The bitwise or (`|`) of the bits in each flags value.
 
 #### `extend_one`
 
 ```rust
-fn extend_one(&mut self, item: A)
+fn extend_one(&mut self, item: T)
 ```
 
-Referenced types: [extend_one](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.Extend.html#method.extend_one)
+Referenced types: [extend_one](https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.Extend.html#method.extend_one)
 
 #### `extend_reserve`
 
@@ -538,7 +554,7 @@ Referenced types: [extend_one](https://doc.rust-lang.org/1.96.1/core/iter/traits
 fn extend_reserve(&mut self, additional: usize)
 ```
 
-Referenced types: [extend_reserve](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.Extend.html#method.extend_reserve), [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
+Referenced types: [extend_reserve](https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.Extend.html#method.extend_reserve), [usize](https://doc.rust-lang.org/1.100.0/std/primitive.usize.html)
 
 ### `impl Flags for LlmAttributes`
 
@@ -562,7 +578,7 @@ Referenced types: [LlmAttributes](/reference/api/rust-library-reference/nemo-rel
 type Bits = u32
 ```
 
-Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html)
+Referenced types: [u32](https://doc.rust-lang.org/1.100.0/std/primitive.u32.html)
 
 #### `bits`
 
@@ -570,7 +586,7 @@ Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html)
 fn bits(&self) -> u32
 ```
 
-Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html)
+Referenced types: [u32](https://doc.rust-lang.org/1.100.0/std/primitive.u32.html)
 
 #### `from_bits_retain`
 
@@ -578,7 +594,7 @@ Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html)
 fn from_bits_retain(bits: u32) -> LlmAttributes
 ```
 
-Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [u32](https://doc.rust-lang.org/1.100.0/std/primitive.u32.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 #### `empty`
 
@@ -610,7 +626,7 @@ fn unknown_bits(&self) -> Self::Bits
 fn contains_unknown_bits(&self) -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `from_bits`
 
@@ -618,7 +634,7 @@ Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.htm
 fn from_bits(bits: Self::Bits) -> Option<Self>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html)
 
 #### `from_bits_truncate`
 
@@ -632,7 +648,7 @@ fn from_bits_truncate(bits: Self::Bits) -> Self
 fn from_name(name: &str) -> Option<Self>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html)
 
 #### `iter`
 
@@ -658,7 +674,7 @@ fn iter_defined_names() -> IterDefinedNames<Self>
 fn is_empty(&self) -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `is_all`
 
@@ -666,7 +682,7 @@ Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.htm
 fn is_all(&self) -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `intersects`
 
@@ -675,7 +691,7 @@ fn intersects(&self, other: Self) -> boolwhere
     Self: Sized,
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `contains`
 
@@ -684,7 +700,7 @@ fn contains(&self, other: Self) -> boolwhere
     Self: Sized,
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `truncate`
 
@@ -693,7 +709,7 @@ fn truncate(&mut self)where
     Self: Sized,
 ```
 
-Referenced types: [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `insert`
 
@@ -702,7 +718,7 @@ fn insert(&mut self, other: Self)where
     Self: Sized,
 ```
 
-Referenced types: [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `remove`
 
@@ -711,7 +727,7 @@ fn remove(&mut self, other: Self)where
     Self: Sized,
 ```
 
-Referenced types: [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `toggle`
 
@@ -720,7 +736,7 @@ fn toggle(&mut self, other: Self)where
     Self: Sized,
 ```
 
-Referenced types: [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `set`
 
@@ -729,7 +745,7 @@ fn set(&mut self, other: Self, value: bool)where
     Self: Sized,
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `clear`
 
@@ -738,7 +754,7 @@ fn clear(&mut self)where
     Self: Sized,
 ```
 
-Referenced types: [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `intersection`
 
@@ -776,7 +792,7 @@ fn complement(self) -> Self
 impl FromIterator<LlmAttributes> for LlmAttributes
 ```
 
-Referenced types: [FromIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.FromIterator.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [FromIterator](https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.FromIterator.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 #### `from_iter`
 
@@ -785,7 +801,7 @@ fn from_iter<T>(iterator: T) -> LlmAttributeswhere
     T: IntoIterator<Item = LlmAttributes>,
 ```
 
-Referenced types: [from_iter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.FromIterator.html#tymethod.from_iter), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes), [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html)
+Referenced types: [from_iter](https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.FromIterator.html#tymethod.from_iter), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes), [IntoIterator](https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.IntoIterator.html)
 
 The bitwise or (`|`) of the bits in each flags value.
 
@@ -795,7 +811,7 @@ The bitwise or (`|`) of the bits in each flags value.
 impl Hash for LlmAttributes
 ```
 
-Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [Hash](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 #### `hash`
 
@@ -804,7 +820,7 @@ fn hash<__H>(&self, state: &mut __H)where
     __H: Hasher,
 ```
 
-Referenced types: [hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash), [&amp;mut __H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html)
+Referenced types: [hash](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html#tymethod.hash), [&amp;mut __H](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hasher.html)
 
 #### `hash_slice`
 
@@ -814,7 +830,7 @@ fn hash_slice<H>(data: &[Self], state: &mut H)where
     Self: Sized,
 ```
 
-Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [hash_slice](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 ### `impl IntoIterator for LlmAttributes`
 
@@ -822,7 +838,7 @@ Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.
 impl IntoIterator for LlmAttributes
 ```
 
-Referenced types: [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [IntoIterator](https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.IntoIterator.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 #### `Item`
 
@@ -830,7 +846,7 @@ Referenced types: [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/trai
 type Item = LlmAttributes
 ```
 
-Referenced types: [Item](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.Item), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [Item](https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.Item), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 #### `IntoIter`
 
@@ -838,7 +854,7 @@ Referenced types: [Item](https://doc.rust-lang.org/1.96.1/core/iter/traits/colle
 type IntoIter = Iter<LlmAttributes>
 ```
 
-Referenced types: [IntoIter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.IntoIter), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [IntoIter](https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.IntoIter), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 #### `into_iter`
 
@@ -846,7 +862,7 @@ Referenced types: [IntoIter](https://doc.rust-lang.org/1.96.1/core/iter/traits/c
 fn into_iter(self) -> <LlmAttributes as IntoIterator>::IntoIter
 ```
 
-Referenced types: [into_iter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#tymethod.into_iter), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes), [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html), [IntoIter](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.IntoIter)
+Referenced types: [into_iter](https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.IntoIterator.html#tymethod.into_iter), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes), [IntoIterator](https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.IntoIterator.html), [IntoIter](https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.IntoIter)
 
 ### `impl LowerHex for LlmAttributes`
 
@@ -854,7 +870,7 @@ Referenced types: [into_iter](https://doc.rust-lang.org/1.96.1/core/iter/traits/
 impl LowerHex for LlmAttributes
 ```
 
-Referenced types: [LowerHex](https://doc.rust-lang.org/1.96.1/core/fmt/trait.LowerHex.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [LowerHex](https://doc.rust-lang.org/1.100.0/core/fmt/trait.LowerHex.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 #### `fmt`
 
@@ -862,7 +878,7 @@ Referenced types: [LowerHex](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Low
 fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.LowerHex.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.LowerHex.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)
 
 ### `impl Not for LlmAttributes`
 
@@ -870,7 +886,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.LowerHex
 impl Not for LlmAttributes
 ```
 
-Referenced types: [Not](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.Not.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [Not](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.Not.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 #### `not`
 
@@ -878,7 +894,7 @@ Referenced types: [Not](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.Not.
 fn not(self) -> LlmAttributes
 ```
 
-Referenced types: [not](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.Not.html#tymethod.not), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [not](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.Not.html#tymethod.not), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 The bitwise negation (`!`) of the bits in a flags value, truncating the result.
 
@@ -888,7 +904,7 @@ The bitwise negation (`!`) of the bits in a flags value, truncating the result.
 type Output = LlmAttributes
 ```
 
-Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.Not.html#associatedtype.Output), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [Output](https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.Not.html#associatedtype.Output), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 ### `impl Octal for LlmAttributes`
 
@@ -896,7 +912,7 @@ Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/bit/trait.N
 impl Octal for LlmAttributes
 ```
 
-Referenced types: [Octal](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Octal.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [Octal](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Octal.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 #### `fmt`
 
@@ -904,7 +920,7 @@ Referenced types: [Octal](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Octal.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Octal.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Octal.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)
 
 ### `impl PartialEq for LlmAttributes`
 
@@ -912,7 +928,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Octal.ht
 impl PartialEq for LlmAttributes
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 #### `eq`
 
@@ -920,7 +936,7 @@ Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Pa
 fn eq(&self, other: &LlmAttributes) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -928,7 +944,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl Serialize for LlmAttributes`
 
@@ -948,7 +964,15 @@ fn serialize<__S>(
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
+
+### `impl StructuralPartialEq for LlmAttributes`
+
+```rust
+impl StructuralPartialEq for LlmAttributes
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 ### `impl Sub for LlmAttributes`
 
@@ -956,7 +980,7 @@ Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/
 impl Sub for LlmAttributes
 ```
 
-Referenced types: [Sub](https://doc.rust-lang.org/1.96.1/core/ops/arith/trait.Sub.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [Sub](https://doc.rust-lang.org/1.100.0/core/ops/arith/trait.Sub.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 #### `sub`
 
@@ -964,7 +988,7 @@ Referenced types: [Sub](https://doc.rust-lang.org/1.96.1/core/ops/arith/trait.Su
 fn sub(self, other: LlmAttributes) -> LlmAttributes
 ```
 
-Referenced types: [sub](https://doc.rust-lang.org/1.96.1/core/ops/arith/trait.Sub.html#tymethod.sub), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [sub](https://doc.rust-lang.org/1.100.0/core/ops/arith/trait.Sub.html#tymethod.sub), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 The intersection of a source flags value with the complement of a target flags value (`&!`).
 
@@ -976,7 +1000,7 @@ This method is not equivalent to `self & !other` when `other` has unknown bits s
 type Output = LlmAttributes
 ```
 
-Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/arith/trait.Sub.html#associatedtype.Output), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [Output](https://doc.rust-lang.org/1.100.0/core/ops/arith/trait.Sub.html#associatedtype.Output), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 ### `impl SubAssign for LlmAttributes`
 
@@ -984,7 +1008,7 @@ Referenced types: [Output](https://doc.rust-lang.org/1.96.1/core/ops/arith/trait
 impl SubAssign for LlmAttributes
 ```
 
-Referenced types: [SubAssign](https://doc.rust-lang.org/1.96.1/core/ops/arith/trait.SubAssign.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [SubAssign](https://doc.rust-lang.org/1.100.0/core/ops/arith/trait.SubAssign.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 #### `sub_assign`
 
@@ -992,7 +1016,7 @@ Referenced types: [SubAssign](https://doc.rust-lang.org/1.96.1/core/ops/arith/tr
 fn sub_assign(&mut self, other: LlmAttributes)
 ```
 
-Referenced types: [sub_assign](https://doc.rust-lang.org/1.96.1/core/ops/arith/trait.SubAssign.html#tymethod.sub_assign), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [sub_assign](https://doc.rust-lang.org/1.100.0/core/ops/arith/trait.SubAssign.html#tymethod.sub_assign), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 The intersection of a source flags value with the complement of a target flags value (`&!`).
 
@@ -1004,7 +1028,7 @@ This method is not equivalent to `self & !other` when `other` has unknown bits s
 impl UpperHex for LlmAttributes
 ```
 
-Referenced types: [UpperHex](https://doc.rust-lang.org/1.96.1/core/fmt/trait.UpperHex.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [UpperHex](https://doc.rust-lang.org/1.100.0/core/fmt/trait.UpperHex.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
 
 #### `fmt`
 
@@ -1012,28 +1036,4 @@ Referenced types: [UpperHex](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Upp
 fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.UpperHex.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
-
-### `impl Copy for LlmAttributes`
-
-```rust
-impl Copy for LlmAttributes
-```
-
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
-
-### `impl Eq for LlmAttributes`
-
-```rust
-impl Eq for LlmAttributes
-```
-
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
-
-### `impl StructuralPartialEq for LlmAttributes`
-
-```rust
-impl StructuralPartialEq for LlmAttributes
-```
-
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [LlmAttributes](/reference/api/rust-library-reference/nemo-relay-plugin/struct-llmattributes)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.UpperHex.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)

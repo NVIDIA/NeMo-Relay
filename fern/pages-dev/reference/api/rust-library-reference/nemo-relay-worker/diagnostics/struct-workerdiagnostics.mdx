@@ -54,7 +54,7 @@ pub async fn component(
 ) -> Result<DiagnosticComponent, DiagnosticDeliveryError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [DiagnosticCodeDefinition](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticcodedefinition), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DiagnosticComponent](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticcomponent), [DiagnosticDeliveryError](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/enum-diagnosticdeliveryerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [DiagnosticCodeDefinition](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticcodedefinition), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [DiagnosticComponent](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticcomponent), [DiagnosticDeliveryError](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/enum-diagnosticdeliveryerror)
 
 Register a bounded vocabulary; disabled mode returns an inert component.
 
@@ -67,7 +67,7 @@ pub async fn flush(
 ) -> Result<(), DiagnosticDeliveryError>
 ```
 
-Referenced types: [Duration](https://doc.rust-lang.org/1.96.1/core/time/struct.Duration.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [DiagnosticDeliveryError](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/enum-diagnosticdeliveryerror)
+Referenced types: [Duration](https://doc.rust-lang.org/1.100.0/core/time/struct.Duration.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [DiagnosticDeliveryError](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/enum-diagnosticdeliveryerror)
 
 Wait for previously admitted work within a deadline; no disk/exporter acknowledgment.
 
@@ -80,7 +80,7 @@ pub async fn close(
 ) -> Result<(), DiagnosticDeliveryError>
 ```
 
-Referenced types: [Duration](https://doc.rust-lang.org/1.96.1/core/time/struct.Duration.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [DiagnosticDeliveryError](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/enum-diagnosticdeliveryerror)
+Referenced types: [Duration](https://doc.rust-lang.org/1.100.0/core/time/struct.Duration.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [DiagnosticDeliveryError](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/enum-diagnosticdeliveryerror)
 
 Drain and close within the existing plugin shutdown deadline.
 
@@ -92,15 +92,15 @@ Drain and close within the existing plugin shutdown deadline.
 impl Clone for WorkerDiagnostics
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [WorkerDiagnostics](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-workerdiagnostics)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [WorkerDiagnostics](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-workerdiagnostics)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> WorkerDiagnostics
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [WorkerDiagnostics](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-workerdiagnostics)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -108,4 +108,4 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)

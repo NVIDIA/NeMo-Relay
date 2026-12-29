@@ -19,7 +19,7 @@ pub struct ToolExecutionContext {
 }
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-applicationexecutioncontext)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-applicationexecutioncontext)
 
 Transport-independent input supplied to a plugin tool execution interceptor.
 
@@ -59,7 +59,7 @@ Referenced types: [ToolExecutionContext](/reference/api/rust-library-reference/n
 pub fn tool_name(&self) -> &str
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Returns the tool name associated with the execution.
 
@@ -89,7 +89,7 @@ Consumes the context and returns its argument payload.
 pub fn tool_call_id(&self) -> Option<&str>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Returns the provider-issued tool-call correlation identifier.
 
@@ -99,7 +99,7 @@ Returns the provider-issued tool-call correlation identifier.
 pub fn execution_context(&self) -> Option<&ApplicationExecutionContext>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-applicationexecutioncontext)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-applicationexecutioncontext)
 
 Inspect application context without granting it authorization semantics.
 
@@ -111,7 +111,7 @@ Inspect application context without granting it authorization semantics.
 impl Clone for ToolExecutionContext
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolexecutioncontext)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolexecutioncontext)
 
 #### `clone`
 
@@ -119,7 +119,7 @@ Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone(&self) -> ToolExecutionContext
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolexecutioncontext)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolexecutioncontext)
 
 #### `clone_from`
 
@@ -127,7 +127,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for ToolExecutionContext`
 
@@ -135,7 +135,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for ToolExecutionContext
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolexecutioncontext)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolexecutioncontext)
 
 #### `fmt`
 
@@ -143,7 +143,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, formatter: &mut Formatter<'_>) -> Result<(), Error>
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)
 
 ### `impl<'de> Deserialize<'de> for ToolExecutionContext`
 
@@ -162,7 +162,7 @@ fn deserialize<__D>(
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolexecutioncontext), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-plugin/struct-toolexecutioncontext), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 ### `impl Serialize for ToolExecutionContext`
 
@@ -182,4 +182,4 @@ fn serialize<__S>(
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)

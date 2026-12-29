@@ -25,7 +25,7 @@ pub trait Learner:
 }
 ```
 
-Referenced types: [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [RunRecord](/reference/api/rust-library-reference/nemo-relay-adaptive/types/records/struct-runrecord), [StorageBackendDyn](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/traits/trait-storagebackenddyn), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [RwLock](https://doc.rust-lang.org/1.96.1/std/sync/poison/rwlock/struct.RwLock.html), [HotCache](/reference/api/rust-library-reference/nemo-relay-adaptive/types/cache/struct-hotcache), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [RunRecord](/reference/api/rust-library-reference/nemo-relay-adaptive/types/records/struct-runrecord), [StorageBackendDyn](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/traits/trait-storagebackenddyn), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [RwLock](https://doc.rust-lang.org/1.100.0/std/sync/poison/rwlock/struct.RwLock.html), [HotCache](/reference/api/rust-library-reference/nemo-relay-adaptive/types/cache/struct-hotcache), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Background learner that updates adaptive state from observed runs.
 
@@ -42,7 +42,7 @@ fn process_run<'a>(
 ) -> Pin<Box<dyn Future<Output = Result<()>> + Send + 'a>>
 ```
 
-Referenced types: [RunRecord](/reference/api/rust-library-reference/nemo-relay-adaptive/types/records/struct-runrecord), [StorageBackendDyn](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/traits/trait-storagebackenddyn), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [RwLock](https://doc.rust-lang.org/1.96.1/std/sync/poison/rwlock/struct.RwLock.html), [HotCache](/reference/api/rust-library-reference/nemo-relay-adaptive/types/cache/struct-hotcache), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [RunRecord](/reference/api/rust-library-reference/nemo-relay-adaptive/types/records/struct-runrecord), [StorageBackendDyn](/reference/api/rust-library-reference/nemo-relay-adaptive/storage/traits/trait-storagebackenddyn), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [RwLock](https://doc.rust-lang.org/1.100.0/std/sync/poison/rwlock/struct.RwLock.html), [HotCache](/reference/api/rust-library-reference/nemo-relay-adaptive/types/cache/struct-hotcache), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
 
 Process one observed run and update backend state plus the hot cache.
 
@@ -56,6 +56,12 @@ Process one observed run and update backend state plus the hot cache.
 
 A future that resolves when the learner has finished processing the run.
 
+## Dyn Compatibility
+
+This trait is [dyn compatible](https://doc.rust-lang.org/1.100.0/reference/items/traits.html#dyn-compatibility).
+
+In older versions of Rust, dyn compatibility was called "object safety".
+
 ## Implementors
 
 ### `impl Learner for AcgLearner`
@@ -66,14 +72,6 @@ impl Learner for AcgLearner
 
 Referenced types: [Learner](/reference/api/rust-library-reference/nemo-relay-adaptive/learner/traits/trait-learner), [AcgLearner](/reference/api/rust-library-reference/nemo-relay-adaptive/acg_learner/struct-acglearner)
 
-### `impl Learner for ToolParallelismLearner`
-
-```rust
-impl Learner for ToolParallelismLearner
-```
-
-Referenced types: [Learner](/reference/api/rust-library-reference/nemo-relay-adaptive/learner/traits/trait-learner), [ToolParallelismLearner](/reference/api/rust-library-reference/nemo-relay-adaptive/tool_parallelism_learner/struct-toolparallelismlearner)
-
 ### `impl Learner for LatencySensitivityLearner`
 
 ```rust
@@ -81,3 +79,11 @@ impl Learner for LatencySensitivityLearner
 ```
 
 Referenced types: [Learner](/reference/api/rust-library-reference/nemo-relay-adaptive/learner/traits/trait-learner), [LatencySensitivityLearner](/reference/api/rust-library-reference/nemo-relay-adaptive/learner/latency/struct-latencysensitivitylearner)
+
+### `impl Learner for ToolParallelismLearner`
+
+```rust
+impl Learner for ToolParallelismLearner
+```
+
+Referenced types: [Learner](/reference/api/rust-library-reference/nemo-relay-adaptive/learner/traits/trait-learner), [ToolParallelismLearner](/reference/api/rust-library-reference/nemo-relay-adaptive/tool_parallelism_learner/struct-toolparallelismlearner)

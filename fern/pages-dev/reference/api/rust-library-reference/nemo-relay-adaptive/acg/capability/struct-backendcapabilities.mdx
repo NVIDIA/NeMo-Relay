@@ -18,7 +18,7 @@ pub struct BackendCapabilities {
 }
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [HashSet](https://doc.rust-lang.org/1.96.1/std/collections/hash/set/struct.HashSet.html), [ProviderFeature](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/enum-providerfeature), [HashMap](https://doc.rust-lang.org/1.96.1/std/collections/hash/map/struct.HashMap.html), [ModelFamilyCapabilities](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/struct-modelfamilycapabilities)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [HashSet](https://doc.rust-lang.org/1.100.0/std/collections/hash/set/struct.HashSet.html), [ProviderFeature](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/enum-providerfeature), [HashMap](https://doc.rust-lang.org/1.100.0/std/collections/hash/map/struct.HashMap.html), [ModelFamilyCapabilities](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/struct-modelfamilycapabilities)
 
 Capabilities of a specific backend provider.
 
@@ -54,7 +54,7 @@ Referenced types: [BackendCapabilities](/reference/api/rust-library-reference/ne
 pub fn none(backend_id: &str) -> Self
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Create capabilities with no features (used by passthrough plugin).
 
@@ -64,7 +64,7 @@ Create capabilities with no features (used by passthrough plugin).
 pub fn supports(&self, feature: ProviderFeature) -> bool
 ```
 
-Referenced types: [ProviderFeature](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/enum-providerfeature), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ProviderFeature](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/enum-providerfeature), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 Check if the backend supports a feature at the backend level.
 
@@ -78,7 +78,7 @@ pub fn model_supports(
 ) -> bool
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [ProviderFeature](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/enum-providerfeature), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [ProviderFeature](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/enum-providerfeature), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 Check if a specific model family supports a feature.
 
@@ -102,15 +102,15 @@ Add a model family capability override.
 impl Clone for BackendCapabilities
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [BackendCapabilities](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/struct-backendcapabilities)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [BackendCapabilities](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/struct-backendcapabilities)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> BackendCapabilities
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [BackendCapabilities](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/struct-backendcapabilities)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -118,7 +118,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for BackendCapabilities`
 
@@ -126,7 +126,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for BackendCapabilities
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [BackendCapabilities](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/struct-backendcapabilities)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [BackendCapabilities](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/struct-backendcapabilities)
 
 #### `fmt`
 
@@ -134,7 +134,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl<'de> Deserialize<'de> for BackendCapabilities`
 
@@ -151,7 +151,7 @@ fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
 
 ### `impl PartialEq for BackendCapabilities`
 
@@ -159,15 +159,15 @@ Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de
 impl PartialEq for BackendCapabilities
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [BackendCapabilities](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/struct-backendcapabilities)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [BackendCapabilities](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/struct-backendcapabilities)
 
 #### `eq`
 
 ```rust
-fn eq(&self, other: &BackendCapabilities) -> bool
+fn eq(&self, other: &Self) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [BackendCapabilities](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/struct-backendcapabilities), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -175,7 +175,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl Serialize for BackendCapabilities`
 
@@ -192,7 +192,7 @@ fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
 
 ### `impl StructuralPartialEq for BackendCapabilities`
 
@@ -200,4 +200,4 @@ Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/
 impl StructuralPartialEq for BackendCapabilities
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [BackendCapabilities](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/struct-backendcapabilities)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [BackendCapabilities](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/struct-backendcapabilities)

@@ -23,7 +23,7 @@ pub enum Kind {
 }
 ```
 
-Referenced types: [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [i64](https://doc.rust-lang.org/1.96.1/std/primitive.i64.html)
+Referenced types: [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [i64](https://doc.rust-lang.org/1.100.0/std/primitive.i64.html)
 
 Exactly one selection is required; source/selection compatibility is checked by the host.
 
@@ -35,7 +35,7 @@ Exactly one selection is required; source/selection compatibility is checked by 
 LastMessage(())
 ```
 
-Referenced types: [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Exactly the final supplied request item.
 
@@ -45,7 +45,7 @@ Exactly the final supplied request item.
 MessageIndex(i64)
 ```
 
-Referenced types: [i64](https://doc.rust-lang.org/1.96.1/std/primitive.i64.html)
+Referenced types: [i64](https://doc.rust-lang.org/1.100.0/std/primitive.i64.html)
 
 Explicit history index; negative values count from the end.
 
@@ -55,7 +55,7 @@ Explicit history index; negative values count from the end.
 Instructions(())
 ```
 
-Referenced types: [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Top-level instructions only.
 
@@ -65,7 +65,7 @@ Top-level instructions only.
 SystemPrompt(())
 ```
 
-Referenced types: [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Instructions, otherwise the first portable/native system/developer item.
 
@@ -75,7 +75,7 @@ Instructions, otherwise the first portable/native system/developer item.
 LastUserMessage(())
 ```
 
-Referenced types: [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Last portable or recognized-native user item.
 
@@ -85,7 +85,7 @@ Last portable or recognized-native user item.
 Output(())
 ```
 
-Referenced types: [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Current response message plus separate tool calls.
 
@@ -95,7 +95,7 @@ Current response message plus separate tool calls.
 All(())
 ```
 
-Referenced types: [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Entire standalone message or standalone content.
 
@@ -129,7 +129,7 @@ pub fn merge(
 ) -> Result<(), DecodeError>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Kind](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_content_selection/enum-kind), [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Kind](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_content_selection/enum-kind), [u32](https://doc.rust-lang.org/1.100.0/std/primitive.u32.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html)
 
 Decodes an instance of the message from a buffer, and merges it into self.
 
@@ -139,7 +139,7 @@ Decodes an instance of the message from a buffer, and merges it into self.
 pub fn encoded_len(&self) -> usize
 ```
 
-Referenced types: [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
+Referenced types: [usize](https://doc.rust-lang.org/1.100.0/std/primitive.usize.html)
 
 Returns the encoded length of the message without a length delimiter.
 
@@ -151,15 +151,15 @@ Returns the encoded length of the message without a length delimiter.
 impl Clone for Kind
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [Kind](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_content_selection/enum-kind)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [Kind](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_content_selection/enum-kind)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> Kind
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [Kind](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_content_selection/enum-kind)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -167,7 +167,15 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
+
+### `impl Copy for Kind`
+
+```rust
+impl Copy for Kind
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [Kind](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_content_selection/enum-kind)
 
 ### `impl Debug for Kind`
 
@@ -175,7 +183,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for Kind
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [Kind](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_content_selection/enum-kind)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [Kind](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_content_selection/enum-kind)
 
 #### `fmt`
 
@@ -183,7 +191,15 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
+
+### `impl Eq for Kind`
+
+```rust
+impl Eq for Kind
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [Kind](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_content_selection/enum-kind)
 
 ### `impl Hash for Kind`
 
@@ -191,7 +207,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl Hash for Kind
 ```
 
-Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [Kind](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_content_selection/enum-kind)
+Referenced types: [Hash](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html), [Kind](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_content_selection/enum-kind)
 
 #### `hash`
 
@@ -199,7 +215,7 @@ Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.h
 fn hash<__H: Hasher>(&self, state: &mut __H)
 ```
 
-Referenced types: [hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [&amp;mut __H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html)
+Referenced types: [hash](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html#tymethod.hash), [Hasher](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hasher.html), [&amp;mut __H](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html)
 
 #### `hash_slice`
 
@@ -209,7 +225,7 @@ fn hash_slice<H>(data: &[Self], state: &mut H)where
     Self: Sized,
 ```
 
-Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [hash_slice](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 ### `impl PartialEq for Kind`
 
@@ -217,15 +233,15 @@ Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.
 impl PartialEq for Kind
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [Kind](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_content_selection/enum-kind)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [Kind](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_content_selection/enum-kind)
 
 #### `eq`
 
 ```rust
-fn eq(&self, other: &Kind) -> bool
+fn eq(&self, other: &Self) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [Kind](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_content_selection/enum-kind), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -233,23 +249,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
-
-### `impl Copy for Kind`
-
-```rust
-impl Copy for Kind
-```
-
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [Kind](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_content_selection/enum-kind)
-
-### `impl Eq for Kind`
-
-```rust
-impl Eq for Kind
-```
-
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [Kind](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_content_selection/enum-kind)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl StructuralPartialEq for Kind`
 
@@ -257,4 +257,4 @@ Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html),
 impl StructuralPartialEq for Kind
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [Kind](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_content_selection/enum-kind)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [Kind](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/llm_content_selection/enum-kind)

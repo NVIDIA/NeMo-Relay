@@ -18,7 +18,7 @@ pub struct ComponentSpec {
 }
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [AdaptiveConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/config/struct-adaptiveconfig)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html), [AdaptiveConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/config/struct-adaptiveconfig)
 
 One configured adaptive component.
 
@@ -60,15 +60,15 @@ Creates an enabled adaptive component spec.
 impl Clone for ComponentSpec
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ComponentSpec](/reference/api/rust-library-reference/nemo-relay-adaptive/plugin_component/struct-componentspec)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [ComponentSpec](/reference/api/rust-library-reference/nemo-relay-adaptive/plugin_component/struct-componentspec)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> ComponentSpec
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ComponentSpec](/reference/api/rust-library-reference/nemo-relay-adaptive/plugin_component/struct-componentspec)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -76,7 +76,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for ComponentSpec`
 
@@ -84,7 +84,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for ComponentSpec
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ComponentSpec](/reference/api/rust-library-reference/nemo-relay-adaptive/plugin_component/struct-componentspec)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [ComponentSpec](/reference/api/rust-library-reference/nemo-relay-adaptive/plugin_component/struct-componentspec)
 
 #### `fmt`
 
@@ -92,7 +92,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl From<ComponentSpec> for PluginComponentSpec`
 
@@ -100,7 +100,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl From<ComponentSpec> for PluginComponentSpec
 ```
 
-Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [ComponentSpec](/reference/api/rust-library-reference/nemo-relay-adaptive/plugin_component/struct-componentspec), [PluginComponentSpec](/reference/api/rust-library-reference/nemo-relay-plugin/component/struct-plugincomponentspec)
+Referenced types: [From](https://doc.rust-lang.org/1.100.0/core/convert/trait.From.html), [ComponentSpec](/reference/api/rust-library-reference/nemo-relay-adaptive/plugin_component/struct-componentspec)
 
 #### `from`
 
@@ -108,4 +108,4 @@ Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.Fro
 fn from(value: ComponentSpec) -> Self
 ```
 
-Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [ComponentSpec](/reference/api/rust-library-reference/nemo-relay-adaptive/plugin_component/struct-componentspec)
+Referenced types: [from](https://doc.rust-lang.org/1.100.0/core/convert/trait.From.html#tymethod.from), [ComponentSpec](/reference/api/rust-library-reference/nemo-relay-adaptive/plugin_component/struct-componentspec)

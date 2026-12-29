@@ -39,7 +39,7 @@ pub fn new(
 ) -> LlmExecutionContext
 ```
 
-Referenced types: [LlmSanitizeRequestContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmsanitizerequestcontext), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [LlmSanitizeResponseContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmsanitizeresponsecontext), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext)
+Referenced types: [LlmSanitizeRequestContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmsanitizerequestcontext), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [LlmSanitizeResponseContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmsanitizeresponsecontext), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext)
 
 Construct an execution context from request and optional response codec context.
 
@@ -52,7 +52,7 @@ pub fn with_execution_context(
 ) -> LlmExecutionContext
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay/llm/struct-applicationexecutioncontext), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay/llm/struct-applicationexecutioncontext), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext)
 
 Attach application-owned data for this execution only.
 
@@ -62,7 +62,7 @@ Attach application-owned data for this execution only.
 pub fn execution_context(&self) -> Option<&ApplicationExecutionContext>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay/llm/struct-applicationexecutioncontext)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay/llm/struct-applicationexecutioncontext)
 
 Caller data. Relay does not add it to events or pass it to nested calls.
 
@@ -82,7 +82,7 @@ Return the request-direction codec identity and revocable capability.
 pub fn response_codec(&self) -> Option<&LlmSanitizeResponseContext>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [LlmSanitizeResponseContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmsanitizeresponsecontext)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [LlmSanitizeResponseContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmsanitizeresponsecontext)
 
 Return the completed-response codec identity and revocable capability.
 
@@ -96,7 +96,7 @@ Streaming execution returns `None` because Relay does not expose a completed-res
 impl Clone for LlmExecutionContext
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext)
 
 #### `clone`
 
@@ -104,7 +104,7 @@ Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone(&self) -> LlmExecutionContext
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext)
 
 #### `clone_from`
 
@@ -112,7 +112,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for LlmExecutionContext`
 
@@ -120,7 +120,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for LlmExecutionContext
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext)
 
 #### `fmt`
 
@@ -128,7 +128,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)
 
 ### `impl Default for LlmExecutionContext`
 
@@ -136,7 +136,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl Default for LlmExecutionContext
 ```
 
-Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext)
+Referenced types: [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext)
 
 #### `default`
 
@@ -144,4 +144,4 @@ Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.
 fn default() -> LlmExecutionContext
 ```
 
-Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext)
+Referenced types: [default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html#tymethod.default), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmexecutioncontext)

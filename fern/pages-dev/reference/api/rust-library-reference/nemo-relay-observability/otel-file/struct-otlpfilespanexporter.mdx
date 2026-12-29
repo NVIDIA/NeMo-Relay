@@ -20,7 +20,7 @@ pub struct OtlpFileSpanExporter {
 }
 ```
 
-Referenced types: [OtlpFileFormat](/reference/api/rust-library-reference/nemo-relay-observability/otel_file/enum-otlpfileformat), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [AtomicBool](https://doc.rust-lang.org/1.96.1/core/sync/atomic/type.AtomicBool.html)
+Referenced types: [OtlpFileFormat](/reference/api/rust-library-reference/nemo-relay-observability/otel_file/enum-otlpfileformat), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [AtomicBool](https://doc.rust-lang.org/1.100.0/core/sync/atomic/type.AtomicBool.html)
 
 Writes exported spans to a local file as OTLP.
 
@@ -57,7 +57,7 @@ pub fn new(
 ) -> Result<Self>
 ```
 
-Referenced types: [Path](https://doc.rust-lang.org/1.96.1/std/path/struct.Path.html), [OtlpFileFormat](/reference/api/rust-library-reference/nemo-relay-observability/otel_file/enum-otlpfileformat), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Result](/reference/api/rust-library-reference/nemo-relay-observability/otel_file/type-result)
+Referenced types: [Path](https://doc.rust-lang.org/1.100.0/std/path/struct.Path.html), [OtlpFileFormat](/reference/api/rust-library-reference/nemo-relay-observability/otel_file/enum-otlpfileformat), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html), [Result](/reference/api/rust-library-reference/nemo-relay-observability/otel_file/type-result)
 
 Creates an exporter writing `path` in `format`.
 
@@ -69,7 +69,7 @@ Creates an exporter writing `path` in `format`.
 pub fn path(&self) -> &Path
 ```
 
-Referenced types: [Path](https://doc.rust-lang.org/1.96.1/std/path/struct.Path.html)
+Referenced types: [Path](https://doc.rust-lang.org/1.100.0/std/path/struct.Path.html)
 
 Returns the path this exporter writes to.
 
@@ -81,7 +81,7 @@ Returns the path this exporter writes to.
 impl Debug for OtlpFileSpanExporter
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [OtlpFileSpanExporter](/reference/api/rust-library-reference/nemo-relay-observability/otel_file/struct-otlpfilespanexporter)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [OtlpFileSpanExporter](/reference/api/rust-library-reference/nemo-relay-observability/otel_file/struct-otlpfilespanexporter)
 
 #### `fmt`
 
@@ -89,7 +89,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl SpanExporter for OtlpFileSpanExporter`
 
@@ -105,7 +105,7 @@ Referenced types: [OtlpFileSpanExporter](/reference/api/rust-library-reference/n
 async fn export(&self, batch: Vec<SpanData>) -> OTelSdkResult
 ```
 
-Referenced types: [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html)
+Referenced types: [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html)
 
 #### `shutdown_with_timeout`
 
@@ -113,7 +113,7 @@ Referenced types: [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.ht
 fn shutdown_with_timeout(&self, _timeout: Duration) -> OTelSdkResult
 ```
 
-Referenced types: [Duration](https://doc.rust-lang.org/1.96.1/core/time/struct.Duration.html)
+Referenced types: [Duration](https://doc.rust-lang.org/1.100.0/core/time/struct.Duration.html)
 
 #### `force_flush`
 
@@ -133,4 +133,4 @@ fn set_resource(&mut self, resource: &Resource)
 fn shutdown(&self) -> Result<(), OTelSdkError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)

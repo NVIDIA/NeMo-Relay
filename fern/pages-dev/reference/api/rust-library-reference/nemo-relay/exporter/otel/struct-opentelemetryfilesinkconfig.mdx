@@ -48,7 +48,7 @@ pub fn with_service_name(
 ) -> OpenTelemetryFileSinkConfig
 ```
 
-Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [OpenTelemetryFileSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-opentelemetryfilesinkconfig)
+Referenced types: [Into](https://doc.rust-lang.org/1.100.0/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [OpenTelemetryFileSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-opentelemetryfilesinkconfig)
 
 Sets the `service.name` resource attribute.
 
@@ -61,7 +61,7 @@ pub fn with_service_namespace(
 ) -> OpenTelemetryFileSinkConfig
 ```
 
-Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [OpenTelemetryFileSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-opentelemetryfilesinkconfig)
+Referenced types: [Into](https://doc.rust-lang.org/1.100.0/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [OpenTelemetryFileSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-opentelemetryfilesinkconfig)
 
 Sets the optional `service.namespace` resource attribute.
 
@@ -74,7 +74,7 @@ pub fn with_service_version(
 ) -> OpenTelemetryFileSinkConfig
 ```
 
-Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [OpenTelemetryFileSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-opentelemetryfilesinkconfig)
+Referenced types: [Into](https://doc.rust-lang.org/1.100.0/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [OpenTelemetryFileSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-opentelemetryfilesinkconfig)
 
 Sets the optional `service.version` resource attribute.
 
@@ -87,7 +87,7 @@ pub fn with_instrumentation_scope(
 ) -> OpenTelemetryFileSinkConfig
 ```
 
-Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [OpenTelemetryFileSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-opentelemetryfilesinkconfig)
+Referenced types: [Into](https://doc.rust-lang.org/1.100.0/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [OpenTelemetryFileSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-opentelemetryfilesinkconfig)
 
 Sets the instrumentation scope name.
 
@@ -101,7 +101,7 @@ pub fn with_resource_attribute(
 ) -> OpenTelemetryFileSinkConfig
 ```
 
-Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [OpenTelemetryFileSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-opentelemetryfilesinkconfig)
+Referenced types: [Into](https://doc.rust-lang.org/1.100.0/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [OpenTelemetryFileSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-opentelemetryfilesinkconfig)
 
 Adds a resource attribute as a string key/value pair.
 
@@ -129,7 +129,7 @@ pub fn with_mark_exclude_names<I, S>(
     S: Into<String>,
 ```
 
-Referenced types: [OpenTelemetryFileSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-opentelemetryfilesinkconfig), [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html), [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [OpenTelemetryFileSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-opentelemetryfilesinkconfig), [IntoIterator](https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.IntoIterator.html), [Into](https://doc.rust-lang.org/1.100.0/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 Replaces the mark names excluded from tool projection.
 
@@ -143,7 +143,7 @@ pub fn with_attribute_mapping(
 ) -> OpenTelemetryFileSinkConfig
 ```
 
-Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [OpenTelemetryFileSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-opentelemetryfilesinkconfig)
+Referenced types: [Into](https://doc.rust-lang.org/1.100.0/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [OpenTelemetryFileSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-opentelemetryfilesinkconfig)
 
 Copies a projected attribute to a second attribute name.
 
@@ -157,7 +157,7 @@ pub fn with_attribute_mappings<I>(
     I: IntoIterator<Item = OtlpAttributeMapping>,
 ```
 
-Referenced types: [OpenTelemetryFileSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-opentelemetryfilesinkconfig), [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html), [OtlpAttributeMapping](/reference/api/rust-library-reference/nemo-relay/exporter/struct-otlpattributemapping)
+Referenced types: [OpenTelemetryFileSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-opentelemetryfilesinkconfig), [IntoIterator](https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.IntoIterator.html), [OtlpAttributeMapping](/reference/api/rust-library-reference/nemo-relay/exporter/struct-otlpattributemapping)
 
 Replaces the projected attribute aliases.
 
@@ -172,7 +172,7 @@ pub fn with_promote_metadata_prefixes<I, S>(
     S: Into<String>,
 ```
 
-Referenced types: [OpenTelemetryFileSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-opentelemetryfilesinkconfig), [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html), [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [OpenTelemetryFileSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-opentelemetryfilesinkconfig), [IntoIterator](https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.IntoIterator.html), [Into](https://doc.rust-lang.org/1.100.0/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 Replaces the Event metadata prefixes copied to span attributes.
 
@@ -187,7 +187,7 @@ pub fn with_promote_resource_metadata_prefixes<I, S>(
     S: Into<String>,
 ```
 
-Referenced types: [OpenTelemetryFileSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-opentelemetryfilesinkconfig), [IntoIterator](https://doc.rust-lang.org/1.96.1/core/iter/traits/collect/trait.IntoIterator.html), [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [OpenTelemetryFileSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-opentelemetryfilesinkconfig), [IntoIterator](https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.IntoIterator.html), [Into](https://doc.rust-lang.org/1.100.0/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 Replaces the root-scope metadata prefixes copied to resource attributes.
 
@@ -200,7 +200,7 @@ pub fn with_completed_span_context_ttl(
 ) -> OpenTelemetryFileSinkConfig
 ```
 
-Referenced types: [Duration](https://doc.rust-lang.org/1.96.1/core/time/struct.Duration.html), [OpenTelemetryFileSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-opentelemetryfilesinkconfig)
+Referenced types: [Duration](https://doc.rust-lang.org/1.100.0/core/time/struct.Duration.html), [OpenTelemetryFileSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-opentelemetryfilesinkconfig)
 
 Sets how long completed scopes retain trace context for late marks.
 
@@ -230,7 +230,7 @@ Returns the file this config writes to.
 impl Clone for OpenTelemetryFileSinkConfig
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [OpenTelemetryFileSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-opentelemetryfilesinkconfig)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [OpenTelemetryFileSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-opentelemetryfilesinkconfig)
 
 #### `clone`
 
@@ -238,7 +238,7 @@ Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone(&self) -> OpenTelemetryFileSinkConfig
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [OpenTelemetryFileSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-opentelemetryfilesinkconfig)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone), [OpenTelemetryFileSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-opentelemetryfilesinkconfig)
 
 #### `clone_from`
 
@@ -246,7 +246,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for OpenTelemetryFileSinkConfig`
 
@@ -254,7 +254,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for OpenTelemetryFileSinkConfig
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [OpenTelemetryFileSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-opentelemetryfilesinkconfig)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [OpenTelemetryFileSinkConfig](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-opentelemetryfilesinkconfig)
 
 #### `fmt`
 
@@ -262,4 +262,4 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)

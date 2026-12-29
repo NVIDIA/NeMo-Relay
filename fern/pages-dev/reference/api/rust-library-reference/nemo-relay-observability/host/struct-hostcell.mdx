@@ -32,7 +32,7 @@ Referenced types: [HostCell](/reference/api/rust-library-reference/nemo-relay-ob
 pub fn bind(&self, host: Arc<dyn ObservabilityHost>)
 ```
 
-Referenced types: [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [ObservabilityHost](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost)
+Referenced types: [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [ObservabilityHost](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost)
 
 Bind the host once; subsequent calls leave the original host in place.
 
@@ -42,7 +42,7 @@ Bind the host once; subsequent calls leave the original host in place.
 pub fn get(&self) -> Arc<dyn ObservabilityHost>
 ```
 
-Referenced types: [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [ObservabilityHost](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost)
+Referenced types: [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [ObservabilityHost](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost)
 
 Return the bound host, or a detached host when none has been bound.
 
@@ -54,15 +54,15 @@ Return the bound host, or a detached host when none has been bound.
 impl Clone for HostCell
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [HostCell](/reference/api/rust-library-reference/nemo-relay-observability/host/struct-hostcell)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [HostCell](/reference/api/rust-library-reference/nemo-relay-observability/host/struct-hostcell)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> HostCell
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [HostCell](/reference/api/rust-library-reference/nemo-relay-observability/host/struct-hostcell)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -70,7 +70,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for HostCell`
 
@@ -78,7 +78,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for HostCell
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [HostCell](/reference/api/rust-library-reference/nemo-relay-observability/host/struct-hostcell)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [HostCell](/reference/api/rust-library-reference/nemo-relay-observability/host/struct-hostcell)
 
 #### `fmt`
 
@@ -86,7 +86,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl Default for HostCell`
 
@@ -94,12 +94,12 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl Default for HostCell
 ```
 
-Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [HostCell](/reference/api/rust-library-reference/nemo-relay-observability/host/struct-hostcell)
+Referenced types: [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html), [HostCell](/reference/api/rust-library-reference/nemo-relay-observability/host/struct-hostcell)
 
 #### `default`
 
 ```rust
-fn default() -> HostCell
+fn default() -> Self
 ```
 
-Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [HostCell](/reference/api/rust-library-reference/nemo-relay-observability/host/struct-hostcell)
+Referenced types: [default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html#tymethod.default)

@@ -126,15 +126,15 @@ Unknown or unspecified scope type.
 impl Clone for NemoRelayScopeType
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [NemoRelayScopeType](/reference/api/rust-library-reference/nemo-relay-ffi/types/enum-nemorelayscopetype)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [NemoRelayScopeType](/reference/api/rust-library-reference/nemo-relay-ffi/types/enum-nemorelayscopetype)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> NemoRelayScopeType
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [NemoRelayScopeType](/reference/api/rust-library-reference/nemo-relay-ffi/types/enum-nemorelayscopetype)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -142,55 +142,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
-
-### `impl Debug for NemoRelayScopeType`
-
-```rust
-impl Debug for NemoRelayScopeType
-```
-
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [NemoRelayScopeType](/reference/api/rust-library-reference/nemo-relay-ffi/types/enum-nemorelayscopetype)
-
-#### `fmt`
-
-```rust
-fn fmt(&self, f: &mut Formatter<'_>) -> Result
-```
-
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
-
-### `impl From<NemoRelayScopeType> for ScopeType`
-
-```rust
-impl From<NemoRelayScopeType> for ScopeType
-```
-
-Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [NemoRelayScopeType](/reference/api/rust-library-reference/nemo-relay-ffi/types/enum-nemorelayscopetype), [ScopeType](/reference/api/rust-library-reference/nemo-relay-types/api/scope/enum-scopetype)
-
-#### `from`
-
-```rust
-fn from(v: NemoRelayScopeType) -> Self
-```
-
-Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [NemoRelayScopeType](/reference/api/rust-library-reference/nemo-relay-ffi/types/enum-nemorelayscopetype)
-
-### `impl From<ScopeType> for NemoRelayScopeType`
-
-```rust
-impl From<ScopeType> for NemoRelayScopeType
-```
-
-Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-types/api/scope/enum-scopetype), [NemoRelayScopeType](/reference/api/rust-library-reference/nemo-relay-ffi/types/enum-nemorelayscopetype)
-
-#### `from`
-
-```rust
-fn from(v: ScopeType) -> Self
-```
-
-Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [ScopeType](/reference/api/rust-library-reference/nemo-relay-types/api/scope/enum-scopetype)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Copy for NemoRelayScopeType`
 
@@ -198,4 +150,52 @@ Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.Fro
 impl Copy for NemoRelayScopeType
 ```
 
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [NemoRelayScopeType](/reference/api/rust-library-reference/nemo-relay-ffi/types/enum-nemorelayscopetype)
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [NemoRelayScopeType](/reference/api/rust-library-reference/nemo-relay-ffi/types/enum-nemorelayscopetype)
+
+### `impl Debug for NemoRelayScopeType`
+
+```rust
+impl Debug for NemoRelayScopeType
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [NemoRelayScopeType](/reference/api/rust-library-reference/nemo-relay-ffi/types/enum-nemorelayscopetype)
+
+#### `fmt`
+
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
+
+### `impl From<NemoRelayScopeType> for ScopeType`
+
+```rust
+impl From<NemoRelayScopeType> for ScopeType
+```
+
+Referenced types: [From](https://doc.rust-lang.org/1.100.0/core/convert/trait.From.html), [NemoRelayScopeType](/reference/api/rust-library-reference/nemo-relay-ffi/types/enum-nemorelayscopetype)
+
+#### `from`
+
+```rust
+fn from(v: NemoRelayScopeType) -> Self
+```
+
+Referenced types: [from](https://doc.rust-lang.org/1.100.0/core/convert/trait.From.html#tymethod.from), [NemoRelayScopeType](/reference/api/rust-library-reference/nemo-relay-ffi/types/enum-nemorelayscopetype)
+
+### `impl From<ScopeType> for NemoRelayScopeType`
+
+```rust
+impl From<ScopeType> for NemoRelayScopeType
+```
+
+Referenced types: [From](https://doc.rust-lang.org/1.100.0/core/convert/trait.From.html), [NemoRelayScopeType](/reference/api/rust-library-reference/nemo-relay-ffi/types/enum-nemorelayscopetype)
+
+#### `from`
+
+```rust
+fn from(v: ScopeType) -> Self
+```
+
+Referenced types: [from](https://doc.rust-lang.org/1.100.0/core/convert/trait.From.html#tymethod.from)

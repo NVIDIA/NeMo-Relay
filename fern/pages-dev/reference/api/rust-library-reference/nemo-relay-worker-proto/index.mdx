@@ -13,6 +13,22 @@ Versioned gRPC protocol for NeMo Relay out-of-process worker plugins.
 
 The [`nvidia_worker_v1`](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1) contract models Relay-owned DTOs in protobuf and keeps application/provider fields as lossless JSON.
 
+## Re-exports
+
+- `pub use message_limits::CallbackMessageLimitService;`
+- `pub use message_limits::WORKER_CALLBACK_METADATA;`
+- `pub use message_limits::WORKER_MAX_MESSAGE_BYTES_BY_NAME_ENV;`
+- `pub use message_limits::WorkerCallbackMessageLimits;`
+- `pub use message_limits::WorkerCallbackMetadata;`
+- `pub use message_limits::callback_name;`
+- `pub use message_limits::callback_request;`
+- `pub use message_limits::check_codec_encode_size;`
+- `pub use message_limits::check_invoke_request_size;`
+- `pub use message_limits::check_invoke_response_size;`
+- `pub use message_limits::check_worker_message_size;`
+- `pub use message_limits::paired_request_transport_limit;`
+- `pub use message_limits::validate_callback_request;`
+
 ## Modules
 
 - [conversions](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions): Typed domain conversions for the namespaced worker contract. Typed conversions between shared domain values and protobuf values.

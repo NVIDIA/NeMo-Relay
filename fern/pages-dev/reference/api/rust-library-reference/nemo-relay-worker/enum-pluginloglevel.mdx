@@ -72,15 +72,15 @@ Fine-grained diagnostic information.
 impl Clone for PluginLogLevel
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [PluginLogLevel](/reference/api/rust-library-reference/nemo-relay-worker/enum-pluginloglevel)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [PluginLogLevel](/reference/api/rust-library-reference/nemo-relay-worker/enum-pluginloglevel)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> PluginLogLevel
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [PluginLogLevel](/reference/api/rust-library-reference/nemo-relay-worker/enum-pluginloglevel)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -88,47 +88,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
-
-### `impl Debug for PluginLogLevel`
-
-```rust
-impl Debug for PluginLogLevel
-```
-
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [PluginLogLevel](/reference/api/rust-library-reference/nemo-relay-worker/enum-pluginloglevel)
-
-#### `fmt`
-
-```rust
-fn fmt(&self, f: &mut Formatter<'_>) -> Result
-```
-
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
-
-### `impl PartialEq for PluginLogLevel`
-
-```rust
-impl PartialEq for PluginLogLevel
-```
-
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [PluginLogLevel](/reference/api/rust-library-reference/nemo-relay-worker/enum-pluginloglevel)
-
-#### `eq`
-
-```rust
-fn eq(&self, other: &PluginLogLevel) -> bool
-```
-
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [PluginLogLevel](/reference/api/rust-library-reference/nemo-relay-worker/enum-pluginloglevel), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
-
-#### `ne`
-
-```rust
-fn ne(&self, other: &Rhs) -> bool
-```
-
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Copy for PluginLogLevel`
 
@@ -136,7 +96,23 @@ Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 impl Copy for PluginLogLevel
 ```
 
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [PluginLogLevel](/reference/api/rust-library-reference/nemo-relay-worker/enum-pluginloglevel)
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [PluginLogLevel](/reference/api/rust-library-reference/nemo-relay-worker/enum-pluginloglevel)
+
+### `impl Debug for PluginLogLevel`
+
+```rust
+impl Debug for PluginLogLevel
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [PluginLogLevel](/reference/api/rust-library-reference/nemo-relay-worker/enum-pluginloglevel)
+
+#### `fmt`
+
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl Eq for PluginLogLevel`
 
@@ -144,7 +120,31 @@ Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy
 impl Eq for PluginLogLevel
 ```
 
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [PluginLogLevel](/reference/api/rust-library-reference/nemo-relay-worker/enum-pluginloglevel)
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [PluginLogLevel](/reference/api/rust-library-reference/nemo-relay-worker/enum-pluginloglevel)
+
+### `impl PartialEq for PluginLogLevel`
+
+```rust
+impl PartialEq for PluginLogLevel
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [PluginLogLevel](/reference/api/rust-library-reference/nemo-relay-worker/enum-pluginloglevel)
+
+#### `eq`
+
+```rust
+fn eq(&self, other: &Self) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
+
+#### `ne`
+
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl StructuralPartialEq for PluginLogLevel`
 
@@ -152,4 +152,4 @@ Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html),
 impl StructuralPartialEq for PluginLogLevel
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [PluginLogLevel](/reference/api/rust-library-reference/nemo-relay-worker/enum-pluginloglevel)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [PluginLogLevel](/reference/api/rust-library-reference/nemo-relay-worker/enum-pluginloglevel)

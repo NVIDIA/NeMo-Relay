@@ -18,7 +18,7 @@ pub enum MetricValue {
 }
 ```
 
-Referenced types: [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html), [i64](https://doc.rust-lang.org/1.96.1/std/primitive.i64.html), [FiniteF64](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-finitef64)
+Referenced types: [u64](https://doc.rust-lang.org/1.100.0/std/primitive.u64.html), [i64](https://doc.rust-lang.org/1.100.0/std/primitive.i64.html), [FiniteF64](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/struct-finitef64)
 
 One typed metric value accepted by Relay's metric schema.
 
@@ -30,7 +30,7 @@ One typed metric value accepted by Relay's metric schema.
 U64(u64)
 ```
 
-Referenced types: [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html)
+Referenced types: [u64](https://doc.rust-lang.org/1.100.0/std/primitive.u64.html)
 
 Unsigned integer value.
 
@@ -40,7 +40,7 @@ Unsigned integer value.
 I64(i64)
 ```
 
-Referenced types: [i64](https://doc.rust-lang.org/1.96.1/std/primitive.i64.html)
+Referenced types: [i64](https://doc.rust-lang.org/1.100.0/std/primitive.i64.html)
 
 Signed integer value.
 
@@ -82,7 +82,7 @@ Return the matching metric wire value type.
 impl Clone for MetricValue
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [MetricValue](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-metricvalue)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [MetricValue](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-metricvalue)
 
 #### `clone`
 
@@ -90,7 +90,7 @@ Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone(&self) -> MetricValue
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [MetricValue](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-metricvalue)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone), [MetricValue](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-metricvalue)
 
 #### `clone_from`
 
@@ -98,47 +98,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
-
-### `impl Debug for MetricValue`
-
-```rust
-impl Debug for MetricValue
-```
-
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [MetricValue](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-metricvalue)
-
-#### `fmt`
-
-```rust
-fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
-```
-
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
-
-### `impl PartialEq for MetricValue`
-
-```rust
-impl PartialEq for MetricValue
-```
-
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [MetricValue](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-metricvalue)
-
-#### `eq`
-
-```rust
-fn eq(&self, other: &MetricValue) -> bool
-```
-
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [MetricValue](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-metricvalue), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
-
-#### `ne`
-
-```rust
-fn ne(&self, other: &Rhs) -> bool
-```
-
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Copy for MetricValue`
 
@@ -146,7 +106,47 @@ Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 impl Copy for MetricValue
 ```
 
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [MetricValue](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-metricvalue)
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [MetricValue](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-metricvalue)
+
+### `impl Debug for MetricValue`
+
+```rust
+impl Debug for MetricValue
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [MetricValue](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-metricvalue)
+
+#### `fmt`
+
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)
+
+### `impl PartialEq for MetricValue`
+
+```rust
+impl PartialEq for MetricValue
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [MetricValue](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-metricvalue)
+
+#### `eq`
+
+```rust
+fn eq(&self, other: &MetricValue) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [MetricValue](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-metricvalue), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
+
+#### `ne`
+
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl StructuralPartialEq for MetricValue`
 
@@ -154,4 +154,4 @@ Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy
 impl StructuralPartialEq for MetricValue
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [MetricValue](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-metricvalue)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [MetricValue](/reference/api/rust-library-reference/nemo-relay-runtime/api/event/enum-metricvalue)

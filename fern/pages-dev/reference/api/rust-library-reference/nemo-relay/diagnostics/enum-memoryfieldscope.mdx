@@ -54,7 +54,7 @@ Owned environment/container/cgroup measurement.
 impl Clone for MemoryFieldScope
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [MemoryFieldScope](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-memoryfieldscope)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [MemoryFieldScope](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-memoryfieldscope)
 
 #### `clone`
 
@@ -62,7 +62,7 @@ Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone(&self) -> MemoryFieldScope
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [MemoryFieldScope](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-memoryfieldscope)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone), [MemoryFieldScope](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-memoryfieldscope)
 
 #### `clone_from`
 
@@ -70,7 +70,15 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
+
+### `impl Copy for MemoryFieldScope`
+
+```rust
+impl Copy for MemoryFieldScope
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [MemoryFieldScope](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-memoryfieldscope)
 
 ### `impl Debug for MemoryFieldScope`
 
@@ -78,7 +86,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for MemoryFieldScope
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [MemoryFieldScope](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-memoryfieldscope)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [MemoryFieldScope](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-memoryfieldscope)
 
 #### `fmt`
 
@@ -86,7 +94,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)
 
 ### `impl<'de> Deserialize<'de> for MemoryFieldScope`
 
@@ -105,7 +113,7 @@ fn deserialize<__D>(
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [MemoryFieldScope](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-memoryfieldscope), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [MemoryFieldScope](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-memoryfieldscope), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
 
 ### `impl JsonSchema for MemoryFieldScope`
 
@@ -121,7 +129,7 @@ Referenced types: [MemoryFieldScope](/reference/api/rust-library-reference/nemo-
 fn schema_name() -> String
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 #### `schema_id`
 
@@ -129,7 +137,7 @@ Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.
 fn schema_id() -> Cow<'static, str>
 ```
 
-Referenced types: [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [Cow](https://doc.rust-lang.org/1.100.0/alloc/borrow/enum.Cow.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 #### `json_schema`
 
@@ -143,7 +151,7 @@ fn json_schema(generator: &mut SchemaGenerator) -> Schema
 fn is_referenceable() -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl PartialEq for MemoryFieldScope`
 
@@ -151,7 +159,7 @@ Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.htm
 impl PartialEq for MemoryFieldScope
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [MemoryFieldScope](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-memoryfieldscope)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [MemoryFieldScope](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-memoryfieldscope)
 
 #### `eq`
 
@@ -159,7 +167,7 @@ Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Pa
 fn eq(&self, other: &MemoryFieldScope) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [MemoryFieldScope](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-memoryfieldscope), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [MemoryFieldScope](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-memoryfieldscope), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -167,7 +175,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl Serialize for MemoryFieldScope`
 
@@ -187,39 +195,7 @@ fn serialize<__S>(
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
-
-### `impl WireValue<i32> for MemoryFieldScope`
-
-```rust
-impl WireValue<i32> for MemoryFieldScope
-```
-
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [MemoryFieldScope](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-memoryfieldscope)
-
-#### `to_wire`
-
-```rust
-fn to_wire(self) -> Result<i32, ConversionError>
-```
-
-Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
-
-#### `from_wire`
-
-```rust
-fn from_wire(value: i32) -> Result<MemoryFieldScope, ConversionError>
-```
-
-Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [MemoryFieldScope](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-memoryfieldscope), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
-
-### `impl Copy for MemoryFieldScope`
-
-```rust
-impl Copy for MemoryFieldScope
-```
-
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [MemoryFieldScope](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-memoryfieldscope)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
 
 ### `impl StructuralPartialEq for MemoryFieldScope`
 
@@ -227,4 +203,28 @@ Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy
 impl StructuralPartialEq for MemoryFieldScope
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [MemoryFieldScope](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-memoryfieldscope)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [MemoryFieldScope](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-memoryfieldscope)
+
+### `impl WireValue<i32> for MemoryFieldScope`
+
+```rust
+impl WireValue<i32> for MemoryFieldScope
+```
+
+Referenced types: [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [MemoryFieldScope](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-memoryfieldscope)
+
+#### `to_wire`
+
+```rust
+fn to_wire(self) -> Result<i32, ConversionError>
+```
+
+Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html)
+
+#### `from_wire`
+
+```rust
+fn from_wire(value: i32) -> Result<MemoryFieldScope, ConversionError>
+```
+
+Referenced types: [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [MemoryFieldScope](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-memoryfieldscope)

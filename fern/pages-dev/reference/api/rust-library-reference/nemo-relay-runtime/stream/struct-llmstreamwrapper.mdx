@@ -45,7 +45,7 @@ pub fn new(
 ) -> Self
 ```
 
-Referenced types: [LlmJsonStream](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-llmjsonstream), [LlmHandle](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmhandle), [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [LlmCollector](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/enum-llmcollector), [LlmFinalizer](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/enum-llmfinalizer), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-runtime/json/type-json), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [LlmResponseCodec](/reference/api/rust-library-reference/nemo-relay-types/codec/traits/trait-llmresponsecodec)
+Referenced types: [LlmJsonStream](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-llmjsonstream), [LlmHandle](/reference/api/rust-library-reference/nemo-relay-runtime/api/llm/struct-llmhandle), [Into](https://doc.rust-lang.org/1.100.0/core/convert/trait.Into.html), [LlmCollector](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/enum-llmcollector), [LlmFinalizer](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/enum-llmfinalizer), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-runtime/json/type-json), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html)
 
 Create a new `LlmStreamWrapper` around the given raw stream.
 
@@ -89,7 +89,7 @@ A shared reference to the [`ScopeStackHandle`](/reference/api/rust-library-refer
 impl Drop for LlmStreamWrapper
 ```
 
-Referenced types: [Drop](https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html), [LlmStreamWrapper](/reference/api/rust-library-reference/nemo-relay-runtime/stream/struct-llmstreamwrapper)
+Referenced types: [Drop](https://doc.rust-lang.org/1.100.0/core/ops/drop/trait.Drop.html), [LlmStreamWrapper](/reference/api/rust-library-reference/nemo-relay-runtime/stream/struct-llmstreamwrapper)
 
 #### `drop`
 
@@ -97,7 +97,15 @@ Referenced types: [Drop](https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Dr
 fn drop(&mut self)
 ```
 
-Referenced types: [drop](https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html#tymethod.drop)
+Referenced types: [drop](https://doc.rust-lang.org/1.100.0/core/ops/drop/trait.Drop.html#method.drop)
+
+#### `pin_drop`
+
+```rust
+fn pin_drop(self: Pin<&mut Self>)
+```
+
+Referenced types: [pin_drop](https://doc.rust-lang.org/1.100.0/core/ops/drop/trait.Drop.html#method.pin_drop), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html)
 
 ### `impl LlmStreamInner for LlmStreamWrapper`
 
@@ -113,7 +121,7 @@ Referenced types: [LlmStreamInner](/reference/api/rust-library-reference/nemo-re
 fn cancel(self: Pin<&mut Self>)
 ```
 
-Referenced types: [cancel](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/trait-llmstreaminner), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html)
+Referenced types: [cancel](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/trait-llmstreaminner), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html)
 
 #### `close`
 
@@ -123,7 +131,7 @@ fn close(
 ) -> Pin<Box<dyn Future<Output = Result<()>> + Send + '_>>
 ```
 
-Referenced types: [close](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/trait-llmstreaminner), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-runtime/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [close](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/trait-llmstreaminner), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-runtime/error/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
 
 #### `close_outcome`
 
@@ -133,7 +141,7 @@ fn close_outcome(
 ) -> Pin<Box<dyn Future<Output = LlmStreamCloseOutcome> + Send + '_>>
 ```
 
-Referenced types: [close_outcome](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/trait-llmstreaminner), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [LlmStreamCloseOutcome](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-llmstreamcloseoutcome), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [close_outcome](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/trait-llmstreaminner), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [LlmStreamCloseOutcome](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/struct-llmstreamcloseoutcome), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
 
 #### `terminalize`
 
@@ -141,7 +149,7 @@ Referenced types: [close_outcome](/reference/api/rust-library-reference/nemo-rel
 fn terminalize(self: Pin<&mut Self>)
 ```
 
-Referenced types: [terminalize](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/trait-llmstreaminner), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html)
+Referenced types: [terminalize](/reference/api/rust-library-reference/nemo-relay-runtime/api/runtime/trait-llmstreaminner), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html)
 
 ### `impl Stream for LlmStreamWrapper`
 
@@ -157,7 +165,7 @@ Referenced types: [LlmStreamWrapper](/reference/api/rust-library-reference/nemo-
 type Item = Result<Value, FlowError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay-runtime/error/enum-flowerror)
+Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [FlowError](/reference/api/rust-library-reference/nemo-relay-runtime/error/enum-flowerror)
 
 #### `poll_next`
 
@@ -168,7 +176,7 @@ fn poll_next(
 ) -> Poll<Option<Self::Item>>
 ```
 
-Referenced types: [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Context](https://doc.rust-lang.org/1.96.1/core/task/wake/struct.Context.html), [Poll](https://doc.rust-lang.org/1.96.1/core/task/poll/enum.Poll.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
+Referenced types: [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Context](https://doc.rust-lang.org/1.100.0/core/task/wake/struct.Context.html), [Poll](https://doc.rust-lang.org/1.100.0/core/task/poll/enum.Poll.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html)
 
 #### `size_hint`
 
@@ -176,4 +184,4 @@ Referenced types: [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.htm
 fn size_hint(&self) -> (usize, Option<usize>)
 ```
 
-Referenced types: [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
+Referenced types: [usize](https://doc.rust-lang.org/1.100.0/std/primitive.usize.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html)

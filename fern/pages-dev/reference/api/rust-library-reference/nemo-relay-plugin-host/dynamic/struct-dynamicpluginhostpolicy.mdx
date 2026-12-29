@@ -18,7 +18,7 @@ pub struct DynamicPluginHostPolicy {
 }
 ```
 
-Referenced types: [DynamicPluginHostPolicyEffect](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicyeffect), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [DynamicPluginHostPolicyRule](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicyrule), [BTreeMap](https://doc.rust-lang.org/1.96.1/alloc/collections/btree/map/struct.BTreeMap.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [DynamicPluginHostPolicyEffect](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicyeffect), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [DynamicPluginHostPolicyRule](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicyrule), [BTreeMap](https://doc.rust-lang.org/1.100.0/alloc/collections/btree/map/struct.BTreeMap.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 Effective host policy for dynamic plugins.
 
@@ -70,15 +70,15 @@ Applies Relay's fail-closed production defaults when fields were omitted.
 impl Clone for DynamicPluginHostPolicy
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [DynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicy)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [DynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicy)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> DynamicPluginHostPolicy
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [DynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicy)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -86,7 +86,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for DynamicPluginHostPolicy`
 
@@ -94,7 +94,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for DynamicPluginHostPolicy
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [DynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicy)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [DynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicy)
 
 #### `fmt`
 
@@ -102,7 +102,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl Default for DynamicPluginHostPolicy`
 
@@ -110,55 +110,15 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl Default for DynamicPluginHostPolicy
 ```
 
-Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [DynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicy)
+Referenced types: [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html), [DynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicy)
 
 #### `default`
 
 ```rust
-fn default() -> DynamicPluginHostPolicy
+fn default() -> Self
 ```
 
-Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [DynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicy)
-
-### `impl From<FileDynamicPluginHostPolicy> for DynamicPluginHostPolicy`
-
-```rust
-impl From<FileDynamicPluginHostPolicy> for DynamicPluginHostPolicy
-```
-
-Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [FileDynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-filedynamicpluginhostpolicy), [DynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicy)
-
-#### `from`
-
-```rust
-fn from(value: FileDynamicPluginHostPolicy) -> Self
-```
-
-Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [FileDynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-filedynamicpluginhostpolicy)
-
-### `impl PartialEq for DynamicPluginHostPolicy`
-
-```rust
-impl PartialEq for DynamicPluginHostPolicy
-```
-
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [DynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicy)
-
-#### `eq`
-
-```rust
-fn eq(&self, other: &DynamicPluginHostPolicy) -> bool
-```
-
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [DynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicy), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
-
-#### `ne`
-
-```rust
-fn ne(&self, other: &Rhs) -> bool
-```
-
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html#tymethod.default)
 
 ### `impl Eq for DynamicPluginHostPolicy`
 
@@ -166,7 +126,47 @@ Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 impl Eq for DynamicPluginHostPolicy
 ```
 
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [DynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicy)
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [DynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicy)
+
+### `impl From<FileDynamicPluginHostPolicy> for DynamicPluginHostPolicy`
+
+```rust
+impl From<FileDynamicPluginHostPolicy> for DynamicPluginHostPolicy
+```
+
+Referenced types: [From](https://doc.rust-lang.org/1.100.0/core/convert/trait.From.html), [FileDynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-filedynamicpluginhostpolicy), [DynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicy)
+
+#### `from`
+
+```rust
+fn from(value: FileDynamicPluginHostPolicy) -> Self
+```
+
+Referenced types: [from](https://doc.rust-lang.org/1.100.0/core/convert/trait.From.html#tymethod.from), [FileDynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-filedynamicpluginhostpolicy)
+
+### `impl PartialEq for DynamicPluginHostPolicy`
+
+```rust
+impl PartialEq for DynamicPluginHostPolicy
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [DynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicy)
+
+#### `eq`
+
+```rust
+fn eq(&self, other: &Self) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
+
+#### `ne`
+
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl StructuralPartialEq for DynamicPluginHostPolicy`
 
@@ -174,4 +174,4 @@ Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html),
 impl StructuralPartialEq for DynamicPluginHostPolicy
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [DynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicy)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [DynamicPluginHostPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/dynamic/struct-dynamicpluginhostpolicy)

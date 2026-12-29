@@ -23,7 +23,7 @@ pub struct AdaptiveConfig {
 }
 ```
 
-Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [StateConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/config/struct-stateconfig), [TelemetryComponentConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/config/struct-telemetrycomponentconfig), [AdaptiveHintsComponentConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/config/struct-adaptivehintscomponentconfig), [ToolParallelismComponentConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/config/struct-toolparallelismcomponentconfig), [AcgComponentConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/config/struct-acgcomponentconfig), [ConfigPolicy](/reference/api/rust-library-reference/nemo-relay-plugin/component/struct-configpolicy)
+Referenced types: [u32](https://doc.rust-lang.org/1.100.0/std/primitive.u32.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [StateConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/config/struct-stateconfig), [TelemetryComponentConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/config/struct-telemetrycomponentconfig), [AdaptiveHintsComponentConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/config/struct-adaptivehintscomponentconfig), [ToolParallelismComponentConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/config/struct-toolparallelismcomponentconfig), [AcgComponentConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/config/struct-acgcomponentconfig)
 
 Canonical config document for the adaptive plugin component.
 
@@ -69,15 +69,15 @@ Adaptive-local unsupported-config policy.
 impl Clone for AdaptiveConfig
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [AdaptiveConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/config/struct-adaptiveconfig)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [AdaptiveConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/config/struct-adaptiveconfig)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> AdaptiveConfig
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [AdaptiveConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/config/struct-adaptiveconfig)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -85,7 +85,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for AdaptiveConfig`
 
@@ -93,7 +93,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for AdaptiveConfig
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [AdaptiveConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/config/struct-adaptiveconfig)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [AdaptiveConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/config/struct-adaptiveconfig)
 
 #### `fmt`
 
@@ -101,7 +101,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl Default for AdaptiveConfig`
 
@@ -109,7 +109,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl Default for AdaptiveConfig
 ```
 
-Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [AdaptiveConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/config/struct-adaptiveconfig)
+Referenced types: [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html), [AdaptiveConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/config/struct-adaptiveconfig)
 
 #### `default`
 
@@ -117,7 +117,7 @@ Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.
 fn default() -> Self
 ```
 
-Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default)
+Referenced types: [default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html#tymethod.default)
 
 ### `impl<'de> Deserialize<'de> for AdaptiveConfig`
 
@@ -134,7 +134,7 @@ fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
 
 ### `impl EditorConfig for AdaptiveConfig`
 
@@ -142,15 +142,13 @@ Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de
 impl EditorConfig for AdaptiveConfig
 ```
 
-Referenced types: [EditorConfig](/reference/api/rust-library-reference/nemo-relay-types/config_editor/trait-editorconfig), [AdaptiveConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/config/struct-adaptiveconfig)
+Referenced types: [AdaptiveConfig](/reference/api/rust-library-reference/nemo-relay-adaptive/config/struct-adaptiveconfig)
 
 #### `editor_schema`
 
 ```rust
 fn editor_schema() -> &'static EditorSchema
 ```
-
-Referenced types: [editor_schema](/reference/api/rust-library-reference/nemo-relay-types/config_editor/trait-editorconfig), [EditorSchema](/reference/api/rust-library-reference/nemo-relay-types/config_editor/struct-editorschema)
 
 ### `impl Serialize for AdaptiveConfig`
 
@@ -167,4 +165,4 @@ fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)

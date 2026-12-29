@@ -25,7 +25,7 @@ pub struct DiagnosticSnapshot {
 }
 ```
 
-Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [SourceIdentity](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-sourceidentity), [DateTime](https://docs.rs/chrono/latest/chrono/datetime/struct.DateTime.html), [Utc](https://docs.rs/chrono/latest/chrono/offset/utc/struct.Utc.html), [DiagnosticNumber](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticnumber), [DiagnosticLifetimeSummary](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticlifetimesummary), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [ComponentSnapshot](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-componentsnapshot), [DiagnosticEvent](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticevent), [DiagnosticCoverage](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcoverage), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [DiagnosticCursor](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcursor)
+Referenced types: [u32](https://doc.rust-lang.org/1.100.0/std/primitive.u32.html), [SourceIdentity](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-sourceidentity), [DateTime](https://docs.rs/chrono/latest/chrono/datetime/struct.DateTime.html), [Utc](https://docs.rs/chrono/latest/chrono/offset/utc/struct.Utc.html), [DiagnosticNumber](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticnumber), [DiagnosticLifetimeSummary](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticlifetimesummary), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [ComponentSnapshot](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-componentsnapshot), [DiagnosticEvent](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticevent), [DiagnosticCoverage](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcoverage), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [DiagnosticCursor](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcursor)
 
 Read evidence from one source incarnation, using the canonical snapshot schema.
 
@@ -79,7 +79,7 @@ Next bounded page, subject to mutation and retention validation.
 impl Clone for DiagnosticSnapshot
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticsnapshot)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticsnapshot)
 
 #### `clone`
 
@@ -87,7 +87,7 @@ Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone(&self) -> DiagnosticSnapshot
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticsnapshot)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticsnapshot)
 
 #### `clone_from`
 
@@ -95,7 +95,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for DiagnosticSnapshot`
 
@@ -103,7 +103,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for DiagnosticSnapshot
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticsnapshot)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticsnapshot)
 
 #### `fmt`
 
@@ -111,7 +111,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)
 
 ### `impl<'de> Deserialize<'de> for DiagnosticSnapshot`
 
@@ -130,7 +130,15 @@ fn deserialize<__D>(
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticsnapshot), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticsnapshot), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+
+### `impl Eq for DiagnosticSnapshot`
+
+```rust
+impl Eq for DiagnosticSnapshot
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticsnapshot)
 
 ### `impl JsonSchema for DiagnosticSnapshot`
 
@@ -146,7 +154,7 @@ Referenced types: [DiagnosticSnapshot](/reference/api/rust-library-reference/nem
 fn schema_name() -> String
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 #### `schema_id`
 
@@ -154,7 +162,7 @@ Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.
 fn schema_id() -> Cow<'static, str>
 ```
 
-Referenced types: [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [Cow](https://doc.rust-lang.org/1.100.0/alloc/borrow/enum.Cow.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 #### `json_schema`
 
@@ -168,7 +176,7 @@ fn json_schema(generator: &mut SchemaGenerator) -> Schema
 fn is_referenceable() -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl PartialEq for DiagnosticSnapshot`
 
@@ -176,7 +184,7 @@ Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.htm
 impl PartialEq for DiagnosticSnapshot
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticsnapshot)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticsnapshot)
 
 #### `eq`
 
@@ -184,7 +192,7 @@ Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Pa
 fn eq(&self, other: &DiagnosticSnapshot) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticsnapshot), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticsnapshot), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -192,7 +200,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl Serialize for DiagnosticSnapshot`
 
@@ -212,7 +220,15 @@ fn serialize<__S>(
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
+
+### `impl StructuralPartialEq for DiagnosticSnapshot`
+
+```rust
+impl StructuralPartialEq for DiagnosticSnapshot
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticsnapshot)
 
 ### `impl WireValue<Box<DiagnosticSnapshot>> for DiagnosticSnapshot`
 
@@ -220,7 +236,7 @@ Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/
 impl WireValue<Box<DiagnosticSnapshot>> for DiagnosticSnapshot
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticsnapshot), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticsnapshot)
+Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticsnapshot)
 
 #### `to_wire`
 
@@ -228,7 +244,7 @@ Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-w
 fn to_wire(self) -> Result<Box<DiagnosticSnapshot>, ConversionError>
 ```
 
-Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticsnapshot), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
+Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html)
 
 #### `from_wire`
 
@@ -238,7 +254,7 @@ fn from_wire(
 ) -> Result<DiagnosticSnapshot, ConversionError>
 ```
 
-Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticsnapshot), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticsnapshot), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
+Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticsnapshot)
 
 ### `impl WireValue<DiagnosticSnapshot> for DiagnosticSnapshot`
 
@@ -246,7 +262,7 @@ Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-w
 impl WireValue<DiagnosticSnapshot> for DiagnosticSnapshot
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticsnapshot), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticsnapshot)
+Referenced types: [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticsnapshot)
 
 #### `to_wire`
 
@@ -254,7 +270,7 @@ Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-w
 fn to_wire(self) -> Result<DiagnosticSnapshot, ConversionError>
 ```
 
-Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticsnapshot), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
+Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html)
 
 #### `from_wire`
 
@@ -264,20 +280,4 @@ fn from_wire(
 ) -> Result<DiagnosticSnapshot, ConversionError>
 ```
 
-Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticsnapshot), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticsnapshot), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
-
-### `impl Eq for DiagnosticSnapshot`
-
-```rust
-impl Eq for DiagnosticSnapshot
-```
-
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticsnapshot)
-
-### `impl StructuralPartialEq for DiagnosticSnapshot`
-
-```rust
-impl StructuralPartialEq for DiagnosticSnapshot
-```
-
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticsnapshot)
+Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [DiagnosticSnapshot](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticsnapshot)

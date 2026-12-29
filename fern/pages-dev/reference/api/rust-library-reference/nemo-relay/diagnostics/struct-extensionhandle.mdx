@@ -24,7 +24,7 @@ A registered extension identity. A stale handle cannot create a new code.
 impl Clone for ExtensionHandle
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ExtensionHandle](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-extensionhandle)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [ExtensionHandle](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-extensionhandle)
 
 #### `clone`
 
@@ -32,7 +32,7 @@ Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone(&self) -> ExtensionHandle
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ExtensionHandle](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-extensionhandle)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone), [ExtensionHandle](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-extensionhandle)
 
 #### `clone_from`
 
@@ -40,47 +40,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
-
-### `impl Debug for ExtensionHandle`
-
-```rust
-impl Debug for ExtensionHandle
-```
-
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ExtensionHandle](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-extensionhandle)
-
-#### `fmt`
-
-```rust
-fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
-```
-
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
-
-### `impl PartialEq for ExtensionHandle`
-
-```rust
-impl PartialEq for ExtensionHandle
-```
-
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [ExtensionHandle](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-extensionhandle)
-
-#### `eq`
-
-```rust
-fn eq(&self, other: &ExtensionHandle) -> bool
-```
-
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [ExtensionHandle](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-extensionhandle), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
-
-#### `ne`
-
-```rust
-fn ne(&self, other: &Rhs) -> bool
-```
-
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Copy for ExtensionHandle`
 
@@ -88,7 +48,23 @@ Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 impl Copy for ExtensionHandle
 ```
 
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [ExtensionHandle](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-extensionhandle)
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [ExtensionHandle](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-extensionhandle)
+
+### `impl Debug for ExtensionHandle`
+
+```rust
+impl Debug for ExtensionHandle
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [ExtensionHandle](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-extensionhandle)
+
+#### `fmt`
+
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)
 
 ### `impl Eq for ExtensionHandle`
 
@@ -96,7 +72,31 @@ Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy
 impl Eq for ExtensionHandle
 ```
 
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [ExtensionHandle](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-extensionhandle)
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [ExtensionHandle](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-extensionhandle)
+
+### `impl PartialEq for ExtensionHandle`
+
+```rust
+impl PartialEq for ExtensionHandle
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [ExtensionHandle](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-extensionhandle)
+
+#### `eq`
+
+```rust
+fn eq(&self, other: &ExtensionHandle) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [ExtensionHandle](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-extensionhandle), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
+
+#### `ne`
+
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl StructuralPartialEq for ExtensionHandle`
 
@@ -104,4 +104,4 @@ Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html),
 impl StructuralPartialEq for ExtensionHandle
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [ExtensionHandle](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-extensionhandle)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [ExtensionHandle](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-extensionhandle)

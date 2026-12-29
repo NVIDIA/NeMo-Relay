@@ -15,7 +15,7 @@ The [`ProviderPlugin`](/reference/api/rust-library-reference/nemo-relay-adaptive
 
 ## Design
 
-- **Synchronous**: `translate` is a pure data transform (JSON restructuring), not an I/O operation. This matches the [`LlmCodec`](/reference/api/rust-library-reference/nemo-relay-types/codec/traits/trait-llmcodec) pattern.
+- **Synchronous**: `translate` is a pure data transform (JSON restructuring), not an I/O operation. This matches the `LlmCodec` pattern.
 - **Compatibility facade**: provider plugins keep their existing synchronous trait surface, but can internally split translation into semantic hint planning plus request-surface application.
 - **`Send + Sync`**: Required for storage as `Arc<dyn ProviderPlugin>` in concurrent contexts.
 - **Object-safe**: The trait is designed to be used as a trait object.

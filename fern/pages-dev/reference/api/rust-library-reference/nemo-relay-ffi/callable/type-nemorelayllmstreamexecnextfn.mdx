@@ -14,6 +14,6 @@ Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnos
 pub type NemoRelayLlmStreamExecNextFn = unsafe extern "C" fn(request_json: *const c_char, next_context: *mut c_void) -> *mut FfiLlmStreamSource;
 ```
 
-Referenced types: [fn](https://doc.rust-lang.org/1.96.1/std/primitive.fn.html), [*const](https://doc.rust-lang.org/1.96.1/std/primitive.pointer.html), [c_char](https://doc.rust-lang.org/1.96.1/core/ffi/primitives/type.c_char.html), [*mut](https://doc.rust-lang.org/1.96.1/std/primitive.pointer.html), [c_void](https://doc.rust-lang.org/1.96.1/core/ffi/enum.c_void.html), [FfiLlmStreamSource](/reference/api/rust-library-reference/nemo-relay-ffi/api/struct-ffillmstreamsource)
+Referenced types: [fn](https://doc.rust-lang.org/1.100.0/std/primitive.fn.html), [*const](https://doc.rust-lang.org/1.100.0/std/primitive.pointer.html), [c_char](https://doc.rust-lang.org/1.100.0/core/ffi/primitives/type.c_char.html), [*mut](https://doc.rust-lang.org/1.100.0/std/primitive.pointer.html), [c_void](https://doc.rust-lang.org/1.100.0/core/ffi/enum.c_void.html), [FfiLlmStreamSource](/reference/api/rust-library-reference/nemo-relay-ffi/api/struct-ffillmstreamsource)
 
 Invoke the rest of a streaming chain. The continuation expires on callback return. The returned source is owned and can outlive that callback.

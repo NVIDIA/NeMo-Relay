@@ -34,7 +34,7 @@ Referenced types: [ScopeGuard](/reference/api/rust-library-reference/nemo-relay-
 pub fn handle(&self) -> Option<&ScopeHandle<'a>>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ScopeHandle](/reference/api/rust-library-reference/nemo-relay-plugin/struct-scopehandle)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [ScopeHandle](/reference/api/rust-library-reference/nemo-relay-plugin/struct-scopehandle)
 
 Borrow the scope handle while the guard still owns an open scope.
 
@@ -48,7 +48,7 @@ pub fn close(
 ) -> Result<()>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-plugin/type-json), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-plugin/type-json), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Close this scope and retain its handle when the host reports a cleanup failure.
 
@@ -63,7 +63,7 @@ pub fn close_at(
 ) -> Result<()>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-plugin/type-json), [SystemTime](https://doc.rust-lang.org/1.96.1/std/time/struct.SystemTime.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-plugin/type-json), [SystemTime](https://doc.rust-lang.org/1.100.0/std/time/struct.SystemTime.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Pop this scope at an explicit timestamp and release its handle only after successful cleanup.
 
@@ -75,7 +75,7 @@ Pop this scope at an explicit timestamp and release its handle only after succes
 impl Drop for ScopeGuard<'_>
 ```
 
-Referenced types: [Drop](https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html), [ScopeGuard](/reference/api/rust-library-reference/nemo-relay-plugin/struct-scopeguard)
+Referenced types: [Drop](https://doc.rust-lang.org/1.100.0/core/ops/drop/trait.Drop.html), [ScopeGuard](/reference/api/rust-library-reference/nemo-relay-plugin/struct-scopeguard)
 
 #### `drop`
 
@@ -83,4 +83,12 @@ Referenced types: [Drop](https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Dr
 fn drop(&mut self)
 ```
 
-Referenced types: [drop](https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html#tymethod.drop)
+Referenced types: [drop](https://doc.rust-lang.org/1.100.0/core/ops/drop/trait.Drop.html#method.drop)
+
+#### `pin_drop`
+
+```rust
+fn pin_drop(self: Pin<&mut Self>)
+```
+
+Referenced types: [pin_drop](https://doc.rust-lang.org/1.100.0/core/ops/drop/trait.Drop.html#method.pin_drop), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html)

@@ -80,7 +80,7 @@ Referenced types: [LogLevel](/reference/api/rust-library-reference/nemo-relay-lo
 pub fn parse(raw: &str) -> Result<Self>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Parses a config string into a [`LogLevel`](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel).
 
@@ -92,15 +92,15 @@ Parses a config string into a [`LogLevel`](/reference/api/rust-library-reference
 impl Clone for LogLevel
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> LogLevel
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -108,63 +108,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
-
-### `impl Debug for LogLevel`
-
-```rust
-impl Debug for LogLevel
-```
-
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel)
-
-#### `fmt`
-
-```rust
-fn fmt(&self, f: &mut Formatter<'_>) -> Result
-```
-
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
-
-### `impl From<LogLevel> for Level`
-
-```rust
-impl From<LogLevel> for Level
-```
-
-Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel), [Level](https://docs.rs/log/0.4.29/log/enum.Level.html)
-
-#### `from`
-
-```rust
-fn from(level: LogLevel) -> Self
-```
-
-Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel)
-
-### `impl PartialEq for LogLevel`
-
-```rust
-impl PartialEq for LogLevel
-```
-
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel)
-
-#### `eq`
-
-```rust
-fn eq(&self, other: &LogLevel) -> bool
-```
-
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
-
-#### `ne`
-
-```rust
-fn ne(&self, other: &Rhs) -> bool
-```
-
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Copy for LogLevel`
 
@@ -172,7 +116,23 @@ Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 impl Copy for LogLevel
 ```
 
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel)
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel)
+
+### `impl Debug for LogLevel`
+
+```rust
+impl Debug for LogLevel
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel)
+
+#### `fmt`
+
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl Eq for LogLevel`
 
@@ -180,7 +140,47 @@ Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy
 impl Eq for LogLevel
 ```
 
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel)
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel)
+
+### `impl From<LogLevel> for Level`
+
+```rust
+impl From<LogLevel> for Level
+```
+
+Referenced types: [From](https://doc.rust-lang.org/1.100.0/core/convert/trait.From.html), [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel), [Level](https://docs.rs/log/0.4.29/log/enum.Level.html)
+
+#### `from`
+
+```rust
+fn from(level: LogLevel) -> Self
+```
+
+Referenced types: [from](https://doc.rust-lang.org/1.100.0/core/convert/trait.From.html#tymethod.from), [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel)
+
+### `impl PartialEq for LogLevel`
+
+```rust
+impl PartialEq for LogLevel
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel)
+
+#### `eq`
+
+```rust
+fn eq(&self, other: &Self) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
+
+#### `ne`
+
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl StructuralPartialEq for LogLevel`
 
@@ -188,4 +188,4 @@ Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html),
 impl StructuralPartialEq for LogLevel
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [LogLevel](/reference/api/rust-library-reference/nemo-relay-logging/enum-loglevel)

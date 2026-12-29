@@ -35,7 +35,7 @@ pub fn try_record_lazy(
 ) -> Result<(), DiagnosticDeliveryError>
 ```
 
-Referenced types: [FnOnce](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html), [DiagnosticObservation](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticobservation), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [DiagnosticDeliveryError](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/enum-diagnosticdeliveryerror)
+Referenced types: [FnOnce](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.FnOnce.html), [DiagnosticObservation](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticobservation), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [DiagnosticDeliveryError](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/enum-diagnosticdeliveryerror)
 
 Enqueue a distinct internal sub-operation. Callback completion remains host-owned. Disabled or full facades skip the factory; encoding freezes caller-owned data.
 
@@ -45,7 +45,7 @@ Enqueue a distinct internal sub-operation. Callback completion remains host-owne
 pub async fn close(&self) -> Result<(), DiagnosticDeliveryError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [DiagnosticDeliveryError](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/enum-diagnosticdeliveryerror)
+Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [DiagnosticDeliveryError](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/enum-diagnosticdeliveryerror)
 
 Close registration through the same ordered receipt boundary.
 
@@ -57,15 +57,15 @@ Close registration through the same ordered receipt boundary.
 impl Clone for DiagnosticComponent
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [DiagnosticComponent](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticcomponent)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [DiagnosticComponent](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticcomponent)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> DiagnosticComponent
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [DiagnosticComponent](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticcomponent)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -73,4 +73,4 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)

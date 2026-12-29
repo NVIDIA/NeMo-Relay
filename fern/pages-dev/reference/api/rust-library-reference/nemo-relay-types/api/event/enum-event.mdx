@@ -59,7 +59,7 @@ Referenced types: [Event](/reference/api/rust-library-reference/nemo-relay-types
 pub fn kind(&self) -> &'static str
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Return the ATOF event kind.
 
@@ -93,7 +93,7 @@ Return this event as the canonical JSON object delivered by language bindings to
 pub fn to_json_string(&self) -> Result<String>
 ```
 
-Referenced types: [Result](https://docs.rs/serde_json/1.0.157/serde_json/error/type.Result.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [Result](https://docs.rs/serde_json/1.0.157/serde_json/error/type.Result.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 Return this event as canonical JSON.
 
@@ -103,7 +103,7 @@ Return this event as canonical JSON.
 pub fn scope_category(&self) -> Option<ScopeCategory>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ScopeCategory](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-scopecategory)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [ScopeCategory](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-scopecategory)
 
 Return the lifecycle phase for scope events.
 
@@ -117,7 +117,7 @@ Return the lifecycle phase for scope events.
 pub fn category(&self) -> Option<&EventCategory>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-eventcategory)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-eventcategory)
 
 Return the semantic category if present.
 
@@ -131,7 +131,7 @@ Return the semantic category if present.
 pub fn category_profile(&self) -> Option<&CategoryProfile>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [CategoryProfile](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-categoryprofile)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [CategoryProfile](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-categoryprofile)
 
 Return the category-specific profile if present.
 
@@ -145,7 +145,7 @@ Return the category-specific profile if present.
 pub fn category_profile_mut(&mut self) -> Option<&mut CategoryProfile>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [CategoryProfile](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-categoryprofile)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [CategoryProfile](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-categoryprofile)
 
 Return the mutable category-specific profile if present.
 
@@ -159,7 +159,7 @@ Return the mutable category-specific profile if present.
 pub fn tool_result_annotation(&self) -> Option<Json>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json)
 
 Return an owned copy of the normalized tool result annotation.
 
@@ -171,7 +171,7 @@ JSON null is normalized to absence.
 pub fn parent_uuid(&self) -> Option<Uuid>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html)
 
 Return the parent scope UUID, if the event is nested under a scope.
 
@@ -185,7 +185,7 @@ Return the parent scope UUID, if the event is nested under a scope.
 pub fn propagation_root_uuid(&self) -> Option<Uuid>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html)
 
 Return the stable causal root captured when this event was emitted.
 
@@ -195,7 +195,7 @@ Return the stable causal root captured when this event was emitted.
 pub fn set_propagation_root_uuid(&mut self, root_uuid: Option<Uuid>)
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html)
 
 Attach the causal root captured at event emission.
 
@@ -205,7 +205,7 @@ Attach the causal root captured at event emission.
 pub fn propagation_parent_uuid(&self) -> Option<Uuid>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html)
 
 Return the synthetic parent imported with the propagation context.
 
@@ -215,7 +215,7 @@ Return the synthetic parent imported with the propagation context.
 pub fn set_propagation_parent_uuid(&mut self, parent_uuid: Option<Uuid>)
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html)
 
 Attach the synthetic parent captured at event emission.
 
@@ -225,7 +225,7 @@ Attach the synthetic parent captured at event emission.
 pub fn propagation_traceparent(&self) -> Option<&str>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Return W3C traceparent captured when this event was emitted.
 
@@ -235,7 +235,7 @@ Return W3C traceparent captured when this event was emitted.
 pub fn set_propagation_traceparent(&mut self, traceparent: Option<String>)
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 Attach runtime-only W3C traceparent lineage.
 
@@ -245,7 +245,7 @@ Attach runtime-only W3C traceparent lineage.
 pub fn propagation_tracestate(&self) -> Option<&str>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Return W3C tracestate captured when this event was emitted.
 
@@ -255,7 +255,7 @@ Return W3C tracestate captured when this event was emitted.
 pub fn set_propagation_tracestate(&mut self, tracestate: Option<String>)
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 Attach runtime-only W3C tracestate lineage.
 
@@ -293,7 +293,7 @@ The UTC event timestamp.
 pub fn name(&self) -> &str
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Return the human-readable event name.
 
@@ -307,7 +307,7 @@ The event name.
 pub fn data(&self) -> Option<&Json>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json)
 
 Return the optional application payload attached to the event.
 
@@ -341,7 +341,7 @@ Replace the observability fields controlled by event sanitizers.
 pub fn data_schema(&self) -> Option<&DataSchema>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [DataSchema](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-dataschema)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [DataSchema](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-dataschema)
 
 Return the optional data schema.
 
@@ -355,7 +355,7 @@ Return the optional data schema.
 pub fn metadata(&self) -> Option<&Json>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json)
 
 Return the optional metadata attached to the event.
 
@@ -369,7 +369,7 @@ Return the optional metadata attached to the event.
 pub fn attributes(&self) -> Option<&[String]>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 Return attributes for scope events.
 
@@ -383,7 +383,7 @@ Return attributes for scope events.
 pub fn scope_type(&self) -> Option<ScopeType>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-types/api/scope/enum-scopetype)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [ScopeType](/reference/api/rust-library-reference/nemo-relay-types/api/scope/enum-scopetype)
 
 Return the semantic scope category for scope events.
 
@@ -397,7 +397,7 @@ Return the semantic scope category for scope events.
 pub fn input(&self) -> Option<&Json>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json)
 
 Return the semantic input payload for start events.
 
@@ -411,7 +411,7 @@ Return the semantic input payload for start events.
 pub fn output(&self) -> Option<&Json>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json)
 
 Return the semantic output payload for end events.
 
@@ -425,7 +425,7 @@ Return the semantic output payload for end events.
 pub fn model_name(&self) -> Option<&str>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Return the normalized model name for LLM events.
 
@@ -439,7 +439,7 @@ Return the normalized model name for LLM events.
 pub fn tool_call_id(&self) -> Option<&str>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Return the provider-specific tool-call correlation identifier.
 
@@ -453,7 +453,7 @@ Return the provider-specific tool-call correlation identifier.
 pub fn annotated_request(&self) -> Option<&Arc<AnnotatedLlmRequest>>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest)
 
 Return the runtime-only annotated LLM request.
 
@@ -467,7 +467,7 @@ Return the runtime-only annotated LLM request.
 pub fn annotated_response(&self) -> Option<&Arc<AnnotatedLlmResponse>>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)
 
 Return the runtime-only annotated LLM response.
 
@@ -481,7 +481,7 @@ Return the runtime-only annotated LLM response.
 pub fn time_to_first_chunk(&self) -> Option<f64>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [f64](https://doc.rust-lang.org/1.96.1/std/primitive.f64.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [f64](https://doc.rust-lang.org/1.100.0/std/primitive.f64.html)
 
 Return the managed stream time to first received chunk, in seconds.
 
@@ -495,7 +495,7 @@ The measured duration on streaming LLM end events, when at least one chunk reach
 pub fn is_scope_start(&self) -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 Return true for scope-start events.
 
@@ -509,7 +509,7 @@ Return true for scope-start events.
 pub fn is_scope_end(&self) -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 Return true for scope-end events.
 
@@ -525,15 +525,15 @@ Return true for scope-end events.
 impl Clone for Event
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [Event](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-event)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [Event](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-event)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> Event
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [Event](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-event)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -541,7 +541,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for Event`
 
@@ -549,7 +549,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for Event
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [Event](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-event)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [Event](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-event)
 
 #### `fmt`
 
@@ -557,7 +557,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl<'de> Deserialize<'de> for Event`
 
@@ -574,7 +574,7 @@ fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
 
 ### `impl PartialEq for Event`
 
@@ -582,15 +582,15 @@ Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de
 impl PartialEq for Event
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [Event](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-event)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [Event](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-event)
 
 #### `eq`
 
 ```rust
-fn eq(&self, other: &Event) -> bool
+fn eq(&self, other: &Self) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [Event](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-event), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -598,7 +598,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl Serialize for Event`
 
@@ -615,7 +615,7 @@ fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
 
 ### `impl StructuralPartialEq for Event`
 
@@ -623,4 +623,4 @@ Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/
 impl StructuralPartialEq for Event
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [Event](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-event)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [Event](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-event)

@@ -32,7 +32,7 @@ Referenced types: [FiniteF64](/reference/api/rust-library-reference/nemo-relay-t
 pub const fn get(self) -> f64
 ```
 
-Referenced types: [f64](https://doc.rust-lang.org/1.96.1/std/primitive.f64.html)
+Referenced types: [f64](https://doc.rust-lang.org/1.100.0/std/primitive.f64.html)
 
 Return the contained finite value.
 
@@ -44,15 +44,15 @@ Return the contained finite value.
 impl Clone for FiniteF64
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [FiniteF64](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-finitef64)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [FiniteF64](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-finitef64)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> FiniteF64
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [FiniteF64](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-finitef64)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -60,71 +60,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
-
-### `impl Debug for FiniteF64`
-
-```rust
-impl Debug for FiniteF64
-```
-
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [FiniteF64](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-finitef64)
-
-#### `fmt`
-
-```rust
-fn fmt(&self, f: &mut Formatter<'_>) -> Result
-```
-
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
-
-### `impl PartialEq for FiniteF64`
-
-```rust
-impl PartialEq for FiniteF64
-```
-
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [FiniteF64](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-finitef64)
-
-#### `eq`
-
-```rust
-fn eq(&self, other: &FiniteF64) -> bool
-```
-
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [FiniteF64](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-finitef64), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
-
-#### `ne`
-
-```rust
-fn ne(&self, other: &Rhs) -> bool
-```
-
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
-
-### `impl TryFrom<f64> for FiniteF64`
-
-```rust
-impl TryFrom<f64> for FiniteF64
-```
-
-Referenced types: [TryFrom](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html), [f64](https://doc.rust-lang.org/1.96.1/std/primitive.f64.html), [FiniteF64](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-finitef64)
-
-#### `Error`
-
-```rust
-type Error = MetricValidationError
-```
-
-Referenced types: [Error](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#associatedtype.Error), [MetricValidationError](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-metricvalidationerror)
-
-#### `try_from`
-
-```rust
-fn try_from(value: f64) -> Result<Self, Self::Error>
-```
-
-Referenced types: [try_from](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#tymethod.try_from), [f64](https://doc.rust-lang.org/1.96.1/std/primitive.f64.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#associatedtype.Error)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Copy for FiniteF64`
 
@@ -132,7 +68,47 @@ Referenced types: [try_from](https://doc.rust-lang.org/1.96.1/core/convert/trait
 impl Copy for FiniteF64
 ```
 
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [FiniteF64](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-finitef64)
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [FiniteF64](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-finitef64)
+
+### `impl Debug for FiniteF64`
+
+```rust
+impl Debug for FiniteF64
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [FiniteF64](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-finitef64)
+
+#### `fmt`
+
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
+
+### `impl PartialEq for FiniteF64`
+
+```rust
+impl PartialEq for FiniteF64
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [FiniteF64](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-finitef64)
+
+#### `eq`
+
+```rust
+fn eq(&self, other: &Self) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
+
+#### `ne`
+
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl StructuralPartialEq for FiniteF64`
 
@@ -140,4 +116,28 @@ Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy
 impl StructuralPartialEq for FiniteF64
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [FiniteF64](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-finitef64)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [FiniteF64](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-finitef64)
+
+### `impl TryFrom<f64> for FiniteF64`
+
+```rust
+impl TryFrom<f64> for FiniteF64
+```
+
+Referenced types: [TryFrom](https://doc.rust-lang.org/1.100.0/core/convert/trait.TryFrom.html), [f64](https://doc.rust-lang.org/1.100.0/std/primitive.f64.html), [FiniteF64](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-finitef64)
+
+#### `Error`
+
+```rust
+type Error = MetricValidationError
+```
+
+Referenced types: [Error](https://doc.rust-lang.org/1.100.0/core/convert/trait.TryFrom.html#associatedtype.Error), [MetricValidationError](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-metricvalidationerror)
+
+#### `try_from`
+
+```rust
+fn try_from(value: f64) -> Result<Self, Self::Error>
+```
+
+Referenced types: [try_from](https://doc.rust-lang.org/1.100.0/core/convert/trait.TryFrom.html#tymethod.try_from), [f64](https://doc.rust-lang.org/1.100.0/std/primitive.f64.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Error](https://doc.rust-lang.org/1.100.0/core/convert/trait.TryFrom.html#associatedtype.Error)

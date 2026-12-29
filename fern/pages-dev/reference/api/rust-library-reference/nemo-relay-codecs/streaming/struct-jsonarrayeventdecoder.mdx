@@ -42,7 +42,7 @@ Creates a new decoder that expects the opening `[` of the array and limits each 
 pub fn with_max_element_bytes(max_element_bytes: usize) -> Self
 ```
 
-Referenced types: [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
+Referenced types: [usize](https://doc.rust-lang.org/1.100.0/std/primitive.usize.html)
 
 Creates a new decoder that rejects any element larger than `max_element_bytes`.
 
@@ -52,7 +52,7 @@ Creates a new decoder that rejects any element larger than `max_element_bytes`.
 pub fn push_bytes_results(&mut self, bytes: &[u8]) -> Vec<Result<Json>>
 ```
 
-Referenced types: [u8](https://doc.rust-lang.org/1.96.1/std/primitive.u8.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json)
+Referenced types: [u8](https://doc.rust-lang.org/1.100.0/std/primitive.u8.html), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html)
 
 Appends `bytes` and returns each completed element's result in wire order.
 
@@ -64,7 +64,7 @@ Successful elements that precede a malformed one in the same batch are preserved
 pub fn finish(self) -> Result<()>
 ```
 
-Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Checks that the array was closed at end of stream.
 
@@ -78,7 +78,7 @@ A stream that ends before its closing `]`, including one that ends inside an ele
 impl Default for JsonArrayEventDecoder
 ```
 
-Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [JsonArrayEventDecoder](/reference/api/rust-library-reference/nemo-relay-codecs/streaming/struct-jsonarrayeventdecoder)
+Referenced types: [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html), [JsonArrayEventDecoder](/reference/api/rust-library-reference/nemo-relay-codecs/streaming/struct-jsonarrayeventdecoder)
 
 #### `default`
 
@@ -86,4 +86,4 @@ Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.
 fn default() -> Self
 ```
 
-Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default)
+Referenced types: [default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html#tymethod.default)

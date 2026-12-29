@@ -18,7 +18,7 @@ pub struct DiagnosticDeliveryStats {
 }
 ```
 
-Referenced types: [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html)
+Referenced types: [u64](https://doc.rust-lang.org/1.100.0/std/primitive.u64.html)
 
 SDK-local saturating delivery totals; never replayed as host observations.
 
@@ -44,15 +44,15 @@ Submissions with uncertain acceptance.
 impl Clone for DiagnosticDeliveryStats
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [DiagnosticDeliveryStats](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticdeliverystats)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [DiagnosticDeliveryStats](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticdeliverystats)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> DiagnosticDeliveryStats
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [DiagnosticDeliveryStats](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticdeliverystats)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -60,63 +60,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
-
-### `impl Debug for DiagnosticDeliveryStats`
-
-```rust
-impl Debug for DiagnosticDeliveryStats
-```
-
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [DiagnosticDeliveryStats](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticdeliverystats)
-
-#### `fmt`
-
-```rust
-fn fmt(&self, f: &mut Formatter<'_>) -> Result
-```
-
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
-
-### `impl Default for DiagnosticDeliveryStats`
-
-```rust
-impl Default for DiagnosticDeliveryStats
-```
-
-Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [DiagnosticDeliveryStats](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticdeliverystats)
-
-#### `default`
-
-```rust
-fn default() -> DiagnosticDeliveryStats
-```
-
-Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [DiagnosticDeliveryStats](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticdeliverystats)
-
-### `impl PartialEq for DiagnosticDeliveryStats`
-
-```rust
-impl PartialEq for DiagnosticDeliveryStats
-```
-
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [DiagnosticDeliveryStats](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticdeliverystats)
-
-#### `eq`
-
-```rust
-fn eq(&self, other: &DiagnosticDeliveryStats) -> bool
-```
-
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [DiagnosticDeliveryStats](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticdeliverystats), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
-
-#### `ne`
-
-```rust
-fn ne(&self, other: &Rhs) -> bool
-```
-
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Copy for DiagnosticDeliveryStats`
 
@@ -124,7 +68,39 @@ Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 impl Copy for DiagnosticDeliveryStats
 ```
 
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [DiagnosticDeliveryStats](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticdeliverystats)
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [DiagnosticDeliveryStats](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticdeliverystats)
+
+### `impl Debug for DiagnosticDeliveryStats`
+
+```rust
+impl Debug for DiagnosticDeliveryStats
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [DiagnosticDeliveryStats](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticdeliverystats)
+
+#### `fmt`
+
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
+
+### `impl Default for DiagnosticDeliveryStats`
+
+```rust
+impl Default for DiagnosticDeliveryStats
+```
+
+Referenced types: [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html), [DiagnosticDeliveryStats](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticdeliverystats)
+
+#### `default`
+
+```rust
+fn default() -> Self
+```
+
+Referenced types: [default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html#tymethod.default)
 
 ### `impl Eq for DiagnosticDeliveryStats`
 
@@ -132,7 +108,31 @@ Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy
 impl Eq for DiagnosticDeliveryStats
 ```
 
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [DiagnosticDeliveryStats](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticdeliverystats)
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [DiagnosticDeliveryStats](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticdeliverystats)
+
+### `impl PartialEq for DiagnosticDeliveryStats`
+
+```rust
+impl PartialEq for DiagnosticDeliveryStats
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [DiagnosticDeliveryStats](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticdeliverystats)
+
+#### `eq`
+
+```rust
+fn eq(&self, other: &Self) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
+
+#### `ne`
+
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl StructuralPartialEq for DiagnosticDeliveryStats`
 
@@ -140,4 +140,4 @@ Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html),
 impl StructuralPartialEq for DiagnosticDeliveryStats
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [DiagnosticDeliveryStats](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticdeliverystats)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [DiagnosticDeliveryStats](/reference/api/rust-library-reference/nemo-relay-worker/diagnostics/struct-diagnosticdeliverystats)

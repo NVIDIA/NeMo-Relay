@@ -17,7 +17,7 @@ pub trait LlmOptimizationPayload: Serialize {
 }
 ```
 
-Referenced types: [Serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [Serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Trait implemented by typed plugin payloads embedded in an optimization contribution.
 
@@ -29,7 +29,7 @@ Trait implemented by typed plugin payloads embedded in an optimization contribut
 const SCHEMA_NAME: &'static str
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Stable schema name for the payload.
 
@@ -39,14 +39,14 @@ Stable schema name for the payload.
 const SCHEMA_VERSION: &'static str
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Schema version for the payload.
 
 ## Dyn Compatibility
 
-This trait is not [dyn compatible](https://doc.rust-lang.org/1.96.1/reference/items/traits.html#dyn-compatibility).
+This trait is not [dyn compatible](https://doc.rust-lang.org/1.100.0/reference/items/traits.html#dyn-compatibility).
 
-In older versions of Rust, dyn compatibility was called "object safety", so this trait is not object safe.
+In older versions of Rust, dyn compatibility was called "object safety".
 
 ## Implementors

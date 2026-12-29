@@ -26,7 +26,7 @@ pub trait LlmResponseRedaction: Send + Sync {
 }
 ```
 
-Referenced types: [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [NormalizedEdits](/reference/api/rust-library-reference/nemo-relay-types/codec/redaction/struct-normalizededits), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)
+Referenced types: [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html), [NormalizedEdits](/reference/api/rust-library-reference/nemo-relay-types/codec/redaction/struct-normalizededits), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse)
 
 Optional response editing and clean projection exposed by a response codec.
 
@@ -40,7 +40,7 @@ Implementations must account for content outside the normalized result (for exam
 fn covers_normalized_output(&self, _original: &Json) -> bool
 ```
 
-Referenced types: [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 Whether normalized output edits can account for every modeled output in this particular response, including explicit reasoning sources. Explicit normalized policies omit the event payload without this assurance.
 
@@ -54,7 +54,7 @@ fn edit_response(
 ) -> Result<Option<Json>>
 ```
 
-Referenced types: [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [NormalizedEdits](/reference/api/rust-library-reference/nemo-relay-types/codec/redaction/struct-normalizededits), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
+Referenced types: [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [NormalizedEdits](/reference/api/rust-library-reference/nemo-relay-types/codec/redaction/struct-normalizededits), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html)
 
 Apply anchored edits to the original response, validating the result.
 
@@ -67,10 +67,16 @@ fn project_response(
 ) -> Result<Option<Json>>
 ```
 
-Referenced types: [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json)
+Referenced types: [AnnotatedLlmResponse](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-annotatedllmresponse), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json)
 
 Construct clean provider output solely from approved sanitized data.
 
 No original provider payload or retained per-call source data may be used. Exclude opaque extras, native payloads, and tool payloads; callers approve portable fields before invoking this operation.
+
+## Dyn Compatibility
+
+This trait is [dyn compatible](https://doc.rust-lang.org/1.100.0/reference/items/traits.html#dyn-compatibility).
+
+In older versions of Rust, dyn compatibility was called "object safety".
 
 ## Implementors

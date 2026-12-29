@@ -18,7 +18,7 @@ pub struct AtofFileSinkConfig {
 }
 ```
 
-Referenced types: [PathBuf](https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html), [AtofExporterMode](/reference/api/rust-library-reference/nemo-relay-observability/atof/enum-atofexportermode), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [PathBuf](https://doc.rust-lang.org/1.100.0/std/path/struct.PathBuf.html), [AtofExporterMode](/reference/api/rust-library-reference/nemo-relay-observability/atof/enum-atofexportermode), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 Filesystem sink for raw ATOF JSONL events.
 
@@ -60,7 +60,7 @@ Create a file sink with native defaults.
 pub fn path(&self) -> PathBuf
 ```
 
-Referenced types: [PathBuf](https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html)
+Referenced types: [PathBuf](https://doc.rust-lang.org/1.100.0/std/path/struct.PathBuf.html)
 
 Return the full output path for this sink.
 
@@ -72,15 +72,15 @@ Return the full output path for this sink.
 impl Clone for AtofFileSinkConfig
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [AtofFileSinkConfig](/reference/api/rust-library-reference/nemo-relay-observability/atof/struct-atoffilesinkconfig)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [AtofFileSinkConfig](/reference/api/rust-library-reference/nemo-relay-observability/atof/struct-atoffilesinkconfig)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> AtofFileSinkConfig
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [AtofFileSinkConfig](/reference/api/rust-library-reference/nemo-relay-observability/atof/struct-atoffilesinkconfig)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -88,7 +88,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for AtofFileSinkConfig`
 
@@ -96,7 +96,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for AtofFileSinkConfig
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [AtofFileSinkConfig](/reference/api/rust-library-reference/nemo-relay-observability/atof/struct-atoffilesinkconfig)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [AtofFileSinkConfig](/reference/api/rust-library-reference/nemo-relay-observability/atof/struct-atoffilesinkconfig)
 
 #### `fmt`
 
@@ -104,7 +104,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl Default for AtofFileSinkConfig`
 
@@ -112,7 +112,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl Default for AtofFileSinkConfig
 ```
 
-Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [AtofFileSinkConfig](/reference/api/rust-library-reference/nemo-relay-observability/atof/struct-atoffilesinkconfig)
+Referenced types: [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html), [AtofFileSinkConfig](/reference/api/rust-library-reference/nemo-relay-observability/atof/struct-atoffilesinkconfig)
 
 #### `default`
 
@@ -120,7 +120,7 @@ Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.
 fn default() -> Self
 ```
 
-Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default)
+Referenced types: [default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html#tymethod.default)
 
 ### `impl<'de> Deserialize<'de> for AtofFileSinkConfig`
 
@@ -137,7 +137,15 @@ fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
+
+### `impl Eq for AtofFileSinkConfig`
+
+```rust
+impl Eq for AtofFileSinkConfig
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [AtofFileSinkConfig](/reference/api/rust-library-reference/nemo-relay-observability/atof/struct-atoffilesinkconfig)
 
 ### `impl PartialEq for AtofFileSinkConfig`
 
@@ -145,15 +153,15 @@ Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de
 impl PartialEq for AtofFileSinkConfig
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [AtofFileSinkConfig](/reference/api/rust-library-reference/nemo-relay-observability/atof/struct-atoffilesinkconfig)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [AtofFileSinkConfig](/reference/api/rust-library-reference/nemo-relay-observability/atof/struct-atoffilesinkconfig)
 
 #### `eq`
 
 ```rust
-fn eq(&self, other: &AtofFileSinkConfig) -> bool
+fn eq(&self, other: &Self) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [AtofFileSinkConfig](/reference/api/rust-library-reference/nemo-relay-observability/atof/struct-atoffilesinkconfig), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -161,7 +169,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl Serialize for AtofFileSinkConfig`
 
@@ -178,15 +186,7 @@ fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
-
-### `impl Eq for AtofFileSinkConfig`
-
-```rust
-impl Eq for AtofFileSinkConfig
-```
-
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [AtofFileSinkConfig](/reference/api/rust-library-reference/nemo-relay-observability/atof/struct-atoffilesinkconfig)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
 
 ### `impl StructuralPartialEq for AtofFileSinkConfig`
 
@@ -194,4 +194,4 @@ Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html),
 impl StructuralPartialEq for AtofFileSinkConfig
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [AtofFileSinkConfig](/reference/api/rust-library-reference/nemo-relay-observability/atof/struct-atoffilesinkconfig)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [AtofFileSinkConfig](/reference/api/rust-library-reference/nemo-relay-observability/atof/struct-atoffilesinkconfig)

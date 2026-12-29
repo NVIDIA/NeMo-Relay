@@ -20,7 +20,7 @@ pub struct ToolResultView<'a> {
 }
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [PayloadRef](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-payloadref), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [PayloadRef](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-payloadref), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 Borrowed tool result. Its payload is excluded from default text extraction.
 
@@ -54,7 +54,7 @@ Explicit failure flag, when present.
 impl<'a> Clone for ToolResultView<'a>
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ToolResultView](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-toolresultview)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [ToolResultView](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-toolresultview)
 
 #### `clone`
 
@@ -62,7 +62,7 @@ Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone(&self) -> ToolResultView<'a>
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ToolResultView](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-toolresultview)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone), [ToolResultView](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-toolresultview)
 
 #### `clone_from`
 
@@ -70,23 +70,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
-
-### `impl<'a> Debug for ToolResultView<'a>`
-
-```rust
-impl<'a> Debug for ToolResultView<'a>
-```
-
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ToolResultView](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-toolresultview)
-
-#### `fmt`
-
-```rust
-fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
-```
-
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl<'a> Copy for ToolResultView<'a>`
 
@@ -94,4 +78,20 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl<'a> Copy for ToolResultView<'a>
 ```
 
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [ToolResultView](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-toolresultview)
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [ToolResultView](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-toolresultview)
+
+### `impl<'a> Debug for ToolResultView<'a>`
+
+```rust
+impl<'a> Debug for ToolResultView<'a>
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [ToolResultView](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-toolresultview)
+
+#### `fmt`
+
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)

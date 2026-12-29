@@ -17,7 +17,7 @@ pub struct PricingCatalog {
 }
 ```
 
-Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [ModelPricing](/reference/api/rust-library-reference/nemo-relay-model-pricing/struct-modelpricing)
+Referenced types: [u32](https://doc.rust-lang.org/1.100.0/std/primitive.u32.html), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [ModelPricing](/reference/api/rust-library-reference/nemo-relay-model-pricing/struct-modelpricing)
 
 Collection of model pricing entries.
 
@@ -47,7 +47,7 @@ Referenced types: [PricingCatalog](/reference/api/rust-library-reference/nemo-re
 pub fn from_json_str(catalog_json: &str) -> Result<Self, PricingCatalogError>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [PricingCatalogError](/reference/api/rust-library-reference/nemo-relay-model-pricing/enum-pricingcatalogerror)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [PricingCatalogError](/reference/api/rust-library-reference/nemo-relay-model-pricing/enum-pricingcatalogerror)
 
 Parses and validates a model pricing catalog from JSON.
 
@@ -57,7 +57,7 @@ Parses and validates a model pricing catalog from JSON.
 pub fn pricing_for_model(&self, model: &str) -> Option<ModelPricing>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ModelPricing](/reference/api/rust-library-reference/nemo-relay-model-pricing/struct-modelpricing)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [ModelPricing](/reference/api/rust-library-reference/nemo-relay-model-pricing/struct-modelpricing)
 
 Finds model pricing for a canonical model ID or alias.
 
@@ -71,7 +71,7 @@ pub fn pricing_for(
 ) -> Option<ModelPricing>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [ModelPricing](/reference/api/rust-library-reference/nemo-relay-model-pricing/struct-modelpricing)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [ModelPricing](/reference/api/rust-library-reference/nemo-relay-model-pricing/struct-modelpricing)
 
 Finds model pricing for a provider/model pair, with model-only fallback.
 
@@ -81,7 +81,7 @@ Finds model pricing for a provider/model pair, with model-only fallback.
 pub fn validate(&self) -> Result<(), PricingCatalogError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PricingCatalogError](/reference/api/rust-library-reference/nemo-relay-model-pricing/enum-pricingcatalogerror)
+Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PricingCatalogError](/reference/api/rust-library-reference/nemo-relay-model-pricing/enum-pricingcatalogerror)
 
 Checks a catalog that was not loaded through [`PricingCatalog::from_json_str`](/reference/api/rust-library-reference/nemo-relay-model-pricing/struct-pricingcatalog).
 
@@ -93,15 +93,15 @@ Checks a catalog that was not loaded through [`PricingCatalog::from_json_str`](/
 impl Clone for PricingCatalog
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [PricingCatalog](/reference/api/rust-library-reference/nemo-relay-model-pricing/struct-pricingcatalog)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [PricingCatalog](/reference/api/rust-library-reference/nemo-relay-model-pricing/struct-pricingcatalog)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> PricingCatalog
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [PricingCatalog](/reference/api/rust-library-reference/nemo-relay-model-pricing/struct-pricingcatalog)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -109,7 +109,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for PricingCatalog`
 
@@ -117,7 +117,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for PricingCatalog
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [PricingCatalog](/reference/api/rust-library-reference/nemo-relay-model-pricing/struct-pricingcatalog)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [PricingCatalog](/reference/api/rust-library-reference/nemo-relay-model-pricing/struct-pricingcatalog)
 
 #### `fmt`
 
@@ -125,7 +125,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl<'de> Deserialize<'de> for PricingCatalog`
 
@@ -142,7 +142,7 @@ fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
 
 ### `impl PartialEq for PricingCatalog`
 
@@ -150,15 +150,15 @@ Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de
 impl PartialEq for PricingCatalog
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [PricingCatalog](/reference/api/rust-library-reference/nemo-relay-model-pricing/struct-pricingcatalog)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [PricingCatalog](/reference/api/rust-library-reference/nemo-relay-model-pricing/struct-pricingcatalog)
 
 #### `eq`
 
 ```rust
-fn eq(&self, other: &PricingCatalog) -> bool
+fn eq(&self, other: &Self) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [PricingCatalog](/reference/api/rust-library-reference/nemo-relay-model-pricing/struct-pricingcatalog), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -166,7 +166,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl Serialize for PricingCatalog`
 
@@ -183,7 +183,7 @@ fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
 
 ### `impl StructuralPartialEq for PricingCatalog`
 
@@ -191,4 +191,4 @@ Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/
 impl StructuralPartialEq for PricingCatalog
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [PricingCatalog](/reference/api/rust-library-reference/nemo-relay-model-pricing/struct-pricingcatalog)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [PricingCatalog](/reference/api/rust-library-reference/nemo-relay-model-pricing/struct-pricingcatalog)

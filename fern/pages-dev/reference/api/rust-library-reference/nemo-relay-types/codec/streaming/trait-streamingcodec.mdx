@@ -22,7 +22,7 @@ pub trait StreamingCodec: Send + Sync {
 }
 ```
 
-Referenced types: [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [LlmCollectorFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmcollectorfn), [LlmFinalizerFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmfinalizerfn), [LlmJsonStream](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/struct-llmjsonstream), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [LlmBorrowedCollectorFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmborrowedcollectorfn)
+Referenced types: [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [LlmCollectorFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmcollectorfn), [LlmFinalizerFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmfinalizerfn), [LlmJsonStream](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/struct-llmjsonstream), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [LlmBorrowedCollectorFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmborrowedcollectorfn)
 
 Per-provider streaming codec used with the runtime streaming execution API.
 
@@ -72,10 +72,16 @@ Feed the returned stream to this instance's collector and finalizer. The default
 fn borrowed_collector(&self) -> Option<LlmBorrowedCollectorFn>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [LlmBorrowedCollectorFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmborrowedcollectorfn)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [LlmBorrowedCollectorFn](/reference/api/rust-library-reference/nemo-relay-types/api/runtime/callbacks/type-llmborrowedcollectorfn)
 
 Returns an optional collector that reads decoded events by reference.
 
 Pass this to `LlmStreamCallExecuteParams::borrowed_collector` to avoid copying each whole JSON chunk. The default keeps the owned callback for custom codecs.
+
+## Dyn Compatibility
+
+This trait is [dyn compatible](https://doc.rust-lang.org/1.100.0/reference/items/traits.html#dyn-compatibility).
+
+In older versions of Rust, dyn compatibility was called "object safety".
 
 ## Implementors

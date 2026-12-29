@@ -19,7 +19,7 @@ pub struct OtlpFileSinkSettings {
 }
 ```
 
-Referenced types: [PathBuf](https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [OtlpFileFormat](/reference/api/rust-library-reference/nemo-relay/exporter/otel_file/enum-otlpfileformat), [OtlpFileSinkMode](/reference/api/rust-library-reference/nemo-relay/exporter/otel/enum-otlpfilesinkmode)
+Referenced types: [PathBuf](https://doc.rust-lang.org/1.100.0/std/path/struct.PathBuf.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [OtlpFileFormat](/reference/api/rust-library-reference/nemo-relay/exporter/otel_file/enum-otlpfileformat), [OtlpFileSinkMode](/reference/api/rust-library-reference/nemo-relay/exporter/otel/enum-otlpfilesinkmode)
 
 A local file destination for exported spans.
 
@@ -57,7 +57,7 @@ Referenced types: [OtlpFileSinkSettings](/reference/api/rust-library-reference/n
 pub fn path(&self) -> PathBuf
 ```
 
-Referenced types: [PathBuf](https://doc.rust-lang.org/1.96.1/std/path/struct.PathBuf.html)
+Referenced types: [PathBuf](https://doc.rust-lang.org/1.100.0/std/path/struct.PathBuf.html)
 
 Returns the path this sink writes to.
 
@@ -80,7 +80,7 @@ pub fn from_parts(
 ) -> Result<OtlpFileSinkSettings, String>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [OtlpFileSinkSettings](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-otlpfilesinksettings), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [OtlpFileSinkSettings](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-otlpfilesinksettings), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 Builds sink settings from the string forms every binding receives.
 
@@ -94,7 +94,7 @@ The normalization policy lives here so the FFI, Node.js and Python surfaces cann
 impl Clone for OtlpFileSinkSettings
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [OtlpFileSinkSettings](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-otlpfilesinksettings)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [OtlpFileSinkSettings](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-otlpfilesinksettings)
 
 #### `clone`
 
@@ -102,7 +102,7 @@ Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone(&self) -> OtlpFileSinkSettings
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [OtlpFileSinkSettings](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-otlpfilesinksettings)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone), [OtlpFileSinkSettings](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-otlpfilesinksettings)
 
 #### `clone_from`
 
@@ -110,7 +110,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for OtlpFileSinkSettings`
 
@@ -118,7 +118,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for OtlpFileSinkSettings
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [OtlpFileSinkSettings](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-otlpfilesinksettings)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [OtlpFileSinkSettings](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-otlpfilesinksettings)
 
 #### `fmt`
 
@@ -126,31 +126,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
-
-### `impl PartialEq for OtlpFileSinkSettings`
-
-```rust
-impl PartialEq for OtlpFileSinkSettings
-```
-
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [OtlpFileSinkSettings](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-otlpfilesinksettings)
-
-#### `eq`
-
-```rust
-fn eq(&self, other: &OtlpFileSinkSettings) -> bool
-```
-
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [OtlpFileSinkSettings](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-otlpfilesinksettings), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
-
-#### `ne`
-
-```rust
-fn ne(&self, other: &Rhs) -> bool
-```
-
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)
 
 ### `impl Eq for OtlpFileSinkSettings`
 
@@ -158,7 +134,31 @@ Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 impl Eq for OtlpFileSinkSettings
 ```
 
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [OtlpFileSinkSettings](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-otlpfilesinksettings)
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [OtlpFileSinkSettings](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-otlpfilesinksettings)
+
+### `impl PartialEq for OtlpFileSinkSettings`
+
+```rust
+impl PartialEq for OtlpFileSinkSettings
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [OtlpFileSinkSettings](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-otlpfilesinksettings)
+
+#### `eq`
+
+```rust
+fn eq(&self, other: &OtlpFileSinkSettings) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [OtlpFileSinkSettings](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-otlpfilesinksettings), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
+
+#### `ne`
+
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl StructuralPartialEq for OtlpFileSinkSettings`
 
@@ -166,4 +166,4 @@ Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html),
 impl StructuralPartialEq for OtlpFileSinkSettings
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [OtlpFileSinkSettings](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-otlpfilesinksettings)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [OtlpFileSinkSettings](/reference/api/rust-library-reference/nemo-relay/exporter/otel/struct-otlpfilesinksettings)

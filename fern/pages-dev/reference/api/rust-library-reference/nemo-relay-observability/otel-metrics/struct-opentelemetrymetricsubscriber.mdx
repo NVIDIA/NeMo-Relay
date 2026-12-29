@@ -53,7 +53,7 @@ Return a bounded snapshot of runtime diagnostics for this subscriber.
 pub fn register(&self, name: &str) -> Result<()>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay-observability/otel/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay-observability/otel/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Register the subscriber globally.
 
@@ -63,7 +63,7 @@ Register the subscriber globally.
 pub fn deregister(&self, name: &str) -> Result<bool>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay-observability/otel/type-result), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Result](/reference/api/rust-library-reference/nemo-relay-observability/otel/type-result), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 Deregister a previously registered subscriber.
 
@@ -73,7 +73,7 @@ Deregister a previously registered subscriber.
 pub fn shutdown(&self) -> Result<()>
 ```
 
-Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-observability/otel/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-observability/otel/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Shut down the meter provider, including its final collection.
 
@@ -93,7 +93,7 @@ Referenced types: [OpenTelemetryMetricSubscriber](/reference/api/rust-library-re
 pub fn with_host(self, host: Arc<dyn ObservabilityHost>) -> Self
 ```
 
-Referenced types: [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [ObservabilityHost](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost)
+Referenced types: [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [ObservabilityHost](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost)
 
 #### `host_ref`
 
@@ -101,7 +101,7 @@ Referenced types: [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.h
 pub fn host_ref(&self) -> Arc<dyn ObservabilityHost>
 ```
 
-Referenced types: [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [ObservabilityHost](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost)
+Referenced types: [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [ObservabilityHost](/reference/api/rust-library-reference/nemo-relay-observability/host/trait-observabilityhost)
 
 ## Trait Implementations
 
@@ -111,15 +111,15 @@ Referenced types: [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.h
 impl Clone for OpenTelemetryMetricSubscriber
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [OpenTelemetryMetricSubscriber](/reference/api/rust-library-reference/nemo-relay-observability/otel_metrics/struct-opentelemetrymetricsubscriber)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [OpenTelemetryMetricSubscriber](/reference/api/rust-library-reference/nemo-relay-observability/otel_metrics/struct-opentelemetrymetricsubscriber)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> OpenTelemetryMetricSubscriber
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [OpenTelemetryMetricSubscriber](/reference/api/rust-library-reference/nemo-relay-observability/otel_metrics/struct-opentelemetrymetricsubscriber)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -127,4 +127,4 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)

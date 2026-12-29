@@ -135,7 +135,7 @@ Referenced types: [DiagnosticReadReason](/reference/api/rust-library-reference/n
 pub fn is_valid(value: i32) -> bool
 ```
 
-Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 Returns `true` if `value` is a variant of `DiagnosticReadReason`.
 
@@ -145,7 +145,7 @@ Returns `true` if `value` is a variant of `DiagnosticReadReason`.
 pub fn from_i32(value: i32) -> Option<DiagnosticReadReason>
 ```
 
-Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
+Referenced types: [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
 
 Converts an `i32` to a `DiagnosticReadReason`, or `None` if `value` is not a valid variant.
 
@@ -163,7 +163,7 @@ Referenced types: [DiagnosticReadReason](/reference/api/rust-library-reference/n
 pub fn as_str_name(&self) -> &'static str
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 String value of the enum field names used in the ProtoBuf definition.
 
@@ -175,7 +175,7 @@ The values are not transformed in any way and thus are considered stable (if the
 pub fn from_str_name(value: &str) -> Option<Self>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html)
 
 Creates an enum from field names used in the ProtoBuf definition.
 
@@ -187,15 +187,15 @@ Creates an enum from field names used in the ProtoBuf definition.
 impl Clone for DiagnosticReadReason
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> DiagnosticReadReason
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -203,7 +203,15 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
+
+### `impl Copy for DiagnosticReadReason`
+
+```rust
+impl Copy for DiagnosticReadReason
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
 
 ### `impl Debug for DiagnosticReadReason`
 
@@ -211,7 +219,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for DiagnosticReadReason
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
 
 #### `fmt`
 
@@ -219,7 +227,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl Default for DiagnosticReadReason`
 
@@ -227,7 +235,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl Default for DiagnosticReadReason
 ```
 
-Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
+Referenced types: [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
 
 #### `default`
 
@@ -235,7 +243,15 @@ Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.
 fn default() -> DiagnosticReadReason
 ```
 
-Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
+Referenced types: [default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html#tymethod.default), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
+
+### `impl Eq for DiagnosticReadReason`
+
+```rust
+impl Eq for DiagnosticReadReason
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
 
 ### `impl From<DiagnosticReadReason> for i32`
 
@@ -243,7 +259,7 @@ Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.
 impl From<DiagnosticReadReason> for i32
 ```
 
-Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+Referenced types: [From](https://doc.rust-lang.org/1.100.0/core/convert/trait.From.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html)
 
 #### `from`
 
@@ -251,7 +267,7 @@ Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.Fro
 fn from(value: DiagnosticReadReason) -> i32
 ```
 
-Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+Referenced types: [from](https://doc.rust-lang.org/1.100.0/core/convert/trait.From.html#tymethod.from), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html)
 
 ### `impl Hash for DiagnosticReadReason`
 
@@ -259,7 +275,7 @@ Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.Fro
 impl Hash for DiagnosticReadReason
 ```
 
-Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
+Referenced types: [Hash](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
 
 #### `hash`
 
@@ -267,7 +283,7 @@ Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.h
 fn hash<__H: Hasher>(&self, state: &mut __H)
 ```
 
-Referenced types: [hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [&amp;mut __H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html)
+Referenced types: [hash](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html#tymethod.hash), [Hasher](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hasher.html), [&amp;mut __H](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html)
 
 #### `hash_slice`
 
@@ -277,7 +293,7 @@ fn hash_slice<H>(data: &[Self], state: &mut H)where
     Self: Sized,
 ```
 
-Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [hash_slice](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 ### `impl Ord for DiagnosticReadReason`
 
@@ -285,15 +301,15 @@ Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.
 impl Ord for DiagnosticReadReason
 ```
 
-Referenced types: [Ord](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
+Referenced types: [Ord](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Ord.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
 
 #### `cmp`
 
 ```rust
-fn cmp(&self, other: &DiagnosticReadReason) -> Ordering
+fn cmp(&self, other: &Self) -> Ordering
 ```
 
-Referenced types: [cmp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#tymethod.cmp), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason), [Ordering](https://doc.rust-lang.org/1.96.1/core/cmp/enum.Ordering.html)
+Referenced types: [cmp](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Ord.html#tymethod.cmp), [Ordering](https://doc.rust-lang.org/1.100.0/core/cmp/enum.Ordering.html)
 
 #### `max`
 
@@ -302,7 +318,7 @@ fn max(self, other: Self) -> Selfwhere
     Self: Sized,
 ```
 
-Referenced types: [max](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.max), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [max](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Ord.html#method.max), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `min`
 
@@ -311,7 +327,7 @@ fn min(self, other: Self) -> Selfwhere
     Self: Sized,
 ```
 
-Referenced types: [min](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.min), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [min](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Ord.html#method.min), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `clamp`
 
@@ -320,7 +336,17 @@ fn clamp(self, min: Self, max: Self) -> Selfwhere
     Self: Sized,
 ```
 
-Referenced types: [clamp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.clamp), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [clamp](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Ord.html#method.clamp), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
+
+#### `clamp_to`
+
+```rust
+fn clamp_to<R>(self, range: R) -> Selfwhere
+    Self: Sized,
+    R: ClampBounds<Self>,
+```
+
+Referenced types: [clamp_to](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Ord.html#method.clamp_to), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html), [ClampBounds](https://doc.rust-lang.org/1.100.0/core/cmp/clamp/trait.ClampBounds.html)
 
 ### `impl PartialEq for DiagnosticReadReason`
 
@@ -328,15 +354,15 @@ Referenced types: [clamp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.ht
 impl PartialEq for DiagnosticReadReason
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
 
 #### `eq`
 
 ```rust
-fn eq(&self, other: &DiagnosticReadReason) -> bool
+fn eq(&self, other: &Self) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -344,7 +370,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl PartialOrd for DiagnosticReadReason`
 
@@ -352,15 +378,15 @@ Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 impl PartialOrd for DiagnosticReadReason
 ```
 
-Referenced types: [PartialOrd](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
+Referenced types: [PartialOrd](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialOrd.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
 
 #### `partial_cmp`
 
 ```rust
-fn partial_cmp(&self, other: &DiagnosticReadReason) -> Option<Ordering>
+fn partial_cmp(&self, other: &Self) -> Option<Ordering>
 ```
 
-Referenced types: [partial_cmp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#tymethod.partial_cmp), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Ordering](https://doc.rust-lang.org/1.96.1/core/cmp/enum.Ordering.html)
+Referenced types: [partial_cmp](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialOrd.html#tymethod.partial_cmp), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Ordering](https://doc.rust-lang.org/1.100.0/core/cmp/enum.Ordering.html)
 
 #### `lt`
 
@@ -368,7 +394,7 @@ Referenced types: [partial_cmp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.
 fn lt(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [lt](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.lt), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [lt](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialOrd.html#method.lt), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `le`
 
@@ -376,7 +402,7 @@ Referenced types: [lt](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOr
 fn le(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [le](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.le), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [le](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialOrd.html#method.le), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `gt`
 
@@ -384,7 +410,7 @@ Referenced types: [le](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOr
 fn gt(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [gt](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.gt), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [gt](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialOrd.html#method.gt), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ge`
 
@@ -392,47 +418,7 @@ Referenced types: [gt](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOr
 fn ge(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ge](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.ge), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
-
-### `impl TryFrom<i32> for DiagnosticReadReason`
-
-```rust
-impl TryFrom<i32> for DiagnosticReadReason
-```
-
-Referenced types: [TryFrom](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
-
-#### `Error`
-
-```rust
-type Error = UnknownEnumValue
-```
-
-Referenced types: [Error](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#associatedtype.Error), [UnknownEnumValue](https://docs.rs/prost/0.14.3/prost/error/struct.UnknownEnumValue.html)
-
-#### `try_from`
-
-```rust
-fn try_from(value: i32) -> Result<DiagnosticReadReason, UnknownEnumValue>
-```
-
-Referenced types: [try_from](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#tymethod.try_from), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason), [UnknownEnumValue](https://docs.rs/prost/0.14.3/prost/error/struct.UnknownEnumValue.html)
-
-### `impl Copy for DiagnosticReadReason`
-
-```rust
-impl Copy for DiagnosticReadReason
-```
-
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
-
-### `impl Eq for DiagnosticReadReason`
-
-```rust
-impl Eq for DiagnosticReadReason
-```
-
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
+Referenced types: [ge](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialOrd.html#method.ge), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl StructuralPartialEq for DiagnosticReadReason`
 
@@ -440,4 +426,28 @@ Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html),
 impl StructuralPartialEq for DiagnosticReadReason
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
+
+### `impl TryFrom<i32> for DiagnosticReadReason`
+
+```rust
+impl TryFrom<i32> for DiagnosticReadReason
+```
+
+Referenced types: [TryFrom](https://doc.rust-lang.org/1.100.0/core/convert/trait.TryFrom.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason)
+
+#### `Error`
+
+```rust
+type Error = UnknownEnumValue
+```
+
+Referenced types: [Error](https://doc.rust-lang.org/1.100.0/core/convert/trait.TryFrom.html#associatedtype.Error), [UnknownEnumValue](https://docs.rs/prost/0.14.3/prost/error/struct.UnknownEnumValue.html)
+
+#### `try_from`
+
+```rust
+fn try_from(value: i32) -> Result<DiagnosticReadReason, UnknownEnumValue>
+```
+
+Referenced types: [try_from](https://doc.rust-lang.org/1.100.0/core/convert/trait.TryFrom.html#tymethod.try_from), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [DiagnosticReadReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/enum-diagnosticreadreason), [UnknownEnumValue](https://docs.rs/prost/0.14.3/prost/error/struct.UnknownEnumValue.html)

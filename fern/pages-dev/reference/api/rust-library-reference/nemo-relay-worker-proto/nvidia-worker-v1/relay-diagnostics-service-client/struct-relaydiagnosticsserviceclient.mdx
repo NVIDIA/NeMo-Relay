@@ -35,7 +35,7 @@ pub async fn connect<D>(dst: D) -> Result<Self, Error>where
     D::Error: Into<StdError>,
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [TryInto](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryInto.html), [Error](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryInto.html#associatedtype.Error), [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html)
+Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [TryInto](https://doc.rust-lang.org/1.100.0/core/convert/trait.TryInto.html), [Error](https://doc.rust-lang.org/1.100.0/core/convert/trait.TryInto.html#associatedtype.Error), [Into](https://doc.rust-lang.org/1.100.0/core/convert/trait.Into.html)
 
 Attempt to create a new client by connecting to a given endpoint.
 
@@ -49,7 +49,7 @@ impl<T> RelayDiagnosticsServiceClient<T>where
     <T::ResponseBody as Body>::Error: Into<StdError> + Send,
 ```
 
-Referenced types: [RelayDiagnosticsServiceClient](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/relay_diagnostics_service_client/struct-relaydiagnosticsserviceclient), [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [RelayDiagnosticsServiceClient](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/relay_diagnostics_service_client/struct-relaydiagnosticsserviceclient), [Into](https://doc.rust-lang.org/1.100.0/core/convert/trait.Into.html), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
 
 #### `new`
 
@@ -76,7 +76,7 @@ pub fn with_interceptor<F>(
     <T as Service<Request<Body>>>::Error: Into<StdError> + Send + Sync,
 ```
 
-Referenced types: [RelayDiagnosticsServiceClient](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/relay_diagnostics_service_client/struct-relaydiagnosticsserviceclient), [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html)
+Referenced types: [RelayDiagnosticsServiceClient](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/relay_diagnostics_service_client/struct-relaydiagnosticsserviceclient), [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html), [Into](https://doc.rust-lang.org/1.100.0/core/convert/trait.Into.html), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html)
 
 #### `send_compressed`
 
@@ -102,7 +102,7 @@ Enable decompressing responses.
 pub fn max_decoding_message_size(self, limit: usize) -> Self
 ```
 
-Referenced types: [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
+Referenced types: [usize](https://doc.rust-lang.org/1.100.0/std/primitive.usize.html)
 
 Limits the maximum size of a decoded message.
 
@@ -114,7 +114,7 @@ Default: `4MB`
 pub fn max_encoding_message_size(self, limit: usize) -> Self
 ```
 
-Referenced types: [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
+Referenced types: [usize](https://doc.rust-lang.org/1.100.0/std/primitive.usize.html)
 
 Limits the maximum size of an encoded message.
 
@@ -129,7 +129,7 @@ pub async fn get_diagnostic_capabilities(
 ) -> Result<Response<GetDiagnosticCapabilitiesResponse>, Status>
 ```
 
-Referenced types: [GetDiagnosticCapabilitiesRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-getdiagnosticcapabilitiesrequest), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [GetDiagnosticCapabilitiesResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-getdiagnosticcapabilitiesresponse)
+Referenced types: [GetDiagnosticCapabilitiesRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-getdiagnosticcapabilitiesrequest), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [GetDiagnosticCapabilitiesResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-getdiagnosticcapabilitiesresponse)
 
 Returns the host's independent diagnostic limits, contracts, and read authority.
 
@@ -142,7 +142,7 @@ pub async fn open_diagnostic_session(
 ) -> Result<Response<OpenDiagnosticSessionResponse>, Status>
 ```
 
-Referenced types: [OpenDiagnosticSessionRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-opendiagnosticsessionrequest), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [OpenDiagnosticSessionResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-opendiagnosticsessionresponse)
+Referenced types: [OpenDiagnosticSessionRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-opendiagnosticsessionrequest), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [OpenDiagnosticSessionResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-opendiagnosticsessionresponse)
 
 Opens or returns this activation's live diagnostic session with confirmed policy.
 
@@ -155,7 +155,7 @@ pub async fn submit_diagnostic(
 ) -> Result<Response<SubmitDiagnosticResponse>, Status>
 ```
 
-Referenced types: [SubmitDiagnosticRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-submitdiagnosticrequest), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [SubmitDiagnosticResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-submitdiagnosticresponse)
+Referenced types: [SubmitDiagnosticRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-submitdiagnosticrequest), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [SubmitDiagnosticResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-submitdiagnosticresponse)
 
 Admits the next ordered diagnostic operation, preserving replay and receipt semantics.
 
@@ -168,7 +168,7 @@ pub async fn read_diagnostic_page(
 ) -> Result<Response<ReadDiagnosticPageResponse>, Status>
 ```
 
-Referenced types: [ReadDiagnosticPageRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-readdiagnosticpagerequest), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ReadDiagnosticPageResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-readdiagnosticpageresponse)
+Referenced types: [ReadDiagnosticPageRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-readdiagnosticpagerequest), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ReadDiagnosticPageResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-readdiagnosticpageresponse)
 
 Reads one bounded diagnostic page only when separate read authority has been granted.
 
@@ -181,7 +181,7 @@ pub async fn get_diagnostic_discovery(
 ) -> Result<Response<GetDiagnosticDiscoveryResponse>, Status>
 ```
 
-Referenced types: [GetDiagnosticDiscoveryRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-getdiagnosticdiscoveryrequest), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [GetDiagnosticDiscoveryResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-getdiagnosticdiscoveryresponse)
+Referenced types: [GetDiagnosticDiscoveryRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-getdiagnosticdiscoveryrequest), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [GetDiagnosticDiscoveryResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-getdiagnosticdiscoveryresponse)
 
 Reads side-effect-free diagnostic discovery under separately granted authority.
 
@@ -194,7 +194,7 @@ pub async fn inspect_diagnostic_memory(
 ) -> Result<Response<InspectDiagnosticMemoryResponse>, Status>
 ```
 
-Referenced types: [InspectDiagnosticMemoryRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-inspectdiagnosticmemoryrequest), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [InspectDiagnosticMemoryResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-inspectdiagnosticmemoryresponse)
+Referenced types: [InspectDiagnosticMemoryRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-inspectdiagnosticmemoryrequest), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [InspectDiagnosticMemoryResponse](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-inspectdiagnosticmemoryresponse)
 
 Inspects bounded retained diagnostic backing and existing resource samples without collecting.
 
@@ -206,15 +206,15 @@ Inspects bounded retained diagnostic backing and existing resource samples witho
 impl<T: Clone> Clone for RelayDiagnosticsServiceClient<T>
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [RelayDiagnosticsServiceClient](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/relay_diagnostics_service_client/struct-relaydiagnosticsserviceclient)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [RelayDiagnosticsServiceClient](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/relay_diagnostics_service_client/struct-relaydiagnosticsserviceclient)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> RelayDiagnosticsServiceClient<T>
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [RelayDiagnosticsServiceClient](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/relay_diagnostics_service_client/struct-relaydiagnosticsserviceclient)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -222,7 +222,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl<T: Debug> Debug for RelayDiagnosticsServiceClient<T>`
 
@@ -230,7 +230,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl<T: Debug> Debug for RelayDiagnosticsServiceClient<T>
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [RelayDiagnosticsServiceClient](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/relay_diagnostics_service_client/struct-relaydiagnosticsserviceclient)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [RelayDiagnosticsServiceClient](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/relay_diagnostics_service_client/struct-relaydiagnosticsserviceclient)
 
 #### `fmt`
 
@@ -238,4 +238,4 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)

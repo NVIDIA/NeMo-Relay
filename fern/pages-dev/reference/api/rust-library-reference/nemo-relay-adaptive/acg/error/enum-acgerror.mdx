@@ -22,7 +22,7 @@ pub enum AcgError {
 }
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Error](https://docs.rs/serde_json/1.0.157/serde_json/error/struct.Error.html)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Error](https://docs.rs/serde_json/1.0.157/serde_json/error/struct.Error.html)
 
 The error type for all Adaptive Cache Governor (ACG) operations.
 
@@ -34,7 +34,7 @@ The error type for all Adaptive Cache Governor (ACG) operations.
 InvalidIntent(String)
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 An intent validation failed.
 
@@ -54,7 +54,7 @@ A serialization or deserialization error.
 Internal(String)
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 An internal error.
 
@@ -64,7 +64,7 @@ An internal error.
 PluginAlreadyRegistered(String)
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 A plugin with this ID is already registered.
 
@@ -74,7 +74,7 @@ A plugin with this ID is already registered.
 PluginNotFound(String)
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 No plugin found with the given ID.
 
@@ -84,7 +84,7 @@ No plugin found with the given ID.
 TranslationFailed(String)
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 Plugin translation failed.
 
@@ -94,7 +94,7 @@ Plugin translation failed.
 IrConstructionError(String)
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 IR construction failed due to invalid input.
 
@@ -106,7 +106,7 @@ IR construction failed due to invalid input.
 impl Debug for AcgError
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [AcgError](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/error/enum-acgerror)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [AcgError](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/error/enum-acgerror)
 
 #### `fmt`
 
@@ -114,7 +114,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl Display for AcgError`
 
@@ -122,7 +122,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl Display for AcgError
 ```
 
-Referenced types: [Display](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html), [AcgError](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/error/enum-acgerror)
+Referenced types: [Display](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Display.html), [AcgError](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/error/enum-acgerror)
 
 #### `fmt`
 
@@ -130,7 +130,7 @@ Referenced types: [Display](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Disp
 fn fmt(&self, __formatter: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Display.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl Error for AcgError`
 
@@ -138,7 +138,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.
 impl Error for AcgError
 ```
 
-Referenced types: [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html), [AcgError](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/error/enum-acgerror)
+Referenced types: [Error](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html), [AcgError](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/error/enum-acgerror)
 
 #### `source`
 
@@ -146,7 +146,7 @@ Referenced types: [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Erro
 fn source(&self) -> Option<&(dyn Error + 'static)>
 ```
 
-Referenced types: [source](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.source), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html)
+Referenced types: [source](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html#method.source), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html)
 
 #### `description`
 
@@ -154,7 +154,7 @@ Referenced types: [source](https://doc.rust-lang.org/1.96.1/core/error/trait.Err
 fn description(&self) -> &str
 ```
 
-Referenced types: [description](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.description), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [description](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html#method.description), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 #### `cause`
 
@@ -162,7 +162,7 @@ Referenced types: [description](https://doc.rust-lang.org/1.96.1/core/error/trai
 fn cause(&self) -> Option<&dyn Error>
 ```
 
-Referenced types: [cause](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.cause), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html)
+Referenced types: [cause](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html#method.cause), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html)
 
 #### `provide`
 
@@ -170,7 +170,7 @@ Referenced types: [cause](https://doc.rust-lang.org/1.96.1/core/error/trait.Erro
 fn provide<'a>(&'a self, request: &mut Request<'a>)
 ```
 
-Referenced types: [provide](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.provide), [Request](https://doc.rust-lang.org/1.96.1/core/error/struct.Request.html)
+Referenced types: [provide](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html#method.provide), [Request](https://doc.rust-lang.org/1.100.0/core/error/struct.Request.html)
 
 ### `impl From< Error> for AcgError`
 
@@ -178,7 +178,7 @@ Referenced types: [provide](https://doc.rust-lang.org/1.96.1/core/error/trait.Er
 impl From< Error> for AcgError
 ```
 
-Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [Error](https://docs.rs/serde_json/1.0.157/serde_json/error/struct.Error.html), [AcgError](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/error/enum-acgerror)
+Referenced types: [From](https://doc.rust-lang.org/1.100.0/core/convert/trait.From.html), [Error](https://docs.rs/serde_json/1.0.157/serde_json/error/struct.Error.html), [AcgError](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/error/enum-acgerror)
 
 #### `from`
 
@@ -186,4 +186,4 @@ Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.Fro
 fn from(source: Error) -> Self
 ```
 
-Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [Error](https://docs.rs/serde_json/1.0.157/serde_json/error/struct.Error.html)
+Referenced types: [from](https://doc.rust-lang.org/1.100.0/core/convert/trait.From.html#tymethod.from), [Error](https://docs.rs/serde_json/1.0.157/serde_json/error/struct.Error.html)

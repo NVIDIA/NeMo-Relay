@@ -34,7 +34,7 @@ Referenced types: [LlmOptimizationKind](/reference/api/rust-library-reference/ne
 pub const INPUT_COMPRESSION: &'static str = "input_compression"
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 A request transformation that reduces input tokens.
 
@@ -44,7 +44,7 @@ A request transformation that reduces input tokens.
 pub const MODEL_ROUTING: &'static str = "model_routing"
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 A routing decision that changes the model serving a request.
 
@@ -54,7 +54,7 @@ A routing decision that changes the model serving a request.
 pub fn new(value: impl Into<String>) -> Self
 ```
 
-Referenced types: [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [Into](https://doc.rust-lang.org/1.100.0/core/convert/trait.Into.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 Preserve an arbitrary producer-defined kind on the wire.
 
@@ -64,7 +64,7 @@ Preserve an arbitrary producer-defined kind on the wire.
 pub fn as_str(&self) -> &str
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Return the exact wire value.
 
@@ -92,15 +92,15 @@ Construct the standard model-routing kind.
 impl Clone for LlmOptimizationKind
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> LlmOptimizationKind
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -108,7 +108,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for LlmOptimizationKind`
 
@@ -116,7 +116,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for LlmOptimizationKind
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
 
 #### `fmt`
 
@@ -124,7 +124,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl<'de> Deserialize<'de> for LlmOptimizationKind`
 
@@ -141,7 +141,15 @@ fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
+
+### `impl Eq for LlmOptimizationKind`
+
+```rust
+impl Eq for LlmOptimizationKind
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
 
 ### `impl From<&str> for LlmOptimizationKind`
 
@@ -149,7 +157,7 @@ Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de
 impl From<&str> for LlmOptimizationKind
 ```
 
-Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
+Referenced types: [From](https://doc.rust-lang.org/1.100.0/core/convert/trait.From.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
 
 #### `from`
 
@@ -157,7 +165,7 @@ Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.Fro
 fn from(value: &str) -> Self
 ```
 
-Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [from](https://doc.rust-lang.org/1.100.0/core/convert/trait.From.html#tymethod.from), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 ### `impl From<String> for LlmOptimizationKind`
 
@@ -165,7 +173,7 @@ Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.Fro
 impl From<String> for LlmOptimizationKind
 ```
 
-Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
+Referenced types: [From](https://doc.rust-lang.org/1.100.0/core/convert/trait.From.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
 
 #### `from`
 
@@ -173,7 +181,7 @@ Referenced types: [From](https://doc.rust-lang.org/1.96.1/core/convert/trait.Fro
 fn from(value: String) -> Self
 ```
 
-Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.From.html#tymethod.from), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [from](https://doc.rust-lang.org/1.100.0/core/convert/trait.From.html#tymethod.from), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 ### `impl Hash for LlmOptimizationKind`
 
@@ -181,7 +189,7 @@ Referenced types: [from](https://doc.rust-lang.org/1.96.1/core/convert/trait.Fro
 impl Hash for LlmOptimizationKind
 ```
 
-Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
+Referenced types: [Hash](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
 
 #### `hash`
 
@@ -189,7 +197,7 @@ Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.h
 fn hash<__H: Hasher>(&self, state: &mut __H)
 ```
 
-Referenced types: [hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [&amp;mut __H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html)
+Referenced types: [hash](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html#tymethod.hash), [Hasher](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hasher.html), [&amp;mut __H](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html)
 
 #### `hash_slice`
 
@@ -199,7 +207,7 @@ fn hash_slice<H>(data: &[Self], state: &mut H)where
     Self: Sized,
 ```
 
-Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [hash_slice](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 ### `impl Ord for LlmOptimizationKind`
 
@@ -207,15 +215,15 @@ Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.
 impl Ord for LlmOptimizationKind
 ```
 
-Referenced types: [Ord](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
+Referenced types: [Ord](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Ord.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
 
 #### `cmp`
 
 ```rust
-fn cmp(&self, other: &LlmOptimizationKind) -> Ordering
+fn cmp(&self, other: &Self) -> Ordering
 ```
 
-Referenced types: [cmp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#tymethod.cmp), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind), [Ordering](https://doc.rust-lang.org/1.96.1/core/cmp/enum.Ordering.html)
+Referenced types: [cmp](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Ord.html#tymethod.cmp), [Ordering](https://doc.rust-lang.org/1.100.0/core/cmp/enum.Ordering.html)
 
 #### `max`
 
@@ -224,7 +232,7 @@ fn max(self, other: Self) -> Selfwhere
     Self: Sized,
 ```
 
-Referenced types: [max](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.max), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [max](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Ord.html#method.max), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `min`
 
@@ -233,7 +241,7 @@ fn min(self, other: Self) -> Selfwhere
     Self: Sized,
 ```
 
-Referenced types: [min](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.min), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [min](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Ord.html#method.min), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `clamp`
 
@@ -242,7 +250,17 @@ fn clamp(self, min: Self, max: Self) -> Selfwhere
     Self: Sized,
 ```
 
-Referenced types: [clamp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.html#method.clamp), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [clamp](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Ord.html#method.clamp), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
+
+#### `clamp_to`
+
+```rust
+fn clamp_to<R>(self, range: R) -> Selfwhere
+    Self: Sized,
+    R: ClampBounds<Self>,
+```
+
+Referenced types: [clamp_to](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Ord.html#method.clamp_to), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html), [ClampBounds](https://doc.rust-lang.org/1.100.0/core/cmp/clamp/trait.ClampBounds.html)
 
 ### `impl PartialEq for LlmOptimizationKind`
 
@@ -250,15 +268,15 @@ Referenced types: [clamp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Ord.ht
 impl PartialEq for LlmOptimizationKind
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
 
 #### `eq`
 
 ```rust
-fn eq(&self, other: &LlmOptimizationKind) -> bool
+fn eq(&self, other: &Self) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -266,7 +284,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl PartialOrd for LlmOptimizationKind`
 
@@ -274,15 +292,15 @@ Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 impl PartialOrd for LlmOptimizationKind
 ```
 
-Referenced types: [PartialOrd](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
+Referenced types: [PartialOrd](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialOrd.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
 
 #### `partial_cmp`
 
 ```rust
-fn partial_cmp(&self, other: &LlmOptimizationKind) -> Option<Ordering>
+fn partial_cmp(&self, other: &Self) -> Option<Ordering>
 ```
 
-Referenced types: [partial_cmp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#tymethod.partial_cmp), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Ordering](https://doc.rust-lang.org/1.96.1/core/cmp/enum.Ordering.html)
+Referenced types: [partial_cmp](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialOrd.html#tymethod.partial_cmp), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Ordering](https://doc.rust-lang.org/1.100.0/core/cmp/enum.Ordering.html)
 
 #### `lt`
 
@@ -290,7 +308,7 @@ Referenced types: [partial_cmp](https://doc.rust-lang.org/1.96.1/core/cmp/trait.
 fn lt(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [lt](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.lt), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [lt](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialOrd.html#method.lt), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `le`
 
@@ -298,7 +316,7 @@ Referenced types: [lt](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOr
 fn le(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [le](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.le), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [le](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialOrd.html#method.le), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `gt`
 
@@ -306,7 +324,7 @@ Referenced types: [le](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOr
 fn gt(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [gt](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.gt), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [gt](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialOrd.html#method.gt), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ge`
 
@@ -314,7 +332,7 @@ Referenced types: [gt](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOr
 fn ge(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ge](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialOrd.html#method.ge), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ge](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialOrd.html#method.ge), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl Serialize for LlmOptimizationKind`
 
@@ -331,15 +349,7 @@ fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
-
-### `impl Eq for LlmOptimizationKind`
-
-```rust
-impl Eq for LlmOptimizationKind
-```
-
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
 
 ### `impl StructuralPartialEq for LlmOptimizationKind`
 
@@ -347,4 +357,4 @@ Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html),
 impl StructuralPartialEq for LlmOptimizationKind
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [LlmOptimizationKind](/reference/api/rust-library-reference/nemo-relay-types/codec/optimization/struct-llmoptimizationkind)

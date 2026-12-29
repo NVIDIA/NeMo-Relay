@@ -20,7 +20,7 @@ pub trait ProviderPlugin: Send + Sync {
 }
 ```
 
-Referenced types: [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [PluginInput](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/plugin/struct-plugininput), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/error/type-result), [PluginOutput](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/plugin/struct-pluginoutput), [BackendCapabilities](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/struct-backendcapabilities)
+Referenced types: [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [PluginInput](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/plugin/struct-plugininput), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/error/type-result), [PluginOutput](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/plugin/struct-pluginoutput), [BackendCapabilities](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/struct-backendcapabilities)
 
 Provider plugin trait for backend-specific translation.
 
@@ -42,7 +42,7 @@ The `Send + Sync` bounds allow plugins to be shared across async tasks and threa
 fn plugin_id(&self) -> &str
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Unique identifier for this plugin (e.g., "anthropic", "openai", "passthrough").
 
@@ -52,7 +52,7 @@ Unique identifier for this plugin (e.g., "anthropic", "openai", "passthrough").
 fn plugin_name(&self) -> &str
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Human-readable name for this plugin.
 
@@ -75,6 +75,12 @@ fn capabilities(&self) -> BackendCapabilities
 Referenced types: [BackendCapabilities](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/capability/struct-backendcapabilities)
 
 Report the capabilities of the backend this plugin targets.
+
+## Dyn Compatibility
+
+This trait is [dyn compatible](https://doc.rust-lang.org/1.100.0/reference/items/traits.html#dyn-compatibility).
+
+In older versions of Rust, dyn compatibility was called "object safety".
 
 ## Implementors
 

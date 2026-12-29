@@ -19,7 +19,7 @@ pub enum Dimension {
 }
 ```
 
-Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+Referenced types: [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html)
 
 Exactly one original unit family is required.
 
@@ -31,7 +31,7 @@ Exactly one original unit family is required.
 Capacity(i32)
 ```
 
-Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+Referenced types: [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html)
 
 Memory capacity unit.
 
@@ -41,7 +41,7 @@ Memory capacity unit.
 Duration(i32)
 ```
 
-Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+Referenced types: [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html)
 
 Elapsed or cumulative duration unit.
 
@@ -51,7 +51,7 @@ Elapsed or cumulative duration unit.
 Count(i32)
 ```
 
-Referenced types: [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+Referenced types: [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html)
 
 Cumulative event count unit.
 
@@ -85,7 +85,7 @@ pub fn merge(
 ) -> Result<(), DecodeError>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Dimension](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/resource_memory_unit/enum-dimension), [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Dimension](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/resource_memory_unit/enum-dimension), [u32](https://doc.rust-lang.org/1.100.0/std/primitive.u32.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html)
 
 Decodes an instance of the message from a buffer, and merges it into self.
 
@@ -95,7 +95,7 @@ Decodes an instance of the message from a buffer, and merges it into self.
 pub fn encoded_len(&self) -> usize
 ```
 
-Referenced types: [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
+Referenced types: [usize](https://doc.rust-lang.org/1.100.0/std/primitive.usize.html)
 
 Returns the encoded length of the message without a length delimiter.
 
@@ -107,15 +107,15 @@ Returns the encoded length of the message without a length delimiter.
 impl Clone for Dimension
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [Dimension](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/resource_memory_unit/enum-dimension)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [Dimension](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/resource_memory_unit/enum-dimension)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> Dimension
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [Dimension](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/resource_memory_unit/enum-dimension)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -123,7 +123,15 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
+
+### `impl Copy for Dimension`
+
+```rust
+impl Copy for Dimension
+```
+
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [Dimension](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/resource_memory_unit/enum-dimension)
 
 ### `impl Debug for Dimension`
 
@@ -131,7 +139,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for Dimension
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [Dimension](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/resource_memory_unit/enum-dimension)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [Dimension](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/resource_memory_unit/enum-dimension)
 
 #### `fmt`
 
@@ -139,7 +147,15 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
+
+### `impl Eq for Dimension`
+
+```rust
+impl Eq for Dimension
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [Dimension](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/resource_memory_unit/enum-dimension)
 
 ### `impl Hash for Dimension`
 
@@ -147,7 +163,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl Hash for Dimension
 ```
 
-Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html), [Dimension](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/resource_memory_unit/enum-dimension)
+Referenced types: [Hash](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html), [Dimension](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/resource_memory_unit/enum-dimension)
 
 #### `hash`
 
@@ -155,7 +171,7 @@ Referenced types: [Hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.h
 fn hash<__H: Hasher>(&self, state: &mut __H)
 ```
 
-Referenced types: [hash](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#tymethod.hash), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [&amp;mut __H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html)
+Referenced types: [hash](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html#tymethod.hash), [Hasher](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hasher.html), [&amp;mut __H](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html)
 
 #### `hash_slice`
 
@@ -165,7 +181,7 @@ fn hash_slice<H>(data: &[Self], state: &mut H)where
     Self: Sized,
 ```
 
-Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.96.1/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [hash_slice](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hash.html#method.hash_slice), [&amp;mut H](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [Hasher](https://doc.rust-lang.org/1.100.0/core/hash/trait.Hasher.html), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 ### `impl PartialEq for Dimension`
 
@@ -173,15 +189,15 @@ Referenced types: [hash_slice](https://doc.rust-lang.org/1.96.1/core/hash/trait.
 impl PartialEq for Dimension
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [Dimension](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/resource_memory_unit/enum-dimension)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [Dimension](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/resource_memory_unit/enum-dimension)
 
 #### `eq`
 
 ```rust
-fn eq(&self, other: &Dimension) -> bool
+fn eq(&self, other: &Self) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [Dimension](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/resource_memory_unit/enum-dimension), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -189,23 +205,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
-
-### `impl Copy for Dimension`
-
-```rust
-impl Copy for Dimension
-```
-
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [Dimension](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/resource_memory_unit/enum-dimension)
-
-### `impl Eq for Dimension`
-
-```rust
-impl Eq for Dimension
-```
-
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [Dimension](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/resource_memory_unit/enum-dimension)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl StructuralPartialEq for Dimension`
 
@@ -213,4 +213,4 @@ Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html),
 impl StructuralPartialEq for Dimension
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [Dimension](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/resource_memory_unit/enum-dimension)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [Dimension](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/resource_memory_unit/enum-dimension)

@@ -14,12 +14,12 @@ Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnos
 pub type LlmCollectorFuture = Pin<Box<dyn Future<Output = Result<(), FlowError>> + Send>>;
 ```
 
-Referenced types: [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [FlowError](/reference/api/rust-library-reference/nemo-relay-runtime/error/enum-flowerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [FlowError](/reference/api/rust-library-reference/nemo-relay-runtime/error/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
 
 Future returned by an asynchronous collector.
 
 ## Aliased Type
 
 ```rust
-pub struct LlmCollectorFuture { /* private fields */ }
+#[repr(transparent)]pub struct LlmCollectorFuture { /* private fields */ }
 ```

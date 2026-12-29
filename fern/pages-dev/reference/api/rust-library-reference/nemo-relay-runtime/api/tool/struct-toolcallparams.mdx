@@ -23,7 +23,7 @@ pub struct ToolCallParams<'a> {
 }
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Json](/reference/api/rust-library-reference/nemo-relay-runtime/json/type-json), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ScopeHandle](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/struct-scopehandle), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-runtime/api/tool/struct-toolattributes), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [DateTime](https://docs.rs/chrono/latest/chrono/datetime/struct.DateTime.html), [Utc](https://docs.rs/chrono/latest/chrono/offset/utc/struct.Utc.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Json](/reference/api/rust-library-reference/nemo-relay-runtime/json/type-json), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [ScopeHandle](/reference/api/rust-library-reference/nemo-relay-runtime/api/scope/struct-scopehandle), [ToolAttributes](/reference/api/rust-library-reference/nemo-relay-runtime/api/tool/struct-toolattributes), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [DateTime](https://docs.rs/chrono/latest/chrono/datetime/struct.DateTime.html), [Utc](https://docs.rs/chrono/latest/chrono/offset/utc/struct.Utc.html)
 
 Builder parameters for [`tool_call`](/reference/api/rust-library-reference/nemo-relay-runtime/api/tool/fn-tool-call).
 
@@ -77,6 +77,6 @@ Referenced types: [ToolCallParams](/reference/api/rust-library-reference/nemo-re
 pub fn builder() -> ToolCallParamsBuilder<'a, ((), (), (), (), (), (), (), ())>
 ```
 
-Referenced types: [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Create a builder for building `ToolCallParams`. On the builder, call `.name(...)`, `.args(...)`, `.parent(...)`(optional), `.attributes(...)`(optional), `.data(...)`(optional), `.metadata(...)`(optional), `.tool_call_id(...)`(optional), `.timestamp(...)`(optional) to set the values of the fields. Finally, call `.build()` to create the instance of `ToolCallParams`.

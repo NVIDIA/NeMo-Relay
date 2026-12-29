@@ -22,7 +22,7 @@ pub struct Observation<'a> {
 }
 ```
 
-Referenced types: [DiagnosticDetailRef](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticdetailref), [NonZeroU64](https://doc.rust-lang.org/1.96.1/core/num/nonzero/type.NonZeroU64.html), [DiagnosticSeverity](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticseverity), [DiagnosticOutcome](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticoutcome), [DiagnosticCorrelation](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticcorrelation), [PluginObservationContext](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-pluginobservationcontext)
+Referenced types: [DiagnosticDetailRef](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticdetailref), [NonZeroU64](https://doc.rust-lang.org/1.100.0/core/num/nonzero/type.NonZeroU64.html), [DiagnosticSeverity](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticseverity), [DiagnosticOutcome](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticoutcome), [DiagnosticCorrelation](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticcorrelation), [PluginObservationContext](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-pluginobservationcontext)
 
 One observation. Its count is a positive input delta, never a cumulative total.
 
@@ -82,7 +82,7 @@ pub fn new(
 ) -> Self
 ```
 
-Referenced types: [Classification](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-classification), [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [DiagnosticDetailRef](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticdetailref), [NonZeroU64](https://doc.rust-lang.org/1.96.1/core/num/nonzero/type.NonZeroU64.html)
+Referenced types: [Classification](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-classification), [Into](https://doc.rust-lang.org/1.100.0/core/convert/trait.Into.html), [DiagnosticDetailRef](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticdetailref), [NonZeroU64](https://doc.rust-lang.org/1.100.0/core/num/nonzero/type.NonZeroU64.html)
 
 Author built-in evidence with severity/outcome defaults from its code.
 
@@ -100,7 +100,7 @@ pub fn extension(
 ) -> Self
 ```
 
-Referenced types: [ExtensionHandle](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-extensionhandle), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [FailureClass](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-failureclass), [DiagnosticOutcome](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticoutcome), [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [DiagnosticDetailRef](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticdetailref), [NonZeroU64](https://doc.rust-lang.org/1.96.1/core/num/nonzero/type.NonZeroU64.html)
+Referenced types: [ExtensionHandle](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-extensionhandle), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [FailureClass](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-failureclass), [DiagnosticOutcome](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticoutcome), [Into](https://doc.rust-lang.org/1.100.0/core/convert/trait.Into.html), [DiagnosticDetailRef](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticdetailref), [NonZeroU64](https://doc.rust-lang.org/1.100.0/core/num/nonzero/type.NonZeroU64.html)
 
 Author evidence using an admitted extension handle and supported cause.
 
@@ -117,7 +117,7 @@ pub fn extension_with_class(
 ) -> Self
 ```
 
-Referenced types: [ExtensionHandle](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-extensionhandle), [ExtensionClassHandle](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-extensionclasshandle), [Into](https://doc.rust-lang.org/1.96.1/core/convert/trait.Into.html), [DiagnosticDetailRef](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticdetailref), [NonZeroU64](https://doc.rust-lang.org/1.96.1/core/num/nonzero/type.NonZeroU64.html)
+Referenced types: [ExtensionHandle](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-extensionhandle), [ExtensionClassHandle](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-extensionclasshandle), [Into](https://doc.rust-lang.org/1.100.0/core/convert/trait.Into.html), [DiagnosticDetailRef](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticdetailref), [NonZeroU64](https://doc.rust-lang.org/1.100.0/core/num/nonzero/type.NonZeroU64.html)
 
 Author an extension failure with its own admitted immutable cause name. Handles from another code/registration or expired metadata are rejected.
 
@@ -130,7 +130,7 @@ pub fn classification_overflow(
 ) -> Self
 ```
 
-Referenced types: [DiagnosticOutcome](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticoutcome), [NonZeroU64](https://doc.rust-lang.org/1.96.1/core/num/nonzero/type.NonZeroU64.html)
+Referenced types: [DiagnosticOutcome](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticoutcome), [NonZeroU64](https://doc.rust-lang.org/1.100.0/core/num/nonzero/type.NonZeroU64.html)
 
 Explicit summary-only admission when extension vocabulary could not fit. This is not a way to reinterpret an invalid or undeclared code.
 
@@ -192,15 +192,15 @@ Attach safe borrowed correlation to be capped outside aggregate keys.
 impl<'a> Clone for Observation<'a>
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [Observation](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-observation)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [Observation](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-observation)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> Observation<'a>
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [Observation](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-observation)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -208,7 +208,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl<'a> Debug for Observation<'a>`
 
@@ -216,7 +216,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl<'a> Debug for Observation<'a>
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [Observation](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-observation)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [Observation](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-observation)
 
 #### `fmt`
 
@@ -224,4 +224,4 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)

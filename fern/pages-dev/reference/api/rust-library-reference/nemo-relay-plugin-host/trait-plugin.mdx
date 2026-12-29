@@ -3,7 +3,7 @@ title: "Trait Plugin"
 sidebar-title: "Plugin"
 noindex: true
 description: "In-process component contract used by built-in plugins and runtime hosts."
-position: 20
+position: 22
 ---
 {/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 SPDX-License-Identifier: Apache-2.0 */}
@@ -34,7 +34,7 @@ pub trait Plugin:
 }
 ```
 
-Referenced types: [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [PluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay-plugin-host/enum-pluginerror), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configdiagnostic), [ConfigPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configpolicy)
+Referenced types: [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [PluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay-plugin-host/enum-pluginerror), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configdiagnostic), [ConfigPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configpolicy)
 
 In-process component contract used by built-in plugins and runtime hosts.
 
@@ -48,7 +48,7 @@ Dynamically loaded Rust plugins should implement [`crate::Plugin`] (also named [
 fn plugin_kind(&self) -> &str
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 Returns the unique plugin kind.
 
@@ -62,7 +62,7 @@ fn register<'a>(
 ) -> Pin<Box<dyn Future<Output = Result<(), PluginError>> + Send + 'a>>
 ```
 
-Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [PluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay-plugin-host/enum-pluginerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [PluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay-plugin-host/enum-pluginerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
 
 Registers runtime middleware/subscribers for one plugin component.
 
@@ -76,7 +76,7 @@ The provided [`PluginRegistrationContext`](/reference/api/rust-library-reference
 fn allows_multiple_components(&self) -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 Whether multiple configured components may use this plugin kind.
 
@@ -86,7 +86,7 @@ Whether multiple configured components may use this plugin kind.
 fn validate(&self, _config: &Map<String, Value>) -> Vec<ConfigDiagnostic>
 ```
 
-Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configdiagnostic)
+Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configdiagnostic)
 
 Validate one component before runtime registration.
 
@@ -100,57 +100,19 @@ fn validate_with_policy(
 ) -> Vec<ConfigDiagnostic>
 ```
 
-Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [ConfigPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configpolicy), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configdiagnostic)
+Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [ConfigPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configpolicy), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configdiagnostic)
 
 Validates one plugin component config using the host's global policy.
 
 The default calls [`Self::validate`](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-plugin). Override this method when the plugin emits diagnostics controlled by [`ConfigPolicy`](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configpolicy).
 
+## Dyn Compatibility
+
+This trait is [dyn compatible](https://doc.rust-lang.org/1.100.0/reference/items/traits.html#dyn-compatibility).
+
+In older versions of Rust, dyn compatibility was called "object safety".
+
 ## Implementations on Foreign Types
-
-### `impl Plugin for PricingPlugin`
-
-```rust
-impl Plugin for PricingPlugin
-```
-
-Referenced types: [Plugin](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-plugin), [PricingPlugin](/reference/api/rust-library-reference/nemo-relay-model-pricing/plugin/struct-pricingplugin)
-
-#### `plugin_kind`
-
-```rust
-fn plugin_kind(&self) -> &str
-```
-
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
-
-#### `allows_multiple_components`
-
-```rust
-fn allows_multiple_components(&self) -> bool
-```
-
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
-
-#### `validate`
-
-```rust
-fn validate(&self, plugin_config: &Map<String, Value>) -> Vec<ConfigDiagnostic>
-```
-
-Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configdiagnostic)
-
-#### `register`
-
-```rust
-fn register<'a>(
-    &'a self,
-    plugin_config: &Map<String, Value>,
-    ctx: &'a mut dyn PluginRegistrationContext,
-) -> Pin<Box<dyn Future<Output = Result<(), PluginError>> + Send + 'a>>
-```
-
-Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [PluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay-plugin-host/enum-pluginerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
 
 ### `impl Plugin for ObservabilityPlugin`
 
@@ -158,7 +120,7 @@ Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-
 impl Plugin for ObservabilityPlugin
 ```
 
-Referenced types: [Plugin](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-plugin), [ObservabilityPlugin](/reference/api/rust-library-reference/nemo-relay-observability/plugin/struct-observabilityplugin)
+Referenced types: [Plugin](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-plugin)
 
 #### `plugin_kind`
 
@@ -166,7 +128,7 @@ Referenced types: [Plugin](/reference/api/rust-library-reference/nemo-relay-plug
 fn plugin_kind(&self) -> &str
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 #### `allows_multiple_components`
 
@@ -174,7 +136,7 @@ Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 fn allows_multiple_components(&self) -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `validate`
 
@@ -182,7 +144,7 @@ Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.htm
 fn validate(&self, plugin_config: &Map<String, Value>) -> Vec<ConfigDiagnostic>
 ```
 
-Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configdiagnostic)
+Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configdiagnostic)
 
 #### `validate_with_policy`
 
@@ -194,7 +156,7 @@ fn validate_with_policy(
 ) -> Vec<ConfigDiagnostic>
 ```
 
-Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [ConfigPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configpolicy), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configdiagnostic)
+Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [ConfigPolicy](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configpolicy), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configdiagnostic)
 
 #### `register`
 
@@ -206,15 +168,15 @@ fn register<'a>(
 ) -> Pin<Box<dyn Future<Output = Result<(), PluginError>> + Send + 'a>>
 ```
 
-Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [PluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay-plugin-host/enum-pluginerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [PluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay-plugin-host/enum-pluginerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
 
-### `impl Plugin for ResourceMetricsPlugin`
+### `impl Plugin for PricingPlugin`
 
 ```rust
-impl Plugin for ResourceMetricsPlugin
+impl Plugin for PricingPlugin
 ```
 
-Referenced types: [Plugin](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-plugin), [ResourceMetricsPlugin](/reference/api/rust-library-reference/nemo-relay-resource-metrics/plugin/struct-resourcemetricsplugin)
+Referenced types: [Plugin](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-plugin)
 
 #### `plugin_kind`
 
@@ -222,7 +184,7 @@ Referenced types: [Plugin](/reference/api/rust-library-reference/nemo-relay-plug
 fn plugin_kind(&self) -> &str
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 #### `allows_multiple_components`
 
@@ -230,7 +192,51 @@ Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
 fn allows_multiple_components(&self) -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
+
+#### `validate`
+
+```rust
+fn validate(&self, plugin_config: &Map<String, Value>) -> Vec<ConfigDiagnostic>
+```
+
+Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configdiagnostic)
+
+#### `register`
+
+```rust
+fn register<'a>(
+    &'a self,
+    plugin_config: &Map<String, Value>,
+    ctx: &'a mut dyn PluginRegistrationContext,
+) -> Pin<Box<dyn Future<Output = Result<(), PluginError>> + Send + 'a>>
+```
+
+Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [PluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay-plugin-host/enum-pluginerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
+
+### `impl Plugin for ResourceMetricsPlugin`
+
+```rust
+impl Plugin for ResourceMetricsPlugin
+```
+
+Referenced types: [Plugin](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-plugin)
+
+#### `plugin_kind`
+
+```rust
+fn plugin_kind(&self) -> &str
+```
+
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
+
+#### `allows_multiple_components`
+
+```rust
+fn allows_multiple_components(&self) -> bool
+```
+
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `validate`
 
@@ -238,7 +244,7 @@ Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.htm
 fn validate(&self, config: &Map<String, Value>) -> Vec<ConfigDiagnostic>
 ```
 
-Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configdiagnostic)
+Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [ConfigDiagnostic](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-configdiagnostic)
 
 #### `register`
 
@@ -250,6 +256,6 @@ fn register<'a>(
 ) -> Pin<Box<dyn Future<Output = Result<(), PluginError>> + Send + 'a>>
 ```
 
-Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [PluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [Pin](https://doc.rust-lang.org/1.96.1/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.96.1/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay-plugin-host/enum-pluginerror), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html)
+Referenced types: [Map](/reference/api/rust-library-reference/nemo-relay-plugin-host/struct-map), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [PluginRegistrationContext](/reference/api/rust-library-reference/nemo-relay-plugin-host/trait-pluginregistrationcontext), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [PluginError](/reference/api/rust-library-reference/nemo-relay-plugin-host/enum-pluginerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
 
 ## Implementors

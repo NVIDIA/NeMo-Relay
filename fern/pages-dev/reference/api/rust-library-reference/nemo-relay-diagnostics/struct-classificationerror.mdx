@@ -24,7 +24,7 @@ A cause is missing, forbidden, or unsupported by the selected catalogue code.
 impl Clone for ClassificationError
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ClassificationError](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-classificationerror)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [ClassificationError](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-classificationerror)
 
 #### `clone`
 
@@ -32,7 +32,7 @@ Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone(&self) -> ClassificationError
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ClassificationError](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-classificationerror)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone), [ClassificationError](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-classificationerror)
 
 #### `clone_from`
 
@@ -40,103 +40,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
-
-### `impl Debug for ClassificationError`
-
-```rust
-impl Debug for ClassificationError
-```
-
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ClassificationError](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-classificationerror)
-
-#### `fmt`
-
-```rust
-fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
-```
-
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
-
-### `impl Display for ClassificationError`
-
-```rust
-impl Display for ClassificationError
-```
-
-Referenced types: [Display](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html), [ClassificationError](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-classificationerror)
-
-#### `fmt`
-
-```rust
-fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
-```
-
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Display.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
-
-### `impl Error for ClassificationError`
-
-```rust
-impl Error for ClassificationError
-```
-
-Referenced types: [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html), [ClassificationError](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-classificationerror)
-
-#### `source`
-
-```rust
-fn source(&self) -> Option<&(dyn Error + 'static)>
-```
-
-Referenced types: [source](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.source), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html)
-
-#### `description`
-
-```rust
-fn description(&self) -> &str
-```
-
-Referenced types: [description](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.description), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
-
-#### `cause`
-
-```rust
-fn cause(&self) -> Option<&dyn Error>
-```
-
-Referenced types: [cause](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.cause), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html)
-
-#### `provide`
-
-```rust
-fn provide<'a>(&'a self, request: &mut Request<'a>)
-```
-
-Referenced types: [provide](https://doc.rust-lang.org/1.96.1/core/error/trait.Error.html#method.provide), [Request](https://doc.rust-lang.org/1.96.1/core/error/struct.Request.html)
-
-### `impl PartialEq for ClassificationError`
-
-```rust
-impl PartialEq for ClassificationError
-```
-
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [ClassificationError](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-classificationerror)
-
-#### `eq`
-
-```rust
-fn eq(&self, other: &ClassificationError) -> bool
-```
-
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [ClassificationError](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-classificationerror), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
-
-#### `ne`
-
-```rust
-fn ne(&self, other: &Rhs) -> bool
-```
-
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Copy for ClassificationError`
 
@@ -144,7 +48,39 @@ Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 impl Copy for ClassificationError
 ```
 
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [ClassificationError](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-classificationerror)
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [ClassificationError](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-classificationerror)
+
+### `impl Debug for ClassificationError`
+
+```rust
+impl Debug for ClassificationError
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [ClassificationError](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-classificationerror)
+
+#### `fmt`
+
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)
+
+### `impl Display for ClassificationError`
+
+```rust
+impl Display for ClassificationError
+```
+
+Referenced types: [Display](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Display.html), [ClassificationError](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-classificationerror)
+
+#### `fmt`
+
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Display.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)
 
 ### `impl Eq for ClassificationError`
 
@@ -152,7 +88,71 @@ Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy
 impl Eq for ClassificationError
 ```
 
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [ClassificationError](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-classificationerror)
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [ClassificationError](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-classificationerror)
+
+### `impl Error for ClassificationError`
+
+```rust
+impl Error for ClassificationError
+```
+
+Referenced types: [Error](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html), [ClassificationError](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-classificationerror)
+
+#### `source`
+
+```rust
+fn source(&self) -> Option<&(dyn Error + 'static)>
+```
+
+Referenced types: [source](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html#method.source), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html)
+
+#### `description`
+
+```rust
+fn description(&self) -> &str
+```
+
+Referenced types: [description](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html#method.description), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
+
+#### `cause`
+
+```rust
+fn cause(&self) -> Option<&dyn Error>
+```
+
+Referenced types: [cause](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html#method.cause), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Error](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html)
+
+#### `provide`
+
+```rust
+fn provide<'a>(&'a self, request: &mut Request<'a>)
+```
+
+Referenced types: [provide](https://doc.rust-lang.org/1.100.0/core/error/trait.Error.html#method.provide), [Request](https://doc.rust-lang.org/1.100.0/core/error/struct.Request.html)
+
+### `impl PartialEq for ClassificationError`
+
+```rust
+impl PartialEq for ClassificationError
+```
+
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [ClassificationError](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-classificationerror)
+
+#### `eq`
+
+```rust
+fn eq(&self, other: &ClassificationError) -> bool
+```
+
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [ClassificationError](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-classificationerror), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
+
+#### `ne`
+
+```rust
+fn ne(&self, other: &Rhs) -> bool
+```
+
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl StructuralPartialEq for ClassificationError`
 
@@ -160,4 +160,4 @@ Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html),
 impl StructuralPartialEq for ClassificationError
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [ClassificationError](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-classificationerror)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [ClassificationError](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-classificationerror)

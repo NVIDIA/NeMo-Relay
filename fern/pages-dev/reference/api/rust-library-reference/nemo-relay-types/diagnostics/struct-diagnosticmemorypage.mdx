@@ -29,7 +29,7 @@ pub struct DiagnosticMemoryPage {Show 14 fields
 }
 ```
 
-Referenced types: [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [SourceIdentity](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-sourceidentity), [ObservationTime](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/type-observationtime), [DiagnosticNumber](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-diagnosticnumber), [DiagnosticMemoryUsage](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-diagnosticmemoryusage), [DiagnosticLoss](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-diagnosticloss), [MemorySelectionTotals](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-memoryselectiontotals), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [ComponentMemoryUsage](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-componentmemoryusage), [EntryMemoryUsage](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-entrymemoryusage), [ResourceMemoryView](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-resourcememoryview), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [DiagnosticCursor](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-diagnosticcursor)
+Referenced types: [u32](https://doc.rust-lang.org/1.100.0/std/primitive.u32.html), [SourceIdentity](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-sourceidentity), [ObservationTime](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/type-observationtime), [DiagnosticNumber](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-diagnosticnumber), [DiagnosticMemoryUsage](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-diagnosticmemoryusage), [DiagnosticLoss](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-diagnosticloss), [MemorySelectionTotals](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-memoryselectiontotals), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [ComponentMemoryUsage](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-componentmemoryusage), [EntryMemoryUsage](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-entrymemoryusage), [ResourceMemoryView](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-resourcememoryview), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [DiagnosticCursor](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-diagnosticcursor)
 
 Bounded independent memory view; inspection neither records nor freezes history.
 
@@ -99,15 +99,15 @@ Mutation-sensitive continuation; snapshot cursors are rejected.
 impl Clone for DiagnosticMemoryPage
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [DiagnosticMemoryPage](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-diagnosticmemorypage)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [DiagnosticMemoryPage](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-diagnosticmemorypage)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> DiagnosticMemoryPage
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [DiagnosticMemoryPage](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-diagnosticmemorypage)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -115,7 +115,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for DiagnosticMemoryPage`
 
@@ -123,7 +123,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for DiagnosticMemoryPage
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [DiagnosticMemoryPage](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-diagnosticmemorypage)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [DiagnosticMemoryPage](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-diagnosticmemorypage)
 
 #### `fmt`
 
@@ -131,7 +131,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl<'de> Deserialize<'de> for DiagnosticMemoryPage`
 
@@ -148,7 +148,7 @@ fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
 
 ### `impl JsonSchema for DiagnosticMemoryPage`
 
@@ -164,7 +164,7 @@ Referenced types: [DiagnosticMemoryPage](/reference/api/rust-library-reference/n
 fn schema_name() -> String
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 #### `schema_id`
 
@@ -172,7 +172,7 @@ Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.
 fn schema_id() -> Cow<'static, str>
 ```
 
-Referenced types: [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [Cow](https://doc.rust-lang.org/1.100.0/alloc/borrow/enum.Cow.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 #### `json_schema`
 
@@ -186,7 +186,7 @@ fn json_schema(generator: &mut SchemaGenerator) -> Schema
 fn is_referenceable() -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl PartialEq for DiagnosticMemoryPage`
 
@@ -194,15 +194,15 @@ Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.htm
 impl PartialEq for DiagnosticMemoryPage
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [DiagnosticMemoryPage](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-diagnosticmemorypage)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [DiagnosticMemoryPage](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-diagnosticmemorypage)
 
 #### `eq`
 
 ```rust
-fn eq(&self, other: &DiagnosticMemoryPage) -> bool
+fn eq(&self, other: &Self) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [DiagnosticMemoryPage](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-diagnosticmemorypage), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -210,7 +210,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl Serialize for DiagnosticMemoryPage`
 
@@ -227,7 +227,7 @@ fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
 
 ### `impl StructuralPartialEq for DiagnosticMemoryPage`
 
@@ -235,4 +235,4 @@ Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/
 impl StructuralPartialEq for DiagnosticMemoryPage
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [DiagnosticMemoryPage](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-diagnosticmemorypage)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [DiagnosticMemoryPage](/reference/api/rust-library-reference/nemo-relay-types/diagnostics/struct-diagnosticmemorypage)

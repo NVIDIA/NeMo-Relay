@@ -25,7 +25,7 @@ pub struct Usage {
 }
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html), [CostEstimate](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-costestimate), [CacheWriteTokenCountsList](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-cachewritetokencountslist)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [u64](https://doc.rust-lang.org/1.100.0/std/primitive.u64.html), [CostEstimate](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-costestimate), [CacheWriteTokenCountsList](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-cachewritetokencountslist)
 
 Optional provider token counts and cost; absent counts never imply zero.
 
@@ -83,7 +83,7 @@ Referenced types: [Usage](/reference/api/rust-library-reference/nemo-relay-worke
 pub fn prompt_tokens(&self) -> u64
 ```
 
-Referenced types: [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html)
+Referenced types: [u64](https://doc.rust-lang.org/1.100.0/std/primitive.u64.html)
 
 Returns the value of `prompt_tokens`, or the default value if `prompt_tokens` is unset.
 
@@ -93,7 +93,7 @@ Returns the value of `prompt_tokens`, or the default value if `prompt_tokens` is
 pub fn completion_tokens(&self) -> u64
 ```
 
-Referenced types: [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html)
+Referenced types: [u64](https://doc.rust-lang.org/1.100.0/std/primitive.u64.html)
 
 Returns the value of `completion_tokens`, or the default value if `completion_tokens` is unset.
 
@@ -103,7 +103,7 @@ Returns the value of `completion_tokens`, or the default value if `completion_to
 pub fn total_tokens(&self) -> u64
 ```
 
-Referenced types: [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html)
+Referenced types: [u64](https://doc.rust-lang.org/1.100.0/std/primitive.u64.html)
 
 Returns the value of `total_tokens`, or the default value if `total_tokens` is unset.
 
@@ -113,7 +113,7 @@ Returns the value of `total_tokens`, or the default value if `total_tokens` is u
 pub fn cache_read_tokens(&self) -> u64
 ```
 
-Referenced types: [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html)
+Referenced types: [u64](https://doc.rust-lang.org/1.100.0/std/primitive.u64.html)
 
 Returns the value of `cache_read_tokens`, or the default value if `cache_read_tokens` is unset.
 
@@ -123,7 +123,7 @@ Returns the value of `cache_read_tokens`, or the default value if `cache_read_to
 pub fn cache_write_tokens(&self) -> u64
 ```
 
-Referenced types: [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html)
+Referenced types: [u64](https://doc.rust-lang.org/1.100.0/std/primitive.u64.html)
 
 Returns the value of `cache_write_tokens`, or the default value if `cache_write_tokens` is unset.
 
@@ -133,7 +133,7 @@ Returns the value of `cache_write_tokens`, or the default value if `cache_write_
 pub fn cache_write_1h_tokens(&self) -> u64
 ```
 
-Referenced types: [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html)
+Referenced types: [u64](https://doc.rust-lang.org/1.100.0/std/primitive.u64.html)
 
 Returns the value of `cache_write_1h_tokens`, or the default value if `cache_write_1h_tokens` is unset.
 
@@ -143,7 +143,7 @@ Returns the value of `cache_write_1h_tokens`, or the default value if `cache_wri
 pub fn uncached_input_tokens(&self) -> u64
 ```
 
-Referenced types: [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html)
+Referenced types: [u64](https://doc.rust-lang.org/1.100.0/std/primitive.u64.html)
 
 Returns the value of `uncached_input_tokens`, or the default value if `uncached_input_tokens` is unset.
 
@@ -155,15 +155,15 @@ Returns the value of `uncached_input_tokens`, or the default value if `uncached_
 impl Clone for Usage
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [Usage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-usage)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [Usage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-usage)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> Usage
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [Usage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-usage)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -171,7 +171,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for Usage`
 
@@ -179,7 +179,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for Usage
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [Usage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-usage)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [Usage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-usage)
 
 #### `fmt`
 
@@ -187,7 +187,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl Default for Usage`
 
@@ -195,7 +195,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl Default for Usage
 ```
 
-Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [Usage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-usage)
+Referenced types: [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html), [Usage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-usage)
 
 #### `default`
 
@@ -203,7 +203,7 @@ Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.
 fn default() -> Self
 ```
 
-Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default)
+Referenced types: [default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html#tymethod.default)
 
 ### `impl Message for Usage`
 
@@ -219,7 +219,7 @@ Referenced types: [Message](https://docs.rs/prost/0.14.3/prost/message/trait.Mes
 fn encoded_len(&self) -> usize
 ```
 
-Referenced types: [encoded_len](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#tymethod.encoded_len), [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
+Referenced types: [encoded_len](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#tymethod.encoded_len), [usize](https://doc.rust-lang.org/1.100.0/std/primitive.usize.html)
 
 #### `clear`
 
@@ -236,7 +236,7 @@ fn encode(&self, buf: &mut impl BufMut) -> Result<(), EncodeError>where
     Self: Sized,
 ```
 
-Referenced types: [encode](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [EncodeError](https://docs.rs/prost/0.14.3/prost/error/struct.EncodeError.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [encode](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [EncodeError](https://docs.rs/prost/0.14.3/prost/error/struct.EncodeError.html), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `encode_to_vec`
 
@@ -245,7 +245,7 @@ fn encode_to_vec(&self) -> Vec<u8> where
     Self: Sized,
 ```
 
-Referenced types: [encode_to_vec](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode_to_vec), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [u8](https://doc.rust-lang.org/1.96.1/std/primitive.u8.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [encode_to_vec](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode_to_vec), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [u8](https://doc.rust-lang.org/1.100.0/std/primitive.u8.html), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `encode_length_delimited`
 
@@ -257,7 +257,7 @@ fn encode_length_delimited(
     Self: Sized,
 ```
 
-Referenced types: [encode_length_delimited](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode_length_delimited), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [EncodeError](https://docs.rs/prost/0.14.3/prost/error/struct.EncodeError.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [encode_length_delimited](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode_length_delimited), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [EncodeError](https://docs.rs/prost/0.14.3/prost/error/struct.EncodeError.html), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `encode_length_delimited_to_vec`
 
@@ -266,7 +266,7 @@ fn encode_length_delimited_to_vec(&self) -> Vec<u8> where
     Self: Sized,
 ```
 
-Referenced types: [encode_length_delimited_to_vec](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode_length_delimited_to_vec), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [u8](https://doc.rust-lang.org/1.96.1/std/primitive.u8.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [encode_length_delimited_to_vec](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.encode_length_delimited_to_vec), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [u8](https://doc.rust-lang.org/1.100.0/std/primitive.u8.html), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `decode`
 
@@ -275,7 +275,7 @@ fn decode(buf: impl Buf) -> Result<Self, DecodeError>where
     Self: Default,
 ```
 
-Referenced types: [decode](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.decode), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html), [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html)
+Referenced types: [decode](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.decode), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html), [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html)
 
 #### `decode_length_delimited`
 
@@ -284,7 +284,7 @@ fn decode_length_delimited(buf: impl Buf) -> Result<Self, DecodeError>where
     Self: Default,
 ```
 
-Referenced types: [decode_length_delimited](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.decode_length_delimited), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html), [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html)
+Referenced types: [decode_length_delimited](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.decode_length_delimited), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html), [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html)
 
 #### `merge`
 
@@ -293,7 +293,7 @@ fn merge(&mut self, buf: impl Buf) -> Result<(), DecodeError>where
     Self: Sized,
 ```
 
-Referenced types: [merge](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.merge), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [merge](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.merge), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 #### `merge_length_delimited`
 
@@ -302,7 +302,7 @@ fn merge_length_delimited(&mut self, buf: impl Buf) -> Result<(), DecodeError>wh
     Self: Sized,
 ```
 
-Referenced types: [merge_length_delimited](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.merge_length_delimited), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html), [Sized](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sized.html)
+Referenced types: [merge_length_delimited](https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.merge_length_delimited), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html), [Sized](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sized.html)
 
 ### `impl Name for Usage`
 
@@ -318,7 +318,7 @@ Referenced types: [Name](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html
 const NAME: &'static str = "Usage"
 ```
 
-Referenced types: [NAME](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#associatedconstant.NAME), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [NAME](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#associatedconstant.NAME), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 #### `PACKAGE`
 
@@ -326,7 +326,7 @@ Referenced types: [NAME](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html
 const PACKAGE: &'static str = "nvidia.nemo.relay.worker.v1"
 ```
 
-Referenced types: [PACKAGE](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#associatedconstant.PACKAGE), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [PACKAGE](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#associatedconstant.PACKAGE), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 #### `full_name`
 
@@ -334,7 +334,7 @@ Referenced types: [PACKAGE](https://docs.rs/prost/0.14.3/prost/name/trait.Name.h
 fn full_name() -> String
 ```
 
-Referenced types: [full_name](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#method.full_name), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [full_name](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#method.full_name), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 #### `type_url`
 
@@ -342,7 +342,7 @@ Referenced types: [full_name](https://docs.rs/prost/0.14.3/prost/name/trait.Name
 fn type_url() -> String
 ```
 
-Referenced types: [type_url](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#method.type_url), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [type_url](https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#method.type_url), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 ### `impl PartialEq for Usage`
 
@@ -350,15 +350,15 @@ Referenced types: [type_url](https://docs.rs/prost/0.14.3/prost/name/trait.Name.
 impl PartialEq for Usage
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [Usage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-usage)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [Usage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-usage)
 
 #### `eq`
 
 ```rust
-fn eq(&self, other: &Usage) -> bool
+fn eq(&self, other: &Self) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [Usage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-usage), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -366,7 +366,39 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
+
+### `impl StructuralPartialEq for Usage`
+
+```rust
+impl StructuralPartialEq for Usage
+```
+
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [Usage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-usage)
+
+### `impl WireValue<Box<Usage>> for Usage`
+
+```rust
+impl WireValue<Box<Usage>> for Usage
+```
+
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Usage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-usage)
+
+#### `to_wire`
+
+```rust
+fn to_wire(self) -> Result<Box<Usage>>
+```
+
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Usage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-usage)
+
+#### `from_wire`
+
+```rust
+fn from_wire(value: Box<Usage>) -> Result<Self>
+```
+
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Usage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-usage), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
 
 ### `impl WireValue<Usage> for Usage`
 
@@ -374,7 +406,7 @@ Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 impl WireValue<Usage> for Usage
 ```
 
-Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Usage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-usage), [Usage](/reference/api/rust-library-reference/nemo-relay-types/codec/response/struct-usage)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Usage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-usage)
 
 #### `to_wire`
 
@@ -391,11 +423,3 @@ fn from_wire(value: Usage) -> Result<Self>
 ```
 
 Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Usage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-usage), [Result](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/type-result)
-
-### `impl StructuralPartialEq for Usage`
-
-```rust
-impl StructuralPartialEq for Usage
-```
-
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [Usage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-usage)

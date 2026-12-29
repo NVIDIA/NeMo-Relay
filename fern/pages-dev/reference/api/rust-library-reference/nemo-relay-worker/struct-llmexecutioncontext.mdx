@@ -34,7 +34,7 @@ Referenced types: [LlmExecutionContext](/reference/api/rust-library-reference/ne
 pub fn execution_context(&self) -> Option<&ApplicationExecutionContext>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmapplicationexecutioncontext)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [ApplicationExecutionContext](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmapplicationexecutioncontext)
 
 Application data for this call, separate from the provider request.
 
@@ -54,7 +54,7 @@ Request codec identity and invocation-scoped operations.
 pub fn response_codec(&self) -> Option<&LlmResponseContext>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [LlmResponseContext](/reference/api/rust-library-reference/nemo-relay-worker/type-llmresponsecontext)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [LlmResponseContext](/reference/api/rust-library-reference/nemo-relay-worker/type-llmresponsecontext)
 
 Unary response codec identity and invocation-scoped decode operation.
 
@@ -68,15 +68,15 @@ Streaming execution returns `None` because Relay response codecs decode complete
 impl Clone for LlmExecutionContext
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmexecutioncontext)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmexecutioncontext)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> LlmExecutionContext
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmexecutioncontext)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -84,7 +84,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for LlmExecutionContext`
 
@@ -92,7 +92,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for LlmExecutionContext
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmexecutioncontext)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmexecutioncontext)
 
 #### `fmt`
 
@@ -100,4 +100,4 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, formatter: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)

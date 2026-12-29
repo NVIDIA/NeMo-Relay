@@ -123,7 +123,7 @@ pub fn build_cache_request_facts(
 ) -> Option<CacheRequestFacts>
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-annotatedllmrequest), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [CacheRequestFacts](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/telemetry/struct-cacherequestfacts)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [CacheRequestFacts](/reference/api/rust-library-reference/nemo-relay-adaptive/acg/telemetry/struct-cacherequestfacts)
 
 Build cache-diagnostics facts for an annotated request.
 
@@ -143,7 +143,7 @@ Build cache-diagnostics facts for an annotated request.
 pub fn bind_scope(&mut self, scope_uuid: Uuid) -> Result<()>
 ```
 
-Referenced types: [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [Uuid](https://docs.rs/uuid/1.18.1/uuid/struct.Uuid.html), [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Bind the runtime's ACG request rewrite to an active scope.
 
@@ -159,7 +159,7 @@ Returns an error when the runtime is not yet registered, when ACG is not configu
 pub async fn register(&mut self) -> Result<()>
 ```
 
-Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Register all configured adaptive features with the shared runtime.
 
@@ -177,7 +177,7 @@ Returns any error raised while seeding state or registering features.
 pub fn deregister(&mut self) -> Result<()>
 ```
 
-Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Deregister all previously registered adaptive features.
 
@@ -199,7 +199,7 @@ This method returns before the telemetry drain finishes. Callers using a Tokio `
 pub async fn shutdown(self) -> Result<()>
 ```
 
-Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-adaptive/error/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Deregister the runtime and consume it.
 
@@ -219,7 +219,7 @@ This method currently always returns `Ok(())` after deregistering features and e
 impl Debug for AdaptiveRuntime
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [AdaptiveRuntime](/reference/api/rust-library-reference/nemo-relay-adaptive/struct-adaptiveruntime)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [AdaptiveRuntime](/reference/api/rust-library-reference/nemo-relay-adaptive/struct-adaptiveruntime)
 
 #### `fmt`
 
@@ -227,7 +227,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl Drop for AdaptiveRuntime`
 
@@ -235,7 +235,7 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl Drop for AdaptiveRuntime
 ```
 
-Referenced types: [Drop](https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html), [AdaptiveRuntime](/reference/api/rust-library-reference/nemo-relay-adaptive/struct-adaptiveruntime)
+Referenced types: [Drop](https://doc.rust-lang.org/1.100.0/core/ops/drop/trait.Drop.html), [AdaptiveRuntime](/reference/api/rust-library-reference/nemo-relay-adaptive/struct-adaptiveruntime)
 
 #### `drop`
 
@@ -243,4 +243,12 @@ Referenced types: [Drop](https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Dr
 fn drop(&mut self)
 ```
 
-Referenced types: [drop](https://doc.rust-lang.org/1.96.1/core/ops/drop/trait.Drop.html#tymethod.drop)
+Referenced types: [drop](https://doc.rust-lang.org/1.100.0/core/ops/drop/trait.Drop.html#method.drop)
+
+#### `pin_drop`
+
+```rust
+fn pin_drop(self: Pin<&mut Self>)
+```
+
+Referenced types: [pin_drop](https://doc.rust-lang.org/1.100.0/core/ops/drop/trait.Drop.html#method.pin_drop), [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html)

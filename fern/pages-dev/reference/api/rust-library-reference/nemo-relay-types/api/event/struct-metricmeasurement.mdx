@@ -23,7 +23,7 @@ pub struct MetricMeasurement {
 }
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [MetricKind](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-metrickind), [MetricValueType](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-metricvaluetype), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [f64](https://doc.rust-lang.org/1.96.1/std/primitive.f64.html)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [MetricKind](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-metrickind), [MetricValueType](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-metricvaluetype), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [f64](https://doc.rust-lang.org/1.100.0/std/primitive.f64.html)
 
 One recording operation in a Relay metric mark.
 
@@ -77,7 +77,7 @@ Referenced types: [MetricMeasurement](/reference/api/rust-library-reference/nemo
 pub fn builder() -> MetricMeasurementBuilder<((), (), (), (), (), (), (), ())>
 ```
 
-Referenced types: [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html)
+Referenced types: [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Create a builder for building `MetricMeasurement`. On the builder, call `.name(...)`, `.kind(...)`, `.value_type(...)`, `.value(...)`, `.unit(...)`(optional), `.description(...)`(optional), `.attributes(...)`(optional), `.boundaries(...)`(optional) to set the values of the fields. Finally, call `.build()` to create the instance of `MetricMeasurement`.
 
@@ -89,15 +89,15 @@ Create a builder for building `MetricMeasurement`. On the builder, call `.name(.
 impl Clone for MetricMeasurement
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [MetricMeasurement](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-metricmeasurement)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [MetricMeasurement](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-metricmeasurement)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> MetricMeasurement
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [MetricMeasurement](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-metricmeasurement)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -105,7 +105,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for MetricMeasurement`
 
@@ -113,7 +113,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for MetricMeasurement
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [MetricMeasurement](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-metricmeasurement)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [MetricMeasurement](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-metricmeasurement)
 
 #### `fmt`
 
@@ -121,7 +121,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl<'de> Deserialize<'de> for MetricMeasurement`
 
@@ -138,7 +138,7 @@ fn deserialize<__D>(__deserializer: __D) -> Result<Self, __D::Error>where
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html)
 
 ### `impl PartialEq for MetricMeasurement`
 
@@ -146,15 +146,15 @@ Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de
 impl PartialEq for MetricMeasurement
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [MetricMeasurement](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-metricmeasurement)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [MetricMeasurement](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-metricmeasurement)
 
 #### `eq`
 
 ```rust
-fn eq(&self, other: &MetricMeasurement) -> bool
+fn eq(&self, other: &Self) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [MetricMeasurement](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-metricmeasurement), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -162,7 +162,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl Serialize for MetricMeasurement`
 
@@ -179,31 +179,7 @@ fn serialize<__S>(&self, __serializer: __S) -> Result<__S::Ok, __S::Error>where
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
-
-### `impl TryFrom<&MetricMeasurement> for ValidatedMetricMeasurement`
-
-```rust
-impl TryFrom<&MetricMeasurement> for ValidatedMetricMeasurement
-```
-
-Referenced types: [TryFrom](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html), [MetricMeasurement](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-metricmeasurement), [ValidatedMetricMeasurement](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-validatedmetricmeasurement)
-
-#### `Error`
-
-```rust
-type Error = MetricValidationError
-```
-
-Referenced types: [Error](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#associatedtype.Error), [MetricValidationError](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-metricvalidationerror)
-
-#### `try_from`
-
-```rust
-fn try_from(wire: &MetricMeasurement) -> Result<Self, Self::Error>
-```
-
-Referenced types: [try_from](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#tymethod.try_from), [MetricMeasurement](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-metricmeasurement), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Error](https://doc.rust-lang.org/1.96.1/core/convert/trait.TryFrom.html#associatedtype.Error)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html)
 
 ### `impl StructuralPartialEq for MetricMeasurement`
 
@@ -211,4 +187,28 @@ Referenced types: [try_from](https://doc.rust-lang.org/1.96.1/core/convert/trait
 impl StructuralPartialEq for MetricMeasurement
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [MetricMeasurement](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-metricmeasurement)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [MetricMeasurement](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-metricmeasurement)
+
+### `impl TryFrom<&MetricMeasurement> for ValidatedMetricMeasurement`
+
+```rust
+impl TryFrom<&MetricMeasurement> for ValidatedMetricMeasurement
+```
+
+Referenced types: [TryFrom](https://doc.rust-lang.org/1.100.0/core/convert/trait.TryFrom.html), [MetricMeasurement](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-metricmeasurement), [ValidatedMetricMeasurement](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-validatedmetricmeasurement)
+
+#### `Error`
+
+```rust
+type Error = MetricValidationError
+```
+
+Referenced types: [Error](https://doc.rust-lang.org/1.100.0/core/convert/trait.TryFrom.html#associatedtype.Error), [MetricValidationError](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-metricvalidationerror)
+
+#### `try_from`
+
+```rust
+fn try_from(wire: &MetricMeasurement) -> Result<Self, Self::Error>
+```
+
+Referenced types: [try_from](https://doc.rust-lang.org/1.100.0/core/convert/trait.TryFrom.html#tymethod.try_from), [MetricMeasurement](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-metricmeasurement), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Error](https://doc.rust-lang.org/1.100.0/core/convert/trait.TryFrom.html#associatedtype.Error)

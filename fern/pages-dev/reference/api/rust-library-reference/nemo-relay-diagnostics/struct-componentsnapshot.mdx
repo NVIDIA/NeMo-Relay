@@ -22,7 +22,7 @@ pub struct ComponentSnapshot {
 }
 ```
 
-Referenced types: [ComponentIdentity](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentidentity), [DateTime](https://docs.rs/chrono/latest/chrono/datetime/struct.DateTime.html), [Utc](https://docs.rs/chrono/latest/chrono/offset/utc/struct.Utc.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [DiagnosticLifetimeSummary](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticlifetimesummary), [DiagnosticRefreshSummary](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticrefreshsummary), [Vec](https://doc.rust-lang.org/1.96.1/alloc/vec/struct.Vec.html), [DiagnosticCounter](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticcounter), [DiagnosticWindow](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticwindow)
+Referenced types: [ComponentIdentity](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentidentity), [DateTime](https://docs.rs/chrono/latest/chrono/datetime/struct.DateTime.html), [Utc](https://docs.rs/chrono/latest/chrono/offset/utc/struct.Utc.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [DiagnosticLifetimeSummary](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticlifetimesummary), [DiagnosticRefreshSummary](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticrefreshsummary), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [DiagnosticCounter](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticcounter), [DiagnosticWindow](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-diagnosticwindow)
 
 One retained row per component registration instance.
 
@@ -64,7 +64,7 @@ Admitted bounded component outcome windows, independent of refresh periods.
 impl Clone for ComponentSnapshot
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ComponentSnapshot](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentsnapshot)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [ComponentSnapshot](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentsnapshot)
 
 #### `clone`
 
@@ -72,7 +72,7 @@ Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone(&self) -> ComponentSnapshot
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ComponentSnapshot](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentsnapshot)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone), [ComponentSnapshot](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentsnapshot)
 
 #### `clone_from`
 
@@ -80,7 +80,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for ComponentSnapshot`
 
@@ -88,7 +88,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for ComponentSnapshot
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ComponentSnapshot](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentsnapshot)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [ComponentSnapshot](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentsnapshot)
 
 #### `fmt`
 
@@ -96,7 +96,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)
 
 ### `impl<'de> Deserialize<'de> for ComponentSnapshot`
 
@@ -115,7 +115,15 @@ fn deserialize<__D>(
     __D: Deserializer<'de>,
 ```
 
-Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [ComponentSnapshot](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentsnapshot), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+Referenced types: [deserialize](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserialize.html#tymethod.deserialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ComponentSnapshot](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentsnapshot), [Deserializer](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html), [Error](https://docs.rs/serde_core/1.0.228/serde_core/de/trait.Deserializer.html#associatedtype.Error)
+
+### `impl Eq for ComponentSnapshot`
+
+```rust
+impl Eq for ComponentSnapshot
+```
+
+Referenced types: [Eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.Eq.html), [ComponentSnapshot](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentsnapshot)
 
 ### `impl JsonSchema for ComponentSnapshot`
 
@@ -131,7 +139,7 @@ Referenced types: [ComponentSnapshot](/reference/api/rust-library-reference/nemo
 fn schema_name() -> String
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 #### `schema_id`
 
@@ -139,7 +147,7 @@ Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.
 fn schema_id() -> Cow<'static, str>
 ```
 
-Referenced types: [Cow](https://doc.rust-lang.org/1.96.1/alloc/borrow/enum.Cow.html), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html)
+Referenced types: [Cow](https://doc.rust-lang.org/1.100.0/alloc/borrow/enum.Cow.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
 
 #### `json_schema`
 
@@ -153,7 +161,7 @@ fn json_schema(generator: &mut SchemaGenerator) -> Schema
 fn is_referenceable() -> bool
 ```
 
-Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl PartialEq for ComponentSnapshot`
 
@@ -161,7 +169,7 @@ Referenced types: [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.htm
 impl PartialEq for ComponentSnapshot
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [ComponentSnapshot](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentsnapshot)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [ComponentSnapshot](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentsnapshot)
 
 #### `eq`
 
@@ -169,7 +177,7 @@ Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Pa
 fn eq(&self, other: &ComponentSnapshot) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [ComponentSnapshot](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentsnapshot), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [ComponentSnapshot](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentsnapshot), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -177,7 +185,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl Serialize for ComponentSnapshot`
 
@@ -197,15 +205,7 @@ fn serialize<__S>(
     __S: Serializer,
 ```
 
-Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
-
-### `impl Eq for ComponentSnapshot`
-
-```rust
-impl Eq for ComponentSnapshot
-```
-
-Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html), [ComponentSnapshot](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentsnapshot)
+Referenced types: [serialize](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serialize.html#tymethod.serialize), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Serializer](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html), [Ok](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Ok), [Error](https://docs.rs/serde_core/1.0.228/serde_core/ser/trait.Serializer.html#associatedtype.Error)
 
 ### `impl StructuralPartialEq for ComponentSnapshot`
 
@@ -213,4 +213,4 @@ Referenced types: [Eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.Eq.html),
 impl StructuralPartialEq for ComponentSnapshot
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [ComponentSnapshot](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentsnapshot)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [ComponentSnapshot](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentsnapshot)

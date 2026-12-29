@@ -20,7 +20,7 @@ Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnos
 }
 ```
 
-Referenced types: [NemoRelayCodecDecodeFn](/reference/api/rust-library-reference/nemo-relay-ffi/callable/type-nemorelaycodecdecodefn), [NemoRelayCodecEncodeFn](/reference/api/rust-library-reference/nemo-relay-ffi/callable/type-nemorelaycodecencodefn), [NemoRelayCodecResponseDecodeFn](/reference/api/rust-library-reference/nemo-relay-ffi/callable/type-nemorelaycodecresponsedecodefn), [*mut](https://doc.rust-lang.org/1.96.1/std/primitive.pointer.html), [c_void](https://doc.rust-lang.org/1.96.1/core/ffi/enum.c_void.html), [NemoRelayFreeFn](/reference/api/rust-library-reference/nemo-relay-ffi/callable/type-nemorelayfreefn)
+Referenced types: [NemoRelayCodecDecodeFn](/reference/api/rust-library-reference/nemo-relay-ffi/callable/type-nemorelaycodecdecodefn), [NemoRelayCodecEncodeFn](/reference/api/rust-library-reference/nemo-relay-ffi/callable/type-nemorelaycodecencodefn), [NemoRelayCodecResponseDecodeFn](/reference/api/rust-library-reference/nemo-relay-ffi/callable/type-nemorelaycodecresponsedecodefn), [*mut](https://doc.rust-lang.org/1.100.0/std/primitive.pointer.html), [c_void](https://doc.rust-lang.org/1.100.0/core/ffi/enum.c_void.html), [NemoRelayFreeFn](/reference/api/rust-library-reference/nemo-relay-ffi/callable/type-nemorelayfreefn)
 
 Custom codec callbacks, sharing one user-data allocation and destructor. Request decode and encode must be supplied together. At least one direction must be present. Callbacks can run concurrently and must be thread-safe.
 
@@ -54,15 +54,15 @@ Destructor, invoked exactly once after the last codec reference is dropped.
 impl Clone for NemoRelayCodecCallbacks
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [NemoRelayCodecCallbacks](/reference/api/rust-library-reference/nemo-relay-ffi/callable/struct-nemorelaycodeccallbacks)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [NemoRelayCodecCallbacks](/reference/api/rust-library-reference/nemo-relay-ffi/callable/struct-nemorelaycodeccallbacks)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> NemoRelayCodecCallbacks
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [NemoRelayCodecCallbacks](/reference/api/rust-library-reference/nemo-relay-ffi/callable/struct-nemorelaycodeccallbacks)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -70,7 +70,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Copy for NemoRelayCodecCallbacks`
 
@@ -78,4 +78,4 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Copy for NemoRelayCodecCallbacks
 ```
 
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [NemoRelayCodecCallbacks](/reference/api/rust-library-reference/nemo-relay-ffi/callable/struct-nemorelaycodeccallbacks)
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [NemoRelayCodecCallbacks](/reference/api/rust-library-reference/nemo-relay-ffi/callable/struct-nemorelaycodeccallbacks)

@@ -26,7 +26,7 @@ Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnos
 }
 ```
 
-Referenced types: [*const](https://doc.rust-lang.org/1.96.1/std/primitive.pointer.html), [c_char](https://doc.rust-lang.org/1.96.1/core/ffi/primitives/type.c_char.html), [NemoRelayMetricKind](/reference/api/rust-library-reference/nemo-relay-ffi/types/type-nemorelaymetrickind), [NemoRelayMetricValueType](/reference/api/rust-library-reference/nemo-relay-ffi/types/type-nemorelaymetricvaluetype), [u64](https://doc.rust-lang.org/1.96.1/std/primitive.u64.html), [i64](https://doc.rust-lang.org/1.96.1/std/primitive.i64.html), [f64](https://doc.rust-lang.org/1.96.1/std/primitive.f64.html), [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
+Referenced types: [*const](https://doc.rust-lang.org/1.100.0/std/primitive.pointer.html), [c_char](https://doc.rust-lang.org/1.100.0/core/ffi/primitives/type.c_char.html), [NemoRelayMetricKind](/reference/api/rust-library-reference/nemo-relay-ffi/types/type-nemorelaymetrickind), [NemoRelayMetricValueType](/reference/api/rust-library-reference/nemo-relay-ffi/types/type-nemorelaymetricvaluetype), [u64](https://doc.rust-lang.org/1.100.0/std/primitive.u64.html), [i64](https://doc.rust-lang.org/1.100.0/std/primitive.i64.html), [f64](https://doc.rust-lang.org/1.100.0/std/primitive.f64.html), [usize](https://doc.rust-lang.org/1.100.0/std/primitive.usize.html)
 
 C representation of one typed metric SDK recording operation.
 
@@ -86,15 +86,15 @@ Number of entries in `boundaries`.
 impl Clone for NemoRelayMetricMeasurement
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [NemoRelayMetricMeasurement](/reference/api/rust-library-reference/nemo-relay-ffi/types/struct-nemorelaymetricmeasurement)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [NemoRelayMetricMeasurement](/reference/api/rust-library-reference/nemo-relay-ffi/types/struct-nemorelaymetricmeasurement)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> NemoRelayMetricMeasurement
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [NemoRelayMetricMeasurement](/reference/api/rust-library-reference/nemo-relay-ffi/types/struct-nemorelaymetricmeasurement)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -102,23 +102,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
-
-### `impl Debug for NemoRelayMetricMeasurement`
-
-```rust
-impl Debug for NemoRelayMetricMeasurement
-```
-
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [NemoRelayMetricMeasurement](/reference/api/rust-library-reference/nemo-relay-ffi/types/struct-nemorelaymetricmeasurement)
-
-#### `fmt`
-
-```rust
-fn fmt(&self, f: &mut Formatter<'_>) -> Result
-```
-
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Copy for NemoRelayMetricMeasurement`
 
@@ -126,4 +110,20 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl Copy for NemoRelayMetricMeasurement
 ```
 
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [NemoRelayMetricMeasurement](/reference/api/rust-library-reference/nemo-relay-ffi/types/struct-nemorelaymetricmeasurement)
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [NemoRelayMetricMeasurement](/reference/api/rust-library-reference/nemo-relay-ffi/types/struct-nemorelaymetricmeasurement)
+
+### `impl Debug for NemoRelayMetricMeasurement`
+
+```rust
+impl Debug for NemoRelayMetricMeasurement
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [NemoRelayMetricMeasurement](/reference/api/rust-library-reference/nemo-relay-ffi/types/struct-nemorelaymetricmeasurement)
+
+#### `fmt`
+
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)

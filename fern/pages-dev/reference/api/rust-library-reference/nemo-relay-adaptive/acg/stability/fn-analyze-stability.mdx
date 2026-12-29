@@ -23,7 +23,7 @@ Analyze prompt-block stability across multiple observations.
 
 The analysis computes one stability score per span, ordered by the first sequence index at which that span appeared, and derives the length of the stable prefix at the start of the prompt.
 
-The result must not depend on the per-process seed `s` that Rust draws for [`HashMap`](https://doc.rust-lang.org/1.96.1/std/collections/hash/map/struct.HashMap.html) iteration, because a profile persisted by one process is read back by another. Over `N` processes producing outcomes with multiplicities `c_1..c_k`, the cross-process agreement rate is
+The result must not depend on the per-process seed `s` that Rust draws for [`HashMap`](https://doc.rust-lang.org/1.100.0/std/collections/hash/map/struct.HashMap.html) iteration, because a profile persisted by one process is read back by another. Over `N` processes producing outcomes with multiplicities `c_1..c_k`, the cross-process agreement rate is
 
 ```rust
 A = sum_i c_i * (c_i - 1) / (N * (N - 1))

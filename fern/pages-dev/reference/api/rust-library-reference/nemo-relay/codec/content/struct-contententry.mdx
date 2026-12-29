@@ -39,7 +39,7 @@ Borrowed content.
 impl<'a> Clone for ContentEntry<'a>
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ContentEntry](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contententry)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [ContentEntry](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contententry)
 
 #### `clone`
 
@@ -47,7 +47,7 @@ Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone(&self) -> ContentEntry<'a>
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ContentEntry](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contententry)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone), [ContentEntry](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contententry)
 
 #### `clone_from`
 
@@ -55,23 +55,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
-
-### `impl<'a> Debug for ContentEntry<'a>`
-
-```rust
-impl<'a> Debug for ContentEntry<'a>
-```
-
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ContentEntry](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contententry)
-
-#### `fmt`
-
-```rust
-fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
-```
-
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Error.html)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl<'a> Copy for ContentEntry<'a>`
 
@@ -79,4 +63,20 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl<'a> Copy for ContentEntry<'a>
 ```
 
-Referenced types: [Copy](https://doc.rust-lang.org/1.96.1/core/marker/trait.Copy.html), [ContentEntry](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contententry)
+Referenced types: [Copy](https://doc.rust-lang.org/1.100.0/core/marker/trait.Copy.html), [ContentEntry](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contententry)
+
+### `impl<'a> Debug for ContentEntry<'a>`
+
+```rust
+impl<'a> Debug for ContentEntry<'a>
+```
+
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [ContentEntry](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contententry)
+
+#### `fmt`
+
+```rust
+fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error>
+```
+
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [Error](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Error.html)

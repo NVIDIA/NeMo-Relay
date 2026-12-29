@@ -34,7 +34,7 @@ Referenced types: [ComponentRecorder](/reference/api/rust-library-reference/nemo
 pub fn identity(&self) -> Option<&ComponentIdentity>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ComponentIdentity](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentidentity)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [ComponentIdentity](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentidentity)
 
 Borrow the original registration identity, or None while disabled.
 
@@ -56,7 +56,7 @@ Read the same source context without granting lifecycle authority.
 pub fn capture_origin(&self) -> Result<OriginRecorder, DiagnosticError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [OriginRecorder](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-originrecorder), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
+Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [OriginRecorder](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-originrecorder), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
 
 Capture bounded configuration attribution for an operation's completion.
 
@@ -71,7 +71,7 @@ pub fn register_extension(
 ) -> Result<Option<ExtensionHandle>, DiagnosticError>
 ```
 
-Referenced types: [ExtensionRegistration](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-extensionregistration), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ExtensionHandle](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-extensionhandle), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
+Referenced types: [ExtensionRegistration](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-extensionregistration), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [ExtensionHandle](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-extensionhandle), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
 
 Admit namespaced extension metadata and its component code counter.
 
@@ -87,7 +87,7 @@ pub fn register_extension_class(
 ) -> Result<Option<ExtensionClassHandle>, DiagnosticError>
 ```
 
-Referenced types: [ExtensionHandle](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-extensionhandle), [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [ExtensionClassHandle](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-extensionclasshandle), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
+Referenced types: [ExtensionHandle](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-extensionhandle), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [ExtensionClassHandle](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-extensionclasshandle), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
 
 Admit a custom failure-class name for a registered extension. Each code has four fixed class slots, each at most 32 bytes, within metadata budgets. Disabled contexts return None without registering metadata.
 
@@ -100,7 +100,7 @@ pub fn record_lazy<'a>(
 ) -> Result<RecordOutcome, DiagnosticError>
 ```
 
-Referenced types: [FnOnce](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html), [Observation](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-observation), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [RecordOutcome](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-recordoutcome), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
+Referenced types: [FnOnce](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.FnOnce.html), [Observation](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-observation), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [RecordOutcome](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-recordoutcome), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
 
 Build and record one observation synchronously only when enabled.
 
@@ -115,7 +115,7 @@ pub fn record_without_projection_lazy<'a>(
 ) -> Result<RecordOutcome, DiagnosticError>
 ```
 
-Referenced types: [FnOnce](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.FnOnce.html), [Observation](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-observation), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [RecordOutcome](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-recordoutcome), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
+Referenced types: [FnOnce](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.FnOnce.html), [Observation](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-observation), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [RecordOutcome](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-recordoutcome), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
 
 Use the same recording boundary while bypassing every projection.
 
@@ -130,7 +130,7 @@ pub fn record(
 ) -> Result<RecordOutcome, DiagnosticError>
 ```
 
-Referenced types: [Observation](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-observation), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [RecordOutcome](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-recordoutcome), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
+Referenced types: [Observation](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-observation), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [RecordOutcome](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-recordoutcome), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
 
 Record constructed evidence and attempt optional projections.
 
@@ -145,7 +145,7 @@ pub fn record_without_projection(
 ) -> Result<RecordOutcome, DiagnosticError>
 ```
 
-Referenced types: [Observation](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-observation), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [RecordOutcome](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-recordoutcome), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
+Referenced types: [Observation](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-observation), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [RecordOutcome](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-recordoutcome), [DiagnosticError](/reference/api/rust-library-reference/nemo-relay-diagnostics/enum-diagnosticerror)
 
 Record constructed evidence without any projection callback.
 
@@ -159,15 +159,15 @@ Prefer [`Self::record_without_projection_lazy`](/reference/api/rust-library-refe
 impl Clone for ComponentRecorder
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [ComponentRecorder](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentrecorder)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [ComponentRecorder](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentrecorder)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> ComponentRecorder
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [ComponentRecorder](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentrecorder)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -175,7 +175,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for ComponentRecorder`
 
@@ -183,7 +183,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for ComponentRecorder
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [ComponentRecorder](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentrecorder)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [ComponentRecorder](/reference/api/rust-library-reference/nemo-relay-diagnostics/struct-componentrecorder)
 
 #### `fmt`
 
@@ -191,4 +191,4 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)

@@ -60,7 +60,7 @@ Returns gates that need a callback or removal during worker recovery.
 pub fn runtime(&self) -> Option<PluginRuntime>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [PluginRuntime](/reference/api/rust-library-reference/nemo-relay-worker/struct-pluginruntime)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [PluginRuntime](/reference/api/rust-library-reference/nemo-relay-worker/struct-pluginruntime)
 
 Returns the host runtime handle for event and scope operations.
 
@@ -78,7 +78,7 @@ pub fn register_conditional_middleware_guardrail<F, Fut>(
     Fut: Future<Output = Result<Option<String>>> + Send + 'static,
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [BTreeSet](https://doc.rust-lang.org/1.96.1/alloc/collections/btree/set/struct.BTreeSet.html), [RuntimeRegistrationKind](/reference/api/rust-library-reference/nemo-relay-worker/enum-runtimeregistrationkind), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [BTreeSet](https://doc.rust-lang.org/1.100.0/alloc/collections/btree/set/struct.BTreeSet.html), [RuntimeRegistrationKind](/reference/api/rust-library-reference/nemo-relay-worker/enum-runtimeregistrationkind), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html)
 
 Declares a callback-based gate installed with this component activation.
 
@@ -89,7 +89,7 @@ pub fn register_subscriber<F>(&mut self, name: &str, callback: F)where
     F: Fn(&Event) + Send + Sync + 'static,
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [Event](/reference/api/rust-library-reference/nemo-relay-worker/enum-event), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [Event](/reference/api/rust-library-reference/nemo-relay-worker/enum-event), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html)
 
 Registers an event subscriber.
 
@@ -106,7 +106,7 @@ pub fn register_event_metadata_injector<F, Fut>(
     Fut: Future<Output = Result<BTreeMap<String, Json>>> + Send + 'static,
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [Arc](https://doc.rust-lang.org/1.96.1/alloc/sync/struct.Arc.html), [Event](/reference/api/rust-library-reference/nemo-relay-worker/enum-event), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result), [BTreeMap](https://doc.rust-lang.org/1.96.1/alloc/collections/btree/map/struct.BTreeMap.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Json](/reference/api/rust-library-reference/nemo-relay-worker/type-json)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [Arc](https://doc.rust-lang.org/1.100.0/alloc/sync/struct.Arc.html), [Event](/reference/api/rust-library-reference/nemo-relay-worker/enum-event), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result), [BTreeMap](https://doc.rust-lang.org/1.100.0/alloc/collections/btree/map/struct.BTreeMap.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Json](/reference/api/rust-library-reference/nemo-relay-worker/type-json)
 
 Registers an Event metadata injector.
 
@@ -123,7 +123,7 @@ pub fn register_mark_sanitize_guardrail<F, Fut>(
     Fut: Future<Output = Result<EventSanitizeFields>> + Send + 'static,
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [Event](/reference/api/rust-library-reference/nemo-relay-worker/enum-event), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay-worker/struct-eventsanitizefields), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [Event](/reference/api/rust-library-reference/nemo-relay-worker/enum-event), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay-worker/struct-eventsanitizefields), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result)
 
 Registers a mark event sanitizer.
 
@@ -140,7 +140,7 @@ pub fn register_scope_sanitize_start_guardrail<F, Fut>(
     Fut: Future<Output = Result<EventSanitizeFields>> + Send + 'static,
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [Event](/reference/api/rust-library-reference/nemo-relay-worker/enum-event), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay-worker/struct-eventsanitizefields), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [Event](/reference/api/rust-library-reference/nemo-relay-worker/enum-event), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay-worker/struct-eventsanitizefields), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result)
 
 Registers a scope-start event sanitizer.
 
@@ -157,7 +157,7 @@ pub fn register_scope_sanitize_end_guardrail<F, Fut>(
     Fut: Future<Output = Result<EventSanitizeFields>> + Send + 'static,
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [Event](/reference/api/rust-library-reference/nemo-relay-worker/enum-event), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay-worker/struct-eventsanitizefields), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [Event](/reference/api/rust-library-reference/nemo-relay-worker/enum-event), [EventSanitizeFields](/reference/api/rust-library-reference/nemo-relay-worker/struct-eventsanitizefields), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result)
 
 Registers a scope-end event sanitizer.
 
@@ -174,7 +174,7 @@ pub fn register_tool_sanitize_request_guardrail<F, Fut>(
     Fut: Future<Output = Result<Json>> + Send + 'static,
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [Json](/reference/api/rust-library-reference/nemo-relay-worker/type-json), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [Json](/reference/api/rust-library-reference/nemo-relay-worker/type-json), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result)
 
 Registers a tool sanitize-request guardrail.
 
@@ -191,7 +191,7 @@ pub fn register_tool_sanitize_response_guardrail<F, Fut>(
     Fut: Future<Output = Result<Json>> + Send + 'static,
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [Json](/reference/api/rust-library-reference/nemo-relay-worker/type-json), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [Json](/reference/api/rust-library-reference/nemo-relay-worker/type-json), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result)
 
 Registers a tool sanitize-response guardrail.
 
@@ -208,7 +208,7 @@ pub fn register_tool_conditional_execution_guardrail<F, Fut>(
     Fut: Future<Output = Result<Option<String>>> + Send + 'static,
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Json](/reference/api/rust-library-reference/nemo-relay-worker/type-json), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Json](/reference/api/rust-library-reference/nemo-relay-worker/type-json), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html)
 
 Registers a tool conditional-execution guardrail.
 
@@ -226,7 +226,7 @@ pub fn register_tool_request_intercept<F, Fut>(
     Fut: Future<Output = Result<Json>> + Send + 'static,
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [Json](/reference/api/rust-library-reference/nemo-relay-worker/type-json), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Json](/reference/api/rust-library-reference/nemo-relay-worker/type-json), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result)
 
 Registers a tool request intercept.
 
@@ -243,7 +243,7 @@ pub fn register_tool_execution_intercept<F, Fut>(
     Fut: Future<Output = Result<ToolExecutionInterceptOutcome>> + Send + 'static,
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-worker/struct-toolexecutioncontext), [ToolNext](/reference/api/rust-library-reference/nemo-relay-worker/struct-toolnext), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result), [ToolExecutionInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-worker/struct-toolexecutioninterceptoutcome)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [ToolExecutionContext](/reference/api/rust-library-reference/nemo-relay-worker/struct-toolexecutioncontext), [ToolNext](/reference/api/rust-library-reference/nemo-relay-worker/struct-toolnext), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result), [ToolExecutionInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-worker/struct-toolexecutioninterceptoutcome)
 
 Registers a tool execution intercept.
 
@@ -262,7 +262,7 @@ pub fn register_llm_sanitize_request_guardrail<F, Fut>(
     Fut: Future<Output = Result<Option<LlmRequest>>> + Send + 'static,
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmrequest), [LlmSanitizeRequestContext](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmsanitizerequestcontext), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmrequest), [LlmSanitizeRequestContext](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmsanitizerequestcontext), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html)
 
 Registers an LLM sanitize-request guardrail.
 
@@ -279,7 +279,7 @@ pub fn register_llm_sanitize_response_guardrail<F, Fut>(
     Fut: Future<Output = Result<Option<Json>>> + Send + 'static,
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [Json](/reference/api/rust-library-reference/nemo-relay-worker/type-json), [LlmSanitizeResponseContext](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmsanitizeresponsecontext), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [Json](/reference/api/rust-library-reference/nemo-relay-worker/type-json), [LlmSanitizeResponseContext](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmsanitizeresponsecontext), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html)
 
 Registers an LLM sanitize-response guardrail.
 
@@ -296,7 +296,7 @@ pub fn register_llm_conditional_execution_guardrail<F, Fut>(
     Fut: Future<Output = Result<Option<String>>> + Send + 'static,
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmrequest), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmrequest), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 Registers an LLM conditional-execution guardrail.
 
@@ -314,7 +314,7 @@ pub fn register_llm_request_intercept<F, Fut>(
     Fut: Future<Output = Result<LlmRequestInterceptOutcome>> + Send + 'static,
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmrequest), [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-worker/struct-annotatedllmrequest), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result), [LlmRequestInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmrequestinterceptoutcome)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmrequest), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-worker/struct-annotatedllmrequest), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result), [LlmRequestInterceptOutcome](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmrequestinterceptoutcome)
 
 Registers an LLM request intercept.
 
@@ -331,7 +331,7 @@ pub fn register_llm_execution_intercept<F, Fut>(
     Fut: Future<Output = Result<Json>> + Send + 'static,
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmrequest), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmexecutioncontext), [LlmNext](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmnext), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result), [Json](/reference/api/rust-library-reference/nemo-relay-worker/type-json)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmrequest), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmexecutioncontext), [LlmNext](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmnext), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result), [Json](/reference/api/rust-library-reference/nemo-relay-worker/type-json)
 
 Registers an LLM execution intercept.
 
@@ -350,7 +350,7 @@ pub fn register_llm_stream_execution_intercept<F, Fut>(
     Fut: Future<Output = Result<JsonStream>> + Send + 'static,
 ```
 
-Referenced types: [str](https://doc.rust-lang.org/1.96.1/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html), [Fn](https://doc.rust-lang.org/1.96.1/core/ops/function/trait.Fn.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmrequest), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmexecutioncontext), [LlmStreamNext](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmstreamnext), [Send](https://doc.rust-lang.org/1.96.1/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.96.1/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.96.1/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result), [JsonStream](/reference/api/rust-library-reference/nemo-relay-worker/type-jsonstream)
+Referenced types: [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Fn](https://doc.rust-lang.org/1.100.0/core/ops/function/trait.Fn.html), [LlmRequest](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmrequest), [LlmExecutionContext](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmexecutioncontext), [LlmStreamNext](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmstreamnext), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html), [Sync](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sync.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](/reference/api/rust-library-reference/nemo-relay-worker/type-result), [JsonStream](/reference/api/rust-library-reference/nemo-relay-worker/type-jsonstream)
 
 Registers an LLM stream execution intercept.
 
@@ -364,7 +364,7 @@ Registers an LLM stream execution intercept.
 impl Default for PluginContext
 ```
 
-Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html), [PluginContext](/reference/api/rust-library-reference/nemo-relay-worker/struct-plugincontext)
+Referenced types: [Default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html), [PluginContext](/reference/api/rust-library-reference/nemo-relay-worker/struct-plugincontext)
 
 #### `default`
 
@@ -372,4 +372,4 @@ Referenced types: [Default](https://doc.rust-lang.org/1.96.1/core/default/trait.
 fn default() -> Self
 ```
 
-Referenced types: [default](https://doc.rust-lang.org/1.96.1/core/default/trait.Default.html#tymethod.default)
+Referenced types: [default](https://doc.rust-lang.org/1.100.0/core/default/trait.Default.html#tymethod.default)

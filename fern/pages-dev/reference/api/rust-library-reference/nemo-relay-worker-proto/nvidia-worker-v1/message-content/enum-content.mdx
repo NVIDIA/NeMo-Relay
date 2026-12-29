@@ -18,7 +18,7 @@ pub enum Content {
 }
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html), [ContentPartList](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-contentpartlist)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [ContentPartList](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-contentpartlist)
 
 Exactly one recognized alternative is required when this message is present.
 
@@ -30,7 +30,7 @@ Exactly one recognized alternative is required when this message is present.
 Text(String)
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.96.1/alloc/string/struct.String.html)
+Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
 
 Plain text content; an explicitly empty string still selects this alternative.
 
@@ -74,7 +74,7 @@ pub fn merge(
 ) -> Result<(), DecodeError>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.96.1/core/option/enum.Option.html), [Content](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/message_content/enum-content), [u32](https://doc.rust-lang.org/1.96.1/std/primitive.u32.html), [Result](https://doc.rust-lang.org/1.96.1/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.96.1/std/primitive.unit.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [Content](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/message_content/enum-content), [u32](https://doc.rust-lang.org/1.100.0/std/primitive.u32.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [DecodeError](https://docs.rs/prost/0.14.3/prost/error/struct.DecodeError.html)
 
 Decodes an instance of the message from a buffer, and merges it into self.
 
@@ -84,7 +84,7 @@ Decodes an instance of the message from a buffer, and merges it into self.
 pub fn encoded_len(&self) -> usize
 ```
 
-Referenced types: [usize](https://doc.rust-lang.org/1.96.1/std/primitive.usize.html)
+Referenced types: [usize](https://doc.rust-lang.org/1.100.0/std/primitive.usize.html)
 
 Returns the encoded length of the message without a length delimiter.
 
@@ -96,15 +96,15 @@ Returns the encoded length of the message without a length delimiter.
 impl Clone for Content
 ```
 
-Referenced types: [Clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html), [Content](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/message_content/enum-content)
+Referenced types: [Clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html), [Content](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/message_content/enum-content)
 
 #### `clone`
 
 ```rust
-fn clone(&self) -> Content
+fn clone(&self) -> Self
 ```
 
-Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#tymethod.clone), [Content](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/message_content/enum-content)
+Referenced types: [clone](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#tymethod.clone)
 
 #### `clone_from`
 
@@ -112,7 +112,7 @@ Referenced types: [clone](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clon
 fn clone_from(&mut self, source: &Self)
 ```
 
-Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait.Clone.html#method.clone_from)
+Referenced types: [clone_from](https://doc.rust-lang.org/1.100.0/core/clone/trait.Clone.html#method.clone_from)
 
 ### `impl Debug for Content`
 
@@ -120,7 +120,7 @@ Referenced types: [clone_from](https://doc.rust-lang.org/1.96.1/core/clone/trait
 impl Debug for Content
 ```
 
-Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html), [Content](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/message_content/enum-content)
+Referenced types: [Debug](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html), [Content](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/message_content/enum-content)
 
 #### `fmt`
 
@@ -128,7 +128,7 @@ Referenced types: [Debug](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.
 fn fmt(&self, f: &mut Formatter<'_>) -> Result
 ```
 
-Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.96.1/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.96.1/core/fmt/type.Result.html)
+Referenced types: [fmt](https://doc.rust-lang.org/1.100.0/core/fmt/trait.Debug.html#tymethod.fmt), [Formatter](https://doc.rust-lang.org/1.100.0/core/fmt/struct.Formatter.html), [Result](https://doc.rust-lang.org/1.100.0/core/fmt/type.Result.html)
 
 ### `impl PartialEq for Content`
 
@@ -136,15 +136,15 @@ Referenced types: [fmt](https://doc.rust-lang.org/1.96.1/core/fmt/trait.Debug.ht
 impl PartialEq for Content
 ```
 
-Referenced types: [PartialEq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html), [Content](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/message_content/enum-content)
+Referenced types: [PartialEq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html), [Content](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/message_content/enum-content)
 
 #### `eq`
 
 ```rust
-fn eq(&self, other: &Content) -> bool
+fn eq(&self, other: &Self) -> bool
 ```
 
-Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#tymethod.eq), [Content](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/message_content/enum-content), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [eq](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#tymethod.eq), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 #### `ne`
 
@@ -152,7 +152,7 @@ Referenced types: [eq](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 fn ne(&self, other: &Rhs) -> bool
 ```
 
-Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.96.1/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.96.1/std/primitive.bool.html)
+Referenced types: [ne](https://doc.rust-lang.org/1.100.0/core/cmp/trait.PartialEq.html#method.ne), [&amp;Rhs](https://doc.rust-lang.org/1.100.0/std/primitive.reference.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html)
 
 ### `impl StructuralPartialEq for Content`
 
@@ -160,4 +160,4 @@ Referenced types: [ne](https://doc.rust-lang.org/1.96.1/core/cmp/trait.PartialEq
 impl StructuralPartialEq for Content
 ```
 
-Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.96.1/core/marker/trait.StructuralPartialEq.html), [Content](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/message_content/enum-content)
+Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/marker/trait.StructuralPartialEq.html), [Content](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/message_content/enum-content)

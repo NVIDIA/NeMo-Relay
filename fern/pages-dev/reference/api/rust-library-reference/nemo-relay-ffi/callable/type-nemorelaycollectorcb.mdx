@@ -14,6 +14,6 @@ Generated from `cargo doc --no-deps -p nemo-relay-builtins -p nemo-relay-diagnos
 pub type NemoRelayCollectorCb = unsafe extern "C" fn(user_data: *mut c_void, chunk: *const c_char) -> i32;
 ```
 
-Referenced types: [fn](https://doc.rust-lang.org/1.96.1/std/primitive.fn.html), [*mut](https://doc.rust-lang.org/1.96.1/std/primitive.pointer.html), [c_void](https://doc.rust-lang.org/1.96.1/core/ffi/enum.c_void.html), [*const](https://doc.rust-lang.org/1.96.1/std/primitive.pointer.html), [c_char](https://doc.rust-lang.org/1.96.1/core/ffi/primitives/type.c_char.html), [i32](https://doc.rust-lang.org/1.96.1/std/primitive.i32.html)
+Referenced types: [fn](https://doc.rust-lang.org/1.100.0/std/primitive.fn.html), [*mut](https://doc.rust-lang.org/1.100.0/std/primitive.pointer.html), [c_void](https://doc.rust-lang.org/1.100.0/core/ffi/enum.c_void.html), [*const](https://doc.rust-lang.org/1.100.0/std/primitive.pointer.html), [c_char](https://doc.rust-lang.org/1.100.0/core/ffi/primitives/type.c_char.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html)
 
 Callback for collecting intercepted stream chunks. Invoked with each chunk (after stream execution intercepts have been applied) as a null-terminated C string. The string is only valid for the duration of the call. Non-zero ends the stream.
