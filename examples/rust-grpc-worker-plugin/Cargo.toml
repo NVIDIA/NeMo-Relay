@@ -9,6 +9,9 @@ edition = "2024"
 publish = false
 description = "Complete Rust nvidia.nemo.relay.worker.v1 worker example for NeMo Relay"
 
+# These standalone examples do not expose a published crate API.
+[lints]
+
 [dependencies]
 # First-party crates.
 nemo-relay-types.workspace = true

@@ -161,6 +161,7 @@ const MODELED_REQUEST_KEYS: &[&str] = &[
     "tools",
     "generationConfig",
     "model",
+    "stream",
 ];
 
 /// Map Gemini `finishReason` (and presence of `functionCall` parts) to [`FinishReason`].
@@ -178,7 +179,7 @@ const MODELED_REQUEST_KEYS: &[&str] = &[
 /// - `MAX_TOKENS` → Length
 /// - `SAFETY` / `RECITATION` / `BLOCKLIST` / `PROHIBITED_CONTENT` / `SPII` /
 ///   `LANGUAGE` / `IMAGE_SAFETY` / `IMAGE_PROHIBITED_CONTENT` / `IMAGE_RECITATION` /
-///   `ESCALATION` → ContentFilter
+///   `ESCALATION` / `MODEL_ARMOR` (Vertex AI) → ContentFilter
 /// - anything else → Unknown (e.g. `MALFORMED_FUNCTION_CALL`, `UNEXPECTED_TOOL_CALL`)
 fn map_finish_reason(reason: Option<&str>, has_tool_calls: bool) -> Option<FinishReason> {
     match reason {
@@ -212,19 +213,24 @@ fn map_finish_reason(reason: Option<&str>, has_tool_calls: bool) -> Option<Finis
             | "IMAGE_SAFETY"
             | "IMAGE_PROHIBITED_CONTENT"
             | "IMAGE_RECITATION"
-            | "ESCALATION" => FinishReason::ContentFilter,
+            | "ESCALATION"
+            | "MODEL_ARMOR" => FinishReason::ContentFilter,
             // Unknown / future codes (e.g. MALFORMED_FUNCTION_CALL, UNEXPECTED_TOOL_CALL).
             other => FinishReason::Unknown(other.to_string()),
         }),
     }
 }
 
+/// Map `promptFeedback.blockReason` to [`FinishReason`].
+///
+/// `BLOCKED_REASON_UNSPECIFIED`, `MODEL_ARMOR` and `JAILBREAK` come from Vertex AI.
 fn map_prompt_block_reason(reason: Option<&str>) -> Option<FinishReason> {
     match reason {
-        None | Some("") | Some("BLOCK_REASON_UNSPECIFIED") => None,
-        Some("SAFETY" | "BLOCKLIST" | "PROHIBITED_CONTENT" | "IMAGE_SAFETY") => {
-            Some(FinishReason::ContentFilter)
-        }
+        None | Some("" | "BLOCK_REASON_UNSPECIFIED" | "BLOCKED_REASON_UNSPECIFIED") => None,
+        Some(
+            "SAFETY" | "BLOCKLIST" | "PROHIBITED_CONTENT" | "IMAGE_SAFETY" | "MODEL_ARMOR"
+            | "JAILBREAK",
+        ) => Some(FinishReason::ContentFilter),
         Some(other) => Some(FinishReason::Unknown(other.to_string())),
     }
 }
@@ -1474,7 +1480,7 @@ impl LlmCodec for GeminiGenerateContentCodec {
             max_output_tokens: None,
             max_tool_calls: None,
             top_logprobs: None,
-            stream: None,
+            stream: super::optional_bool(obj, "stream", "Gemini")?,
             api_specific: None,
             extra,
         })

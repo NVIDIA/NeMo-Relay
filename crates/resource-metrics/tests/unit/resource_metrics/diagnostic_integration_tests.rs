@@ -320,3 +320,118 @@ fn resource_memory_pages_respect_inspection_policy_and_pending_targets() {
     manager.deactivate(generation);
     drop(launch);
 }
+
+#[test]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
+fn polling_thread_panic_is_retained_after_shutdown_and_polling_off_is_inert() {
+    use nemo_relay_diagnostics::DiagnosticsSettings;
+
+    if !isolated_resource_manager_test() {
+        return;
+    }
+    let context = Diagnostics::from_settings(
+        Diagnostics::default().source().clone(),
+        DiagnosticsSettings {
+            enabled: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let read = || {
+        context
+            .snapshot(&DiagnosticQuery {
+                component_key: Some("resource_metrics.polling".into()),
+                ..Default::default()
+            })
+            .unwrap()
+            .to_snapshot()
+            .unwrap()
+    };
+
+    let mut config = ResourceMetricsConfig::default();
+    config.polling.enabled = false;
+    let stopped = ResourceMetricsRuntime::configure_current_process_with_diagnostics(
+        config.clone(),
+        Arc::new(|_| panic!("polling is disabled")),
+        Some(&context),
+    )
+    .unwrap();
+    assert!(
+        stopped
+            .manager
+            .collect_blocking(SamplingSeries::OnDemand)
+            .is_ok()
+    );
+    drop(stopped);
+    assert!(read().components.is_empty());
+
+    config.polling.enabled = true;
+    let (entered, observed) = mpsc::channel();
+    let running = ResourceMetricsRuntime::configure_current_process_with_diagnostics(
+        config,
+        Arc::new(move |_| {
+            entered.send(()).unwrap();
+            panic!("private polling failure");
+        }),
+        Some(&context),
+    )
+    .unwrap();
+    observed.recv_timeout(Duration::from_secs(5)).unwrap();
+    drop(running);
+
+    let diagnostics = read();
+    assert_eq!(diagnostics.components.len(), 1);
+    assert!(diagnostics.components[0].closed_at.is_some());
+    assert_eq!(diagnostics.events.len(), 1);
+    let event = &diagnostics.events[0];
+    assert_eq!(event.code(), "resource_metrics.polling_thread_panicked");
+    assert_eq!(
+        event.classification.failure_class(),
+        Some("execution_failed")
+    );
+    assert_eq!(event.count.get(), 1);
+    assert!(
+        !serde_json::to_string(&diagnostics)
+            .unwrap()
+            .contains("private polling failure")
+    );
+}
+
+#[test]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
+fn inherited_poll_runtime_does_not_close_the_parents_diagnostics() {
+    use nemo_relay_diagnostics::DiagnosticsSettings;
+
+    if !isolated_resource_manager_test() {
+        return;
+    }
+    let context = Diagnostics::from_settings(
+        Diagnostics::default().source().clone(),
+        DiagnosticsSettings {
+            enabled: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let mut inherited_manager = ResourceMetricsManager::new().unwrap();
+    inherited_manager.owner_pid = std::process::id().wrapping_add(1);
+    let inherited = ResourceMetricsRuntime {
+        manager: Arc::new(inherited_manager),
+        runtime_generation: 1,
+        stop: None,
+        polling_thread: None,
+        polling_diagnostics: Some(Arc::new(PollingDiagnostics::new(&context).unwrap())),
+    };
+    drop(inherited);
+    let snapshot = context
+        .snapshot(&DiagnosticQuery {
+            component_key: Some("resource_metrics.polling".into()),
+            ..Default::default()
+        })
+        .unwrap()
+        .to_snapshot()
+        .unwrap();
+    assert_eq!(snapshot.components.len(), 1);
+    assert!(snapshot.components[0].closed_at.is_none());
+    assert!(snapshot.events.is_empty());
+}

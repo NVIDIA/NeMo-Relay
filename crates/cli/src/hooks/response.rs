@@ -43,7 +43,7 @@ pub(super) async fn handle_hook_forward_response_with_context(
             handle_hook_forward_status_with_context(status, body, fail_closed, operational)
         }
         Err(error) => handle_hook_failure(
-            CliError::Upstream(error),
+            CliError::from(error),
             fail_closed,
             "transport",
             None,

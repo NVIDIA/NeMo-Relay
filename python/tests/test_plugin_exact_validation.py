@@ -3,6 +3,8 @@
 
 """Exact plugin validation rejects settings owned by the layered host."""
 
+from typing import cast
+
 import pytest
 
 from nemo_relay import plugin
@@ -17,6 +19,23 @@ def test_exact_validation_rejects_host_diagnostics(diagnostics):
 def test_exact_validation_rejects_typed_host_diagnostics():
     with pytest.raises(ValueError, match="diagnostics.*layered validation"):
         plugin.validate_exact(plugin.PluginConfig(diagnostics={"enabled": True}))
+
+
+def test_exact_validation_reports_non_json_plugin_diagnostics():
+    class InvalidPlugin:
+        def validate(self, config):
+            return [object()]
+
+    kind = "test.invalid-diagnostics"
+    plugin.register(kind, cast(plugin.Plugin, InvalidPlugin()))
+    try:
+        report = plugin.validate_exact(plugin.PluginConfig(components=[plugin.ComponentSpec(kind=kind)]))
+        assert any(
+            item["code"] == "plugin.validate_failed" and "non-JSON diagnostics" in item["message"]
+            for item in report["config"]["diagnostics"]
+        )
+    finally:
+        plugin.deregister(kind)
 
 
 def test_exact_validation_accepts_static_plugin_config():

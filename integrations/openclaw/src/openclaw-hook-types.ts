@@ -3,10 +3,6 @@
 
 /**
  * Structural OpenClaw hook payload types consumed by this plugin.
- *
- * OpenClaw 2026.5.12 does not expose these hook contracts through a public package
- * subpath. Keep these aliases structural and remove them once OpenClaw exports
- * stable plugin hook types.
  */
 export type PluginHookAgentContext = {
   runId?: string;
@@ -101,15 +97,10 @@ export type PluginHookAfterToolCallEvent = {
 
 export type PluginHookBeforeToolCallEvent = {
   toolName: string;
-  params?: unknown;
+  params: Record<string, unknown>;
   runId?: string | undefined;
   toolCallId?: string | undefined;
 };
-
-export type PluginAgentToolCallMiddlewareContext = PluginHookToolContext &
-  PluginHookBeforeToolCallEvent & {
-    execute: (params: unknown) => Promise<unknown>;
-  };
 
 export type PluginHookSessionStartEvent = {
   sessionId: string;

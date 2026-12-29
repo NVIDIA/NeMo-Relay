@@ -79,13 +79,21 @@ fn raw_tool_calls(output: &Json) -> Option<Vec<TelemetryToolCall>> {
         let mut id = tool_call_id_for_origin(tc_obj, origin)
             .unwrap_or("")
             .to_string();
-        let is_custom = matches!(origin, ToolCallOrigin::OpenAiResponses)
-            && tc_obj.get("type").and_then(Json::as_str) == Some("custom_tool_call");
-        let func = (!is_custom)
-            .then(|| tc_obj.get("function").and_then(Json::as_object))
-            .flatten();
-        let name = func
-            .and_then(|f| f.get("name"))
+        let custom = match (origin, tc_obj.get("type").and_then(Json::as_str)) {
+            (ToolCallOrigin::Generic, Some("custom")) => tc_obj
+                .get("custom")
+                .and_then(Json::as_object)
+                .filter(|body| {
+                    body.get("name").is_some_and(Json::is_string)
+                        && body.get("input").is_some_and(Json::is_string)
+                }),
+            (ToolCallOrigin::OpenAiResponses, Some("custom_tool_call")) => Some(tc_obj),
+            _ => None,
+        };
+        let func = tc_obj.get("function").and_then(Json::as_object);
+        let name = custom
+            .or(func)
+            .and_then(|body| body.get("name"))
             .or_else(|| tc_obj.get("name"))
             .or_else(|| tc_obj.get("toolName"))
             .or_else(|| tc_obj.get("tool_name"))
@@ -101,8 +109,8 @@ fn raw_tool_calls(output: &Json) -> Option<Vec<TelemetryToolCall>> {
             .or_else(|| tc_obj.get("arguments"))
             .or_else(|| tc_obj.get("args"))
             .or_else(|| tc_obj.get("input"));
-        let arguments = if is_custom {
-            tc_obj.get("input").cloned().unwrap_or(Json::Null)
+        let arguments = if let Some(body) = custom {
+            body.get("input").cloned().unwrap_or(Json::Null)
         } else {
             normalize_tool_arguments(raw_arguments)
         };
@@ -114,7 +122,10 @@ fn raw_tool_calls(output: &Json) -> Option<Vec<TelemetryToolCall>> {
             id,
             name,
             arguments,
-            extra: tool_call_extra(tc),
+            extra: tool_call_extra(
+                tc,
+                custom.is_some() && matches!(origin, ToolCallOrigin::Generic),
+            ),
         });
     }
     if calls.is_empty() { None } else { Some(calls) }
@@ -199,37 +210,31 @@ pub(crate) fn normalize_tool_arguments(raw_arguments: Option<&Json>) -> Json {
     }
 }
 
-fn tool_call_extra(tool_call: &Json) -> Option<Json> {
+fn tool_call_extra(tool_call: &Json, chat_custom: bool) -> Option<Json> {
     let object = tool_call.as_object()?;
     let mut extra = serde_json::Map::new();
 
     for (key, value) in object {
-        if !matches!(
-            key.as_str(),
-            "id" | "tool_call_id"
-                | "call_id"
-                | "type"
-                | "function"
-                | "name"
-                | "tool_name"
-                | "function_name"
-                | "arguments"
-                | "args"
-                | "input"
-        ) {
-            extra.insert(key.clone(), value.clone());
-        }
-    }
-
-    if let Some(function) = object.get("function").and_then(Json::as_object) {
-        let mut function_extra = serde_json::Map::new();
-        for (key, value) in function {
-            if key != "name" && key != "arguments" {
-                function_extra.insert(key.clone(), value.clone());
+        let input = match key.as_str() {
+            "id" | "tool_call_id" | "call_id" | "type" | "name" | "tool_name" | "function_name"
+            | "arguments" | "args" | "input" => continue,
+            "function" => "arguments",
+            "custom" if chat_custom => "input",
+            _ => {
+                extra.insert(key.clone(), value.clone());
+                continue;
             }
-        }
-        if !function_extra.is_empty() {
-            extra.insert("function".to_string(), Json::Object(function_extra));
+        };
+        if let Some(body) = value.as_object() {
+            let mut metadata = serde_json::Map::new();
+            for (field, value) in body {
+                if field != "name" && field != input {
+                    metadata.insert(field.clone(), value.clone());
+                }
+            }
+            if !metadata.is_empty() {
+                extra.insert(key.clone(), Json::Object(metadata));
+            }
         }
     }
 

@@ -7,6 +7,11 @@
 //! properties via `#[getter]`. Doc comments on `#[pyclass]` and `#[pymethods]`
 //! become Python `help()` output.
 
+#![allow(
+    clippy::clone_on_copy,
+    reason = "PyO3 generates clone calls for from_py_object on Copy types"
+)]
+
 use std::collections::HashMap;
 use std::sync::Arc;
 #[cfg(test)]

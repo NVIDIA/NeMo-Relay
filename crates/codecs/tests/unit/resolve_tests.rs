@@ -5,6 +5,7 @@
 
 use super::*;
 use nemo_relay_types::api::llm::LlmRequest;
+use nemo_relay_types::codec::normalization::LlmNormalizer;
 use serde_json::json;
 
 fn req(content: serde_json::Value) -> LlmRequest {
@@ -720,4 +721,47 @@ fn streaming_codec_constructs_a_usable_codec_for_every_surface() {
             "{surface:?} streaming codec finalizes to a JSON object",
         );
     }
+}
+
+#[test]
+fn raw_chat_telemetry_preserves_custom_input_alongside_function_arguments() {
+    for input in ["print('hello')", r#"  {"x":1}  "#, ""] {
+        let response = json!({"choices": [{"message": {
+            "role": "assistant", "content": null,
+            "tool_calls": [
+                {"id": "call_custom", "type": "custom",
+                 "custom": {"name": "code_exec", "input": input, "format": "text"}},
+                {"id": "call_function", "type": "function",
+                 "function": {"name": "lookup", "arguments": r#"{"x":1}"#}}
+            ]
+        }, "finish_reason": "tool_calls"}]});
+        let calls = BuiltinLlmNormalizer
+            .telemetry_tool_calls(None, Some(&response))
+            .unwrap();
+        assert_eq!(calls.len(), 2);
+        assert_eq!(calls[0].id, "call_custom");
+        assert_eq!(calls[0].name, "code_exec");
+        assert_eq!(calls[0].arguments, input);
+        assert_eq!(calls[0].extra, Some(json!({"custom": {"format": "text"}})));
+        assert_eq!(calls[1].name, "lookup");
+        assert_eq!(calls[1].arguments, json!({"x": 1}));
+    }
+}
+
+#[test]
+fn raw_function_telemetry_keeps_unrelated_custom_metadata() {
+    let metadata = json!({"name": "vendor", "input": "opaque"});
+    let response = json!({"tool_calls": [{
+        "type": "function", "id": "call_1", "custom": metadata,
+        "function": {"name": "lookup", "arguments": "{}", "version": 2}
+    }]});
+    let calls = BuiltinLlmNormalizer
+        .telemetry_tool_calls(None, Some(&response))
+        .unwrap();
+    assert_eq!(calls[0].name, "lookup");
+    assert_eq!(calls[0].arguments, json!({}));
+    assert_eq!(
+        calls[0].extra,
+        Some(json!({"custom": metadata, "function": {"version": 2}}))
+    );
 }

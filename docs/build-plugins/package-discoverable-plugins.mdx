@@ -166,10 +166,13 @@ empty. Names are case-sensitive on Unix. Windows ignores letter case.
 Relay reads the selected variables from the host process environment when it
 starts the worker. It does not read Windows registry settings or shell profiles.
 It also does not read `launchd` or `systemd` configuration. Relay skips missing
-variables. It keeps these host variables when they exist: `PATH`,
-`SYSTEMROOT`, `WINDIR`, `TMPDIR`, `TEMP`, `TMP`, `SSL_CERT_FILE`, and `SSL_CERT_DIR`.
-If you omit `forward_env` or set it to `[]`, Relay forwards no other host variables.
-Reactivate the plugin to apply changes.
+variables. Relay keeps `SYSTEMROOT`, `WINDIR`, `TMPDIR`, `TEMP`, `TMP`,
+`SSL_CERT_FILE`, and `SSL_CERT_DIR` when they exist. Workers also inherit the
+host's `PATH` unless the operator sets
+[`worker_path`](/configure-plugins/discoverable-plugins#set-the-search-path-for-plugin-workers).
+That setting replaces `PATH` even if the manifest forwards it. If you omit
+`forward_env` or set it to `[]`, Relay forwards no other host variables.
+Reactivate the plugin after changing `forward_env`.
 
 The plugin author sets this option in the manifest. Component settings stay in
 `plugins.toml`. Relay stores only the names and patterns in the plugin record.

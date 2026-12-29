@@ -19,6 +19,7 @@ from nemo_relay.pii_redaction import (
     DocumentTarget,
     LocalModelConfig,
     PiiRedactionConfig,
+    PiiRedactionProfile,
     validate_config,
 )
 
@@ -31,6 +32,67 @@ class TestPiiRedactionConfigHelpers:
             builtin=BuiltinConfig(action="redact", detector="email"),
         )
         assert not validate_config(config)["diagnostics"]
+
+    def test_profiles_omit_default_legacy_fields(self) -> None:
+        config = PiiRedactionConfig(
+            profiles=[
+                PiiRedactionProfile(priority=10, builtin=BuiltinConfig(action="mask", detector="email")),
+                PiiRedactionProfile(
+                    mode="targeted",
+                    targets=[DocumentTarget("llm.response.normalized", globs=["/reasoning_parts/*/text"])],
+                    builtin=BuiltinConfig(action="redact", detector="api_key"),
+                ),
+                {"enabled": False, "builtin": {"action": "redact", "detector": "phone"}},
+            ]
+        )
+
+        assert config.to_dict() == {
+            "version": 1,
+            "profiles": [
+                {
+                    "enabled": True,
+                    "mode": "builtin",
+                    "priority": 10,
+                    "builtin": {"action": "mask", "target_paths": [], "target_path_globs": [], "detector": "email"},
+                },
+                {
+                    "enabled": True,
+                    "mode": "targeted",
+                    "priority": 100,
+                    "targets": [
+                        {"document": "llm.response.normalized", "paths": [], "globs": ["/reasoning_parts/*/text"]}
+                    ],
+                    "builtin": {"action": "redact", "target_paths": [], "target_path_globs": [], "detector": "api_key"},
+                },
+                {"enabled": False, "builtin": {"action": "redact", "detector": "phone"}},
+            ],
+            "policy": {"unknown_component": "warn", "unknown_field": "warn", "unsupported_value": "error"},
+        }
+        assert validate_config(config)["diagnostics"] == []
+
+        mixed = validate_config(
+            PiiRedactionConfig(
+                input=False, profiles=[PiiRedactionProfile(builtin=BuiltinConfig(action="redact", detector="email"))]
+            )
+        )
+        assert [(item["field"], item["message"]) for item in mixed["diagnostics"]] == [
+            ("input", "legacy field 'input' cannot be combined with profiles")
+        ]
+
+    def test_empty_profiles_list_reaches_relay(self) -> None:
+        builtin = BuiltinConfig(action="redact", detector="email")
+
+        empty = PiiRedactionConfig(builtin=builtin, profiles=[])
+        assert empty.to_dict()["profiles"] == []
+        diagnostics = validate_config(empty)["diagnostics"]
+        assert ("profiles", "profiles must contain at least one enabled redaction profile") in [
+            (item["field"], item["message"]) for item in diagnostics
+        ]
+
+        omitted = PiiRedactionConfig(builtin=builtin)
+        assert "profiles" not in omitted.to_dict()
+        assert omitted.to_dict()["mode"] == "builtin"
+        assert validate_config(omitted)["diagnostics"] == []
 
     @pytest.mark.parametrize("preserve_edits", [True, False])
     async def test_targeted_request_verifies_opted_in_python_codec(self, preserve_edits: bool) -> None:

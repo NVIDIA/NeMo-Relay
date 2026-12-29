@@ -85,7 +85,21 @@ fn test_subscriber_survives_dropped_receiver() {
 fn test_subscriber_restores_pending_count_when_receiver_is_dropped() {
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     let pending_events = Arc::new(AtomicUsize::new(0));
-    let subscriber = create_subscriber_with_counter(tx, pending_events.clone());
+    use nemo_relay_diagnostics::{Diagnostics, DiagnosticsSettings};
+    let context = Diagnostics::from_settings(
+        Diagnostics::default().source().clone(),
+        DiagnosticsSettings {
+            enabled: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let config = crate::config::AdaptiveConfig {
+        telemetry: Some(Default::default()),
+        ..Default::default()
+    };
+    let diagnostics = RuntimeDiagnostics::new(&context, &config, true);
+    let subscriber = create_subscriber_with_counter(tx, pending_events.clone(), diagnostics);
     drop(rx);
 
     subscriber(&make_test_event(
@@ -95,6 +109,16 @@ fn test_subscriber_restores_pending_count_when_receiver_is_dropped() {
     ));
 
     assert_eq!(pending_events.load(Ordering::SeqCst), 0);
+    let snapshot = context
+        .snapshot(&Default::default())
+        .unwrap()
+        .to_snapshot()
+        .unwrap();
+    assert_eq!(snapshot.events.len(), 1);
+    assert_eq!(
+        snapshot.events[0].code(),
+        "adaptive.telemetry_delivery_failed"
+    );
 }
 
 // -----------------------------------------------------------------------

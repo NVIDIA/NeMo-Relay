@@ -24,6 +24,9 @@ pub(crate) struct ServerArgs {
     /// Upstream Anthropic base URL (e.g. https://api.anthropic.com)
     #[arg(long, env = "NEMO_RELAY_ANTHROPIC_BASE_URL")]
     pub(super) anthropic_base_url: Option<String>,
+    /// Upstream Gemini base URL (e.g. https://generativelanguage.googleapis.com)
+    #[arg(long, env = "NEMO_RELAY_GEMINI_BASE_URL")]
+    pub(super) gemini_base_url: Option<String>,
     /// ChatGPT Codex upstream base URL; receives the caller's ChatGPT credential
     #[arg(long, env = "NEMO_RELAY_CHATGPT_CODEX_BASE_URL")]
     pub(super) chatgpt_codex_base_url: Option<String>,
@@ -49,6 +52,7 @@ impl ServerArgs {
             bind: self.bind,
             openai_base_url: self.openai_base_url.clone(),
             anthropic_base_url: self.anthropic_base_url.clone(),
+            gemini_base_url: self.gemini_base_url.clone(),
             chatgpt_codex_base_url: self.chatgpt_codex_base_url.clone(),
             plugin_config_path: self.plugin_config_path.clone(),
             ready_file: self.ready_file.clone(),

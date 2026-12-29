@@ -108,7 +108,7 @@ Before you start, make sure you have:
   For an NVIDIA example, choose an available model from
   [build.nvidia.com](https://build.nvidia.com/explore/discover) in pi's model selector.
   Use a provider speaking OpenAI Chat Completions, OpenAI Responses, or Anthropic
-  Messages; Gemini and Vertex APIs are not supported by this Relay gateway.
+  Messages; pi does not route Gemini or Vertex models through Relay yet.
 </Note>
 
 ## Quickstart Steps
@@ -126,7 +126,7 @@ Install the pinned pi release and the NeMo Relay version for these docs:
 {/* quickstart-block {"id":"install","role":"run","cwd":".","shells":["bash"],"session":"main","timeout_seconds":600} */}
 ```bash
 npm install --global @earendil-works/pi-coding-agent@1.6.0
-curl -fsSL https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/main/install.sh | NEMO_RELAY_VERSION=1.0.0 sh
+curl -fsSL https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/main/install.sh | NEMO_RELAY_VERSION=1.1.0 sh
 export PATH="$HOME/.local/bin:$PATH"
 ```
 </Tab>
@@ -135,7 +135,7 @@ export PATH="$HOME/.local/bin:$PATH"
 {/* quickstart-block {"id":"install","role":"run","cwd":".","shells":["powershell"],"session":"main","timeout_seconds":600} */}
 ```powershell
 npm install --global @earendil-works/pi-coding-agent@1.6.0
-$env:NEMO_RELAY_VERSION = '1.0.0'
+$env:NEMO_RELAY_VERSION = '1.1.0'
 irm https://raw.githubusercontent.com/NVIDIA/NeMo-Relay/main/install.ps1 | iex
 ```
 </Tab>

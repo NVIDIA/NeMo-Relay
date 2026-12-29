@@ -64,6 +64,7 @@ fn launches_verified_worker_with_its_relative_companion_file() {
     let temp = tempfile::tempdir().unwrap();
     let mut child = spawn_worker_process(WorkerProcessLaunch {
         forward_env: &[],
+        worker_path: None,
         runtime: WorkerRuntime::Command,
         manifest_path: &temp.path().join("relay-plugin.toml"),
         environment_ref: None,
@@ -708,6 +709,7 @@ fn python_worker_launch_requires_authorization_for_the_same_windows_snapshot() {
     ] {
         let error = spawn_worker_process(WorkerProcessLaunch {
             forward_env: &[],
+            worker_path: None,
             runtime: WorkerRuntime::Python,
             manifest_path: &manifest,
             environment_ref: Some(environment.to_str().unwrap()),
@@ -804,6 +806,7 @@ fn python_worker_process_launch_uses_the_managed_interpreter_and_endpoint_file()
     for endpoint in [Some(endpoint_file.as_path()), None] {
         let mut child = spawn_worker_process(WorkerProcessLaunch {
             forward_env: &["NEMO_RELAY_*".into(), "RELAY_FORWARD_LAUNCH".into()],
+            worker_path: None,
             runtime: WorkerRuntime::Python,
             manifest_path: &temp.path().join("plugin.toml"),
             environment_ref: managed.to_str(),
@@ -3473,7 +3476,8 @@ async fn adapter_register_rejects_config_drift_even_without_validation_call() {
     assert!(error.to_string().contains("config changed"), "{error}");
 }
 
-#[tokio::test]
+// The fake server must keep serving the shutdown RPC while the instance drops synchronously.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn install_registrations_requires_a_prepared_plan() {
     enable_operational_logs();
     let (mut instance, _shutdown) = fake_worker_instance(Vec::new()).await;
@@ -3492,7 +3496,7 @@ async fn install_registrations_requires_a_prepared_plan() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn adapter_registration_requests_the_deferred_plan_once() {
     enable_operational_logs();
     let (client, _worker_shutdown, _cancel_rx, register_calls) = fake_worker_client_with_handlers(

@@ -765,6 +765,7 @@ pub(crate) fn resolve_plugin_gateway(
     let launch_args = [
         ("--openai-base-url", resolved.gateway.openai_base_url),
         ("--anthropic-base-url", resolved.gateway.anthropic_base_url),
+        ("--gemini-base-url", resolved.gateway.gemini_base_url),
         (
             "--max-hook-payload-bytes",
             resolved.gateway.max_hook_payload_bytes.to_string(),

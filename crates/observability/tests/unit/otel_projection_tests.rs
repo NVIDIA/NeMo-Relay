@@ -2142,6 +2142,352 @@ fn generic_function_error_propagates_to_agent_span() {
     );
 }
 
+fn make_guardrail_end_event(
+    uuid: Uuid,
+    parent_uuid: Option<Uuid>,
+    data: Json,
+    metadata: Json,
+) -> Event {
+    Event::Scope(ScopeEvent::new(
+        BaseEvent::builder()
+            .parent_uuid_opt(parent_uuid)
+            .uuid(uuid)
+            .name("refund-policy")
+            .data(data)
+            .metadata(metadata)
+            .build(),
+        ScopeCategory::End,
+        Vec::new(),
+        EventCategory::from(ScopeType::Guardrail),
+        None,
+    ))
+}
+
+fn exception_event_types(span: &opentelemetry_sdk::trace::SpanData) -> Vec<String> {
+    span.events
+        .events
+        .iter()
+        .filter(|event| event.name.as_ref() == "exception")
+        .filter_map(|event| attr_map(&event.attributes).get("exception.type").cloned())
+        .collect()
+}
+
+#[test]
+fn guardrail_error_status_uses_sanitized_data_and_rejections_emit_no_exception() {
+    // Caller metadata carries `exception.type`; only a callback failure may
+    // turn it into an exception event.
+    let rejected = json!({
+        "exception.type": "CallerError",
+        "otel.status_code": "ERROR",
+        "error.type": "guardrail_rejected",
+        (GUARDRAIL_OUTCOME_METADATA_KEY): GUARDRAIL_OUTCOME_REJECTED,
+    });
+    let failed = json!({
+        "exception.type": "PolicyError",
+        "otel.status_code": "ERROR",
+        "error.type": "application_error",
+        (GUARDRAIL_OUTCOME_METADATA_KEY): GUARDRAIL_OUTCOME_FAILED,
+    });
+    let cases = [
+        (
+            json!({"allowed": false, "rejected": true, "rejection_reason": "refund exceeds limit"}),
+            rejected.clone(),
+            "refund exceeds limit",
+            None,
+        ),
+        (
+            json!({"redacted": true}),
+            rejected,
+            "guardrail rejected the call",
+            None,
+        ),
+        (
+            json!({"allowed": false, "error": "policy lookup failed"}),
+            failed.clone(),
+            "policy lookup failed",
+            Some("PolicyError"),
+        ),
+        (
+            json!({"redacted": true}),
+            failed,
+            "guardrail evaluation failed",
+            Some("PolicyError"),
+        ),
+    ];
+    for otel_type in [
+        OpenTelemetryType::Full,
+        OpenTelemetryType::GenAi,
+        OpenTelemetryType::OpenInference,
+    ] {
+        for (data, metadata, expected_description, expected_exception) in cases.clone() {
+            let (provider, exporter) = make_provider();
+            let mut processor = OtelEventProcessor::builder()
+                .provider(provider)
+                .instrumentation_scope("guardrail-status-test")
+                .otel_type(otel_type)
+                .build();
+            let uuid = Uuid::now_v7();
+            processor.process(&crate::test_support::event_view(&make_start_event(
+                uuid,
+                None,
+                "refund-policy",
+                ScopeType::Guardrail,
+                None,
+            )));
+            processor.process(&crate::test_support::event_view(&make_guardrail_end_event(
+                uuid, None, data, metadata,
+            )));
+            processor.force_flush().unwrap();
+
+            let spans = exporter.get_finished_spans().unwrap();
+            assert_eq!(spans.len(), 1, "{otel_type:?}");
+            let span = &spans[0];
+            assert_eq!(
+                span.status,
+                opentelemetry::trace::Status::error(expected_description),
+                "{otel_type:?}"
+            );
+            assert_eq!(
+                exception_event_types(span),
+                expected_exception
+                    .map(ToOwned::to_owned)
+                    .into_iter()
+                    .collect::<Vec<_>>(),
+                "{otel_type:?}: {expected_description}"
+            );
+        }
+    }
+}
+
+#[test]
+fn caller_supplied_status_description_wins_over_guardrail_data() {
+    let (provider, exporter) = make_provider();
+    let mut processor = OtelEventProcessor::builder()
+        .provider(provider)
+        .instrumentation_scope("guardrail-status-test")
+        .otel_type(OpenTelemetryType::Full)
+        .build();
+    let uuid = Uuid::now_v7();
+    processor.process(&crate::test_support::event_view(&make_start_event(
+        uuid,
+        None,
+        "refund-policy",
+        ScopeType::Guardrail,
+        None,
+    )));
+    processor.process(&crate::test_support::event_view(&make_guardrail_end_event(
+        uuid,
+        None,
+        json!({"rejected": true, "rejection_reason": "refund exceeds limit"}),
+        json!({
+            "otel.status_code": "ERROR",
+            "otel.status_description": "caller description",
+            (GUARDRAIL_OUTCOME_METADATA_KEY): GUARDRAIL_OUTCOME_REJECTED,
+        }),
+    )));
+    processor.force_flush().unwrap();
+
+    let spans = exporter.get_finished_spans().unwrap();
+    assert_eq!(
+        spans[0].status,
+        opentelemetry::trace::Status::error("caller description")
+    );
+}
+
+#[test]
+fn inherited_guardrail_rejection_stays_low_priority_across_nested_agents() {
+    let rejection = json!({
+        "otel.status_code": "ERROR",
+        "error.type": "guardrail_rejected",
+        (GUARDRAIL_OUTCOME_METADATA_KEY): GUARDRAIL_OUTCOME_REJECTED,
+    });
+    for otel_type in [OpenTelemetryType::Full, OpenTelemetryType::GenAi] {
+        let (provider, exporter) = make_provider();
+        let mut processor = OtelEventProcessor::builder()
+            .provider(provider)
+            .instrumentation_scope("guardrail-nested-propagation-test")
+            .otel_type(otel_type)
+            .build();
+        let outer_uuid = Uuid::now_v7();
+        let inner_uuid = Uuid::now_v7();
+        let guardrail_uuid = Uuid::now_v7();
+        let tool_uuid = Uuid::now_v7();
+        for (uuid, parent, name, scope_type) in [
+            (outer_uuid, None, "outer", ScopeType::Agent),
+            (inner_uuid, Some(outer_uuid), "inner", ScopeType::Agent),
+            (
+                guardrail_uuid,
+                Some(inner_uuid),
+                "refund-policy",
+                ScopeType::Guardrail,
+            ),
+        ] {
+            processor.process(&crate::test_support::event_view(&make_start_event(
+                uuid, parent, name, scope_type, None,
+            )));
+        }
+        processor.process(&crate::test_support::event_view(&make_guardrail_end_event(
+            guardrail_uuid,
+            Some(inner_uuid),
+            json!({"rejected": true, "rejection_reason": "refund exceeds limit"}),
+            rejection.clone(),
+        )));
+        // The inner agent fails only through the inherited rejection.
+        processor.process(&crate::test_support::event_view(
+            &make_end_event_with_metadata(
+                inner_uuid,
+                Some(outer_uuid),
+                "inner",
+                ScopeType::Agent,
+                json!({"otel.status_code": "ERROR"}),
+            ),
+        ));
+        // A later, unrelated failure under the outer agent must win.
+        processor.process(&crate::test_support::event_view(&make_start_event(
+            tool_uuid,
+            Some(outer_uuid),
+            "lookup",
+            ScopeType::Tool,
+            None,
+        )));
+        processor.process(&crate::test_support::event_view(
+            &make_end_event_with_metadata(
+                tool_uuid,
+                Some(outer_uuid),
+                "lookup",
+                ScopeType::Tool,
+                json!({"otel.status_code": "ERROR", "error.type": "timeout"}),
+            ),
+        ));
+        processor.process(&crate::test_support::event_view(
+            &make_end_event_with_metadata(
+                outer_uuid,
+                None,
+                "outer",
+                ScopeType::Agent,
+                json!({"otel.status_code": "ERROR"}),
+            ),
+        ));
+        processor.force_flush().unwrap();
+
+        let spans = exporter.get_finished_spans().unwrap();
+        let error_type = |uuid: Uuid| {
+            let span = spans
+                .iter()
+                .find(|span| span.span_context.span_id() == crate::relay_span_id(uuid))
+                .expect("span");
+            attr_map(&span.attributes).get("error.type").cloned()
+        };
+        assert_eq!(
+            error_type(inner_uuid).as_deref(),
+            Some("guardrail_rejected"),
+            "{otel_type:?}"
+        );
+        assert_eq!(
+            error_type(outer_uuid).as_deref(),
+            Some("timeout"),
+            "{otel_type:?}"
+        );
+    }
+}
+
+#[test]
+fn handled_guardrail_rejection_does_not_mask_a_later_parent_failure() {
+    let rejection = json!({
+        "otel.status_code": "ERROR",
+        "error.type": "guardrail_rejected",
+        (GUARDRAIL_OUTCOME_METADATA_KEY): GUARDRAIL_OUTCOME_REJECTED,
+    });
+    for otel_type in [OpenTelemetryType::Full, OpenTelemetryType::GenAi] {
+        for later_failure in [true, false] {
+            let (provider, exporter) = make_provider();
+            let mut processor = OtelEventProcessor::builder()
+                .provider(provider)
+                .instrumentation_scope("guardrail-propagation-test")
+                .otel_type(otel_type)
+                .build();
+            let agent_uuid = Uuid::now_v7();
+            let guardrail_uuid = Uuid::now_v7();
+            let tool_uuid = Uuid::now_v7();
+            processor.process(&crate::test_support::event_view(&make_start_event(
+                agent_uuid,
+                None,
+                "agent",
+                ScopeType::Agent,
+                None,
+            )));
+            processor.process(&crate::test_support::event_view(&make_start_event(
+                guardrail_uuid,
+                Some(agent_uuid),
+                "refund-policy",
+                ScopeType::Guardrail,
+                None,
+            )));
+            processor.process(&crate::test_support::event_view(&make_guardrail_end_event(
+                guardrail_uuid,
+                Some(agent_uuid),
+                json!({"rejected": true, "rejection_reason": "refund exceeds limit"}),
+                rejection.clone(),
+            )));
+            if later_failure {
+                processor.process(&crate::test_support::event_view(&make_start_event(
+                    tool_uuid,
+                    Some(agent_uuid),
+                    "lookup",
+                    ScopeType::Tool,
+                    None,
+                )));
+                processor.process(&crate::test_support::event_view(
+                    &make_end_event_with_metadata(
+                        tool_uuid,
+                        Some(agent_uuid),
+                        "lookup",
+                        ScopeType::Tool,
+                        json!({
+                            "otel.status_code": "ERROR",
+                            "otel.status_description": "lookup timed out",
+                            "error.type": "timeout",
+                            "exception.type": "TimeoutError",
+                        }),
+                    ),
+                ));
+            }
+            processor.process(&crate::test_support::event_view(
+                &make_end_event_with_metadata(
+                    agent_uuid,
+                    None,
+                    "agent",
+                    ScopeType::Agent,
+                    json!({"otel.status_code": "ERROR"}),
+                ),
+            ));
+            processor.force_flush().unwrap();
+
+            let spans = exporter.get_finished_spans().unwrap();
+            let agent = spans
+                .iter()
+                .find(|span| span.parent_span_id == opentelemetry::trace::SpanId::INVALID)
+                .expect("agent root span");
+            let (expected_error_type, expected_exceptions) = if later_failure {
+                ("timeout", vec!["TimeoutError".to_string()])
+            } else {
+                // The rejection caused the parent to fail.
+                ("guardrail_rejected", Vec::new())
+            };
+            assert_eq!(
+                attr_map(&agent.attributes).get("error.type"),
+                Some(&expected_error_type.to_string()),
+                "{otel_type:?}, later_failure={later_failure}"
+            );
+            assert_eq!(
+                exception_event_types(agent),
+                expected_exceptions,
+                "{otel_type:?}, later_failure={later_failure}"
+            );
+        }
+    }
+}
+
 #[test]
 fn generic_parent_error_propagation_isolated_by_trace_id() {
     let (provider, exporter) = make_provider();

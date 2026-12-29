@@ -7,6 +7,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, LazyLock, Mutex};
 
+use nemo_relay_diagnostics::Diagnostics;
 use serde_json::{Map, Value as Json};
 
 use crate::config::ResourceMetricsConfig;
@@ -52,8 +53,15 @@ impl Plugin for ResourceMetricsPlugin {
                 .validate()
                 .map_err(|error| PluginError::InvalidConfig(error.to_string()))?;
             let emit = (self.snapshot_sink)()?;
-            let runtime = ResourceMetricsRuntime::configure_current_process(config, emit)
-                .map_err(|error| PluginError::RegistrationFailed(error.to_string()))?;
+            let diagnostics = ctx
+                .diagnostics_context()
+                .and_then(|context| context.downcast_ref::<Diagnostics>());
+            let runtime = ResourceMetricsRuntime::configure_current_process_with_diagnostics(
+                config,
+                emit,
+                diagnostics,
+            )
+            .map_err(|error| PluginError::RegistrationFailed(error.to_string()))?;
             let mut active = ACTIVE_RUNTIME
                 .lock()
                 .unwrap_or_else(|error| error.into_inner());
@@ -71,10 +79,11 @@ impl Plugin for ResourceMetricsPlugin {
                     if crate::manager::runtime_inherited_across_fork() {
                         return Ok(());
                     }
-                    ACTIVE_RUNTIME
+                    let runtime = ACTIVE_RUNTIME
                         .lock()
                         .unwrap_or_else(|error| error.into_inner())
                         .take();
+                    drop(runtime);
                     Ok(())
                 }),
             ));

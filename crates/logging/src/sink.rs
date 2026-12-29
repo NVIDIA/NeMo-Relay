@@ -30,7 +30,7 @@ pub(crate) fn build_logger(
     config: &LoggingConfig,
     root_relay_id: String,
 ) -> Result<(Arc<Logger>, Vec<Arc<ThreadPool>>)> {
-    build_logger_with_diagnostics(config, root_relay_id, None)
+    build_logger_with_diagnostics(config, root_relay_id, None, false)
         .map(|built| (built.logger, built.thread_pools))
 }
 
@@ -45,6 +45,7 @@ pub(super) fn build_logger_with_diagnostics(
     config: &LoggingConfig,
     root_relay_id: String,
     diagnostics: Option<&LoggingDiagnostics>,
+    async_stderr: bool,
 ) -> Result<BuiltLogger> {
     // Validate every configuration and reserve every destination before opening any files.
     // An unavailable optional file must not hide invalid limits or path collisions.
@@ -57,7 +58,7 @@ pub(super) fn build_logger_with_diagnostics(
     if config.stderr_enabled {
         let diagnostic = diagnostics.and_then(LoggingDiagnostics::stderr);
         let initialization = SinkInitialization::new(diagnostic.clone());
-        let error_handler: ErrorHandler = stderr_error_handler("stderr", diagnostic).into();
+        let error_handler: ErrorHandler = stderr_error_handler("stderr", diagnostic.clone()).into();
         let stderr_sink = StdStreamSink::builder()
             .stderr()
             .style_mode(StyleMode::Never)
@@ -71,7 +72,33 @@ pub(super) fn build_logger_with_diagnostics(
             .map_err(|error| {
                 FlowError::InvalidArgument(format!("failed to create stderr logging sink: {error}"))
             })?;
-        sinks.push(Arc::new(SinkErrorBoundary::new(stderr_sink, error_handler)));
+        let stderr_sink = Arc::new(SinkErrorBoundary::new(stderr_sink, error_handler));
+        if async_stderr {
+            // Use a private pool because flush_on_exit destroys the sink's pool.
+            let pool = ThreadPool::builder().build_arc().map_err(|error| {
+                FlowError::InvalidArgument(format!("failed to create stderr thread pool: {error}"))
+            })?;
+            // Queue errors occur on the caller. Reporting them to stderr would block it again.
+            let error_handler: ErrorHandler = (move |error: spdlog::Error| {
+                if let Some(diagnostic) = &diagnostic {
+                    diagnostic.runtime_error(&error);
+                }
+            })
+            .into();
+            let queued = AsyncPoolSink::builder()
+                .sink(stderr_sink)
+                .thread_pool(pool)
+                .overflow_policy(OverflowPolicy::DropIncoming)
+                .level_filter(spdlog_level_filter(config.level))
+                .error_handler(error_handler.clone())
+                .build()
+                .map_err(|error| {
+                    FlowError::InvalidArgument(format!("failed to queue stderr logging: {error}"))
+                })?;
+            sinks.push(Arc::new(SinkErrorBoundary::new(queued, error_handler)));
+        } else {
+            sinks.push(stderr_sink);
+        }
         sink_indices.push(0);
         initialization.complete();
     }

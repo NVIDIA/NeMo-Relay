@@ -599,31 +599,30 @@ fn collection_finishing_after_target_change_keeps_only_fresh_global_network_data
         manager.target_owned_process_tree(target).unwrap();
         let mut stale = snapshot_fixture::full_snapshot();
         stale.network = None;
-        let finished = manager
-            .finish_collection_with_ticket(
-                collector::CollectedSnapshot {
-                    snapshot: stale,
-                    process_sampled_instant: Instant::now(),
-                    successful: true,
-                    root_verified: false,
-                    process_cpu_samples: Vec::new(),
-                    process_io_samples: Vec::new(),
-                },
-                &config,
-                old_generation,
-                series,
-                &current_process_target(ResourceMeasurementScope::ProcessTree).unwrap(),
-                crate::memory::Ticket {
-                    collector: manager.collector_id,
-                    runtime,
-                    target: old_generation,
-                    ordinal: 1,
-                    started_at: Utc::now(),
-                    started: Instant::now(),
-                    stream: series,
-                },
-            )
-            .unwrap();
+        let (finished, current) = manager.finish_collection_with_ticket(
+            collector::CollectedSnapshot {
+                snapshot: stale,
+                process_sampled_instant: Instant::now(),
+                successful: true,
+                root_verified: false,
+                process_cpu_samples: Vec::new(),
+                process_io_samples: Vec::new(),
+            },
+            &config,
+            old_generation,
+            series,
+            &current_process_target(ResourceMeasurementScope::ProcessTree).unwrap(),
+            crate::memory::Ticket {
+                collector: manager.collector_id,
+                runtime,
+                target: old_generation,
+                ordinal: 1,
+                started_at: Utc::now(),
+                started: Instant::now(),
+                stream: series,
+            },
+        );
+        assert!(!current);
         assert!(finished.cpu.unwrap().total_time.is_none());
         assert!(finished.process_sampling.is_none());
         assert_eq!(
@@ -660,31 +659,30 @@ fn collection_finishing_after_deactivation_does_not_restart_any_sampler() {
     manager.deactivate(runtime);
     let mut stale = snapshot_fixture::full_snapshot();
     stale.network = None;
-    let finished = manager
-        .finish_collection_with_ticket(
-            collector::CollectedSnapshot {
-                snapshot: stale,
-                process_sampled_instant: Instant::now(),
-                successful: true,
-                root_verified: false,
-                process_cpu_samples: Vec::new(),
-                process_io_samples: Vec::new(),
-            },
-            &config,
+    let (finished, current) = manager.finish_collection_with_ticket(
+        collector::CollectedSnapshot {
+            snapshot: stale,
+            process_sampled_instant: Instant::now(),
+            successful: true,
+            root_verified: false,
+            process_cpu_samples: Vec::new(),
+            process_io_samples: Vec::new(),
+        },
+        &config,
+        runtime,
+        SamplingSeries::OnDemand,
+        &current_process_target(ResourceMeasurementScope::ProcessTree).unwrap(),
+        crate::memory::Ticket {
+            collector: manager.collector_id,
             runtime,
-            SamplingSeries::OnDemand,
-            &current_process_target(ResourceMeasurementScope::ProcessTree).unwrap(),
-            crate::memory::Ticket {
-                collector: manager.collector_id,
-                runtime,
-                target: runtime,
-                ordinal: 1,
-                started_at: Utc::now(),
-                started: Instant::now(),
-                stream: SamplingSeries::OnDemand,
-            },
-        )
-        .unwrap();
+            target: runtime,
+            ordinal: 1,
+            started_at: Utc::now(),
+            started: Instant::now(),
+            stream: SamplingSeries::OnDemand,
+        },
+    );
+    assert!(!current);
     assert!(finished.network.is_none());
     assert!(manager.state.lock().unwrap().memory.sample.is_none());
     assert!(finished.cpu.unwrap().total_time.is_none());
@@ -768,4 +766,104 @@ fn scope_names_cpu_units_and_network_validation_match_the_public_contract() {
             .to_string()
             .contains("blank names")
     );
+}
+
+#[test]
+fn polling_reports_failed_and_degraded_collections_and_emits_recovered_snapshots() {
+    use nemo_relay_diagnostics::{DiagnosticQuery, DiagnosticsSettings};
+
+    let context = Diagnostics::from_settings(
+        Diagnostics::default().source().clone(),
+        DiagnosticsSettings {
+            enabled: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let diagnostics = PollingDiagnostics::new(&context).unwrap();
+    let observed = Arc::new(Mutex::new(Vec::new()));
+    let snapshots = Arc::clone(&observed);
+    let emit: SnapshotSink =
+        Arc::new(move |snapshot| snapshots.lock().unwrap().push(snapshot.clone()));
+    let manager = ResourceMetricsManager::new().unwrap();
+    let target = current_process_target(ResourceMeasurementScope::ProcessTree).unwrap();
+    let generation = manager
+        .activate(target, ResourceMetricsConfig::default())
+        .unwrap();
+
+    manager.state.lock().unwrap().collection_ordinal = u64::MAX;
+    finish_poll(
+        manager.collect_snapshot(SamplingSeries::Polling, Some(generation)),
+        &emit,
+        Some(&diagnostics),
+    );
+    assert!(observed.lock().unwrap().is_empty());
+
+    let mut degraded = snapshot_fixture::full_snapshot();
+    degraded.process_sampling = None;
+    for issue in [
+        CollectionIssue::PermissionDenied,
+        CollectionIssue::SourceUnavailable,
+    ] {
+        finish_poll(
+            Ok(Collection {
+                snapshot: degraded.clone(),
+                discovery_failure: Some(issue),
+            }),
+            &emit,
+            Some(&diagnostics),
+        );
+    }
+    {
+        let snapshots = observed.lock().unwrap();
+        assert_eq!(snapshots.len(), 2);
+        assert_eq!(snapshots[0], degraded);
+        assert_eq!(snapshots[1], degraded);
+    }
+
+    manager.state.lock().unwrap().collection_ordinal = 0;
+    finish_poll(
+        manager.collect_snapshot(SamplingSeries::Polling, Some(generation)),
+        &emit,
+        Some(&diagnostics),
+    );
+    manager.deactivate(generation);
+    finish_poll(
+        manager.collect_snapshot(SamplingSeries::Polling, Some(generation)),
+        &emit,
+        Some(&diagnostics),
+    );
+    assert_eq!(observed.lock().unwrap().len(), 3);
+    let events = context
+        .snapshot(&DiagnosticQuery {
+            component_key: Some("resource_metrics.polling".into()),
+            ..Default::default()
+        })
+        .unwrap()
+        .to_snapshot()
+        .unwrap()
+        .events;
+    assert_eq!(events.len(), 3);
+    assert_eq!(events[0].code(), "resource_metrics.poll_failed");
+    assert_eq!(
+        events[0].classification.failure_class(),
+        Some("resource_exhausted")
+    );
+    assert_eq!(
+        events[1].code(),
+        "resource_metrics.process_discovery_failed"
+    );
+    assert_eq!(
+        events[1].classification.failure_class(),
+        Some("permission_denied")
+    );
+    assert_eq!(
+        events[2].code(),
+        "resource_metrics.process_discovery_failed"
+    );
+    assert_eq!(
+        events[2].classification.failure_class(),
+        Some("unavailable")
+    );
+    assert!(events.iter().all(|event| event.count.get() == 1));
 }

@@ -380,6 +380,18 @@ fn test_decode_response_finish_reason_refusal() {
 }
 
 #[test]
+fn test_decode_response_finish_reason_model_context_window_exceeded() {
+    let codec = AnthropicMessagesCodec;
+    let response = json!({
+        "content": [{ "type": "text", "text": "partial" }],
+        "stop_reason": "model_context_window_exceeded",
+        "usage": { "input_tokens": 1, "output_tokens": 1 }
+    });
+    let resp = codec.decode_response(&response).unwrap();
+    assert_eq!(resp.finish_reason, Some(FinishReason::Length));
+}
+
+#[test]
 fn test_decode_response_usage_mapping() {
     let codec = AnthropicMessagesCodec;
     let response = json!({

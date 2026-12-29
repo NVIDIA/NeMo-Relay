@@ -1443,3 +1443,96 @@ fn http_model_hosts_provider_hop_preserves_known_body_lengths_on_every_transport
         assert_eq!(request.body().size_hint().exact(), Some(11), "{url}");
     }
 }
+
+#[test]
+fn http_model_hosts_provider_hop_removes_the_gemini_query_key() {
+    let config = crate::configuration::GatewayConfig {
+        gemini_base_url: "http://model.test:8000".into(),
+        insecure_http_model_hosts: crate::configuration::HttpModelHosts::parse(vec![
+            "model.test".into(),
+        ])
+        .unwrap(),
+        ..Default::default()
+    };
+    let request = Request::post("/v1/responses")
+        .body(Full::new(Bytes::from_static(b"{}")))
+        .unwrap();
+    let prepared = prepare_provider_request(
+        request,
+        "http://model.test:8000/v1/responses?key=query-secret&alt=json"
+            .parse()
+            .unwrap(),
+        &[],
+        &config,
+        false,
+    )
+    .unwrap();
+    assert_eq!(prepared.uri().query(), Some("alt=json"));
+
+    let request = Request::post("/v1/responses")
+        .body(Full::new(Bytes::from_static(b"{}")))
+        .unwrap();
+    let prepared = prepare_provider_request(
+        request,
+        "https://provider.example/v1/responses?key=query-secret"
+            .parse()
+            .unwrap(),
+        &[],
+        &config,
+        false,
+    )
+    .unwrap();
+    assert_eq!(prepared.uri().query(), Some("key=query-secret"));
+}
+
+#[test]
+fn http_model_hosts_provider_hop_removes_the_gemini_dollar_key() {
+    let config = crate::configuration::GatewayConfig {
+        gemini_base_url: "http://model.test:8000".into(),
+        insecure_http_model_hosts: crate::configuration::HttpModelHosts::parse(vec![
+            "model.test".into(),
+        ])
+        .unwrap(),
+        ..Default::default()
+    };
+    let request = Request::post("/v1/responses")
+        .body(Full::new(Bytes::from_static(b"{}")))
+        .unwrap();
+    let prepared = prepare_provider_request(
+        request,
+        "http://model.test:8000/v1/responses?%24key=query-secret&alt=json"
+            .parse()
+            .unwrap(),
+        &[],
+        &config,
+        false,
+    )
+    .unwrap();
+    assert_eq!(prepared.uri().query(), Some("alt=json"));
+}
+
+#[test]
+fn http_model_hosts_provider_hop_removes_gemini_oauth_tokens() {
+    let config = crate::configuration::GatewayConfig {
+        gemini_base_url: "http://model.test:8000".into(),
+        insecure_http_model_hosts: crate::configuration::HttpModelHosts::parse(vec![
+            "model.test".into(),
+        ])
+        .unwrap(),
+        ..Default::default()
+    };
+    let request = Request::post("/v1/responses")
+        .body(Full::new(Bytes::from_static(b"{}")))
+        .unwrap();
+    let prepared = prepare_provider_request(
+        request,
+        "http://model.test:8000/v1/responses?access_token=a&oauth_token=b&alt=json"
+            .parse()
+            .unwrap(),
+        &[],
+        &config,
+        false,
+    )
+    .unwrap();
+    assert_eq!(prepared.uri().query(), Some("alt=json"));
+}

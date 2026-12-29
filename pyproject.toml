@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 [build-system]
-requires = ["maturin>=1.12.6,<2.0"]
+requires = ["maturin>=1.17.2,<2.0"]
 build-backend = "maturin"
 
 [project]
@@ -51,8 +51,8 @@ dev = [
     "ipython~=8.20",
     "jsonschema>=4.26,<5",
     "packaging>=25,<27",
-    "maturin[zig]>=1.0,<2.0; sys_platform == 'linux'",
-    "maturin>=1.0,<2.0; sys_platform != 'linux'",
+    "maturin[zig]>=1.17.2,<2.0; sys_platform == 'linux'",
+    "maturin>=1.17.2,<2.0; sys_platform != 'linux'",
     "pip-licenses>=5,<6",
     "pre-commit~=4.0",
     "pylic>=5.0.1",
@@ -111,6 +111,8 @@ deepagents = [
     "cryptography>=50.0.0",
     "deepagents>=0.7.4,<0.8.0",
     "pyasn1>=0.6.5",
+    # Transitive dependency of deepagents; keep it at a patched release.
+    "wcmatch>=13.0.0",
 ]
 
 langchain-nvidia = [
@@ -131,7 +133,7 @@ manifest-path = "crates/python/Cargo.toml"
 python-source = "python"
 module-name = "nemo_relay._native"
 features = ["pyo3/extension-module"]
-include = [{ path = "LICENSE", format = ["sdist", "wheel"] }]
+include = [{ path = "LICENSE", format = "sdist" }]
 
 [tool.maturin.sbom]
 rust = true

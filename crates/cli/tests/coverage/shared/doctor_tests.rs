@@ -14,7 +14,7 @@ async fn pi_managed_install_diagnostics_distinguish_current_and_stale_versions()
         ),
         (crate::agents::pi::launch::PI_EXTENSION_PATH_ENV, None),
     ]);
-    crate::agents::pi::install::install(crate::installation::InstallRequest {
+    let _ = crate::agents::pi::install::install(crate::installation::InstallRequest {
         install_dir: None,
         force: false,
         dry_run: false,

@@ -20,24 +20,24 @@ use std::task::{Context, Poll};
 use futures_util::{FutureExt, Stream};
 
 use crate::api::event::{
-    BaseEvent, CategoryProfile, Event, EventCategory, EventSanitizeFields, MarkEvent,
-    ScopeCategory, ScopeEvent, is_valid_event_metadata_attribute_key, llm_attributes_to_strings,
-    scope_attributes_to_strings, tool_attributes_to_strings,
+    BaseEvent, CategoryProfile, Event, EventCategory, EventSanitizeFields,
+    GUARDRAIL_OUTCOME_FAILED, GUARDRAIL_OUTCOME_METADATA_KEY, GUARDRAIL_OUTCOME_REJECTED,
+    MarkEvent, ScopeCategory, ScopeEvent, is_valid_event_metadata_attribute_key,
+    llm_attributes_to_strings, scope_attributes_to_strings, tool_attributes_to_strings,
 };
 use crate::api::llm::{CreateLlmHandleParams, EndLlmHandleParams};
 use crate::api::llm::{LlmHandle, LlmRequest};
 use crate::api::registry::{
-    EventMetadataInjector, ExecutionIntercept, Guardrail, Intercept, RuntimeRegistrationKind,
-    runtime_registration_is_enabled,
+    EventMetadataInjector, ExecutionIntercept, Guardrail, Intercept, LlmConditionalGuardrail,
+    RuntimeRegistrationKind, ToolConditionalGuardrail, runtime_registration_is_enabled,
 };
 use crate::api::runtime::ScopeStackHandle;
 use crate::api::runtime::callbacks::{
-    EventSanitizeFn, EventSubscriberFn, LlmConditionalFn, LlmExecutionNextFn, LlmJsonStream,
-    LlmRequestInterceptFn, LlmSanitizeRequestContext, LlmSanitizeRequestFn,
-    LlmSanitizeResponseContext, LlmSanitizeResponseFn, LlmStreamCloseOutcome,
-    LlmStreamExecutionNextFn, LlmStreamExecutionRegistryRefs, LlmStreamInner, ToolConditionalFn,
-    ToolExecutionContext, ToolExecutionFn, ToolExecutionNextFn, ToolExecutionOutcomeNextFn,
-    ToolInterceptFn, ToolSanitizeFn,
+    EventSanitizeFn, EventSubscriberFn, LlmExecutionNextFn, LlmJsonStream, LlmRequestInterceptFn,
+    LlmSanitizeRequestContext, LlmSanitizeRequestFn, LlmSanitizeResponseContext,
+    LlmSanitizeResponseFn, LlmStreamCloseOutcome, LlmStreamExecutionNextFn,
+    LlmStreamExecutionRegistryRefs, LlmStreamInner, ToolExecutionContext, ToolExecutionFn,
+    ToolExecutionNextFn, ToolExecutionOutcomeNextFn, ToolInterceptFn, ToolSanitizeFn,
 };
 use crate::api::runtime::continuation_context::{
     MiddlewareContinuationContext, MiddlewareContinuationGuard, MiddlewareContinuationLease,
@@ -211,14 +211,16 @@ impl GuardrailScopeCompletion<'_> {
         }
     }
 
-    fn finish(mut self, output: Json) {
+    fn finish(mut self, output: Json, result: &crate::error::Result<Option<String>>) {
         let handle = self.handle.take().expect("guardrail scope handle");
+        let metadata = guardrail_end_metadata(handle.metadata.clone(), result);
         subscriber_dispatcher::PendingPublication::sync_scope(
             self.pending_publication.as_ref(),
             || {
                 NemoRelayContextState::emit_guardrail_scope_end(
                     &handle,
                     output,
+                    metadata,
                     self.subscribers,
                     self.scope_stack.clone(),
                 );
@@ -242,12 +244,91 @@ impl Drop for GuardrailScopeCompletion<'_> {
                         "cancelled": true,
                         "error": "guardrail evaluation cancelled",
                     }),
+                    handle.metadata.clone(),
                     self.subscribers,
                     self.scope_stack.clone(),
                 );
             },
         );
     }
+}
+
+/// Merge a conditional guardrail's registration metadata into the call
+/// metadata for one guardrail scope.
+///
+/// Registration metadata never replaces caller-owned values: call keys take
+/// precedence over registration keys with the same name, and call metadata
+/// that is not a JSON object is kept unchanged. (A rejected or failed
+/// guardrail's end event still replaces it; see `guardrail_end_metadata`.)
+/// Exporters can map a caller's
+/// metadata key to an attribute such as `user.id`, so a registration must not
+/// change that value. `null` call metadata is treated as absent.
+fn guardrail_scope_metadata(call: Option<&Json>, registration: Option<&Json>) -> Option<Json> {
+    match (call, registration) {
+        (Some(Json::Null), Some(registration)) => Some(registration.clone()),
+        // `merge_json` gives its second argument precedence.
+        (call, registration) => merge_json(registration.cloned(), call.cloned()),
+    }
+}
+
+/// Build the metadata for a guardrail scope end event.
+///
+/// `metadata` is the guardrail scope handle's metadata, from which
+/// `emit_guardrail_scope_start` already removed any caller-supplied
+/// [`GUARDRAIL_OUTCOME_METADATA_KEY`]. Allowed decisions return it unchanged.
+/// A rejection or a callback failure marks the scope as an OpenTelemetry error
+/// and records the Relay-owned [`GUARDRAIL_OUTCOME_METADATA_KEY`], so
+/// exporters can tell a policy rejection from a failure.
+///
+/// Caller-supplied `otel.status_code`, `otel.status_description`,
+/// `error.type`, and `exception.type` values are preserved. The rejection
+/// reason and callback error text are never copied into metadata: they stay in
+/// the event data, where scope-end sanitizers can redact them, and exporters
+/// derive the span status description from the sanitized data.
+fn guardrail_end_metadata(
+    metadata: Option<Json>,
+    result: &crate::error::Result<Option<String>>,
+) -> Option<Json> {
+    let (outcome, error_type, exception_type) = match result {
+        Ok(None) => return metadata,
+        // Same classification `FlowError::otel_error_type` uses for rejections.
+        Ok(Some(_)) => (GUARDRAIL_OUTCOME_REJECTED, "guardrail_rejected", None),
+        Err(error) => (
+            GUARDRAIL_OUTCOME_FAILED,
+            error.otel_error_type(),
+            error.exception_type(),
+        ),
+    };
+    let mut metadata = match metadata {
+        Some(Json::Object(metadata)) => metadata,
+        // Non-object metadata cannot carry the status keys, so it is replaced.
+        _ => serde_json::Map::new(),
+    };
+    metadata
+        .entry("otel.status_code".to_string())
+        .or_insert_with(|| Json::String("ERROR".to_string()));
+    metadata
+        .entry("error.type".to_string())
+        .or_insert_with(|| Json::String(error_type.to_string()));
+    if let Some(exception_type) = exception_type {
+        metadata
+            .entry("exception.type".to_string())
+            .or_insert_with(|| Json::String(exception_type.to_string()));
+    }
+    metadata.insert(
+        GUARDRAIL_OUTCOME_METADATA_KEY.to_string(),
+        Json::String(outcome.to_string()),
+    );
+    Some(Json::Object(metadata))
+}
+
+/// Remove a caller-supplied [`GUARDRAIL_OUTCOME_METADATA_KEY`], which only the
+/// runtime may set.
+fn without_guardrail_outcome(mut metadata: Option<Json>) -> Option<Json> {
+    if let Some(Json::Object(metadata)) = metadata.as_mut() {
+        metadata.remove(GUARDRAIL_OUTCOME_METADATA_KEY);
+    }
+    metadata
 }
 
 /// Process-global runtime state backing middleware and event emission.
@@ -269,7 +350,7 @@ pub struct NemoRelayContextState {
     /// Global tool response sanitizers applied to emitted tool-end payloads.
     pub(crate) tool_sanitize_response_guardrails: SortedRegistry<Guardrail<ToolSanitizeFn>>,
     /// Global tool guardrails that can reject execution before the callback runs.
-    pub(crate) tool_conditional_execution_guardrails: SortedRegistry<Guardrail<ToolConditionalFn>>,
+    pub(crate) tool_conditional_execution_guardrails: SortedRegistry<ToolConditionalGuardrail>,
     /// Global tool request intercepts that can rewrite arguments before execution.
     pub(crate) tool_request_intercepts: SortedRegistry<Intercept<ToolInterceptFn>>,
     /// Global tool execution intercepts that wrap or replace callback execution.
@@ -279,7 +360,7 @@ pub struct NemoRelayContextState {
     /// Global LLM response sanitizers applied to emitted LLM-end payloads.
     pub(crate) llm_sanitize_response_guardrails: SortedRegistry<Guardrail<LlmSanitizeResponseFn>>,
     /// Global LLM guardrails that can reject execution before the provider callback runs.
-    pub(crate) llm_conditional_execution_guardrails: SortedRegistry<Guardrail<LlmConditionalFn>>,
+    pub(crate) llm_conditional_execution_guardrails: SortedRegistry<LlmConditionalGuardrail>,
     /// Global LLM request intercepts that can rewrite or annotate requests.
     pub(crate) llm_request_intercepts: SortedRegistry<Intercept<LlmRequestInterceptFn>>,
     /// Global non-streaming LLM execution intercepts that wrap callback execution.
@@ -873,11 +954,14 @@ impl NemoRelayContextState {
         subscribers: &[EventSubscriberFn],
         scope_stack: ScopeStackHandle,
     ) -> ScopeHandle {
+        // Only the runtime may mark a guardrail outcome. Stripping it here
+        // keeps it off the start event and every end event built from the
+        // handle.
         let handle = ScopeHandle::builder()
             .name(name)
             .scope_type(ScopeType::Guardrail)
             .parent_uuid_opt(parent_uuid)
-            .metadata_opt(metadata)
+            .metadata_opt(without_guardrail_outcome(metadata))
             .build();
         let event = Event::Scope(ScopeEvent::new(
             BaseEvent::builder()
@@ -906,6 +990,7 @@ impl NemoRelayContextState {
     fn emit_guardrail_scope_end(
         handle: &ScopeHandle,
         output: Json,
+        metadata: Option<Json>,
         subscribers: &[EventSubscriberFn],
         scope_stack: ScopeStackHandle,
     ) {
@@ -916,7 +1001,7 @@ impl NemoRelayContextState {
                 .timestamp(end_timestamp_after(handle.started_at))
                 .name(handle.name.as_str())
                 .data(output)
-                .metadata_opt(handle.metadata.clone())
+                .metadata_opt(metadata)
                 .build(),
             ScopeCategory::End,
             scope_attributes_to_strings(handle.attributes),
@@ -1234,8 +1319,8 @@ impl NemoRelayContextState {
     /// are released.
     pub(crate) fn tool_conditional_execution_entries(
         &self,
-        scope_locals: &[&SortedRegistry<Guardrail<ToolConditionalFn>>],
-    ) -> Vec<Guardrail<ToolConditionalFn>> {
+        scope_locals: &[&SortedRegistry<ToolConditionalGuardrail>],
+    ) -> Vec<ToolConditionalGuardrail> {
         merge_guardrail_entries(
             &self.tool_conditional_execution_guardrails,
             scope_locals,
@@ -1253,7 +1338,9 @@ impl NemoRelayContextState {
     /// global and scope-local registries so subscriber callbacks run without
     /// registry locks held. If `entries` is empty, no guardrail scopes are
     /// emitted. Guardrail start events identify the guardrail and target but
-    /// intentionally omit raw tool arguments from their event data.
+    /// intentionally omit raw tool arguments from their event data. The end
+    /// event of a rejecting or failing guardrail carries an `ERROR`
+    /// OpenTelemetry status; see `guardrail_end_metadata`.
     ///
     /// # Parameters
     /// - `name`: Tool name associated with the request.
@@ -1275,7 +1362,7 @@ impl NemoRelayContextState {
     pub(crate) async fn tool_conditional_execution_snapshot_chain(
         name: &str,
         args: &Json,
-        entries: &[Guardrail<ToolConditionalFn>],
+        entries: &[ToolConditionalGuardrail],
         subscribers: &[EventSubscriberFn],
         parent_uuid: Option<Uuid>,
         metadata: Option<Json>,
@@ -1285,7 +1372,7 @@ impl NemoRelayContextState {
             let handle = Self::emit_guardrail_scope_start(
                 &entry.name,
                 parent_uuid,
-                metadata.clone(),
+                guardrail_scope_metadata(metadata.as_ref(), entry.payload.metadata.as_deref()),
                 json!({
                     "kind": "tool_conditional_execution",
                     "target_name": name,
@@ -1294,7 +1381,7 @@ impl NemoRelayContextState {
                 scope_stack.clone(),
             );
             let completion = GuardrailScopeCompletion::new(handle, subscribers, scope_stack);
-            let callback = Arc::clone(&entry.payload);
+            let callback = Arc::clone(&entry.payload.callback);
             let callback_name = name.to_string();
             let callback_args = args.clone();
             let result =
@@ -1323,7 +1410,7 @@ impl NemoRelayContextState {
                     "error": error.to_string(),
                 }),
             };
-            completion.finish(output);
+            completion.finish(output, &result);
             if let Some(error) = result? {
                 return Ok(Some(error));
             }
@@ -1652,8 +1739,8 @@ impl NemoRelayContextState {
     /// are released.
     pub(crate) fn llm_conditional_execution_entries(
         &self,
-        scope_locals: &[&SortedRegistry<Guardrail<LlmConditionalFn>>],
-    ) -> Vec<Guardrail<LlmConditionalFn>> {
+        scope_locals: &[&SortedRegistry<LlmConditionalGuardrail>],
+    ) -> Vec<LlmConditionalGuardrail> {
         merge_guardrail_entries(
             &self.llm_conditional_execution_guardrails,
             scope_locals,
@@ -1671,7 +1758,9 @@ impl NemoRelayContextState {
     /// global and scope-local registries so subscriber callbacks run without
     /// registry locks held. If `entries` is empty, no guardrail scopes are
     /// emitted. Guardrail start events identify the guardrail but intentionally
-    /// omit raw LLM requests from their event data.
+    /// omit raw LLM requests from their event data. The end event of a
+    /// rejecting or failing guardrail carries an `ERROR` OpenTelemetry status;
+    /// see `guardrail_end_metadata`.
     ///
     /// # Parameters
     /// - `request`: LLM request to validate.
@@ -1691,7 +1780,7 @@ impl NemoRelayContextState {
     /// corresponding guardrail scope end event.
     pub(crate) async fn llm_conditional_execution_snapshot_chain(
         request: &LlmRequest,
-        entries: &[Guardrail<LlmConditionalFn>],
+        entries: &[LlmConditionalGuardrail],
         subscribers: &[EventSubscriberFn],
         parent_uuid: Option<Uuid>,
         metadata: Option<Json>,
@@ -1701,7 +1790,7 @@ impl NemoRelayContextState {
             let handle = Self::emit_guardrail_scope_start(
                 &entry.name,
                 parent_uuid,
-                metadata.clone(),
+                guardrail_scope_metadata(metadata.as_ref(), entry.payload.metadata.as_deref()),
                 json!({
                     "kind": "llm_conditional_execution",
                 }),
@@ -1709,7 +1798,7 @@ impl NemoRelayContextState {
                 scope_stack.clone(),
             );
             let completion = GuardrailScopeCompletion::new(handle, subscribers, scope_stack);
-            let callback = Arc::clone(&entry.payload);
+            let callback = Arc::clone(&entry.payload.callback);
             let callback_request = request.clone();
             let result = match AssertUnwindSafe(async move { callback(callback_request).await })
                 .catch_unwind()
@@ -1736,7 +1825,7 @@ impl NemoRelayContextState {
                     "error": error.to_string(),
                 }),
             };
-            completion.finish(output);
+            completion.finish(output, &result);
             if let Some(error) = result? {
                 return Ok(Some(error));
             }

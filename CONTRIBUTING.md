@@ -36,14 +36,16 @@ Go and the raw FFI surface are currently experimental and remain source-first.
 
 Install these tools before you start:
 
-- **Rust** (stable toolchain) -- install with [rustup](https://rustup.rs/)
+- **Rust 1.100.0** for development and CI. Install [rustup](https://rustup.rs/)
+  to use the version pinned in `rust-toolchain.toml` automatically. The published
+  crates support Rust 1.95 or later.
 - **Protocol Buffers compiler** (`protoc`) 31.1 or later -- needed to build worker validation code
 - **Buf** 1.75.0 or later -- downloads the worker validation schema version recorded in `buf.lock`
 - **Python** >= 3.11 -- use [uv](https://docs.astral.sh/uv/) for environment management
 - **just** -- `cargo install just --locked`
 - **Go** >= 1.21
 - **Node.js** (LTS)
-- **cargo-nextest** 0.9.133 -- `cargo install cargo-nextest --version 0.9.133 --locked`
+- **cargo-nextest** 0.9.154 -- `cargo install cargo-nextest --version 0.9.154 --locked`
 - **cargo-deny** -- `cargo install cargo-deny`
 - **cargo-about** 0.9.1 -- `cargo install cargo-about --version 0.9.1 --locked --features cli`
 
@@ -60,7 +62,7 @@ git clone <repo-url> && cd NeMo-Relay
 
 uv sync
 cargo install just --locked
-cargo install cargo-nextest --version 0.9.133 --locked
+cargo install cargo-nextest --version 0.9.154 --locked
 cargo install cargo-about --version 0.9.1 --locked --features cli
 uv run pre-commit install
 just build-rust
@@ -237,6 +239,25 @@ them. Documentation, comments, mechanical metadata, and other reversible
 low-impact changes do not need language suites or implementation-mirroring
 tests. When adding behavior, place meaningful tests in each affected surface.
 
+### Where to put tests
+
+Keep test cases out of `src/`. Place Rust unit tests under the crate's
+`tests/unit/` directory, Rust integration tests under the crate's `tests/`
+directory, and Python SDK tests under `python/tests/`.
+
+When Rust unit tests need access to private items, declare a child module
+in the source file and point it at the external test file. For example,
+[`crates/resource-metrics/src/manager.rs`](crates/resource-metrics/src/manager.rs)
+loads its unit tests with the following declaration.
+
+```rust
+#[cfg(test)]
+#[path = "../tests/unit/resource_metrics/manager_tests.rs"]
+mod tests;
+```
+
+Use `super::` in the test file to access items in the parent module.
+
 ## Documentation Checklist
 
 If your change affects public behavior, bindings, examples, or workspace
@@ -287,10 +308,11 @@ This section describes how to prepare and submit changes for review.
 
 Complete these checks before opening or updating a pull request.
 
-1. Open or identify an issue describing the proposed enhancement or bug fix and
-   follow the [PR etiquette](#pr-etiquette) requirements before creating a pull
-   request. External contributors should use a GitHub issue; NVIDIA contributors
-   may use a GitHub or Linear issue.
+1. Every PR must reference an existing issue covering the change. If none
+   exists, create one first. External contributors must be assigned to the
+   GitHub issue before opening a PR. NVIDIA contributors may use a GitHub
+   issue or internal Linear ticket. Follow the [PR etiquette](#pr-etiquette)
+   requirements.
 2. Run `uv run pre-commit run` against the staged changes.
 3. Run focused tests and the canonical suites for directly affected surfaces.
 4. Run a build-only recipe when packaging, generated artifacts, or a surface
@@ -310,6 +332,32 @@ Include the following in your pull request description:
 - **AI assistance**: Tools used and the extent of assistance, when applicable,
   as required by the [AI Usage Policy](AI_POLICY.md).
 - **Breaking changes**: Note any API changes that affect existing users.
+
+### Dependency approval
+
+The license comparison checks Rust, Python, Node.js, and Go dependencies. Adding
+a package or changing a package version and its license type triggers the
+`Needs Dep Approval` label. Removing a package or updating its version while
+keeping the same license type requires no dependency approval.
+
+Use registry sources for third-party Python dependencies. The license check
+rejects Git, direct URL, and other unsupported sources in `uv.lock`. It skips
+only the known local NeMo Relay packages and examples.
+
+A member of `@NVIDIA/nemo-relay-dep-approvers` can comment `/approve` on the
+pull request to clear the label. Approval applies to the reviewed commit.
+New commits trigger a fresh comparison.
+
+Maintainers must configure `NEMO_RELAY_DEP_APPROVERS_TOKEN` with read access
+to NVIDIA organization members. Install the comment and label handlers on the
+default branch before enabling enforcement.
+
+Require the `Dependency approval` status check published by GitHub Actions in
+both the `main` and `release/*` rulesets. GitHub shares this status across PRs
+with the same head commit. Each PR needs a successful comparison for its own
+target branch and any required approval. If one PR still needs approval, all
+PRs sharing that commit wait until it is approved, closed, or moves to a
+different commit. After retargeting a PR, rerun CI for the new target.
 
 ### Review Expectations
 

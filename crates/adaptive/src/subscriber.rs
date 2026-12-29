@@ -8,6 +8,7 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
+use crate::runtime_diagnostics::{Operation, RuntimeDiagnostics};
 use nemo_relay_runtime::api::event::{Event, ScopeCategory};
 use nemo_relay_runtime::api::runtime::EventSubscriberFn;
 use nemo_relay_runtime::api::scope::ScopeType;
@@ -18,17 +19,26 @@ use crate::types::records::{CallKind, CallRecord};
 pub(crate) fn create_subscriber(
     tx: tokio::sync::mpsc::UnboundedSender<Event>,
 ) -> EventSubscriberFn {
-    create_subscriber_with_counter(tx, Arc::new(AtomicUsize::new(0)))
+    create_subscriber_with_counter(
+        tx,
+        Arc::new(AtomicUsize::new(0)),
+        RuntimeDiagnostics::default(),
+    )
 }
 
 pub(crate) fn create_subscriber_with_counter(
     tx: tokio::sync::mpsc::UnboundedSender<Event>,
     pending_events: Arc<AtomicUsize>,
+    diagnostics: RuntimeDiagnostics,
 ) -> EventSubscriberFn {
     std::sync::Arc::new(move |event: &Event| {
         pending_events.fetch_add(1, Ordering::SeqCst);
         if tx.send(event.clone()).is_err() {
             pending_events.fetch_sub(1, Ordering::SeqCst);
+            diagnostics.failed(
+                Operation::TelemetryDelivery,
+                "Telemetry event dropped because the drain receiver is unavailable",
+            );
             log::warn!(
                 target: "nemo_relay.runtime",
                 event = "adaptive_telemetry_event_dropped";

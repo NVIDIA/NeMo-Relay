@@ -33,7 +33,13 @@ async fn per_request_tokens_replace_inbound_auth_for_both_providers() {
         }
         let resolve = || async {
             let mut headers = HeaderMap::new();
-            for header in CREDENTIAL_HEADERS {
+            for header in [
+                "authorization",
+                "x-api-key",
+                "api-key",
+                "anthropic-api-key",
+                "x-goog-api-key",
+            ] {
                 headers.insert(header, HeaderValue::from_static("caller-credential"));
             }
             apply(&mut headers, anthropic, true, &config).await.unwrap();

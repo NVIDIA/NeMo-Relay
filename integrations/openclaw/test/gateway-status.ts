@@ -8,7 +8,7 @@
  */
 import assert from 'node:assert/strict';
 
-import type { OpenClawPluginApi } from 'openclaw/plugin-sdk/plugin-entry';
+import type { OpenClawPluginApi } from '../src/openclaw-api.js';
 
 import type { NemoRelayHealthSnapshot } from '../src/health.js';
 
@@ -21,16 +21,11 @@ export async function callGatewayStatus(
   let status: NemoRelayHealthSnapshot | undefined;
 
   await handler({
-    req: {} as never,
-    params: {},
-    client: null,
-    isWebchatConnect: () => false,
     respond: (ok, payload, error) => {
       assert.equal(ok, true);
       assert.equal(error, undefined);
       status = payload as NemoRelayHealthSnapshot;
     },
-    context: {} as never,
   });
 
   assert.ok(status);

@@ -62,7 +62,7 @@ function normalizePackagePath(value) {
 /** Extract the OpenClaw release version from supported single-version specs. */
 function normalizeOpenClawVersion(value, fieldName) {
   assert(typeof value === 'string' && value.length > 0, `${fieldName} is required`);
-  const match = value.match(/^(?:\^|~|>=)?(\d+\.\d+\.\d+(?:-\d+)?)$/);
+  const match = value.match(/^(\d+\.\d+\.\d+(?:-\d+)?)$/);
   assert(match, `${fieldName} must be a single OpenClaw release version`);
   return match[1];
 }
@@ -128,7 +128,15 @@ for (const file of requiredFiles) {
   assert(packedFiles.has(file), `packed package is missing ${file}`);
 }
 
-for (const entry of packageJson.openclaw?.extensions ?? []) {
+// Consumers resolve through exports, while the gateway uses runtimeExtensions.
+const entry = packageJson.exports?.['.'];
+assert(entry?.default === packageJson.main && packageJson.main === './dist/index.js',
+  'package default export must resolve to the built plugin');
+assert(entry?.types === packageJson.types && packageJson.types === './dist/index.d.ts',
+  'package types must resolve to the built declarations');
+assert(packageJson.openclaw?.extensions?.includes('./index.ts'), 'missing OpenClaw source entry');
+assert(packageJson.openclaw?.runtimeExtensions?.includes(packageJson.main), 'missing OpenClaw runtime entry');
+for (const entry of packageJson.openclaw.extensions) {
   const file = normalizePackagePath(entry);
   assert(packedFiles.has(file), `openclaw.extensions entry ${entry} is not packed`);
 }
@@ -138,23 +146,16 @@ for (const entry of packageJson.openclaw?.runtimeExtensions ?? []) {
   assert(packedFiles.has(file), `openclaw.runtimeExtensions entry ${entry} is not packed`);
 }
 
-assert(packageJson.openclaw?.compat?.pluginApi, 'openclaw.compat.pluginApi is required');
-assert(packageJson.openclaw?.compat?.minGatewayVersion, 'openclaw.compat.minGatewayVersion is required');
-assert(packageJson.openclaw?.build?.openclawVersion, 'openclaw.build.openclawVersion is required');
-assert(packageJson.openclaw?.build?.pluginSdkVersion, 'openclaw.build.pluginSdkVersion is required');
+const { compat, build } = packageJson.openclaw;
+const gateway = normalizeOpenClawVersion(compat.minGatewayVersion, 'openclaw.compat.minGatewayVersion');
+assert(compat.pluginApi === `>=${gateway}`, 'plugin API floor must match the minimum gateway');
+normalizeOpenClawVersion(build.openclawVersion, 'openclaw.build.openclawVersion');
 
-const expectedOpenClawVersion = normalizeOpenClawVersion(packageJson.peerDependencies?.openclaw, 'peerDependencies.openclaw');
-for (const [fieldName, value] of [
-  ['openclaw.compat.pluginApi', packageJson.openclaw.compat.pluginApi],
-  ['openclaw.compat.minGatewayVersion', packageJson.openclaw.compat.minGatewayVersion],
-  ['openclaw.build.openclawVersion', packageJson.openclaw.build.openclawVersion],
-  ['openclaw.build.pluginSdkVersion', packageJson.openclaw.build.pluginSdkVersion],
-]) {
-  const actualOpenClawVersion = normalizeOpenClawVersion(value, fieldName);
-  assert(
-    actualOpenClawVersion === expectedOpenClawVersion,
-    `${fieldName} must target peerDependencies.openclaw version ${expectedOpenClawVersion}`,
-  );
+for (const section of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']) {
+  for (const [name, spec] of Object.entries(packageJson[section] ?? {})) {
+    assert(!/^npm:(?:openclaw(?:@|$)|@openclaw\/)/.test(spec), `unexpected host alias in ${section}: ${name}`);
+    assert(name !== 'openclaw' && !name.startsWith('@openclaw/'), `unexpected host dependency in ${section}: ${name}`);
+  }
 }
 
 for (const file of packedFiles) {

@@ -684,6 +684,7 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
             &tool_conditional_name,
             10,
             helpers.getattr("tool_conditional").unwrap().unbind(),
+            None,
         )
         .unwrap();
         register_tool_request_intercept(
@@ -716,6 +717,7 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
             &llm_conditional_name,
             10,
             helpers.getattr("llm_conditional").unwrap().unbind(),
+            None,
         )
         .unwrap();
         register_llm_request_intercept(
@@ -777,6 +779,7 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
                 &async_sync_rejection_name,
                 20,
                 helpers.getattr("async_tool_conditional").unwrap().unbind(),
+                None,
             )
             .unwrap();
             assert!(
@@ -1002,6 +1005,7 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
                 &scope_tool_conditional_name,
                 5,
                 helpers.getattr("tool_conditional").unwrap().unbind(),
+                None,
             )
             .unwrap();
             scope_register_tool_request_intercept(
@@ -1038,6 +1042,7 @@ async def run_stream(api, request, func, collector, finalizer, handle, attribute
                 &scope_llm_conditional_name,
                 5,
                 helpers.getattr("llm_conditional").unwrap().unbind(),
+                None,
             )
             .unwrap();
             scope_register_llm_request_intercept(

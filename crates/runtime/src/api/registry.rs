@@ -11,15 +11,17 @@ use crate::api::runtime::{
 };
 use crate::api::runtime::{current_scope_stack, global_context};
 use crate::api::shared::ensure_runtime_owner;
+use crate::context::registries::ScopeLocalRegistries;
 use crate::error::{FlowError, Result};
-use crate::registry::RegistryEntry;
+use crate::json::Json;
+use crate::registry::{RegistryEntry, SortedRegistry};
 pub use nemo_relay_types::api::registry::{
     RuntimeRegistrationIdentity, RuntimeRegistrationKind, RuntimeRegistrationOwner,
     RuntimeRegistrationOwnerKind,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::{OnceLock, RwLock};
+use std::sync::{Arc, OnceLock, RwLock};
 
 #[derive(Clone)]
 struct ConditionalMiddlewareGuardrail {
@@ -382,6 +384,35 @@ impl<F> RequestIntercept<F> {
 
 /// A priority-ordered guardrail registration record.
 pub(crate) type Guardrail<F> = RegistryRecord<F>;
+
+/// Conditional-execution guardrail payload.
+///
+/// Conditional guardrails carry optional registration metadata that Relay adds
+/// to the metadata of each guardrail scope they emit.
+#[derive(Clone)]
+pub(crate) struct ConditionalGuardrail<F> {
+    /// The caller-provided guardrail callback.
+    pub(crate) callback: F,
+    /// Optional JSON object merged into emitted guardrail scope metadata.
+    ///
+    /// Shared so registry snapshots copy a pointer instead of the object.
+    pub(crate) metadata: Option<Arc<Json>>,
+}
+
+impl<F> From<F> for ConditionalGuardrail<F> {
+    fn from(callback: F) -> Self {
+        Self {
+            callback,
+            metadata: None,
+        }
+    }
+}
+
+/// A registered tool conditional-execution guardrail.
+pub(crate) type ToolConditionalGuardrail = Guardrail<ConditionalGuardrail<ToolConditionalFn>>;
+
+/// A registered LLM conditional-execution guardrail.
+pub(crate) type LlmConditionalGuardrail = Guardrail<ConditionalGuardrail<LlmConditionalFn>>;
 
 /// A priority-ordered Event metadata injector registration record.
 pub(crate) type EventMetadataInjector = RegistryRecord<EventMetadataInjectorFn>;
@@ -1116,3 +1147,300 @@ scope_execution_registry_api!(
     llm_stream_execution_intercepts,
     LlmStreamExecutionFn
 );
+
+/// Status, error, and outcome keys that conditional-guardrail registration
+/// metadata cannot set. Relay owns these keys on guardrail scope events.
+const RESERVED_CONDITIONAL_GUARDRAIL_STATUS_KEYS: [&str; 5] = [
+    "otel.status_code",
+    "otel.status_description",
+    "error.type",
+    "exception.type",
+    nemo_relay_types::api::event::GUARDRAIL_OUTCOME_METADATA_KEY,
+];
+
+/// Session identity keys that conditional-guardrail registration metadata
+/// cannot set.
+///
+/// Exporters read these keys to attribute a trace to a session, user, agent,
+/// or conversation, so they must come from the call.
+const RESERVED_CONDITIONAL_GUARDRAIL_IDENTITY_KEYS: [&str; 6] = [
+    "session_id",
+    "user_id",
+    "agent_kind",
+    "conversation_id",
+    "thread_id",
+    "gen_ai.conversation.id",
+];
+
+/// Container keys that conditional-guardrail registration metadata cannot set.
+///
+/// The GenAI exporter also searches these objects for session identity keys,
+/// so a registration could otherwise add identity keys inside them.
+const RESERVED_CONDITIONAL_GUARDRAIL_CONTAINER_KEYS: [&str; 3] = ["usage", "request", "response"];
+
+/// Validate optional conditional-guardrail registration metadata.
+///
+/// Metadata must be a JSON object within the runtime depth limit. It must not
+/// set a key in [`RESERVED_CONDITIONAL_GUARDRAIL_STATUS_KEYS`],
+/// [`RESERVED_CONDITIONAL_GUARDRAIL_IDENTITY_KEYS`], or
+/// [`RESERVED_CONDITIONAL_GUARDRAIL_CONTAINER_KEYS`]. An empty object is
+/// treated as no metadata so emitted events stay unchanged.
+fn conditional_guardrail_metadata(metadata: Option<Json>) -> Result<Option<Arc<Json>>> {
+    let Some(mut metadata) = metadata else {
+        return Ok(None);
+    };
+    // Check depth first: it discards an over-deep value iteratively, so the
+    // error returns below never drop deeply nested JSON recursively.
+    crate::json::enforce_json_depth([&mut metadata])?;
+    let Json::Object(object) = metadata else {
+        return Err(FlowError::InvalidArgument(
+            "conditional guardrail metadata must be a JSON object".to_string(),
+        ));
+    };
+    if object.is_empty() {
+        return Ok(None);
+    }
+    if let Some(key) = RESERVED_CONDITIONAL_GUARDRAIL_STATUS_KEYS
+        .iter()
+        .chain(&RESERVED_CONDITIONAL_GUARDRAIL_IDENTITY_KEYS)
+        .chain(&RESERVED_CONDITIONAL_GUARDRAIL_CONTAINER_KEYS)
+        .find(|key| object.contains_key(**key))
+    {
+        return Err(FlowError::InvalidArgument(format!(
+            "conditional guardrail metadata must not set reserved key '{key}'"
+        )));
+    }
+    Ok(Some(Arc::new(Json::Object(object))))
+}
+
+/// Validate conditional-guardrail registration metadata without registering.
+///
+/// Language bindings call this before registering so they can report invalid
+/// metadata separately from other registration failures. Registration runs
+/// the same validation.
+///
+/// # Returns
+/// The metadata to register: `None` for absent or empty metadata, otherwise
+/// the unchanged JSON object.
+///
+/// # Errors
+/// Returns [`FlowError::InvalidArgument`] when `metadata` exceeds the JSON
+/// depth limit, is not a JSON object, or sets a reserved key.
+#[doc(hidden)]
+pub fn validate_conditional_guardrail_metadata(metadata: Option<Json>) -> Result<Option<Json>> {
+    conditional_guardrail_metadata(metadata).map(|metadata| metadata.map(Arc::unwrap_or_clone))
+}
+
+fn register_global_conditional_guardrail<F>(
+    name: &str,
+    priority: i32,
+    callback: F,
+    metadata: Option<Json>,
+    registry: impl FnOnce(
+        &mut crate::api::runtime::NemoRelayContextState,
+    ) -> &mut SortedRegistry<Guardrail<ConditionalGuardrail<F>>>,
+) -> Result<()>
+where
+    F: Clone,
+{
+    // Validate first: an earlier error return would drop unvalidated, possibly
+    // deeply nested metadata recursively.
+    let metadata = conditional_guardrail_metadata(metadata)?;
+    ensure_runtime_owner()?;
+    let context = global_context();
+    let mut state = context
+        .write()
+        .map_err(|error| FlowError::Internal(error.to_string()))?;
+    registry(&mut state)
+        .register(Guardrail::new(
+            name,
+            priority,
+            ConditionalGuardrail { callback, metadata },
+        ))
+        .map_err(FlowError::AlreadyExists)
+}
+
+fn register_scope_conditional_guardrail<F>(
+    scope_uuid: &uuid::Uuid,
+    name: &str,
+    priority: i32,
+    callback: F,
+    metadata: Option<Json>,
+    registry: impl FnOnce(
+        &mut ScopeLocalRegistries,
+    ) -> &mut SortedRegistry<Guardrail<ConditionalGuardrail<F>>>,
+) -> Result<()>
+where
+    F: Clone,
+{
+    // Validate first: an earlier error return would drop unvalidated, possibly
+    // deeply nested metadata recursively.
+    let metadata = conditional_guardrail_metadata(metadata)?;
+    ensure_runtime_owner()?;
+    let scope_stack = current_scope_stack();
+    let mut guard = scope_stack.write().expect("scope stack lock poisoned");
+    let registries = guard
+        .local_registries_mut(scope_uuid)
+        .ok_or_else(|| FlowError::NotFound(format!("scope {scope_uuid} not found")))?;
+    registry(registries)
+        .register(Guardrail::new(
+            name,
+            priority,
+            ConditionalGuardrail { callback, metadata },
+        ))
+        .map_err(FlowError::AlreadyExists)
+}
+
+/// Register a global tool conditional-execution guardrail with metadata.
+///
+/// Behaves like [`register_tool_conditional_execution_guardrail`] and also
+/// adds `metadata` to the metadata of every guardrail scope this guardrail
+/// emits. Call metadata keys take precedence over registration metadata keys
+/// with the same name. `null` call metadata counts as absent. Other call
+/// metadata that is not a JSON object is kept unchanged, except on the end
+/// event of a rejected or failed guardrail, which carries the error status.
+///
+/// # Parameters
+/// - `name`: Unique middleware name in the global registry.
+/// - `priority`: Lower values run earlier in the chain.
+/// - `guardrail`: Guardrail callback stored under `name`.
+/// - `metadata`: Optional JSON object, such as a policy ID and version.
+///
+/// # Returns
+/// A [`Result`] that is `Ok(())` when the guardrail was registered.
+///
+/// # Errors
+/// Returns [`FlowError::InvalidArgument`] when `metadata` is not a JSON
+/// object, exceeds the JSON depth limit, or sets a reserved key,
+/// [`FlowError::AlreadyExists`] when the name is already in use, or an
+/// internal error if the runtime state cannot be updated.
+pub fn register_tool_conditional_execution_guardrail_with_metadata(
+    name: &str,
+    priority: i32,
+    guardrail: ToolConditionalFn,
+    metadata: Option<Json>,
+) -> Result<()> {
+    register_global_conditional_guardrail(name, priority, guardrail, metadata, |state| {
+        &mut state.tool_conditional_execution_guardrails
+    })
+}
+
+/// Register a global LLM conditional-execution guardrail with metadata.
+///
+/// Behaves like [`register_llm_conditional_execution_guardrail`] and also adds
+/// `metadata` to the metadata of every guardrail scope this guardrail emits.
+/// Call metadata keys take precedence over registration metadata keys with
+/// the same name. `null` call metadata counts as absent. Other call metadata
+/// that is not a JSON object is kept unchanged, except on the end event of a
+/// rejected or failed guardrail, which carries the error status.
+///
+/// # Parameters
+/// - `name`: Unique middleware name in the global registry.
+/// - `priority`: Lower values run earlier in the chain.
+/// - `guardrail`: Guardrail callback stored under `name`.
+/// - `metadata`: Optional JSON object, such as a policy ID and version.
+///
+/// # Returns
+/// A [`Result`] that is `Ok(())` when the guardrail was registered.
+///
+/// # Errors
+/// Returns [`FlowError::InvalidArgument`] when `metadata` is not a JSON
+/// object, exceeds the JSON depth limit, or sets a reserved key,
+/// [`FlowError::AlreadyExists`] when the name is already in use, or an
+/// internal error if the runtime state cannot be updated.
+pub fn register_llm_conditional_execution_guardrail_with_metadata(
+    name: &str,
+    priority: i32,
+    guardrail: LlmConditionalFn,
+    metadata: Option<Json>,
+) -> Result<()> {
+    register_global_conditional_guardrail(name, priority, guardrail, metadata, |state| {
+        &mut state.llm_conditional_execution_guardrails
+    })
+}
+
+/// Register a scope-local tool conditional-execution guardrail with metadata.
+///
+/// Behaves like [`scope_register_tool_conditional_execution_guardrail`] and
+/// also adds `metadata` to the metadata of every guardrail scope this
+/// guardrail emits. Call metadata keys take precedence over registration
+/// metadata keys with the same name. `null` call metadata counts as absent.
+/// Other call metadata that is not a JSON object is kept unchanged, except on
+/// the end event of a rejected or failed guardrail, which carries the error
+/// status.
+///
+/// # Parameters
+/// - `scope_uuid`: UUID of the active scope that owns the middleware.
+/// - `name`: Unique middleware name within that scope.
+/// - `priority`: Lower values run earlier in the chain.
+/// - `guardrail`: Guardrail callback stored under `name`.
+/// - `metadata`: Optional JSON object, such as a policy ID and version.
+///
+/// # Returns
+/// A [`Result`] that is `Ok(())` when the guardrail was registered.
+///
+/// # Errors
+/// Returns [`FlowError::InvalidArgument`] when `metadata` is not a JSON
+/// object, exceeds the JSON depth limit, or sets a reserved key,
+/// [`FlowError::NotFound`] when the scope is not active,
+/// [`FlowError::AlreadyExists`] when the name is already in use on that scope,
+/// or an internal error if the runtime owner check fails.
+pub fn scope_register_tool_conditional_execution_guardrail_with_metadata(
+    scope_uuid: &uuid::Uuid,
+    name: &str,
+    priority: i32,
+    guardrail: ToolConditionalFn,
+    metadata: Option<Json>,
+) -> Result<()> {
+    register_scope_conditional_guardrail(
+        scope_uuid,
+        name,
+        priority,
+        guardrail,
+        metadata,
+        |registries| &mut registries.tool_conditional_execution_guardrails,
+    )
+}
+
+/// Register a scope-local LLM conditional-execution guardrail with metadata.
+///
+/// Behaves like [`scope_register_llm_conditional_execution_guardrail`] and
+/// also adds `metadata` to the metadata of every guardrail scope this
+/// guardrail emits. Call metadata keys take precedence over registration
+/// metadata keys with the same name. `null` call metadata counts as absent.
+/// Other call metadata that is not a JSON object is kept unchanged, except on
+/// the end event of a rejected or failed guardrail, which carries the error
+/// status.
+///
+/// # Parameters
+/// - `scope_uuid`: UUID of the active scope that owns the middleware.
+/// - `name`: Unique middleware name within that scope.
+/// - `priority`: Lower values run earlier in the chain.
+/// - `guardrail`: Guardrail callback stored under `name`.
+/// - `metadata`: Optional JSON object, such as a policy ID and version.
+///
+/// # Returns
+/// A [`Result`] that is `Ok(())` when the guardrail was registered.
+///
+/// # Errors
+/// Returns [`FlowError::InvalidArgument`] when `metadata` is not a JSON
+/// object, exceeds the JSON depth limit, or sets a reserved key,
+/// [`FlowError::NotFound`] when the scope is not active,
+/// [`FlowError::AlreadyExists`] when the name is already in use on that scope,
+/// or an internal error if the runtime owner check fails.
+pub fn scope_register_llm_conditional_execution_guardrail_with_metadata(
+    scope_uuid: &uuid::Uuid,
+    name: &str,
+    priority: i32,
+    guardrail: LlmConditionalFn,
+    metadata: Option<Json>,
+) -> Result<()> {
+    register_scope_conditional_guardrail(
+        scope_uuid,
+        name,
+        priority,
+        guardrail,
+        metadata,
+        |registries| &mut registries.llm_conditional_execution_guardrails,
+    )
+}

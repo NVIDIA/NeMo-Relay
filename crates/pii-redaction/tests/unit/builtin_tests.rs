@@ -83,6 +83,171 @@ fn builtin_ipv6_detector_covers_embedded_ipv4_addresses() {
 }
 
 #[test]
+fn builtin_ipv6_detector_ignores_double_colons_inside_identifiers() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "redact".into(),
+            detector: Some("ipv6".into()),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+
+    for code in [
+        "use std::collections::HashMap;",
+        "std::cout << value << std::endl;",
+        "Cache::forget($key);",
+        "FAILED tests/test_api.py::test_login",
+    ] {
+        let input = Json::String(code.into());
+        assert_eq!(
+            backend.sanitize_json_with_change(input.clone()),
+            (input, false),
+            "code: {code}"
+        );
+    }
+
+    for (input, redacted) in [
+        ("addr=fe80::1%eth0", "addr=[REDACTED]%eth0"),
+        ("route 2001:db8::/32", "route [REDACTED]/32"),
+        ("地址fe80::1已连接", "地址[REDACTED]已连接"),
+    ] {
+        assert_eq!(
+            backend.sanitize_json_with_change(Json::String(input.into())),
+            (Json::String(redacted.into()), true),
+            "input: {input}"
+        );
+    }
+}
+
+#[test]
+fn builtin_url_detector_leaves_trailing_punctuation_in_the_text() {
+    let backend = |action: &str, replacement: Option<&str>| {
+        CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: action.into(),
+                detector: Some("url".into()),
+                replacement: replacement.map(Into::into),
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap()
+    };
+    let redact = backend("redact", None);
+    let mask = backend("mask", None);
+    let wrap = backend("regex_replace", Some("<$0>"));
+
+    for (input, redacted, masked, wrapped) in [
+        (
+            "Read [the guide](https://example.com/guide) first.",
+            "Read [the guide]([REDACTED]) first.",
+            "Read [the guide](https://example.com/*) first.",
+            "Read [the guide](<https://example.com/guide>) first.",
+        ),
+        (
+            "Get https://example.com/file.zip. Then unzip it.",
+            "Get [REDACTED]. Then unzip it.",
+            "Get https://example.com/*. Then unzip it.",
+            "Get <https://example.com/file.zip>. Then unzip it.",
+        ),
+        (
+            "Mirrors: https://a.example.com/x, https://b.example.com/y; done",
+            "Mirrors: [REDACTED], [REDACTED]; done",
+            "Mirrors: https://a.example.com/*, https://b.example.com/*; done",
+            "Mirrors: <https://a.example.com/x>, <https://b.example.com/y>; done",
+        ),
+        (
+            "Did you open 'https://example.com/a?' yet",
+            "Did you open '[REDACTED]?' yet",
+            "Did you open 'https://example.com/*?' yet",
+            "Did you open '<https://example.com/a>?' yet",
+        ),
+        // A `)` that closes a `(` inside the URL belongs to the URL.
+        (
+            "See (https://en.wikipedia.org/wiki/Rust_(programming_language)).",
+            "See ([REDACTED]).",
+            "See (https://en.wikipedia.org/*).",
+            "See (<https://en.wikipedia.org/wiki/Rust_(programming_language)>).",
+        ),
+        // Punctuation inside the URL stays in the match.
+        (
+            "https://example.com/a.b,c;d!e?f=g'h end",
+            "[REDACTED] end",
+            "https://example.com/* end",
+            "<https://example.com/a.b,c;d!e?f=g'h> end",
+        ),
+        // A `)` that closes a later `(` stays, whatever came before it.
+        (
+            "https://x/a)b(c) end",
+            "[REDACTED] end",
+            "https://x/* end",
+            "<https://x/a)b(c)> end",
+        ),
+        (
+            "https://example.com/)(a) end",
+            "[REDACTED] end",
+            "https://example.com/* end",
+            "<https://example.com/)(a)> end",
+        ),
+        // Punctuation before a trimmed `)` is trimmed too.
+        (
+            "(see https://example.com/a.) next",
+            "(see [REDACTED].) next",
+            "(see https://example.com/*.) next",
+            "(see <https://example.com/a>.) next",
+        ),
+        // At least one character after `://` stays in the match.
+        (
+            "https://x. end",
+            "[REDACTED]. end",
+            "https://x. end",
+            "<https://x>. end",
+        ),
+    ] {
+        let input = Json::String(input.into());
+        assert_eq!(
+            redact.sanitize_json_with_change(input.clone()).0,
+            Json::String(redacted.into()),
+            "redact: {input}"
+        );
+        assert_eq!(
+            mask.sanitize_json_with_change(input.clone()).0,
+            Json::String(masked.into()),
+            "mask: {input}"
+        );
+        assert_eq!(
+            wrap.sanitize_json_with_change(input.clone()).0,
+            Json::String(wrapped.into()),
+            "regex_replace: {input}"
+        );
+    }
+}
+
+#[test]
+fn builtin_url_detector_trims_a_long_run_of_closing_parentheses() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "redact".into(),
+            detector: Some("url".into()),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+    let closing = ")".repeat(40_000);
+
+    // Every `)` is unmatched, so all of them stay in the text.
+    assert_eq!(
+        backend
+            .sanitize_json_with_change(Json::String(format!("https://x/{closing}")))
+            .0,
+        Json::String(format!("[REDACTED]{closing}"))
+    );
+}
+
+#[test]
 fn change_tracking_distinguishes_a_removed_key_from_an_already_null_slot() {
     for (path, input, expected, changed) in [
         (
@@ -739,6 +904,29 @@ fn phone_detector_sanitizes_ambiguous_phone_runs_with_each_match_action() {
 }
 
 #[test]
+fn credit_card_default_mask_preserves_only_the_last_four_unicode_digits() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "mask".into(),
+            detector: Some("credit_card".into()),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+
+    for (input, expected) in [
+        ("٤١١١١١١١١١١١١١١١", "************١١١١"),
+        ("4111-１１１１ ١١١١-1１١1", "****-**** ****-1１١1"),
+    ] {
+        assert_eq!(
+            backend.sanitize_json_with_change(Json::from(input)),
+            (Json::from(expected), true)
+        );
+    }
+}
+
+#[test]
 fn api_key_detector_supports_full_masking_and_replacement() {
     for (action, unmasked, expected) in [
         ("mask", None, "sk-***********5678"),
@@ -1042,4 +1230,268 @@ fn anthropic_wrapped_content_uses_logical_and_stored_selectors_once() {
         *expected.pointer_mut(path).unwrap() = Json::String(hex_sha256("secret"));
     }
     assert_eq!(edited.content, expected);
+}
+
+#[test]
+fn luhn_card_spans_finds_card_numbers_and_rejects_other_digits() {
+    for (input, expected) in [
+        ("4111111111111111", 0..16),
+        ("4111 1111 1111 1111", 0..19),
+        ("3782-822463-10005", 0..17),
+        ("6011000990139424", 0..16),
+        ("4111 1111 1111 1111 12", 0..19),
+        ("12 4111 1111 1111 1111", 3..22),
+    ] {
+        let spans = luhn_card_spans(input);
+        assert_eq!(spans.len(), 1, "input: {input}");
+        assert_eq!(spans[0], expected, "input: {input}");
+    }
+    for other in ["4111111111111112", "1765843200000", "1450129387612340225"] {
+        assert!(luhn_card_spans(other).is_empty(), "value: {other}");
+    }
+}
+
+#[test]
+fn builtin_mask_with_credit_card_detector_keeps_the_text_around_the_match() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "mask".into(),
+            detector: Some("credit_card".into()),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+
+    let card = ["4111", "1111", "1111", "1111"].join("-");
+    let input = Json::String(format!("paid with {card}- refund at 1765843200000"));
+    assert_eq!(
+        backend.sanitize_json_with_change(input),
+        (
+            Json::String("paid with ****-****-****-1111- refund at 1765843200000".into()),
+            true
+        )
+    );
+
+    let card = ["4111", "1111", "1111", "1111"].join(" ");
+    let input = Json::String(format!("card {card} 12/28"));
+    assert_eq!(
+        backend.sanitize_json_with_change(input),
+        (Json::String("card **** **** **** 1111 12/28".into()), true)
+    );
+}
+
+#[test]
+fn builtin_credit_card_explicit_mask_counts_only_the_card_span() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "mask".into(),
+            detector: Some("credit_card".into()),
+            unmasked_prefix: Some(9),
+            unmasked_suffix: Some(4),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+
+    for text in ["4222222222222", "4222222222222 12/28"] {
+        let input = Json::String(text.into());
+        assert_eq!(
+            backend.sanitize_json_with_change(input.clone()),
+            (input, false)
+        );
+    }
+}
+
+#[test]
+fn builtin_redact_with_credit_card_detector_finds_a_card_after_a_rejected_candidate() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "redact".into(),
+            detector: Some("credit_card".into()),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+
+    // The first candidate, `1234 4111 1111 1111`, fails the checksum. The card starts at
+    // its second digit group and ends past it.
+    let card = ["4111", "1111", "1111", "1111"].join(" ");
+    let input = Json::String(format!("ref 1234 {card} done"));
+    assert_eq!(
+        backend.sanitize_json_with_change(input),
+        (Json::String("ref 1234 [REDACTED] done".into()), true)
+    );
+}
+
+#[test]
+fn builtin_credit_card_detector_finds_a_card_right_after_a_narrowed_one() {
+    // `4222222222222` is a valid 13-digit number. The first candidate takes it plus the next
+    // group, so the search must resume where the narrowed card ends.
+    let input = "4222222222222 4111 1111 1111 1111";
+    for (action, replacement, expected) in [
+        ("redact", None, "[REDACTED] [REDACTED]".to_string()),
+        (
+            "regex_replace",
+            Some("<card:${0}>"),
+            "<card:4222222222222> <card:4111 1111 1111 1111>".to_string(),
+        ),
+    ] {
+        let backend = CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: action.into(),
+                detector: Some("credit_card".into()),
+                replacement: replacement.map(Into::into),
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            backend.sanitize_json_with_change(Json::String(input.into())),
+            (Json::String(expected), true),
+            "{action}"
+        );
+    }
+}
+
+#[test]
+fn builtin_credit_card_merges_overlapping_valid_numbers() {
+    // The first two groups and the last four both pass Luhn. Masking the first
+    // match alone would leave its last four digits and the entire second card visible.
+    let input = "ref 0000000000008 4111 1111 1111 1111.";
+    for (action, replacement, expected) in [
+        ("redact", None, "ref [REDACTED]."),
+        ("mask", None, "ref ************* **** **** **** 1111."),
+        (
+            "regex_replace",
+            Some("<$0>"),
+            "ref <0000000000008 4111 1111 1111 1111>.",
+        ),
+    ] {
+        let backend = CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: action.into(),
+                detector: Some("credit_card".into()),
+                replacement: replacement.map(Into::into),
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            backend.sanitize_json_with_change(Json::String(input.into())),
+            (Json::String(expected.into()), true),
+            "{action}"
+        );
+    }
+}
+
+#[test]
+fn builtin_credit_card_never_skips_a_card_after_a_four_digit_group() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "redact".into(),
+            detector: Some("credit_card".into()),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+
+    for prefix in 0..10_000 {
+        let input = format!("€ {prefix:04}-4111 1111-1111 1111!");
+        let (output, changed) = backend.sanitize_json_with_change(Json::String(input.clone()));
+        // The prefix may be part of another valid number, but the card must always disappear.
+        assert!(changed);
+        assert!(
+            output == Json::String("€ [REDACTED]!".into())
+                || output == Json::String(format!("€ {prefix:04}-[REDACTED]!")),
+            "{input} became {output}"
+        );
+    }
+}
+
+#[test]
+fn builtin_regex_replace_with_zero_width_custom_patterns_matches_the_regex_crate() {
+    for (pattern, input) in [("^", "abc"), ("$", "abc"), ("a*", "baab"), ("\\b", "ab cd")] {
+        let backend = CompiledBuiltinBackend::new(
+            BuiltinBackendConfig {
+                action: "regex_replace".into(),
+                pattern: Some(pattern.into()),
+                replacement: Some("X".into()),
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+        let expected = Regex::new(pattern)
+            .unwrap()
+            .replace_all(input, "X")
+            .into_owned();
+        assert_eq!(
+            backend
+                .sanitize_json_with_change(Json::String(input.into()))
+                .0,
+            Json::String(expected),
+            "{pattern}"
+        );
+    }
+}
+
+#[test]
+fn builtin_redact_with_credit_card_detector_replaces_non_ascii_digits() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "redact".into(),
+            detector: Some("credit_card".into()),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+
+    // `4111111111111111` in Arabic-Indic digits. The checksum reads ASCII digits only, so
+    // these matches keep the pattern-only behavior.
+    let card: String = "4111111111111111"
+        .chars()
+        .map(|ch| char::from_u32(0x0660 + ch.to_digit(10).unwrap()).unwrap())
+        .collect();
+    let input = Json::String(format!("card {card} done"));
+    assert_eq!(
+        backend.sanitize_json_with_change(input),
+        (Json::String("card [REDACTED] done".into()), true)
+    );
+}
+
+#[test]
+fn builtin_regex_replace_with_credit_card_detector_expands_only_the_card_number() {
+    let backend = CompiledBuiltinBackend::new(
+        BuiltinBackendConfig {
+            action: "regex_replace".into(),
+            detector: Some("credit_card".into()),
+            replacement: Some("<card:${0}>".into()),
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+
+    let card = ["4111", "1111", "1111", "1111"].join(" ");
+    let input = Json::String(format!("12 {card} at 1765843200000"));
+    assert_eq!(
+        backend.sanitize_json_with_change(input),
+        (
+            Json::String(format!("12 <card:{card}> at 1765843200000")),
+            true
+        )
+    );
+
+    let input = Json::String(format!("ref 1234 {card} done"));
+    assert_eq!(
+        backend.sanitize_json_with_change(input),
+        (Json::String(format!("ref 1234 <card:{card}> done")), true)
+    );
 }
