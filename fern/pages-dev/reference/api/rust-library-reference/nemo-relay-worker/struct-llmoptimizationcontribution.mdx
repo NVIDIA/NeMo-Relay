@@ -227,7 +227,7 @@ Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/m
 impl WireValue<Box<LlmOptimizationContribution>> for LlmOptimizationContribution
 ```
 
-Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmoptimizationcontribution)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationcontribution), [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmoptimizationcontribution)
 
 #### `to_wire`
 
@@ -235,7 +235,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box
 fn to_wire(self) -> Result<Box<LlmOptimizationContribution>, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationcontribution), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -245,7 +245,7 @@ fn from_wire(
 ) -> Result<LlmOptimizationContribution, ConversionError>
 ```
 
-Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmoptimizationcontribution)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationcontribution), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmoptimizationcontribution), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 ### `impl WireValue<LlmOptimizationContribution> for LlmOptimizationContribution`
 
@@ -253,7 +253,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box
 impl WireValue<LlmOptimizationContribution> for LlmOptimizationContribution
 ```
 
-Referenced types: [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmoptimizationcontribution)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationcontribution), [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmoptimizationcontribution)
 
 #### `to_wire`
 
@@ -261,7 +261,7 @@ Referenced types: [LlmOptimizationContribution](/reference/api/rust-library-refe
 fn to_wire(self) -> Result<LlmOptimizationContribution, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationcontribution), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -271,4 +271,4 @@ fn from_wire(
 ) -> Result<LlmOptimizationContribution, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmoptimizationcontribution)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmoptimizationcontribution), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [LlmOptimizationContribution](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmoptimizationcontribution), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)

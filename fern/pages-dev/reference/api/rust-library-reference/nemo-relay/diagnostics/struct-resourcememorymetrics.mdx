@@ -256,7 +256,7 @@ Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/m
 impl WireValue<Box<ResourceMemoryMetrics>> for ResourceMemoryMetrics
 ```
 
-Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [ResourceMemoryMetrics](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-resourcememorymetrics)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [ResourceMemoryMetrics](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-resourcememorymetrics), [ResourceMemoryMetrics](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-resourcememorymetrics)
 
 #### `to_wire`
 
@@ -264,7 +264,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box
 fn to_wire(self) -> Result<Box<ResourceMemoryMetrics>, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [ResourceMemoryMetrics](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-resourcememorymetrics), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -274,7 +274,7 @@ fn from_wire(
 ) -> Result<ResourceMemoryMetrics, ConversionError>
 ```
 
-Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ResourceMemoryMetrics](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-resourcememorymetrics)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [ResourceMemoryMetrics](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-resourcememorymetrics), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ResourceMemoryMetrics](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-resourcememorymetrics), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 ### `impl WireValue<ResourceMemoryMetrics> for ResourceMemoryMetrics`
 
@@ -282,7 +282,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box
 impl WireValue<ResourceMemoryMetrics> for ResourceMemoryMetrics
 ```
 
-Referenced types: [ResourceMemoryMetrics](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-resourcememorymetrics)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ResourceMemoryMetrics](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-resourcememorymetrics), [ResourceMemoryMetrics](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-resourcememorymetrics)
 
 #### `to_wire`
 
@@ -290,7 +290,7 @@ Referenced types: [ResourceMemoryMetrics](/reference/api/rust-library-reference/
 fn to_wire(self) -> Result<ResourceMemoryMetrics, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ResourceMemoryMetrics](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-resourcememorymetrics), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -300,4 +300,4 @@ fn from_wire(
 ) -> Result<ResourceMemoryMetrics, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ResourceMemoryMetrics](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-resourcememorymetrics)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ResourceMemoryMetrics](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-resourcememorymetrics), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ResourceMemoryMetrics](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-resourcememorymetrics), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)

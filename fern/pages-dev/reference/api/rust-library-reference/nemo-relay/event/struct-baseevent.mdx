@@ -220,7 +220,7 @@ Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/m
 impl WireValue<BaseEvent> for BaseEvent
 ```
 
-Referenced types: [BaseEvent](/reference/api/rust-library-reference/nemo-relay/event/struct-baseevent)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [BaseEvent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-baseevent), [BaseEvent](/reference/api/rust-library-reference/nemo-relay/event/struct-baseevent)
 
 #### `to_wire`
 
@@ -228,7 +228,7 @@ Referenced types: [BaseEvent](/reference/api/rust-library-reference/nemo-relay/e
 fn to_wire(self) -> Result<BaseEvent, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [BaseEvent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-baseevent), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -236,7 +236,7 @@ Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Re
 fn from_wire(value: BaseEvent) -> Result<BaseEvent, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [BaseEvent](/reference/api/rust-library-reference/nemo-relay/event/struct-baseevent)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [BaseEvent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-baseevent), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [BaseEvent](/reference/api/rust-library-reference/nemo-relay/event/struct-baseevent), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 ### `impl WireValue<Box<BaseEvent>> for BaseEvent`
 
@@ -244,7 +244,7 @@ Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Re
 impl WireValue<Box<BaseEvent>> for BaseEvent
 ```
 
-Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [BaseEvent](/reference/api/rust-library-reference/nemo-relay/event/struct-baseevent)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [BaseEvent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-baseevent), [BaseEvent](/reference/api/rust-library-reference/nemo-relay/event/struct-baseevent)
 
 #### `to_wire`
 
@@ -252,7 +252,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box
 fn to_wire(self) -> Result<Box<BaseEvent>, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [BaseEvent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-baseevent), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -260,4 +260,4 @@ Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Re
 fn from_wire(value: Box<BaseEvent>) -> Result<BaseEvent, ConversionError>
 ```
 
-Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [BaseEvent](/reference/api/rust-library-reference/nemo-relay/event/struct-baseevent)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [BaseEvent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-baseevent), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [BaseEvent](/reference/api/rust-library-reference/nemo-relay/event/struct-baseevent), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)

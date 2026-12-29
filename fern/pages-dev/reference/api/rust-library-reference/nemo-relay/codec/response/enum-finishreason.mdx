@@ -225,7 +225,7 @@ Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/m
 impl WireValue<FinishReason> for FinishReason
 ```
 
-Referenced types: [FinishReason](/reference/api/rust-library-reference/nemo-relay/codec/response/enum-finishreason)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [FinishReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-finishreason), [FinishReason](/reference/api/rust-library-reference/nemo-relay/codec/response/enum-finishreason)
 
 #### `to_wire`
 
@@ -233,7 +233,7 @@ Referenced types: [FinishReason](/reference/api/rust-library-reference/nemo-rela
 fn to_wire(self) -> Result<FinishReason, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [FinishReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-finishreason), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -241,4 +241,4 @@ Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Re
 fn from_wire(value: FinishReason) -> Result<FinishReason, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [FinishReason](/reference/api/rust-library-reference/nemo-relay/codec/response/enum-finishreason)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [FinishReason](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-finishreason), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [FinishReason](/reference/api/rust-library-reference/nemo-relay/codec/response/enum-finishreason), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)

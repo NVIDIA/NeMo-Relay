@@ -515,7 +515,7 @@ Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/m
 impl WireValue<String> for EventCategory
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay-worker/struct-eventcategory)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay-worker/struct-eventcategory)
 
 #### `to_wire`
 
@@ -523,7 +523,7 @@ Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct
 fn to_wire(self) -> Result<String, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -531,4 +531,4 @@ Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Re
 fn from_wire(value: String) -> Result<EventCategory, ConversionError>
 ```
 
-Referenced types: [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay-worker/struct-eventcategory)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [EventCategory](/reference/api/rust-library-reference/nemo-relay-worker/struct-eventcategory), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)

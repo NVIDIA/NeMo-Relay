@@ -240,7 +240,7 @@ Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/m
 impl WireValue<Box<EntryMemoryFootprint>> for EntryMemoryFootprint
 ```
 
-Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [EntryMemoryFootprint](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-entrymemoryfootprint)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [EntryMemoryFootprint](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-entrymemoryfootprint), [EntryMemoryFootprint](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-entrymemoryfootprint)
 
 #### `to_wire`
 
@@ -248,7 +248,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box
 fn to_wire(self) -> Result<Box<EntryMemoryFootprint>, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [EntryMemoryFootprint](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-entrymemoryfootprint), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -258,7 +258,7 @@ fn from_wire(
 ) -> Result<EntryMemoryFootprint, ConversionError>
 ```
 
-Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [EntryMemoryFootprint](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-entrymemoryfootprint)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [EntryMemoryFootprint](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-entrymemoryfootprint), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [EntryMemoryFootprint](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-entrymemoryfootprint), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 ### `impl WireValue<EntryMemoryFootprint> for EntryMemoryFootprint`
 
@@ -266,7 +266,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box
 impl WireValue<EntryMemoryFootprint> for EntryMemoryFootprint
 ```
 
-Referenced types: [EntryMemoryFootprint](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-entrymemoryfootprint)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [EntryMemoryFootprint](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-entrymemoryfootprint), [EntryMemoryFootprint](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-entrymemoryfootprint)
 
 #### `to_wire`
 
@@ -274,7 +274,7 @@ Referenced types: [EntryMemoryFootprint](/reference/api/rust-library-reference/n
 fn to_wire(self) -> Result<EntryMemoryFootprint, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [EntryMemoryFootprint](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-entrymemoryfootprint), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -284,4 +284,4 @@ fn from_wire(
 ) -> Result<EntryMemoryFootprint, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [EntryMemoryFootprint](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-entrymemoryfootprint)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [EntryMemoryFootprint](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-entrymemoryfootprint), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [EntryMemoryFootprint](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-entrymemoryfootprint), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)

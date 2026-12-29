@@ -312,7 +312,7 @@ Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/m
 impl WireValue<Box<DiagnosticMemoryUsage>> for DiagnosticMemoryUsage
 ```
 
-Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [DiagnosticMemoryUsage](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticmemoryusage)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [DiagnosticMemoryUsage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticmemoryusage), [DiagnosticMemoryUsage](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticmemoryusage)
 
 #### `to_wire`
 
@@ -320,7 +320,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box
 fn to_wire(self) -> Result<Box<DiagnosticMemoryUsage>, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [DiagnosticMemoryUsage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticmemoryusage), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -330,7 +330,7 @@ fn from_wire(
 ) -> Result<DiagnosticMemoryUsage, ConversionError>
 ```
 
-Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [DiagnosticMemoryUsage](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticmemoryusage)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [DiagnosticMemoryUsage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticmemoryusage), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [DiagnosticMemoryUsage](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticmemoryusage), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 ### `impl WireValue<DiagnosticMemoryUsage> for DiagnosticMemoryUsage`
 
@@ -338,7 +338,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box
 impl WireValue<DiagnosticMemoryUsage> for DiagnosticMemoryUsage
 ```
 
-Referenced types: [DiagnosticMemoryUsage](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticmemoryusage)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [DiagnosticMemoryUsage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticmemoryusage), [DiagnosticMemoryUsage](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticmemoryusage)
 
 #### `to_wire`
 
@@ -346,7 +346,7 @@ Referenced types: [DiagnosticMemoryUsage](/reference/api/rust-library-reference/
 fn to_wire(self) -> Result<DiagnosticMemoryUsage, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [DiagnosticMemoryUsage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticmemoryusage), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -356,4 +356,4 @@ fn from_wire(
 ) -> Result<DiagnosticMemoryUsage, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [DiagnosticMemoryUsage](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticmemoryusage)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [DiagnosticMemoryUsage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticmemoryusage), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [DiagnosticMemoryUsage](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticmemoryusage), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)

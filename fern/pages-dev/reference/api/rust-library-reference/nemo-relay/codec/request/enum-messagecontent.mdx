@@ -182,7 +182,7 @@ Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/m
 impl WireValue<MessageContent> for MessageContent
 ```
 
-Referenced types: [MessageContent](/reference/api/rust-library-reference/nemo-relay/codec/request/enum-messagecontent)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [MessageContent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-messagecontent), [MessageContent](/reference/api/rust-library-reference/nemo-relay/codec/request/enum-messagecontent)
 
 #### `to_wire`
 
@@ -190,7 +190,7 @@ Referenced types: [MessageContent](/reference/api/rust-library-reference/nemo-re
 fn to_wire(self) -> Result<MessageContent, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [MessageContent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-messagecontent), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -198,4 +198,4 @@ Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Re
 fn from_wire(value: MessageContent) -> Result<MessageContent, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [MessageContent](/reference/api/rust-library-reference/nemo-relay/codec/request/enum-messagecontent)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [MessageContent](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-messagecontent), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [MessageContent](/reference/api/rust-library-reference/nemo-relay/codec/request/enum-messagecontent), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)

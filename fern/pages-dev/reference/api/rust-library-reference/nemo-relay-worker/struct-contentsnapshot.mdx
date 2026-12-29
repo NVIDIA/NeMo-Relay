@@ -131,7 +131,7 @@ Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/m
 impl WireValue<Box<LlmContentSnapshot>> for ContentSnapshot
 ```
 
-Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [ContentSnapshot](/reference/api/rust-library-reference/nemo-relay-worker/struct-contentsnapshot)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [LlmContentSnapshot](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmcontentsnapshot), [ContentSnapshot](/reference/api/rust-library-reference/nemo-relay-worker/struct-contentsnapshot)
 
 #### `to_wire`
 
@@ -139,7 +139,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box
 fn to_wire(self) -> Result<Box<LlmContentSnapshot>, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [LlmContentSnapshot](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmcontentsnapshot), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -149,7 +149,7 @@ fn from_wire(
 ) -> Result<ContentSnapshot, ConversionError>
 ```
 
-Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ContentSnapshot](/reference/api/rust-library-reference/nemo-relay-worker/struct-contentsnapshot)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [LlmContentSnapshot](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmcontentsnapshot), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ContentSnapshot](/reference/api/rust-library-reference/nemo-relay-worker/struct-contentsnapshot), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 ### `impl WireValue<LlmContentSnapshot> for ContentSnapshot`
 
@@ -157,7 +157,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box
 impl WireValue<LlmContentSnapshot> for ContentSnapshot
 ```
 
-Referenced types: [ContentSnapshot](/reference/api/rust-library-reference/nemo-relay-worker/struct-contentsnapshot)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmContentSnapshot](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmcontentsnapshot), [ContentSnapshot](/reference/api/rust-library-reference/nemo-relay-worker/struct-contentsnapshot)
 
 #### `to_wire`
 
@@ -165,7 +165,7 @@ Referenced types: [ContentSnapshot](/reference/api/rust-library-reference/nemo-r
 fn to_wire(self) -> Result<LlmContentSnapshot, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [LlmContentSnapshot](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmcontentsnapshot), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -175,4 +175,4 @@ fn from_wire(
 ) -> Result<ContentSnapshot, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ContentSnapshot](/reference/api/rust-library-reference/nemo-relay-worker/struct-contentsnapshot)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmContentSnapshot](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmcontentsnapshot), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ContentSnapshot](/reference/api/rust-library-reference/nemo-relay-worker/struct-contentsnapshot), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)

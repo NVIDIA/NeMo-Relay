@@ -131,7 +131,7 @@ Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/m
 impl WireValue<LlmContentEntry> for SnapshotEntry
 ```
 
-Referenced types: [SnapshotEntry](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-snapshotentry)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmContentEntry](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmcontententry), [SnapshotEntry](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-snapshotentry)
 
 #### `to_wire`
 
@@ -139,7 +139,7 @@ Referenced types: [SnapshotEntry](/reference/api/rust-library-reference/nemo-rel
 fn to_wire(self) -> Result<LlmContentEntry, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [LlmContentEntry](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmcontententry), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -147,4 +147,4 @@ Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Re
 fn from_wire(value: LlmContentEntry) -> Result<SnapshotEntry, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [SnapshotEntry](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-snapshotentry)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmContentEntry](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmcontententry), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [SnapshotEntry](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-snapshotentry), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)

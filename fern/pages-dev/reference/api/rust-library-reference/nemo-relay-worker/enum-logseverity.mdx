@@ -207,7 +207,7 @@ Referenced types: [FromStr](https://doc.rust-lang.org/1.100.0/core/str/traits/tr
 type Err = ParseLogSeverityError
 ```
 
-Referenced types: [Err](https://doc.rust-lang.org/1.100.0/core/str/traits/trait.FromStr.html#associatedtype.Err)
+Referenced types: [Err](https://doc.rust-lang.org/1.100.0/core/str/traits/trait.FromStr.html#associatedtype.Err), [ParseLogSeverityError](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-parselogseverityerror)
 
 #### `from_str`
 
@@ -403,7 +403,7 @@ Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/m
 impl WireValue<i32> for LogSeverity
 ```
 
-Referenced types: [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-worker/enum-logseverity)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-worker/enum-logseverity)
 
 #### `to_wire`
 
@@ -411,7 +411,7 @@ Referenced types: [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html
 fn to_wire(self) -> Result<i32, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -419,4 +419,4 @@ Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Re
 fn from_wire(value: i32) -> Result<LogSeverity, ConversionError>
 ```
 
-Referenced types: [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-worker/enum-logseverity)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [LogSeverity](/reference/api/rust-library-reference/nemo-relay-worker/enum-logseverity), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)

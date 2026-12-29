@@ -36,7 +36,7 @@ pub struct AnnotatedLlmRequest {Show 21 fields
 }
 ```
 
-Referenced types: [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [u64](https://doc.rust-lang.org/1.100.0/std/primitive.u64.html), [Map](/reference/api/rust-library-reference/nemo-relay-worker/struct-map)
+Referenced types: [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [Message](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-message), [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [MessageContent](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-messagecontent), [String](https://doc.rust-lang.org/1.100.0/alloc/string/struct.String.html), [GenerationParams](/reference/api/rust-library-reference/nemo-relay-types/codec/request/struct-generationparams), [ToolDefinition](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-tooldefinition), [ToolChoice](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-toolchoice), [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.html), [Value](https://docs.rs/serde_json/1.0.157/serde_json/value/enum.Value.html), [u64](https://doc.rust-lang.org/1.100.0/std/primitive.u64.html), [ApiSpecificRequest](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-apispecificrequest), [Map](/reference/api/rust-library-reference/nemo-relay-worker/struct-map)
 
 Structured view of an LLM request, produced by a Codec from opaque [`LlmRequest`](/reference/api/rust-library-reference/nemo-relay-worker/struct-llmrequest) content.
 
@@ -148,7 +148,7 @@ Referenced types: [AnnotatedLlmRequest](/reference/api/rust-library-reference/ne
 pub fn last_message(&self) -> Option<MessageView<'_>>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [MessageView](/reference/api/rust-library-reference/nemo-relay-types/codec/content/struct-messageview)
 
 Select exactly the final supplied request item, without searching backward.
 
@@ -184,7 +184,7 @@ Referenced types: [bool](https://doc.rust-lang.org/1.100.0/std/primitive.bool.ht
 
 Check if any assistant message in the conversation contains tool calls.
 
-Returns `true` if at least one [`Message::Assistant`] variant has a non-empty `tool_calls` field.
+Returns `true` if at least one [`Message::Assistant`](/reference/api/rust-library-reference/nemo-relay-types/codec/request/enum-message) variant has a non-empty `tool_calls` field.
 
 ## Trait Implementations
 
@@ -321,7 +321,7 @@ Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/m
 impl WireValue<AnnotatedLlmRequest> for AnnotatedLlmRequest
 ```
 
-Referenced types: [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-worker/struct-annotatedllmrequest)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-annotatedllmrequest), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-worker/struct-annotatedllmrequest)
 
 #### `to_wire`
 
@@ -329,7 +329,7 @@ Referenced types: [AnnotatedLlmRequest](/reference/api/rust-library-reference/ne
 fn to_wire(self) -> Result<AnnotatedLlmRequest, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-annotatedllmrequest), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -339,7 +339,7 @@ fn from_wire(
 ) -> Result<AnnotatedLlmRequest, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-worker/struct-annotatedllmrequest)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-annotatedllmrequest), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-worker/struct-annotatedllmrequest), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 ### `impl WireValue<Box<AnnotatedLlmRequest>> for AnnotatedLlmRequest`
 
@@ -347,7 +347,7 @@ Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Re
 impl WireValue<Box<AnnotatedLlmRequest>> for AnnotatedLlmRequest
 ```
 
-Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-worker/struct-annotatedllmrequest)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-annotatedllmrequest), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-worker/struct-annotatedllmrequest)
 
 #### `to_wire`
 
@@ -355,7 +355,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box
 fn to_wire(self) -> Result<Box<AnnotatedLlmRequest>, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-annotatedllmrequest), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -365,4 +365,4 @@ fn from_wire(
 ) -> Result<AnnotatedLlmRequest, ConversionError>
 ```
 
-Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-worker/struct-annotatedllmrequest)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-annotatedllmrequest), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [AnnotatedLlmRequest](/reference/api/rust-library-reference/nemo-relay-worker/struct-annotatedllmrequest), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)

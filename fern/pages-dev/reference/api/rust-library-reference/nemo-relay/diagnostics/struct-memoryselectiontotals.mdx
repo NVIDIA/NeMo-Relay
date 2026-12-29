@@ -230,7 +230,7 @@ Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/m
 impl WireValue<Box<MemorySelectionTotals>> for MemorySelectionTotals
 ```
 
-Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [MemorySelectionTotals](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-memoryselectiontotals)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [MemorySelectionTotals](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-memoryselectiontotals), [MemorySelectionTotals](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-memoryselectiontotals)
 
 #### `to_wire`
 
@@ -238,7 +238,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box
 fn to_wire(self) -> Result<Box<MemorySelectionTotals>, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [MemorySelectionTotals](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-memoryselectiontotals), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -248,7 +248,7 @@ fn from_wire(
 ) -> Result<MemorySelectionTotals, ConversionError>
 ```
 
-Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [MemorySelectionTotals](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-memoryselectiontotals)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [MemorySelectionTotals](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-memoryselectiontotals), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [MemorySelectionTotals](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-memoryselectiontotals), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 ### `impl WireValue<MemorySelectionTotals> for MemorySelectionTotals`
 
@@ -256,7 +256,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box
 impl WireValue<MemorySelectionTotals> for MemorySelectionTotals
 ```
 
-Referenced types: [MemorySelectionTotals](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-memoryselectiontotals)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [MemorySelectionTotals](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-memoryselectiontotals), [MemorySelectionTotals](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-memoryselectiontotals)
 
 #### `to_wire`
 
@@ -264,7 +264,7 @@ Referenced types: [MemorySelectionTotals](/reference/api/rust-library-reference/
 fn to_wire(self) -> Result<MemorySelectionTotals, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [MemorySelectionTotals](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-memoryselectiontotals), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -274,4 +274,4 @@ fn from_wire(
 ) -> Result<MemorySelectionTotals, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [MemorySelectionTotals](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-memoryselectiontotals)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [MemorySelectionTotals](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-memoryselectiontotals), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [MemorySelectionTotals](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-memoryselectiontotals), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)

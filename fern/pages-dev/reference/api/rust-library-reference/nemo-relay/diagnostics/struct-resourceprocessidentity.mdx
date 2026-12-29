@@ -196,7 +196,7 @@ Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/m
 impl WireValue<Box<ResourceProcessIdentity>> for ResourceProcessIdentity
 ```
 
-Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [ResourceProcessIdentity](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-resourceprocessidentity)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [ResourceProcessIdentity](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-resourceprocessidentity), [ResourceProcessIdentity](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-resourceprocessidentity)
 
 #### `to_wire`
 
@@ -204,7 +204,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box
 fn to_wire(self) -> Result<Box<ResourceProcessIdentity>, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [ResourceProcessIdentity](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-resourceprocessidentity), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -214,7 +214,7 @@ fn from_wire(
 ) -> Result<ResourceProcessIdentity, ConversionError>
 ```
 
-Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ResourceProcessIdentity](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-resourceprocessidentity)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [ResourceProcessIdentity](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-resourceprocessidentity), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ResourceProcessIdentity](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-resourceprocessidentity), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 ### `impl WireValue<ResourceProcessIdentity> for ResourceProcessIdentity`
 
@@ -222,7 +222,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box
 impl WireValue<ResourceProcessIdentity> for ResourceProcessIdentity
 ```
 
-Referenced types: [ResourceProcessIdentity](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-resourceprocessidentity)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ResourceProcessIdentity](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-resourceprocessidentity), [ResourceProcessIdentity](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-resourceprocessidentity)
 
 #### `to_wire`
 
@@ -230,7 +230,7 @@ Referenced types: [ResourceProcessIdentity](/reference/api/rust-library-referenc
 fn to_wire(self) -> Result<ResourceProcessIdentity, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ResourceProcessIdentity](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-resourceprocessidentity), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -240,4 +240,4 @@ fn from_wire(
 ) -> Result<ResourceProcessIdentity, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ResourceProcessIdentity](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-resourceprocessidentity)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ResourceProcessIdentity](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-resourceprocessidentity), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ResourceProcessIdentity](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-resourceprocessidentity), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)

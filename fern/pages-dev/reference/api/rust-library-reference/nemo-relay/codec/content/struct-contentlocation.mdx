@@ -152,7 +152,7 @@ Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/m
 impl WireValue<LlmContentLocation> for ContentLocation
 ```
 
-Referenced types: [ContentLocation](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contentlocation)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmContentLocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmcontentlocation), [ContentLocation](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contentlocation)
 
 #### `to_wire`
 
@@ -160,7 +160,7 @@ Referenced types: [ContentLocation](/reference/api/rust-library-reference/nemo-r
 fn to_wire(self) -> Result<LlmContentLocation, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [LlmContentLocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmcontentlocation), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -170,4 +170,4 @@ fn from_wire(
 ) -> Result<ContentLocation, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ContentLocation](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contentlocation)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmContentLocation](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmcontentlocation), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ContentLocation](/reference/api/rust-library-reference/nemo-relay/codec/content/struct-contentlocation), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)

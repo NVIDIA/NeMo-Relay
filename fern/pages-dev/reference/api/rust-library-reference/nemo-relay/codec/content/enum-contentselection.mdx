@@ -209,7 +209,7 @@ Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/m
 impl WireValue<LlmContentSelection> for ContentSelection
 ```
 
-Referenced types: [ContentSelection](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-contentselection)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmContentSelection](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmcontentselection), [ContentSelection](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-contentselection)
 
 #### `to_wire`
 
@@ -217,7 +217,7 @@ Referenced types: [ContentSelection](/reference/api/rust-library-reference/nemo-
 fn to_wire(self) -> Result<LlmContentSelection, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [LlmContentSelection](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmcontentselection), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -227,4 +227,4 @@ fn from_wire(
 ) -> Result<ContentSelection, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ContentSelection](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-contentselection)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmContentSelection](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmcontentselection), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ContentSelection](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-contentselection), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)

@@ -179,7 +179,7 @@ Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/m
 impl WireValue<LlmContentPayload> for SnapshotPayload
 ```
 
-Referenced types: [SnapshotPayload](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-snapshotpayload)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmContentPayload](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmcontentpayload), [SnapshotPayload](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-snapshotpayload)
 
 #### `to_wire`
 
@@ -187,7 +187,7 @@ Referenced types: [SnapshotPayload](/reference/api/rust-library-reference/nemo-r
 fn to_wire(self) -> Result<LlmContentPayload, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [LlmContentPayload](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmcontentpayload), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -197,4 +197,4 @@ fn from_wire(
 ) -> Result<SnapshotPayload, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [SnapshotPayload](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-snapshotpayload)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [LlmContentPayload](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-llmcontentpayload), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [SnapshotPayload](/reference/api/rust-library-reference/nemo-relay/codec/content/enum-snapshotpayload), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)

@@ -420,7 +420,7 @@ Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/m
 impl WireValue<JsonValue> for ApiSpecificRequest
 ```
 
-Referenced types: [ApiSpecificRequest](/reference/api/rust-library-reference/nemo-relay/codec/request/enum-apispecificrequest)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [JsonValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-jsonvalue), [ApiSpecificRequest](/reference/api/rust-library-reference/nemo-relay/codec/request/enum-apispecificrequest)
 
 #### `to_wire`
 
@@ -428,7 +428,7 @@ Referenced types: [ApiSpecificRequest](/reference/api/rust-library-reference/nem
 fn to_wire(self) -> Result<JsonValue, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [JsonValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-jsonvalue), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -436,4 +436,4 @@ Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Re
 fn from_wire(value: JsonValue) -> Result<ApiSpecificRequest, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ApiSpecificRequest](/reference/api/rust-library-reference/nemo-relay/codec/request/enum-apispecificrequest)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [JsonValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-jsonvalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ApiSpecificRequest](/reference/api/rust-library-reference/nemo-relay/codec/request/enum-apispecificrequest), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)

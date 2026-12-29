@@ -227,7 +227,7 @@ Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/m
 impl WireValue<Box<DiagnosticCoverage>> for DiagnosticCoverage
 ```
 
-Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [DiagnosticCoverage](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcoverage)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [DiagnosticCoverage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticcoverage), [DiagnosticCoverage](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcoverage)
 
 #### `to_wire`
 
@@ -235,7 +235,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box
 fn to_wire(self) -> Result<Box<DiagnosticCoverage>, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [DiagnosticCoverage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticcoverage), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -245,7 +245,7 @@ fn from_wire(
 ) -> Result<DiagnosticCoverage, ConversionError>
 ```
 
-Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [DiagnosticCoverage](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcoverage)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [DiagnosticCoverage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticcoverage), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [DiagnosticCoverage](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcoverage), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 ### `impl WireValue<DiagnosticCoverage> for DiagnosticCoverage`
 
@@ -253,7 +253,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box
 impl WireValue<DiagnosticCoverage> for DiagnosticCoverage
 ```
 
-Referenced types: [DiagnosticCoverage](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcoverage)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [DiagnosticCoverage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticcoverage), [DiagnosticCoverage](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcoverage)
 
 #### `to_wire`
 
@@ -261,7 +261,7 @@ Referenced types: [DiagnosticCoverage](/reference/api/rust-library-reference/nem
 fn to_wire(self) -> Result<DiagnosticCoverage, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [DiagnosticCoverage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticcoverage), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -271,4 +271,4 @@ fn from_wire(
 ) -> Result<DiagnosticCoverage, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [DiagnosticCoverage](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcoverage)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [DiagnosticCoverage](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticcoverage), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [DiagnosticCoverage](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticcoverage), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)

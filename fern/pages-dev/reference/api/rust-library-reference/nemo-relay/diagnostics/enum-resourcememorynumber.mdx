@@ -217,7 +217,7 @@ Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/m
 impl WireValue<ResourceMemoryNumber> for ResourceMemoryNumber
 ```
 
-Referenced types: [ResourceMemoryNumber](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-resourcememorynumber)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ResourceMemoryNumber](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-resourcememorynumber), [ResourceMemoryNumber](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-resourcememorynumber)
 
 #### `to_wire`
 
@@ -225,7 +225,7 @@ Referenced types: [ResourceMemoryNumber](/reference/api/rust-library-reference/n
 fn to_wire(self) -> Result<ResourceMemoryNumber, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ResourceMemoryNumber](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-resourcememorynumber), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -235,4 +235,4 @@ fn from_wire(
 ) -> Result<ResourceMemoryNumber, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ResourceMemoryNumber](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-resourcememorynumber)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [ResourceMemoryNumber](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-resourcememorynumber), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [ResourceMemoryNumber](/reference/api/rust-library-reference/nemo-relay/diagnostics/enum-resourcememorynumber), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)

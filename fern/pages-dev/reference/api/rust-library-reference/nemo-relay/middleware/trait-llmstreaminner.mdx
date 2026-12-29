@@ -92,7 +92,7 @@ In older versions of Rust, dyn compatibility was called "object safety".
 impl LlmStreamInner for LlmStreamWrapper
 ```
 
-Referenced types: [LlmStreamInner](/reference/api/rust-library-reference/nemo-relay/middleware/trait-llmstreaminner)
+Referenced types: [LlmStreamInner](/reference/api/rust-library-reference/nemo-relay/middleware/trait-llmstreaminner), [LlmStreamWrapper](/reference/api/rust-library-reference/nemo-relay-runtime/stream/struct-llmstreamwrapper)
 
 #### `cancel`
 
@@ -100,7 +100,7 @@ Referenced types: [LlmStreamInner](/reference/api/rust-library-reference/nemo-re
 fn cancel(self: Pin<&mut LlmStreamWrapper>)
 ```
 
-Referenced types: [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html)
+Referenced types: [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [LlmStreamWrapper](/reference/api/rust-library-reference/nemo-relay-runtime/stream/struct-llmstreamwrapper)
 
 #### `close`
 
@@ -110,7 +110,7 @@ fn close(
 ) -> Pin<Box<dyn Future<Output = Result<(), FlowError>> + Send + '_>>
 ```
 
-Referenced types: [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
+Referenced types: [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [LlmStreamWrapper](/reference/api/rust-library-reference/nemo-relay-runtime/stream/struct-llmstreamwrapper), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html), [FlowError](/reference/api/rust-library-reference/nemo-relay/enum-flowerror), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
 
 #### `close_outcome`
 
@@ -120,6 +120,6 @@ fn close_outcome(
 ) -> Pin<Box<dyn Future<Output = LlmStreamCloseOutcome> + Send + '_>>
 ```
 
-Referenced types: [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [LlmStreamCloseOutcome](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmstreamcloseoutcome), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
+Referenced types: [Pin](https://doc.rust-lang.org/1.100.0/core/pin/struct.Pin.html), [LlmStreamWrapper](/reference/api/rust-library-reference/nemo-relay-runtime/stream/struct-llmstreamwrapper), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Future](https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html), [LlmStreamCloseOutcome](/reference/api/rust-library-reference/nemo-relay/middleware/struct-llmstreamcloseoutcome), [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Send.html)
 
 ## Implementors

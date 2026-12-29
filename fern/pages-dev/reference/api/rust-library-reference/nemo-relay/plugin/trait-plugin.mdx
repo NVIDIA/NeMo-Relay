@@ -38,7 +38,7 @@ Referenced types: [Send](https://doc.rust-lang.org/1.100.0/core/marker/trait.Sen
 
 In-process component contract used by built-in plugins and runtime hosts.
 
-Dynamically loaded Rust plugins should implement [`crate::Plugin`] (also named [`crate::NativePlugin`]) and register through [`crate::PluginContext`]. This trait instead registers directly through [`PluginRegistrationContext`](/reference/api/rust-library-reference/nemo-relay/plugin/trait-pluginregistrationcontext).
+Dynamically loaded Rust plugins should implement `crate::Plugin` (also named `crate::NativePlugin`) and register through `crate::PluginContext`. This trait instead registers directly through [`PluginRegistrationContext`](/reference/api/rust-library-reference/nemo-relay/plugin/trait-pluginregistrationcontext).
 
 ## Required Methods
 
@@ -176,7 +176,7 @@ Referenced types: [Map](https://docs.rs/serde_json/1.0.157/serde_json/map/struct
 impl Plugin for PricingPlugin
 ```
 
-Referenced types: [Plugin](/reference/api/rust-library-reference/nemo-relay/plugin/trait-plugin)
+Referenced types: [Plugin](/reference/api/rust-library-reference/nemo-relay/plugin/trait-plugin), [PricingPlugin](/reference/api/rust-library-reference/nemo-relay-model-pricing/plugin/struct-pricingplugin)
 
 #### `plugin_kind`
 

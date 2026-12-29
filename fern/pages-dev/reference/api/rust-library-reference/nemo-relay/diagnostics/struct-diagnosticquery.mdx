@@ -300,7 +300,7 @@ Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/m
 impl WireValue<Box<DiagnosticQuery>> for DiagnosticQuery
 ```
 
-Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [DiagnosticQuery](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticquery)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [DiagnosticQuery](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticquery), [DiagnosticQuery](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticquery)
 
 #### `to_wire`
 
@@ -308,7 +308,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box
 fn to_wire(self) -> Result<Box<DiagnosticQuery>, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [DiagnosticQuery](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticquery), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -318,7 +318,7 @@ fn from_wire(
 ) -> Result<DiagnosticQuery, ConversionError>
 ```
 
-Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [DiagnosticQuery](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticquery)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [DiagnosticQuery](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticquery), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [DiagnosticQuery](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticquery), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 ### `impl WireValue<DiagnosticQuery> for DiagnosticQuery`
 
@@ -326,7 +326,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box
 impl WireValue<DiagnosticQuery> for DiagnosticQuery
 ```
 
-Referenced types: [DiagnosticQuery](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticquery)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [DiagnosticQuery](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticquery), [DiagnosticQuery](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticquery)
 
 #### `to_wire`
 
@@ -334,7 +334,7 @@ Referenced types: [DiagnosticQuery](/reference/api/rust-library-reference/nemo-r
 fn to_wire(self) -> Result<DiagnosticQuery, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [DiagnosticQuery](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticquery), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -342,4 +342,4 @@ Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Re
 fn from_wire(value: DiagnosticQuery) -> Result<DiagnosticQuery, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [DiagnosticQuery](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticquery)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [DiagnosticQuery](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-diagnosticquery), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [DiagnosticQuery](/reference/api/rust-library-reference/nemo-relay/diagnostics/struct-diagnosticquery), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)

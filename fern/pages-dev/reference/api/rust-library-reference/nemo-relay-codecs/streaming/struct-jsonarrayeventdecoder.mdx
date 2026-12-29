@@ -52,7 +52,7 @@ Creates a new decoder that rejects any element larger than `max_element_bytes`.
 pub fn push_bytes_results(&mut self, bytes: &[u8]) -> Vec<Result<Json>>
 ```
 
-Referenced types: [u8](https://doc.rust-lang.org/1.100.0/std/primitive.u8.html), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html)
+Referenced types: [u8](https://doc.rust-lang.org/1.100.0/std/primitive.u8.html), [Vec](https://doc.rust-lang.org/1.100.0/alloc/vec/struct.Vec.html), [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [Json](/reference/api/rust-library-reference/nemo-relay-types/type-json)
 
 Appends `bytes` and returns each completed element's result in wire order.
 
@@ -64,7 +64,7 @@ Successful elements that precede a malformed one in the same batch are preserved
 pub fn finish(self) -> Result<()>
 ```
 
-Referenced types: [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
+Referenced types: [Result](/reference/api/rust-library-reference/nemo-relay-types/error/type-result), [()](https://doc.rust-lang.org/1.100.0/std/primitive.unit.html)
 
 Checks that the array was closed at end of stream.
 

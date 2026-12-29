@@ -17,6 +17,8 @@ pub enum Event {
 }
 ```
 
+Referenced types: [ScopeEvent](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-scopeevent), [MarkEvent](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-markevent)
+
 Tagged union covering the two ATOF event kinds emitted by the runtime.
 
 ## Variants
@@ -27,6 +29,8 @@ Tagged union covering the two ATOF event kinds emitted by the runtime.
 Scope(ScopeEvent)
 ```
 
+Referenced types: [ScopeEvent](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-scopeevent)
+
 Scope lifecycle event.
 
 ### `Mark(MarkEvent)`
@@ -34,6 +38,8 @@ Scope lifecycle event.
 ```rust
 Mark(MarkEvent)
 ```
+
+Referenced types: [MarkEvent](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-markevent)
 
 Point-in-time checkpoint event.
 
@@ -97,7 +103,7 @@ Return this event as canonical JSON.
 pub fn scope_category(&self) -> Option<ScopeCategory>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [ScopeCategory](/reference/api/rust-library-reference/nemo-relay-types/api/event/enum-scopecategory)
 
 Return the lifecycle phase for scope events.
 
@@ -125,7 +131,7 @@ Return the semantic category if present.
 pub fn category_profile(&self) -> Option<&CategoryProfile>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [CategoryProfile](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-categoryprofile)
 
 Return the category-specific profile if present.
 
@@ -139,7 +145,7 @@ Return the category-specific profile if present.
 pub fn category_profile_mut(&mut self) -> Option<&mut CategoryProfile>
 ```
 
-Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html)
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [CategoryProfile](/reference/api/rust-library-reference/nemo-relay-types/api/event/struct-categoryprofile)
 
 Return the mutable category-specific profile if present.
 
@@ -630,7 +636,7 @@ Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/m
 impl WireValue<Event> for Event
 ```
 
-Referenced types: [Event](/reference/api/rust-library-reference/nemo-relay-worker/enum-event)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Event](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-event), [Event](/reference/api/rust-library-reference/nemo-relay-worker/enum-event)
 
 #### `to_wire`
 
@@ -638,7 +644,7 @@ Referenced types: [Event](/reference/api/rust-library-reference/nemo-relay-worke
 fn to_wire(self) -> Result<Event, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Event](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-event), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -646,4 +652,4 @@ Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Re
 fn from_wire(value: Event) -> Result<Event, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Event](/reference/api/rust-library-reference/nemo-relay-worker/enum-event)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Event](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-event), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Event](/reference/api/rust-library-reference/nemo-relay-worker/enum-event), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)

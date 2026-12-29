@@ -165,7 +165,7 @@ Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/m
 impl WireValue<Box<FunctionDefinition>> for FunctionDefinition
 ```
 
-Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [FunctionDefinition](/reference/api/rust-library-reference/nemo-relay/codec/request/struct-functiondefinition)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [FunctionDefinition](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-functiondefinition), [FunctionDefinition](/reference/api/rust-library-reference/nemo-relay/codec/request/struct-functiondefinition)
 
 #### `to_wire`
 
@@ -173,7 +173,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box
 fn to_wire(self) -> Result<Box<FunctionDefinition>, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [FunctionDefinition](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-functiondefinition), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -183,7 +183,7 @@ fn from_wire(
 ) -> Result<FunctionDefinition, ConversionError>
 ```
 
-Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [FunctionDefinition](/reference/api/rust-library-reference/nemo-relay/codec/request/struct-functiondefinition)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box.html), [FunctionDefinition](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-functiondefinition), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [FunctionDefinition](/reference/api/rust-library-reference/nemo-relay/codec/request/struct-functiondefinition), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 ### `impl WireValue<FunctionDefinition> for FunctionDefinition`
 
@@ -191,7 +191,7 @@ Referenced types: [Box](https://doc.rust-lang.org/1.100.0/alloc/boxed/struct.Box
 impl WireValue<FunctionDefinition> for FunctionDefinition
 ```
 
-Referenced types: [FunctionDefinition](/reference/api/rust-library-reference/nemo-relay/codec/request/struct-functiondefinition)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [FunctionDefinition](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-functiondefinition), [FunctionDefinition](/reference/api/rust-library-reference/nemo-relay/codec/request/struct-functiondefinition)
 
 #### `to_wire`
 
@@ -199,7 +199,7 @@ Referenced types: [FunctionDefinition](/reference/api/rust-library-reference/nem
 fn to_wire(self) -> Result<FunctionDefinition, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [FunctionDefinition](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-functiondefinition), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -209,4 +209,4 @@ fn from_wire(
 ) -> Result<FunctionDefinition, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [FunctionDefinition](/reference/api/rust-library-reference/nemo-relay/codec/request/struct-functiondefinition)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [FunctionDefinition](/reference/api/rust-library-reference/nemo-relay-worker-proto/nvidia_worker_v1/struct-functiondefinition), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [FunctionDefinition](/reference/api/rust-library-reference/nemo-relay/codec/request/struct-functiondefinition), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
