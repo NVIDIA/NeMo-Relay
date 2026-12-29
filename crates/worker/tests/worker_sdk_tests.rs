@@ -169,42 +169,6 @@ async fn worker_service_enforces_auth_and_reports_registrations() {
     let plugin = Arc::new(SurfacePlugin::default());
     let (handle, mut client) = spawn_worker(plugin.clone(), "http://127.0.0.1:9".into()).await;
 
-    let bad_handshake = client
-        .handshake(Request::new(HandshakeRequest {
-            plugin_id: PLUGIN_ID.into(),
-            relay_version: "0.8.0".into(),
-            host_endpoint: "http://127.0.0.1:9".into(),
-            credentials: Some(pb::Credentials {
-                activation_id: ACTIVATION_ID.into(),
-                auth_token: "bad-token".into(),
-            }),
-            protocol: Some(pb::ProtocolIdentity {
-                name: WORKER_PROTOCOL.into(),
-                version: "1.0.0".into(),
-            }),
-        }))
-        .await
-        .expect_err("invalid token should fail");
-    assert_eq!(bad_handshake.code(), tonic::Code::Unauthenticated);
-
-    let bad_activation = client
-        .handshake(Request::new(HandshakeRequest {
-            plugin_id: PLUGIN_ID.into(),
-            relay_version: "0.8.0".into(),
-            host_endpoint: "http://127.0.0.1:9".into(),
-            credentials: Some(pb::Credentials {
-                activation_id: "wrong-activation".into(),
-                auth_token: AUTH_TOKEN.into(),
-            }),
-            protocol: Some(pb::ProtocolIdentity {
-                name: WORKER_PROTOCOL.into(),
-                version: "1.0.0".into(),
-            }),
-        }))
-        .await
-        .expect_err("invalid activation should fail");
-    assert_eq!(bad_activation.code(), tonic::Code::Unauthenticated);
-
     let handshake = client
         .handshake(Request::new(HandshakeRequest {
             plugin_id: PLUGIN_ID.into(),
@@ -244,6 +208,42 @@ async fn worker_service_enforces_auth_and_reports_registrations() {
             .supported_surfaces
             .contains(&(RegistrationSurface::EventMetadataInjector as i32))
     );
+
+    let bad_handshake = client
+        .handshake(Request::new(HandshakeRequest {
+            plugin_id: PLUGIN_ID.into(),
+            relay_version: "0.8.0".into(),
+            host_endpoint: "http://127.0.0.1:9".into(),
+            credentials: Some(pb::Credentials {
+                activation_id: ACTIVATION_ID.into(),
+                auth_token: "bad-token".into(),
+            }),
+            protocol: Some(pb::ProtocolIdentity {
+                name: WORKER_PROTOCOL.into(),
+                version: "1.0.0".into(),
+            }),
+        }))
+        .await
+        .expect_err("invalid token should fail");
+    assert_eq!(bad_handshake.code(), tonic::Code::Unauthenticated);
+
+    let bad_activation = client
+        .handshake(Request::new(HandshakeRequest {
+            plugin_id: PLUGIN_ID.into(),
+            relay_version: "0.8.0".into(),
+            host_endpoint: "http://127.0.0.1:9".into(),
+            credentials: Some(pb::Credentials {
+                activation_id: "wrong-activation".into(),
+                auth_token: AUTH_TOKEN.into(),
+            }),
+            protocol: Some(pb::ProtocolIdentity {
+                name: WORKER_PROTOCOL.into(),
+                version: "1.0.0".into(),
+            }),
+        }))
+        .await
+        .expect_err("invalid activation should fail");
+    assert_eq!(bad_activation.code(), tonic::Code::Unauthenticated);
 
     let bad_health = client
         .health(Request::new(HealthRequest {
