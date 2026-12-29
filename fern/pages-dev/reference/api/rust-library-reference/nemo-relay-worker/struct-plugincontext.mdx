@@ -44,6 +44,16 @@ Referenced types: [PluginRuntime](/reference/api/rust-library-reference/nemo-rel
 
 Creates an empty worker registration context with a host runtime handle.
 
+#### `relay_version`
+
+```rust
+pub fn relay_version(&self) -> Option<&str>
+```
+
+Referenced types: [Option](https://doc.rust-lang.org/1.100.0/core/option/enum.Option.html), [str](https://doc.rust-lang.org/1.100.0/std/primitive.str.html)
+
+Returns the host build version from the handshake, or None for standalone contexts.
+
 #### `restored_middleware_gates`
 
 ```rust

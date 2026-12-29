@@ -929,6 +929,16 @@ Args:
 
 #### Attributes
 
+##### `relay_version`
+
+```python
+relay_version: str | None
+```
+
+Read-only property.
+
+Return the host build version supplied during the worker handshake.
+
 ##### `restored_middleware_gates`
 
 ```python
@@ -962,7 +972,7 @@ Raises:
 ##### `PluginContext`
 
 ```python
-def PluginContext(runtime: PluginRuntime | None = None) -> None
+def PluginContext(runtime: PluginRuntime | None = None, *, relay_version: str | None = None) -> None
 ```
 
 Create an instance.
