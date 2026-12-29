@@ -137,6 +137,7 @@ pub use Plugin as NativePlugin;
 /// Use its registration methods to install component-owned callbacks and
 /// [`Self::runtime`] to obtain the host’s runtime capabilities.
 pub struct PluginContext<'a> {
+    relay_version: Option<String>,
     registrations: Vec<a::Registration>,
     runtime: PluginRuntime,
     executor: ComponentExecutor,
@@ -656,6 +657,11 @@ impl PluginContext<'_> {
             },
         )
     }
+    /// Returns the host build version, or `None` if the host did not provide it.
+    pub fn relay_version(&self) -> Option<&str> {
+        self.relay_version.as_deref()
+    }
+
     /// Clone the runtime capabilities available to this native component.
     pub fn runtime(&self) -> PluginRuntime {
         self.runtime.clone()
@@ -1531,15 +1537,12 @@ impl<P: Plugin> a::Plugin for Adapter<P> {
         }
         let cleanup = executor.clone();
         let execution = executor.execute(scoped(scope, async move {
-            let diagnostic_transport = Arc::new(runtime.diagnostics());
+            let mut runtime = PluginRuntime::from_abi(runtime);
+            runtime.executor = Some(owner.clone());
             let mut ctx = PluginContext {
+                relay_version: runtime.read_relay_version(),
                 registrations: vec![],
-                runtime: PluginRuntime {
-                    raw: Arc::new(runtime),
-                    diagnostic_transport,
-                    diagnostic_state: Arc::new(crate::diagnostics::SdkState::default()),
-                    executor: Some(owner.clone()),
-                },
+                runtime,
                 executor: owner.clone(),
                 streams: streams.clone(),
                 _borrow: PhantomData,
