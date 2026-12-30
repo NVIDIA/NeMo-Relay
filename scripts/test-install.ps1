@@ -304,11 +304,12 @@ try {
     New-Item -ItemType Directory -Path $ActiveDir | Out-Null
     $ActiveDestination = Join-Path $ActiveDir 'nemo-relay.exe'
     Copy-Item -LiteralPath $env:ComSpec -Destination $ActiveDestination
-    $ActiveProcess = Start-Process -FilePath $ActiveDestination -ArgumentList @(
-        '/d', '/c', 'ping -n 601 127.0.0.1 >NUL'
-    ) -PassThru
+    $ActiveStartInfo = [System.Diagnostics.ProcessStartInfo]::new($ActiveDestination)
+    $ActiveStartInfo.Arguments = '/d /q /k rem'
+    $ActiveStartInfo.UseShellExecute = $false
+    $ActiveStartInfo.RedirectStandardInput = $true
+    $ActiveProcess = [System.Diagnostics.Process]::Start($ActiveStartInfo)
     try {
-        Start-Sleep -Milliseconds 500
         Assert-True (-not $ActiveProcess.HasExited) 'test executable exited before reinstall'
         Invoke-Installer -Arguments @('-InstallDir', $ActiveDir)
         Assert-Success
