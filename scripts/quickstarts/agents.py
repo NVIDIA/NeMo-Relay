@@ -13,7 +13,7 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from quickstarts import shell
+from quickstarts import openclaw, shell
 from quickstarts.provider import Fixture
 
 PYTHON_CASES = {"python", "langgraph", "langchain", "deep-agents", "google-adk"}
@@ -28,12 +28,15 @@ def prepare(
     resolved: dict[str, Any],
     fixture: Fixture,
     execute: Any,
+    requires: dict[str, str],
     hermes_ref: str = HERMES_COMMIT,
 ) -> dict[str, Any]:
     def run(label: str, command: str, timeout: int = 600) -> None:
         execute(command, work, environment, folder / (label + ".stdout.log"), folder / (label + ".stderr.log"), timeout)
 
     url = fixture.url
+    if name == "openclaw":
+        return openclaw.prepare(work, environment, resolved, fixture, run, requires["openclaw"])
     if name == "google-adk":
         # google-genai exposes a Gemini base-URL override, so the guide's
         # native model and ADK plugin can run without altering its program.
@@ -156,6 +159,8 @@ def prepare(
 
 def command(block: dict[str, Any], name: str, work: Path, fixture: Fixture) -> tuple[str | None, str]:
     """Handle declared manual choices explicitly; reject unknown additions in the runner."""
+    if name == "openclaw" and block["id"] == "install" and block["role"] == "manual":
+        return None, "Selected plugin and native packages loaded in the disposable gateway"
     if name == "hermes" and block["role"] == "manual":
         reasons = {
             "install": "Hermes provisioned from the recorded immutable source commit",
