@@ -24,6 +24,10 @@ export interface AtofFileSinkConfig {
 export interface AtofStreamSinkConfig {
   type: 'stream';
   url: string;
+  /**
+   * How events are sent. With WebSocket transport, Relay closes the connection if it receives a
+   * message larger than 256 KiB from the collector.
+   */
   transport?: 'http_post' | 'websocket' | 'ndjson' | (string & {});
   headers?: Record<string, string>;
   header_env?: Record<string, string>;
