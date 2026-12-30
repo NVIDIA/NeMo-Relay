@@ -38,6 +38,8 @@ Websocket
 
 Send each event as one WebSocket JSON text message.
 
+With WebSocket transport, Relay closes the connection if it receives a message larger than 256 KiB from the collector.
+
 ### `Ndjson`
 
 ```rust

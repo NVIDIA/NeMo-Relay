@@ -43,6 +43,12 @@ Serialize this policy to the canonical JSON object shape.
 
 Stream sink for raw ATOF events.
 
+```text
+``transport`` selects how events are sent: ``http_post``, ``websocket``, or
+``ndjson``. With WebSocket transport, Relay closes the connection if it
+receives a message larger than 256 KiB from the collector.
+```
+
 #### Methods
 
 ##### `AtofStreamSinkConfig`
