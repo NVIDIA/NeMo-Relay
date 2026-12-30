@@ -59,7 +59,7 @@ dev = [
     "ruff~=0.11",
     # Transitive docs dependency of beautifulsoup4; patched releases require Python 3.11.5+.
     "soupsieve>=4.0.0; python_full_version >= '3.11.5'",
-    "ty>=0.0.91",
+    "ty>=0.0.115",
     # Transitive dependency of optional integrations; keep it at a patched release.
     "urllib3>=2.8.0",
     "uv>=0.13.4",
@@ -69,7 +69,7 @@ dev = [
 
 test = [
     # De Morgan form: exclude only when the platform is both Windows and ARM64.
-    "grpcio>=1.81.1,<2; sys_platform != 'win32' or (platform_machine != 'ARM64' and platform_machine != 'arm64' and platform_machine != 'aarch64')",
+    "grpcio>=1.81.2,<2; sys_platform != 'win32' or (platform_machine != 'ARM64' and platform_machine != 'arm64' and platform_machine != 'aarch64')",
     "nemo-relay-plugin; sys_platform != 'win32' or (platform_machine != 'ARM64' and platform_machine != 'arm64' and platform_machine != 'aarch64')",
     "opentelemetry-proto>=1.39,<2",
     "pydantic>=2",
@@ -96,7 +96,8 @@ langchain = [
     "langchain-core",
     "langgraph>=1.2.14,<2.0.0",
     "langgraph-checkpoint>=4.1.1",
-    "langgraph-sdk>=0.4.6",
+    # 0.4.16 introduces the MPL-licensed meteorjson dependency.
+    "langgraph-sdk>=0.4.6,<0.4.16",
     "langsmith>=0.9.4",
     "pydantic>=2.11,<3",
 ]
@@ -133,7 +134,7 @@ manifest-path = "crates/python/Cargo.toml"
 python-source = "python"
 module-name = "nemo_relay._native"
 features = ["pyo3/extension-module"]
-include = [{ path = "LICENSE", format = ["sdist", "wheel"] }]
+include = [{ path = "LICENSE", format = "sdist" }]
 
 [tool.maturin.sbom]
 rust = true
@@ -147,10 +148,9 @@ package = true
 override-dependencies = [
     "opentelemetry-api>=1.45.2",
     "opentelemetry-sdk>=1.45.2",
-    # LiteLLM caps filelock below 4; locking security fixes require >=4.3.0.
-    # Remove this override when LiteLLM permits the patched release.
-    "filelock>=4.3.0,<5",
 ]
+# Keep filelock at a patched release while respecting upstream requirements.
+constraint-dependencies = ["filelock>=4.3.0"]
 
 [tool.uv.audit]
 ignore-until-fixed = [
@@ -254,7 +254,6 @@ safe_licenses = [
 ]
 unsafe_packages = [
     "certifi", # Mozilla Public License 2.0 (MPL 2.0)
-    "matplotlib-inline", # unknown derived
     "tiktoken", # MIT license text in package metadata
     "tqdm", # MPL-2.0 AND MIT
 ]

@@ -116,9 +116,14 @@ fn request_with_credential_headers() -> LlmRequest {
         ("x_internal_secret", "underscore-secret"),
         ("X-Service-ApiKey", "apikey-secret"),
         ("X-Vendor-Api-Key-Id", "vendor-api-key-secret"),
+        ("Ocp-Apim-Subscription-Key", "subscription-secret"),
+        ("x_KeY_id", "key-id-secret"),
+        ("Key", "standalone-secret"),
         ("X-Request-Signature", "signature-secret"),
         ("TraceParent", "user-provided-traceparent"),
         // Look-alikes that are not credentials stay.
+        ("X-Monkey", "safe-monkey"),
+        ("X-Keyboard", "safe-keyboard"),
         ("X-Author", "safe-author"),
         ("X-Tokenizer", "safe-tokenizer"),
         ("Anthropic-Version", "2023-06-01"),
@@ -133,7 +138,13 @@ fn request_with_credential_headers() -> LlmRequest {
 }
 
 fn assert_observable_credential_headers_are_removed(request: &LlmRequest) {
-    for kept in ["X-Author", "X-Tokenizer", "Anthropic-Version"] {
+    for kept in [
+        "X-Author",
+        "X-Tokenizer",
+        "X-Monkey",
+        "X-Keyboard",
+        "Anthropic-Version",
+    ] {
         assert!(request.headers.contains_key(kept), "{kept} should be kept");
     }
     assert!(
@@ -144,7 +155,7 @@ fn assert_observable_credential_headers_are_removed(request: &LlmRequest) {
         "a credential header was kept: {:?}",
         request.headers.keys().collect::<Vec<_>>()
     );
-    assert_eq!(request.headers.len(), 5);
+    assert_eq!(request.headers.len(), 7);
     assert_eq!(
         request.headers.get("x-request-id"),
         Some(&json!("safe-request-id"))
@@ -1002,6 +1013,10 @@ fn credential_headers_are_removed_before_request_sanitizers_and_event_emission()
     assert_eq!(provider_requests.len(), 2);
     for (name, provider) in provider_requests.iter() {
         assert_eq!(provider.content, request.content);
+        assert_eq!(
+            provider.headers.get("Ocp-Apim-Subscription-Key"),
+            request.headers.get("Ocp-Apim-Subscription-Key")
+        );
         assert_eq!(
             provider.headers.get("x-request-id"),
             request.headers.get("x-request-id")
