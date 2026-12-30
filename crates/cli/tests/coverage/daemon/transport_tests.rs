@@ -1552,9 +1552,10 @@ async fn gemini_trailer_filter_keeps_data_and_allowed_trailers() {
         ))),
         Ok(hyper::body::Frame::trailers(trailers)),
     ];
-    let body = super::GeminiTrailerFilter::new(http_body_util::StreamBody::new(
-        futures_util::stream::iter(frames),
-    ));
+    let body = super::TrailerFilter::new(
+        http_body_util::StreamBody::new(futures_util::stream::iter(frames)),
+        crate::daemon::common::routes::apply_gemini_header_policy,
+    );
     let collected = body.collect().await.unwrap();
     let trailers = collected.trailers().cloned().expect("trailers");
     assert_eq!(collected.to_bytes(), bytes::Bytes::from_static(b"payload"));

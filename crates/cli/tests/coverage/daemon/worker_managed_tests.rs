@@ -4448,7 +4448,11 @@ async fn spawn_gemini_worker_provider()
                 let first = gemini_worker_chunk("Hel", false).to_string();
                 let last = gemini_worker_chunk("lo", true).to_string();
                 let error = r#"{"error":{"code":503,"status":"UNAVAILABLE","message":"provider-secret-text"}}"#;
-                let (content_type, body) = if path_and_query.contains("gemini-big-first") {
+                let (content_type, body) = if path_and_query.contains("gemini-malformed-first") {
+                    ("text/event-stream", "data: {\"candidates\": provider-secret-text\r\n\r\n".to_owned())
+                } else if path_and_query.contains("gemini-malformed-after") {
+                    ("text/event-stream", format!("data: {first}\r\n\r\ndata: {{\"candidates\": provider-secret-text\r\n\r\n"))
+                } else if path_and_query.contains("gemini-big-first") {
                     let chunk = serde_json::json!({"candidates": [{"index": 0, "content": {"role": "model", "parts": [{"functionCall": {
                         "name": "write_file", "willContinue": true,
                         "partialArgs": [{"jsonPath": "$.text", "stringValue": "a".repeat(1_200_000)}]
@@ -4460,18 +4464,21 @@ async fn spawn_gemini_worker_provider()
                         ("application/json", format!("[{chunk}]"))
                     }
                 } else if path_and_query.contains("gemini-big-args") {
-                    let chunk = serde_json::json!({"candidates": [{"index": 0, "content": {"role": "model", "parts": [{"functionCall": {
-                        "name": "write_file", "willContinue": true,
-                        "partialArgs": [{"jsonPath": "$.text", "stringValue": "a".repeat(600_000)}]
-                    }}]}}], "modelVersion": "gemini-2.5-flash"})
-                    .to_string();
+                    let call = |fill: &str| {
+                        serde_json::json!({"candidates": [{"index": 0, "content": {"role": "model", "parts": [{"functionCall": {
+                            "name": "write_file", "willContinue": true,
+                            "partialArgs": [{"jsonPath": "$.text", "stringValue": fill.repeat(600_000)}]
+                        }}]}}], "modelVersion": "gemini-2.5-flash"})
+                        .to_string()
+                    };
+                    let (accepted, rejected) = (call("a"), call("b"));
                     let last = serde_json::json!({"candidates": [{"index": 0, "content": {"role": "model", "parts": [{"functionCall": {"willContinue": false}}]}, "finishReason": "STOP"}],
                         "usageMetadata": {"promptTokenCount": 1, "candidatesTokenCount": 2, "totalTokenCount": 3}, "modelVersion": "gemini-2.5-flash"})
                     .to_string();
                     if path_and_query.contains("alt=sse") {
-                        ("text/event-stream", format!("data: {chunk}\r\n\r\ndata: {chunk}\r\n\r\ndata: {last}\r\n\r\n"))
+                        ("text/event-stream", format!("data: {accepted}\r\n\r\ndata: {rejected}\r\n\r\ndata: {last}\r\n\r\n"))
                     } else {
-                        ("application/json", format!("[{chunk},\r\n{chunk},\r\n{last}]"))
+                        ("application/json", format!("[{accepted},\r\n{rejected},\r\n{last}]"))
                     }
                 } else if path_and_query.contains("gemini-truncated") {
                     ("text/event-stream", format!("data: {first}\r\n\r\n"))
@@ -4903,7 +4910,21 @@ async fn managed_gemini_truncated_streams_are_recorded_safely() {
 
 #[tokio::test]
 async fn managed_gemini_streams_stop_when_function_arguments_exceed_the_limit() {
+    const SUBSCRIBER: &str = "daemon-worker-gemini-argument-limit-events";
+    const EXPECTED_ENDS: usize = 4;
+    use nemo_relay_runtime::api::event::{Event, ScopeCategory};
+    use nemo_relay_runtime::api::subscriber::{flush_subscribers, register_subscriber};
     let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let _subscriber = LlmGuardrailRegistration(SUBSCRIBER);
+    let recorded = Arc::new(std::sync::Mutex::new(Vec::<Event>::new()));
+    register_subscriber(
+        SUBSCRIBER,
+        Arc::new({
+            let recorded = recorded.clone();
+            move |event| recorded.lock().unwrap().push(event.clone())
+        }),
+    )
+    .unwrap();
     let (origin, _captured, provider) = spawn_gemini_worker_provider().await;
     let runtime = ManagedRuntime::initialize(
         GatewayConfig {
@@ -4952,6 +4973,35 @@ async fn managed_gemini_streams_stop_when_function_arguments_exceed_the_limit() 
             .expect("the worker stays usable");
         assert_eq!(response.status(), StatusCode::OK);
         response.into_body().collect().await.expect("body");
+    }
+    let events = |scope| {
+        recorded
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|event| {
+                event.name() == "gemini.generate_content" && event.scope_category() == Some(scope)
+            })
+            .map(|event| event.to_json_value())
+            .collect::<Vec<_>>()
+    };
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            flush_subscribers().unwrap();
+            if events(ScopeCategory::End).len() >= EXPECTED_ENDS {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the Gemini calls are recorded");
+    let bulk_rejected = "b".repeat(64);
+    for end in events(ScopeCategory::End) {
+        assert!(
+            !end.to_string().contains(&bulk_rejected),
+            "rejected arguments stay out of the end event"
+        );
     }
     runtime.close().await.expect("close managed runtime");
     provider.abort();
@@ -5015,6 +5065,186 @@ async fn managed_gemini_first_chunk_over_the_argument_limit_fails_before_the_str
             .expect("the worker stays usable");
         assert_eq!(response.status(), StatusCode::OK);
         response.into_body().collect().await.expect("body");
+    }
+    runtime.close().await.expect("close managed runtime");
+    provider.abort();
+}
+
+#[tokio::test]
+async fn managed_gemini_requests_drop_the_codex_client_proof() {
+    const SUBSCRIBER: &str = "daemon-worker-gemini-proof-events";
+    const EXPECTED_ENDS: usize = 1;
+    use nemo_relay_runtime::api::event::{Event, ScopeCategory};
+    use nemo_relay_runtime::api::subscriber::{flush_subscribers, register_subscriber};
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let _subscriber = LlmGuardrailRegistration(SUBSCRIBER);
+    let recorded = Arc::new(std::sync::Mutex::new(Vec::<Event>::new()));
+    register_subscriber(
+        SUBSCRIBER,
+        Arc::new({
+            let recorded = recorded.clone();
+            move |event| recorded.lock().unwrap().push(event.clone())
+        }),
+    )
+    .unwrap();
+    let (origin, captured, provider) = spawn_gemini_worker_provider().await;
+    let runtime = ManagedRuntime::initialize(
+        GatewayConfig {
+            gemini_base_url: origin,
+            ..GatewayConfig::default()
+        },
+        Vec::new(),
+        "machine-owner".into(),
+    )
+    .await
+    .expect("initialize managed runtime");
+    let request = Request::post("/v1beta/models/gemini-2.5-flash:generateContent")
+        .header("x-goog-api-key", "caller-key")
+        .header("openai-project", "nemo-relay-v1;first-proof;project")
+        .header("openai-project", "nemo-relay-v1;second-proof;project")
+        .header(CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            r#"{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}"#,
+        ))
+        .expect("provider request");
+    let response = runtime
+        .proxy_provider(
+            pooled_client().expect("provider client"),
+            request,
+            ProviderRoute::Gemini,
+        )
+        .await
+        .expect("Gemini response");
+    assert_eq!(response.status(), StatusCode::OK);
+    response.into_body().collect().await.expect("body");
+    let events = |scope| {
+        recorded
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|event| {
+                event.name() == "gemini.generate_content" && event.scope_category() == Some(scope)
+            })
+            .map(|event| event.to_json_value())
+            .collect::<Vec<_>>()
+    };
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            flush_subscribers().unwrap();
+            if events(ScopeCategory::End).len() >= EXPECTED_ENDS {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the Gemini calls are recorded");
+    let requests = captured.lock().unwrap().clone();
+    assert_eq!(requests.len(), 1);
+    assert!(
+        requests[0]
+            .1
+            .get_all("openai-project")
+            .iter()
+            .next()
+            .is_none()
+    );
+    for start in events(ScopeCategory::Start) {
+        let start = start.to_string();
+        assert!(
+            !start.contains("nemo-relay-v1;") && !start.contains("-proof"),
+            "{start}"
+        );
+    }
+    runtime.close().await.expect("close managed runtime");
+    provider.abort();
+}
+
+#[tokio::test]
+async fn managed_gemini_malformed_streams_are_recorded_safely() {
+    const SUBSCRIBER: &str = "daemon-worker-gemini-malformed-events";
+    const EXPECTED_ENDS: usize = 2;
+    use nemo_relay_runtime::api::event::{Event, ScopeCategory};
+    use nemo_relay_runtime::api::subscriber::{flush_subscribers, register_subscriber};
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let _subscriber = LlmGuardrailRegistration(SUBSCRIBER);
+    let recorded = Arc::new(std::sync::Mutex::new(Vec::<Event>::new()));
+    register_subscriber(
+        SUBSCRIBER,
+        Arc::new({
+            let recorded = recorded.clone();
+            move |event| recorded.lock().unwrap().push(event.clone())
+        }),
+    )
+    .unwrap();
+    let (origin, _captured, provider) = spawn_gemini_worker_provider().await;
+    let runtime = ManagedRuntime::initialize(
+        GatewayConfig {
+            gemini_base_url: origin,
+            ..GatewayConfig::default()
+        },
+        Vec::new(),
+        "machine-owner".into(),
+    )
+    .await
+    .expect("initialize managed runtime");
+    for model in ["gemini-malformed-first", "gemini-malformed-after"] {
+        let result = runtime
+            .proxy_provider(
+                pooled_client().expect("provider client"),
+                gemini_worker_request(&format!(
+                    "/v1beta/models/{model}:streamGenerateContent?alt=sse"
+                )),
+                ProviderRoute::Gemini,
+            )
+            .await;
+        if let Ok(response) = result {
+            let body = response
+                .into_body()
+                .collect()
+                .await
+                .expect("body")
+                .to_bytes();
+            assert!(
+                !String::from_utf8_lossy(&body).contains("provider-secret-text"),
+                "{model}"
+            );
+        }
+    }
+    let events = |scope| {
+        recorded
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|event| {
+                event.name() == "gemini.generate_content" && event.scope_category() == Some(scope)
+            })
+            .map(|event| event.to_json_value())
+            .collect::<Vec<_>>()
+    };
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            flush_subscribers().unwrap();
+            if events(ScopeCategory::End).len() >= EXPECTED_ENDS {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the Gemini calls are recorded");
+    let ends = events(ScopeCategory::End);
+    assert_eq!(ends.len(), 2, "{ends:?}");
+    for end in ends {
+        let metadata = &end["metadata"];
+        assert_eq!(metadata["error.type"], "upstream_error", "{end}");
+        let description = metadata["otel.status_description"]
+            .as_str()
+            .unwrap_or_default();
+        assert!(
+            !description.contains("provider-secret-text"),
+            "{description}"
+        );
     }
     runtime.close().await.expect("close managed runtime");
     provider.abort();

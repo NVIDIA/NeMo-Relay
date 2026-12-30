@@ -41,6 +41,7 @@ enum TestProtocol {
 enum ProviderKind {
     OpenAi,
     Anthropic,
+    Gemini,
 }
 
 impl ProviderKind {
@@ -48,6 +49,7 @@ impl ProviderKind {
         match self {
             Self::OpenAi => "/v1/responses",
             Self::Anthropic => "/v1/messages",
+            Self::Gemini => "/v1beta/models/gemini-2.5-flash:generateContent",
         }
     }
 }
@@ -656,6 +658,9 @@ fn configured_worker_router_with_token(
         ProviderKind::Anthropic => {
             config.anthropic_base_url = format!("http://{provider_address}");
         }
+        ProviderKind::Gemini => {
+            config.gemini_base_url = format!("http://{provider_address}");
+        }
     }
     worker_test_router(config, client_for(protocol), worker_token.as_bytes())
 }
@@ -782,6 +787,9 @@ fn daemon_router_with_pass_through(
         }
         ProviderKind::Anthropic => {
             config.anthropic_base_url = format!("http://{provider_address}");
+        }
+        ProviderKind::Gemini => {
+            config.gemini_base_url = format!("http://{provider_address}");
         }
     }
     let identity = MachineIdentity::generate()
@@ -2337,6 +2345,8 @@ async fn broker_applies_the_gemini_policy_before_the_worker_hop() {
         .header("x-goog-api-key", "caller-key")
         .header("authorization", "Bearer unrelated")
         .header("cookie", "session=caller")
+        .header("openai-project", "nemo-relay-v1;first-proof;project")
+        .header("openai-project", "nemo-relay-v1;second-proof;project")
         .body(box_body(Full::new(Bytes::from_static(b"{}"))))
         .expect("Gemini request");
     let response = client.request(request).await.expect("daemon answers");
@@ -2364,9 +2374,150 @@ async fn broker_applies_the_gemini_policy_before_the_worker_hop() {
         "only the first request reaches the worker"
     );
     assert_eq!(requests[0]["x-goog-api-key"], "caller-key");
+    assert!(
+        requests[0]
+            .get_all("openai-project")
+            .iter()
+            .next()
+            .is_none()
+    );
     for name in ["authorization", "cookie", CLIENT_TOKEN_HEADER] {
         assert!(!requests[0].contains_key(name), "{name}");
     }
     daemon_task.abort();
     worker_task.abort();
+}
+
+fn gemini_trailer_request(uri: &str, token: &str) -> Request<RelayBody> {
+    let mut trailers = HeaderMap::new();
+    trailers.insert("x-goog-api-key", HeaderValue::from_static("caller-key"));
+    trailers.insert(
+        "authorization",
+        HeaderValue::from_static("Bearer unrelated"),
+    );
+    trailers.insert("cookie", HeaderValue::from_static("session=caller"));
+    trailers.insert("x-checksum", HeaderValue::from_static("request-sum"));
+    let frames = vec![
+        Ok::<_, Infallible>(Frame::data(Bytes::from_static(br#"{"contents":[]}"#))),
+        Ok(Frame::trailers(trailers)),
+    ];
+    Request::post(uri)
+        .header(CLIENT_TOKEN_HEADER, token)
+        .header("x-goog-api-key", "caller-key")
+        .header("te", "trailers")
+        .header(
+            "trailer",
+            "x-goog-api-key, authorization, cookie, x-checksum",
+        )
+        .body(box_body(http_body_util::StreamBody::new(
+            futures_util::stream::iter(frames),
+        )))
+        .expect("Gemini request with trailers")
+}
+
+fn assert_gemini_request_trailers(trailers: &HeaderMap) {
+    assert_eq!(trailers["x-checksum"], "request-sum");
+    assert_eq!(trailers["x-goog-api-key"], "caller-key");
+    assert!(!trailers.contains_key("authorization"));
+    assert!(!trailers.contains_key("cookie"));
+}
+
+#[tokio::test]
+async fn gemini_trailers_are_filtered_in_both_directions_over_http1_and_http2() {
+    for protocol in [TestProtocol::Http1, TestProtocol::Http2] {
+        // Pass-through: the provider records request trailers and answers with its own trailers.
+        let captured: Arc<std::sync::Mutex<Option<HeaderMap>>> =
+            Arc::new(std::sync::Mutex::new(None));
+        let provider = Router::new().fallback({
+            let captured = Arc::clone(&captured);
+            move |request: axum::extract::Request| {
+                let captured = Arc::clone(&captured);
+                async move {
+                    let collected = request.into_body().collect().await.expect("provider body");
+                    *captured.lock().unwrap() = collected.trailers().cloned();
+                    let mut trailers = HeaderMap::new();
+                    trailers.insert("x-checksum", HeaderValue::from_static("response-sum"));
+                    trailers.insert(
+                        "x-nemo-relay-worker-route-failure",
+                        HeaderValue::from_static("pass-through"),
+                    );
+                    let frames = vec![
+                        Ok::<_, Infallible>(Frame::data(Bytes::from_static(b"{}"))),
+                        Ok(Frame::trailers(trailers)),
+                    ];
+                    let mut response = axum::response::Response::new(axum::body::Body::new(
+                        http_body_util::StreamBody::new(futures_util::stream::iter(frames)),
+                    ));
+                    response.headers_mut().insert(
+                        TRAILER,
+                        HeaderValue::from_static("x-checksum, x-nemo-relay-worker-route-failure"),
+                    );
+                    response
+                }
+            }
+        });
+        let (provider_address, provider_task) = spawn_router(protocol, provider).await;
+        let token = route_token();
+        let (daemon_router, _generation_state) = daemon_router_with_pass_through(
+            protocol,
+            ProviderKind::Gemini,
+            &token,
+            provider_address,
+        );
+        let (daemon_address, daemon_task) = spawn_router(protocol, daemon_router).await;
+        let client = client_for(protocol);
+        let uri = format!("http://{daemon_address}{}", ProviderKind::Gemini.path());
+        let response = client
+            .request(gemini_trailer_request(&uri, &token))
+            .await
+            .expect("daemon answers");
+        assert_eq!(response.status(), StatusCode::OK);
+        let collected = response.into_body().collect().await.expect("response body");
+        let response_trailers = collected.trailers().cloned().expect("response trailers");
+        assert_eq!(response_trailers["x-checksum"], "response-sum");
+        assert!(!response_trailers.contains_key("x-nemo-relay-worker-route-failure"));
+        let request_trailers = captured
+            .lock()
+            .unwrap()
+            .take()
+            .expect("provider received trailers");
+        assert_gemini_request_trailers(&request_trailers);
+        daemon_task.abort();
+        provider_task.abort();
+
+        // Worker hop: a stand-in worker records the request trailers the broker forwards.
+        let captured: Arc<std::sync::Mutex<Option<HeaderMap>>> =
+            Arc::new(std::sync::Mutex::new(None));
+        let worker = Router::new().fallback({
+            let captured = Arc::clone(&captured);
+            move |request: axum::extract::Request| {
+                let captured = Arc::clone(&captured);
+                async move {
+                    let collected = request.into_body().collect().await.expect("worker body");
+                    *captured.lock().unwrap() = collected.trailers().cloned();
+                    "{}"
+                }
+            }
+        });
+        let (worker_address, worker_task) = spawn_router(protocol, worker).await;
+        let token = route_token();
+        let (daemon_router, _worker_target, _generation_state) =
+            daemon_router_with_ready_worker(protocol, &token, worker_address);
+        let (daemon_address, daemon_task) = spawn_router(protocol, daemon_router).await;
+        let uri = format!("http://{daemon_address}{}", ProviderKind::Gemini.path());
+        let response = client
+            .request(gemini_trailer_request(&uri, &token))
+            .await
+            .expect("daemon answers");
+        assert_eq!(response.status(), StatusCode::OK);
+        response.into_body().collect().await.expect("response body");
+        let request_trailers = captured
+            .lock()
+            .unwrap()
+            .take()
+            .expect("worker received trailers");
+        assert_gemini_request_trailers(&request_trailers);
+        daemon_task.abort();
+        worker_task.abort();
+    }
 }

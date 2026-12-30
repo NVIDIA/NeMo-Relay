@@ -645,19 +645,20 @@ fn connection_nominated_headers(headers: &HeaderMap) -> Result<Vec<HeaderName>, 
 #[path = "../../../tests/coverage/daemon/transport_tests.rs"]
 mod tests;
 
-/// Applies the Gemini header policy to trailer frames without changing data frames, demand, or the
-/// body's size hint.
-pub(crate) struct GeminiTrailerFilter<B> {
+/// Applies a header filter to trailer frames without changing data frames, demand, or the body's
+/// size hint.
+pub(crate) struct TrailerFilter<B> {
     inner: B,
+    filter: fn(&mut axum::http::HeaderMap),
 }
 
-impl<B> GeminiTrailerFilter<B> {
-    pub(crate) fn new(inner: B) -> Self {
-        Self { inner }
+impl<B> TrailerFilter<B> {
+    pub(crate) fn new(inner: B, filter: fn(&mut axum::http::HeaderMap)) -> Self {
+        Self { inner, filter }
     }
 }
 
-impl<B> Body for GeminiTrailerFilter<B>
+impl<B> Body for TrailerFilter<B>
 where
     B: Body<Data = Bytes> + Unpin,
 {
@@ -665,14 +666,16 @@ where
     type Error = B::Error;
 
     fn poll_frame(
-        mut self: Pin<&mut Self>,
+        self: Pin<&mut Self>,
         cx: &mut Context<'_>,
     ) -> Poll<Option<Result<hyper::body::Frame<Self::Data>, Self::Error>>> {
-        Pin::new(&mut self.inner).poll_frame(cx).map(|frame| {
+        let this = self.get_mut();
+        let filter = this.filter;
+        Pin::new(&mut this.inner).poll_frame(cx).map(|frame| {
             frame.map(|result| {
                 result.map(|mut frame| {
                     if let Some(trailers) = frame.trailers_mut() {
-                        crate::daemon::common::routes::apply_gemini_header_policy(trailers);
+                        filter(trailers);
                     }
                     frame
                 })

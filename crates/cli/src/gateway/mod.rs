@@ -1428,6 +1428,7 @@ fn build_streaming_func(
     let url = prepared.upstream_url.clone();
     let body_bytes = prepared.body_bytes.clone();
     let headers = prepared.headers.clone();
+    let gemini = prepared.provider.is_gemini();
     let stream_format = prepared.stream_format;
     let forwarding =
         ProviderForwarding::new(prepared.provider, prepared.authorization, &state.config);
@@ -1519,7 +1520,12 @@ fn build_streaming_func(
                     item.map_err(|error| {
                         upstream_failures.capture_with_source(
                             CapturedUpstreamFailure::StreamFailed,
-                            upstream_stream_error(error),
+                            // Gemini decode errors are described without the provider's bytes.
+                            if gemini {
+                                provider_event_error(error)
+                            } else {
+                                upstream_stream_error(error)
+                            },
                         )
                     })
                 });

@@ -2128,6 +2128,13 @@ async fn public_proxy_inner(
             return error.into_response();
         }
         crate::daemon::common::routes::apply_gemini_header_policy(request.headers_mut());
+        // Trailer fields follow the same policy, before either hop is chosen.
+        request = request.map(|body| {
+            Body::new(crate::daemon::common::transport::TrailerFilter::new(
+                body,
+                crate::daemon::common::routes::apply_gemini_header_policy,
+            ))
+        });
     }
     let (target, access) = match credential {
         None => {
@@ -2411,16 +2418,6 @@ async fn forward_to_provider(
             Ok(client) => client,
             Err(error) => return CliError::Launch(error.to_string()).into_response(),
         };
-    // Trailer fields on a pass-through Gemini request follow the same header policy.
-    let request = if route == ProviderRoute::Gemini {
-        request.map(|body| {
-            Body::new(crate::daemon::common::transport::GeminiTrailerFilter::new(
-                body,
-            ))
-        })
-    } else {
-        request
-    };
     let outcome = if client_named {
         match crate::daemon::common::transport::named_upstream_client() {
             Ok(client) => {
@@ -2454,6 +2451,12 @@ async fn forward_to_provider(
     }
     let mut response = outcome.response;
     if route == ProviderRoute::Gemini {
+        response = response.map(|body| {
+            Body::new(crate::daemon::common::transport::TrailerFilter::new(
+                body,
+                crate::daemon::common::routes::strip_relay_response_headers,
+            ))
+        });
         crate::daemon::common::routes::strip_relay_response_headers(response.headers_mut());
     }
     response

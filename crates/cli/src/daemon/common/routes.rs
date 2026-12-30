@@ -189,12 +189,25 @@ pub(crate) fn gemini_named_upstream_error(
 }
 
 // The Gemini header policy: among credentials, only the caller's `x-goog-api-key` is kept. Other
-// provider credentials, cookies, and the Relay client token are removed. The broker applies it
+// provider credentials, cookies, the Relay client token, and the Codex client proof are removed. The broker applies it
 // before either hop, the worker before recording, and the provider hop again before sending.
 pub(crate) fn apply_gemini_header_policy(headers: &mut axum::http::HeaderMap) {
     crate::provider_auth::retain_only_gemini_credential(headers);
     headers.remove(axum::http::header::COOKIE);
     headers.remove(super::control::CLIENT_TOKEN_HEADER);
+    // The Codex client proof that `consume_codex_client_proof` recognizes, in every value.
+    let project = crate::provider_auth::CODEX_CLIENT_PROOF_HEADER;
+    let prefix = crate::provider_auth::CODEX_CLIENT_PROOF_PREFIX.as_bytes();
+    let kept: Vec<_> = headers
+        .get_all(project)
+        .iter()
+        .filter(|value| !value.as_bytes().starts_with(prefix))
+        .cloned()
+        .collect();
+    headers.remove(project);
+    for value in kept {
+        headers.append(project, value);
+    }
 }
 
 // Only Relay sets its own control headers. A provider response must not carry any `x-nemo-relay-*`

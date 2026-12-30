@@ -7191,8 +7191,8 @@ fn test_streaming_limits_the_total_size_of_partial_function_arguments() {
 
     let exact = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(16);
     let mut collector = exact.collector();
-    assert!(collector(chunk("01234567")).is_ok());
-    assert!(collector(chunk("01234567")).is_ok());
+    assert!(collector(chunk("0123")).is_ok());
+    assert!(collector(chunk("0123")).is_ok());
 
     let whole = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(16);
     let mut collector = whole.collector();
@@ -7204,4 +7204,79 @@ fn test_streaming_limits_the_total_size_of_partial_function_arguments() {
         )
         .is_err()
     );
+}
+
+#[test]
+fn test_streaming_limits_complete_function_call_arguments() {
+    let call = |text: &str| {
+        json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": {
+            "name": "write_file", "args": {"text": text}
+        }}]}}]})
+    };
+    let over = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(16);
+    let mut collector = over.collector();
+    assert!(collector(call("0123456789abcdefgh")).is_err());
+
+    let exact = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(16);
+    let mut collector = exact.collector();
+    assert!(collector(call("0123456789")).is_ok());
+}
+
+#[test]
+fn test_streaming_rejected_function_arguments_are_not_retained() {
+    let chunk = |fragment: &str| {
+        json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": {
+            "name": "write_file", "willContinue": true,
+            "partialArgs": [{"jsonPath": "$.text", "stringValue": fragment}]
+        }}]}}]})
+    };
+    let codec = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(32);
+    let mut collector = codec.collector();
+    assert!(collector(chunk("accepted")).is_ok());
+    assert!(collector(chunk("rejected-rejected-rejected")).is_err());
+    let aggregate = codec.finalizer()().to_string();
+    assert!(aggregate.contains("accepted"), "{aggregate}");
+    assert!(!aggregate.contains("rejected"), "{aggregate}");
+
+    let slots = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(32);
+    let mut collector = slots.collector();
+    assert!(
+        collector(
+            json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": {
+                "name": "write_file", "willContinue": true,
+                "partialArgs": [{"jsonPath": "$.tags[100000].name", "numberValue": 1}]
+            }}]}}]})
+        )
+        .is_err()
+    );
+    let aggregate = slots.finalizer()().to_string();
+    assert!(
+        aggregate.len() < 1000,
+        "no array slots are expanded: {} bytes",
+        aggregate.len()
+    );
+
+    let keys = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(32);
+    let mut collector = keys.collector();
+    assert!(
+        collector(
+            json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": {
+                "name": "write_file", "willContinue": true,
+                "partialArgs": [{"jsonPath": "$.text", "stringValue": "accepted"}]
+            }}]}}]})
+        )
+        .is_ok()
+    );
+    assert!(
+        collector(
+            json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": {
+                "name": "write_file", "willContinue": true,
+                "args": {"rejected_key": "rejected-value-rejected-value"}
+            }}]}}]})
+        )
+        .is_err()
+    );
+    let aggregate = keys.finalizer()().to_string();
+    assert!(aggregate.contains("accepted"), "{aggregate}");
+    assert!(!aggregate.contains("rejected"), "{aggregate}");
 }
