@@ -2336,10 +2336,12 @@ async def test_a_lite_llm_call_with_a_provider_argument_litellm_rejects_fails_in
 
     _import_litellm()
     from litellm.exceptions import APIConnectionError
+    from pydantic import ValidationError
 
     model = LiteLlm(model="openai/gpt-4o", mock_response="Sunny.", tpm="relay")
 
-    with pytest.raises(APIConnectionError, match="validation error for GenericLiteLLMParams"):
+    # Older LiteLLM patches wrap the validation error in APIConnectionError.
+    with pytest.raises((ValidationError, APIConnectionError), match="validation error for GenericLiteLLMParams"):
         await run_recorded(LlmAgent(name="weather_agent", model=model, instruction="Be brief."))
 
     (start,) = starts(subscribed_events, "llm")

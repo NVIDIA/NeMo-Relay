@@ -52,7 +52,7 @@ def _mock_deepagents_chat_model(responses: list[Any]) -> FakeMessagesListChatMod
     class _MockDeepAgentsChatModel(FakeMessagesListChatModel):
         model: str = "mock-model"
 
-        def bind_tools(self, _tools: Any, *_args: Any, **_kwargs: Any) -> _MockDeepAgentsChatModel:
+        def bind_tools(self, tools: Any, *_args: Any, **_kwargs: Any) -> _MockDeepAgentsChatModel:
             return self
 
     return _MockDeepAgentsChatModel(responses=responses)

@@ -16,7 +16,7 @@ T = TypeVar("T")
 async def resolve_async_result(value: T | Awaitable[T]) -> T:
     """Resolve a value that Relay may return directly or through an awaitable."""
     if _is_awaitable(value):
-        return cast(T, await value)
+        return await value
     return cast(T, value)
 
 
