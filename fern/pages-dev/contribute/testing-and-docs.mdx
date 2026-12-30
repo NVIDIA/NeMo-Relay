@@ -150,6 +150,10 @@ consumer environment, or the versions and explanations displayed in the prose.
 Use a clean host: system-managed Relay and agent configuration still applies.
 Hermes is installed from an immutable commit, then its Relay dependency is
 overridden with the selected wheel; this compatibility override is recorded.
+The OpenClaw case starts a private foreground gateway and loads the selected
+plugin and Node.js packages directly. For a GitHub release, the plugin comes
+from npm at the requested version. Local asset directories must include
+`nemo-relay-openclaw-<version>.tgz` alongside the Node.js packages.
 Windows ARM64 is outside the CI matrix. Execution is manual, not an automatic
 gate on every update.
 

@@ -76,6 +76,10 @@ navigation:
         icon: fa-solid fa-terminal
         path: ../pages-dev/getting-started/quick-start/hermes.mdx
         slug: hermes
+      - page: OpenClaw
+        icon: fa-solid fa-robot
+        path: ../pages-dev/getting-started/quick-start/openclaw.mdx
+        slug: openclaw
       - page: pi (PoC)
         icon: fa-solid fa-pi
         path: ../pages-dev/getting-started/quick-start/pi.mdx

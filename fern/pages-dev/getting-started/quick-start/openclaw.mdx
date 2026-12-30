@@ -1,0 +1,226 @@
+---
+title: "OpenClaw Quickstart for NeMo Relay"
+sidebar-title: "OpenClaw"
+slug: getting-started/quick-start/openclaw
+description: "Observe one OpenClaw agent turn with the NeMo Relay plugin and local ATOF output."
+position: 5
+---
+{/* SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+SPDX-License-Identifier: Apache-2.0 */}
+
+{/* quickstart-scenario
+{
+  "schema": 1,
+  "id": "openclaw",
+  "mode": "live",
+  "shells": [
+    "bash",
+    "powershell"
+  ],
+  "cwd": ".",
+  "requires": {
+    "openclaw": "2026.12.17",
+    "node": ">=24.16.0 <25 || >=26.1.0",
+    "npm": "available",
+    "jq (bash only)": ">=1.6"
+  },
+  "setup": [
+    "Authenticated model provider with tool-use permissions",
+    "Disposable local agent and gateway that can be stopped after the turn"
+  ],
+  "inputs": {
+    "RELAY_LOG_DIR": {
+      "kind": "path",
+      "token": "/absolute/path/to/relay-logs"
+    },
+    "AGENT_WORKSPACE": {
+      "kind": "path",
+      "token": "/absolute/path/to/agent-workspace"
+    },
+    "AGENT_ID": {
+      "kind": "argument",
+      "token": "YOUR_AGENT_ID"
+    }
+  },
+  "fresh": [
+    "/absolute/path/to/relay-logs/events.jsonl",
+    "/absolute/path/to/agent-workspace/relay-check.txt"
+  ],
+  "checks": [
+    {
+      "kind": "file-equals",
+      "path": "/absolute/path/to/agent-workspace/relay-check.txt",
+      "value": "RELAY_QUICKSTART_TOOL_OK",
+      "trim": true
+    },
+    {
+      "kind": "atof",
+      "path": "/absolute/path/to/relay-logs/events.jsonl",
+      "version": "0.1",
+      "paired_scopes": [
+        {
+          "category": "agent"
+        },
+        {
+          "category": "tool"
+        },
+        {
+          "category": "llm"
+        }
+      ],
+      "marks": []
+    }
+  ]
+}
+*/}
+
+Run one OpenClaw agent turn and verify that NeMo Relay saves the agent, tool,
+and model events in a local Agent Trajectory Observability Format (ATOF) file.
+Keep your existing model and provider credentials.
+
+## Prerequisites
+
+- A disposable local OpenClaw gateway and agent with a writable workspace,
+  an authenticated model, and permission to use a file-writing tool.
+- OpenClaw 2026.12.17 on your `PATH`, npm, and a
+  [compatible Node.js version](/supported-integrations/openclaw-plugin#requirements)
+  such as 24.24.0.
+- Bash with `jq` 1.6 or newer on Linux or Apple Silicon macOS, or PowerShell
+  on Windows.
+
+<Warning>
+This guide replaces the Relay plugin's component list and stops the gateway.
+Use the same disposable OpenClaw profile in both terminals. Check
+`openclaw config file` and `openclaw agents list` for the active configuration,
+agent ID, and workspace before continuing.
+</Warning>
+
+## Quickstart Steps
+
+<Steps toc={true}>
+
+### Install
+
+Install the plugin and review the package source and requested capabilities
+when OpenClaw prompts you. The commands work in both Bash and PowerShell.
+
+{/* quickstart-block {"id":"install","role":"manual","cwd":".","shells":["bash","powershell"],"session":"main","reason":"Review the npm source and plugin capabilities interactively"} */}
+```bash
+openclaw plugins install npm:nemo-relay-openclaw@1.1.0 --pin
+```
+
+### Configure
+
+Relay appends events. For each run, create an empty log directory the gateway
+can write to and make sure the agent workspace has no `relay-check.txt`.
+Save the patch as `relay-openclaw.patch.json5` and replace
+`/absolute/path/to/relay-logs` with the directory's absolute path.
+On Windows, use forward slashes, such as `C:/Users/alice/relay-logs`.
+
+{/* quickstart-block {"id":"config","role":"file","cwd":".","path":"relay-openclaw.patch.json5"} */}
+<Code src="_code/openclaw/relay-openclaw.patch.json5" language="json5" title="relay-openclaw.patch.json5" />
+
+The patch grants `nemo-relay` conversation access for model hooks. With the
+default settings, events can include prompts and replies. Protect the event
+file and review [data handling and export settings](/configure-plugins/observability/configuration#data-handling-before-you-start)
+before using sensitive data.
+
+Validate and apply the patch from the directory where you saved it.
+
+{/* quickstart-block {"id":"configure","role":"run","cwd":".","shells":["bash","powershell"],"session":"main","timeout_seconds":180} */}
+```bash
+openclaw config patch --file ./relay-openclaw.patch.json5 --dry-run
+openclaw config patch --file ./relay-openclaw.patch.json5
+```
+
+### Run
+
+Start `openclaw gateway run` in a second terminal and wait for the gateway
+to be ready. If your test gateway runs as a service, use
+`openclaw gateway restart` instead.
+
+In the first terminal, replace `YOUR_AGENT_ID` with your test agent ID.
+
+{/* quickstart-block {"id":"run","role":"run","cwd":".","shells":["bash","powershell"],"session":"main","timeout_seconds":180} */}
+```bash
+openclaw gateway health
+openclaw agent --agent YOUR_AGENT_ID --message "Use a file-writing tool to create relay-check.txt in the agent workspace containing exactly RELAY_QUICKSTART_TOOL_OK. Then reply with RELAY_QUICKSTART_RESPONSE_OK."
+```
+
+Confirm that the reply includes `RELAY_QUICKSTART_RESPONSE_OK`. Press **Ctrl+C**
+in the gateway terminal, or run `openclaw gateway stop` for a managed service.
+Wait for shutdown to finish so Relay closes the session and flushes the event file.
+
+### Verify
+
+Replace both paths below with the agent workspace and the log directory from
+the patch. The checks require the tool-created file and matching start and
+end records for the agent, a tool call, and a model call.
+
+<details>
+<summary>Run the verification checks</summary>
+
+<Tabs>
+<Tab title="Unix shell">
+{/* quickstart-block {"id":"verify","role":"run","cwd":".","shells":["bash"],"session":"main","timeout_seconds":180} */}
+```bash
+jq -eRs 'gsub("^\\s+|\\s+$"; "") == "RELAY_QUICKSTART_TOOL_OK"' "/absolute/path/to/agent-workspace/relay-check.txt" > /dev/null &&
+jq -se '
+  . as $events |
+  def closed($category):
+    any($events[]; . as $end_event |
+      .kind == "scope" and .scope_category == "end" and
+      .category == $category and
+      any($events[]; .kind == "scope" and .scope_category == "start" and
+        .uuid == $end_event.uuid and .name == $end_event.name and
+        .category == $end_event.category and .parent_uuid == $end_event.parent_uuid));
+  length > 0 and
+  all(.[]; .atof_version == "0.1" and (.kind == "scope" or .kind == "mark")) and
+  closed("agent") and closed("tool") and closed("llm")
+' "/absolute/path/to/relay-logs/events.jsonl" > /dev/null &&
+printf 'RELAY_QUICKSTART_TOOL_OK\nRELAY_QUICKSTART_EVENTS_OK\n'
+```
+</Tab>
+
+<Tab title="Windows PowerShell">
+{/* quickstart-block {"id":"verify","role":"run","cwd":".","shells":["powershell"],"session":"main","timeout_seconds":180} */}
+```powershell
+if ((Get-Content -LiteralPath '/absolute/path/to/agent-workspace/relay-check.txt' -Raw -ErrorAction Stop).Trim() -cne 'RELAY_QUICKSTART_TOOL_OK') {
+  throw 'Expected tool-created marker file is missing'
+}
+$events = @(Get-Content -LiteralPath '/absolute/path/to/relay-logs/events.jsonl' -ErrorAction Stop | ForEach-Object { ConvertFrom-Json -InputObject $_ -ErrorAction Stop })
+if (-not $events.Count -or @($events | Where-Object {
+  $_.atof_version -ne '0.1' -or $_.kind -notin @('scope', 'mark')
+}).Count) { throw 'Expected nonempty ATOF 0.1 records' }
+foreach ($category in @('agent', 'tool', 'llm')) {
+  $paired = @($events | Where-Object {
+    $end = $_
+    $end.kind -eq 'scope' -and $end.scope_category -eq 'end' -and
+    $end.category -eq $category -and @($events | Where-Object {
+      $_.kind -eq 'scope' -and $_.scope_category -eq 'start' -and
+      $_.uuid -eq $end.uuid -and $_.name -eq $end.name -and
+      $_.category -eq $end.category -and $_.parent_uuid -eq $end.parent_uuid
+    }).Count -gt 0
+  })
+  if (-not $paired.Count) { throw "Missing paired $category records" }
+}
+Write-Output 'RELAY_QUICKSTART_TOOL_OK'
+Write-Output 'RELAY_QUICKSTART_EVENTS_OK'
+```
+</Tab>
+</Tabs>
+
+</details>
+
+If both checks pass, the command prints these lines.
+
+{/* quickstart-block {"id":"expected","role":"expected","cwd":".","from":"verify","match":"exact-lines"} */}
+```text
+RELAY_QUICKSTART_TOOL_OK
+RELAY_QUICKSTART_EVENTS_OK
+```
+
+</Steps>
+
+If the reply and tool file are present but events are missing, check the
+gateway logs for Relay startup errors and [verify the plugin's hook permissions](/supported-integrations/openclaw-plugin#troubleshooting).

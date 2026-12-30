@@ -263,7 +263,7 @@ Referenced types: [StructuralPartialEq](https://doc.rust-lang.org/1.100.0/core/m
 impl WireValue<i32> for CountUnit
 ```
 
-Referenced types: [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [CountUnit](/reference/api/rust-library-reference/nemo-relay-plugin-host/resource_metrics/enum-countunit)
+Referenced types: [WireValue](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [CountUnit](/reference/api/rust-library-reference/nemo-relay-plugin-host/resource_metrics/enum-countunit)
 
 #### `to_wire`
 
@@ -271,7 +271,7 @@ Referenced types: [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html
 fn to_wire(self) -> Result<i32, ConversionError>
 ```
 
-Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html)
+Referenced types: [to_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
 
 #### `from_wire`
 
@@ -279,4 +279,4 @@ Referenced types: [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Re
 fn from_wire(value: i32) -> Result<CountUnit, ConversionError>
 ```
 
-Referenced types: [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [CountUnit](/reference/api/rust-library-reference/nemo-relay-plugin-host/resource_metrics/enum-countunit)
+Referenced types: [from_wire](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/trait-wirevalue), [i32](https://doc.rust-lang.org/1.100.0/std/primitive.i32.html), [Result](https://doc.rust-lang.org/1.100.0/core/result/enum.Result.html), [CountUnit](/reference/api/rust-library-reference/nemo-relay-plugin-host/resource_metrics/enum-countunit), [ConversionError](/reference/api/rust-library-reference/nemo-relay-worker-proto/conversions/struct-conversionerror)
