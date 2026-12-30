@@ -3188,7 +3188,9 @@ const (
 
 // AtofStreamSinkConfig configures one streaming destination for raw ATOF events.
 type AtofStreamSinkConfig struct {
-	URL             string                      `json:"url"`
+	URL string `json:"url"`
+	// Transport selects how events are sent. With WebSocket transport, Relay closes the
+	// connection if it receives a message larger than 256 KiB from the collector.
 	Transport       AtofEndpointTransport       `json:"transport,omitempty"`
 	Headers         map[string]string           `json:"headers,omitempty"`
 	HeaderEnv       map[string]string           `json:"header_env,omitempty"`
