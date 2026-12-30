@@ -57,7 +57,7 @@ def _check_consumer(consumer_path: Path, source: str) -> subprocess.CompletedPro
             "never",
             "--no-progress",
             "--error",
-            "unresolved-attribute",
+            "missing-attribute",
             "--error",
             "invalid-argument-type",
             "--error",

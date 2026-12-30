@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 [build-system]
-requires = ["setuptools>=77", "grpcio-tools==1.81.1"]
+requires = ["setuptools>=77", "grpcio-tools==1.81.2"]
 build-backend = "build_backend"
 backend-path = ["."]
 
@@ -34,10 +34,10 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
 ]
 dependencies = [
-    "grpcio>=1.81.1,<2",
+    "grpcio>=1.81.2,<2",
     "protobuf>=6.33.5",
     "protovalidate==2.1.0",
-    "grpcio-health-checking>=1.81.1,<2",
+    "grpcio-health-checking>=1.81.2,<2",
 ]
 
 [project.urls]
