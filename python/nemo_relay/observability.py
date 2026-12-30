@@ -56,7 +56,12 @@ class ConfigPolicy:
 
 @dataclass(slots=True)
 class AtofStreamSinkConfig:
-    """Stream sink for raw ATOF events."""
+    """Stream sink for raw ATOF events.
+
+    ``transport`` selects how events are sent: ``http_post``, ``websocket``, or
+    ``ndjson``. With WebSocket transport, Relay closes the connection if it
+    receives a message larger than 256 KiB from the collector.
+    """
 
     url: str
     transport: Literal["http_post", "websocket", "ndjson"] = "http_post"
