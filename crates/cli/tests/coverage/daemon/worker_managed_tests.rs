@@ -4448,7 +4448,18 @@ async fn spawn_gemini_worker_provider()
                 let first = gemini_worker_chunk("Hel", false).to_string();
                 let last = gemini_worker_chunk("lo", true).to_string();
                 let error = r#"{"error":{"code":503,"status":"UNAVAILABLE","message":"provider-secret-text"}}"#;
-                let (content_type, body) = if path_and_query.contains("gemini-big-args") {
+                let (content_type, body) = if path_and_query.contains("gemini-big-first") {
+                    let chunk = serde_json::json!({"candidates": [{"index": 0, "content": {"role": "model", "parts": [{"functionCall": {
+                        "name": "write_file", "willContinue": true,
+                        "partialArgs": [{"jsonPath": "$.text", "stringValue": "a".repeat(1_200_000)}]
+                    }}]}}], "modelVersion": "gemini-2.5-flash"})
+                    .to_string();
+                    if path_and_query.contains("alt=sse") {
+                        ("text/event-stream", format!("data: {chunk}\r\n\r\n"))
+                    } else {
+                        ("application/json", format!("[{chunk}]"))
+                    }
+                } else if path_and_query.contains("gemini-big-args") {
                     let chunk = serde_json::json!({"candidates": [{"index": 0, "content": {"role": "model", "parts": [{"functionCall": {
                         "name": "write_file", "willContinue": true,
                         "partialArgs": [{"jsonPath": "$.text", "stringValue": "a".repeat(600_000)}]
@@ -4958,4 +4969,53 @@ fn assert_gemini_worker_chunks(chunks: &[Value]) {
     );
     assert_eq!(chunks[1]["candidates"][0]["finishReason"], "STOP");
     assert_eq!(chunks[1]["usageMetadata"]["totalTokenCount"], 3);
+}
+
+#[tokio::test]
+async fn managed_gemini_first_chunk_over_the_argument_limit_fails_before_the_stream_starts() {
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let (origin, _captured, provider) = spawn_gemini_worker_provider().await;
+    let runtime = ManagedRuntime::initialize(
+        GatewayConfig {
+            gemini_base_url: origin,
+            ..GatewayConfig::default()
+        },
+        Vec::new(),
+        "machine-owner".into(),
+    )
+    .await
+    .expect("initialize managed runtime");
+    for query in ["?alt=sse", ""] {
+        let result = runtime
+            .proxy_provider(
+                pooled_client().expect("provider client"),
+                gemini_worker_request(&format!(
+                    "/v1beta/models/gemini-big-first:streamGenerateContent{query}"
+                )),
+                ProviderRoute::Gemini,
+            )
+            .await;
+        let error = match result {
+            Ok(response) => panic!(
+                "expected a failure before the stream starts, got {}",
+                response.status()
+            ),
+            Err(error) => error,
+        };
+        let message = error.to_string();
+        assert!(message.contains("the Gemini stream failed"), "{message}");
+        assert_eq!(error.into_response().status(), StatusCode::BAD_GATEWAY);
+        let response = runtime
+            .proxy_provider(
+                pooled_client().expect("provider client"),
+                gemini_worker_request("/v1beta/models/gemini-2.5-flash:generateContent"),
+                ProviderRoute::Gemini,
+            )
+            .await
+            .expect("the worker stays usable");
+        assert_eq!(response.status(), StatusCode::OK);
+        response.into_body().collect().await.expect("body");
+    }
+    runtime.close().await.expect("close managed runtime");
+    provider.abort();
 }

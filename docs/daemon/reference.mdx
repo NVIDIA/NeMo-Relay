@@ -609,8 +609,9 @@ request trailers in pass-through mode, and never adds configured or environment
 credentials or runs a credential helper or OIDC for Gemini, so callers that
 authenticate with an OAuth bearer token cannot use these routes. Other methods
 return `405`, and requests that name their own upstream are rejected. The
-arguments of one streamed function call are limited to 1 MiB; a stream that
-exceeds the limit ends with a Gemini error.
+arguments of one streamed function call are limited to 1 MiB. A first chunk
+that exceeds the limit fails the request with a `502` before the stream starts;
+after the first chunk, exceeding it ends the stream with a Gemini error.
 
 ### LLM Middleware
 
