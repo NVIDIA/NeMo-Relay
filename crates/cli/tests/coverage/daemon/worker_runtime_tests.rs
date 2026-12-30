@@ -1650,13 +1650,31 @@ async fn worker_accepts_only_post_and_the_caller_key_for_gemini() {
                         .lock()
                         .unwrap()
                         .push((request.method().to_string(), request.headers().clone()));
-                    (
-                        [
-                            ("x-nemo-relay-worker-route-failure", "pass-through"),
-                            ("x-nemo-relay-unexpected", "1"),
-                        ],
-                        "{}",
-                    )
+                    {
+                        let mut trailers = axum::http::HeaderMap::new();
+                        trailers.insert("x-checksum", "response-sum".parse().unwrap());
+                        trailers.insert("x-nemo-relay-unexpected", "1".parse().unwrap());
+                        let frames = vec![
+                            Ok::<_, std::convert::Infallible>(hyper::body::Frame::data(
+                                bytes::Bytes::from_static(b"{}"),
+                            )),
+                            Ok(hyper::body::Frame::trailers(trailers)),
+                        ];
+                        let mut response = axum::response::Response::new(axum::body::Body::new(
+                            http_body_util::StreamBody::new(futures_util::stream::iter(frames)),
+                        ));
+                        let headers = response.headers_mut();
+                        headers.insert(
+                            "x-nemo-relay-worker-route-failure",
+                            "pass-through".parse().unwrap(),
+                        );
+                        headers.insert("x-nemo-relay-unexpected", "1".parse().unwrap());
+                        headers.insert(
+                            "trailer",
+                            "x-checksum, x-nemo-relay-unexpected".parse().unwrap(),
+                        );
+                        response
+                    }
                 }
             }
         }),
@@ -1729,6 +1747,14 @@ async fn worker_accepts_only_post_and_the_caller_key_for_gemini() {
             .contains_key("x-nemo-relay-worker-route-failure")
     );
     assert!(!response.headers().contains_key("x-nemo-relay-unexpected"));
+    let collected = response
+        .into_body()
+        .collect()
+        .await
+        .expect("worker response body");
+    let trailers = collected.trailers().cloned().expect("response trailers");
+    assert_eq!(trailers["x-checksum"], "response-sum");
+    assert!(!trailers.contains_key("x-nemo-relay-unexpected"));
     let requests = captured.lock().unwrap().clone();
     assert_eq!(requests.len(), 1);
     assert_eq!(requests[0].0, "POST");

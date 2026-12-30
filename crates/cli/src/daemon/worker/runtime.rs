@@ -985,7 +985,17 @@ async fn forward_to_provider(
     };
     let (parts, body) = response.into_parts();
     let body: RelayBody = hold_body(body, in_flight);
-    Response::from_parts(parts, Body::new(body))
+    let body = Body::new(body);
+    // Gemini response trailers follow the same private-field rule as its response headers.
+    let body = if route == ProviderRoute::Gemini {
+        Body::new(crate::daemon::common::transport::TrailerFilter::new(
+            body,
+            crate::daemon::common::routes::strip_relay_response_headers,
+        ))
+    } else {
+        body
+    };
+    Response::from_parts(parts, body)
 }
 
 fn managed_upstream_failure_reason(error: &CliError) -> Option<&'static str> {
