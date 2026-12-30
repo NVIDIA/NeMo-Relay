@@ -170,7 +170,6 @@ export type HookReplayCounters = {
   skippedEvents: number;
   capacityDrops: number;
   oversizedPayloads: number;
-  captureSuppressed: number;
   ambiguousCalls: number;
   flushFailures: number;
 };
@@ -426,7 +425,6 @@ export function createHookReplayState(): HookReplayBackendState {
       skippedEvents: 0,
       capacityDrops: 0,
       oversizedPayloads: 0,
-      captureSuppressed: 0,
       ambiguousCalls: 0,
       flushFailures: 0,
     },

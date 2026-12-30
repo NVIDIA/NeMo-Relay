@@ -133,12 +133,6 @@ OpenClaw plugin configuration under `plugins.entries["nemo-relay"].config`:
                 }
               }
             ]
-          },
-          "capture": {
-            "includePrompts": true,
-            "includeResponses": true,
-            "stripToolArgs": true,
-            "stripToolResults": true
           }
         }
       }
@@ -172,11 +166,12 @@ do not use, or set their `enabled` fields to `false`.
   Adaptive plugin. In hook-backed OpenClaw mode, adaptive telemetry can consume
   replayed NeMo Relay events, while request-rewrite features such as adaptive
   hints require a managed execution path.
-- `config.capture` controls prompt, response, tool argument, and tool result
-  capture. By default, both direct and reconstructed requests include system
-  instructions. Set `config.capture.includePrompts` to `false` to omit system
-  instructions and user prompts. Tool arguments and tool results are stripped by default because they
-  often contain user data, local paths, tokens, or large payloads.
+- Relay receives system instructions, prompts, responses, tool arguments,
+  results, and errors. Tool arguments and results can contain tokens, file
+  contents, and local paths. Configure redaction with `pii_redaction` in
+  `config.plugins.components` before enabling exporters. If you are upgrading,
+  remove `config.capture` after configuring redaction. The old key prevents
+  the plugin from registering.
 - `config.correlation` controls bounded in-memory hook correlation. By default,
   the plugin waits 250 ms for a matching `llm_input` after an `llm_output`,
   keeps correlation records for 600 seconds, and keeps at most 32 records per
@@ -219,7 +214,7 @@ openclaw gateway call nemoRelay.status --json
 Set `plugins.entries["nemo-relay"].config.requireToolChecks` to `true` to
 block intercepted tool calls when Relay cannot initialize. The default is
 `false` so a telemetry outage lets tools continue. An active Relay check
-receives the original parameters even when capture strips arguments. A
+receives the original parameters before telemetry redaction. A
 rejection or exception blocks that call. OpenClaw still controls whether the
 plugin loads and which tools invoke `before_tool_call`. A disabled plugin or
 a missing hook cannot enforce this setting.
@@ -337,8 +332,8 @@ A subscriber flush error alone does not turn off enforcement.
 
 ### Capture limits
 
-Capture settings apply before buffering. Stripped tool spans omit argument
-and result keys. Lifecycle marks omit local paths and raw errors. Relay drops
+OpenClaw buffers replay data before Relay plugins apply redaction.
+Lifecycle marks omit local paths and raw errors. Relay drops
 oversized projections instead of truncating sensitive values. Prompt, system
 text, projected history, assistant text, tool calls, and combined tool span
 payloads have separate limits of 65,536 UTF-16 code units in serialized JSON.
@@ -387,9 +382,8 @@ A blocked tool opens a deferred child trace immediately with the parent
 information available at that point. This keeps the denial out of the
 expiring replay queue. A parent identified later cannot be attached retroactively.
 
-Check `counters.capacityDrops`, `counters.oversizedPayloads` and
-`counters.captureSuppressed` to distinguish capacity pressure, oversized
-values and intentionally disabled capture. Check `counters.ambiguousCalls`
+Check `counters.capacityDrops` for capacity pressure and
+`counters.oversizedPayloads` for oversized values. Check `counters.ambiguousCalls`
 for writes that cannot be attributed safely.
 
 If a lifecycle restart cannot finish closing a session, the next hook retries
@@ -418,9 +412,10 @@ event queries and check inherited PII policies before upgrading.
 
 Use the `openai_chat` codec with `/messages/*/content` and
 `/choices/*/message/content` in builtin `target_path_globs`. A `/content`
-selector alone covers session output but misses nested replies. Keep tool
-arguments and results stripped unless you have reviewed their capture and
-redaction paths. See the [OpenClaw plugin guide](https://docs.nvidia.com/nemo/relay/supported-integrations/openclaw-plugin)
+selector alone covers session output but misses nested replies. Review
+redaction paths for tool arguments, results, and errors in both LLM history
+and tool spans. For string tool results, include `/result` in `target_paths`.
+See the [OpenClaw plugin guide](https://docs.nvidia.com/nemo/relay/supported-integrations/openclaw-plugin)
 for the field mapping and verification steps.
 
 ## Current Limits
@@ -512,7 +507,7 @@ OPENCLAW_TEST_MODEL_CHECKS=1 OPENCLAW_CLI="$gateway_dir/node_modules/openclaw/op
 
 Omit `OPENCLAW_TEST_MODEL_CHECKS=1` for older hosts without this hook.
 The test uses a temporary home and a loopback model provider. It verifies
-a tool loop with two model call IDs, stripped file contents, redaction,
+a tool loop with two model call IDs, file contents in tool results, redaction,
 status counters and gateway shutdown. No provider credentials are required.
 
 Add `OPENCLAW_TEST_CANARY=1` to exercise the custom entry and denial

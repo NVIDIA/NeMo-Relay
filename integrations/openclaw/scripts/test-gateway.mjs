@@ -365,7 +365,8 @@ try {
   if (canary && modelChecks) assert.ok(failed.length > 0);
   else assert.equal(failed.length, 0);
   assert.ok(failed.every((e) => e.metadata['otel.status_code'] === 'ERROR'));
-  assert.doesNotMatch(raw, /fixture contents|forbidden canary contents/);
+  assert.match(raw, /fixture contents/);
+  assert.doesNotMatch(raw, /forbidden canary contents/);
   // Delivery order is independent of execution order. A null completion
   // alone does not prove that the model's tool call survived redaction.
   for (const [spans, reply] of [[allowed, 'Hello [REDACTED]'], [deniedTool, 'Finished']]) {
@@ -376,7 +377,7 @@ try {
     assert.equal(tool.content, null);
     assert.equal(tool.tool_calls.length, 1);
     assert.equal(tool.tool_calls[0].function.name, 'read');
-    assert.deepEqual(JSON.parse(tool.tool_calls[0].function.arguments), { stripped: true });
+    assert.deepEqual(JSON.parse(tool.tool_calls[0].function.arguments), { path: spans === allowed ? 'fixture.txt' : 'relay-denied.txt' });
     assert.equal(messages.find((message) => message !== tool).content, reply);
   }
 } catch (error) {

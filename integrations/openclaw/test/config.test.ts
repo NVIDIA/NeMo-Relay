@@ -37,12 +37,7 @@ describe('nemo-relay OpenClaw plugin shell', () => {
     assert.equal(config.enabled, true);
     assert.equal(config.backend, 'hooks');
     assert.deepEqual(config.plugins, { version: 1, components: [] });
-    assert.deepEqual(config.capture, {
-      includePrompts: true,
-      includeResponses: true,
-      stripToolArgs: true,
-      stripToolResults: true,
-    });
+    assert.equal('capture' in config, false);
     assert.deepEqual(config.correlation, {
       llmOutputGraceMs: 250,
       recordTtlMs: 600_000,
@@ -73,7 +68,6 @@ describe('nemo-relay OpenClaw plugin shell', () => {
 
   it('rejects nested settings that the manifest disallows before startup', () => {
     for (const invalid of [
-      { capture: { stripToolArg: true } },
       { correlation: { recordTTL: 500 } },
       { plugins: { components: [{}] } },
       { plugins: { components: [{ kind: 'custom', enabled: 'false' }] } },
@@ -86,10 +80,10 @@ describe('nemo-relay OpenClaw plugin shell', () => {
 
   it('rejects config sections that would lose settings during registration', () => {
     const inherited = Object.create({ kind: 'pii_redaction' });
-    for (const config of [{ plugins: { components: [inherited] } }, { capture: new Map() }]) {
+    for (const config of [{ plugins: { components: [inherited] } }, { correlation: new Map() }]) {
       assert.equal(entry.configSchema.safeParse(config).success, false);
     }
-    assert.equal(entry.configSchema.safeParse({ capture: Object.create(null) }).success, true);
+    assert.equal(entry.configSchema.safeParse({ correlation: Object.create(null) }).success, true);
   });
 
   it('snapshots nested plugin configuration before lazy startup', () => {
@@ -170,7 +164,11 @@ describe('nemo-relay OpenClaw plugin shell', () => {
     );
   });
 
-  it('rejects removed specialized OpenClaw output fields with migration errors', () => {
+  it('rejects removed OpenClaw fields with migration errors', () => {
+    assert.throws(
+      () => parseConfig({ capture: { includePrompts: false } }),
+      /capture was removed.*plugins\.components/,
+    );
     assert.throws(
       () => parseConfig({ atif: { enabled: true } }),
       /atif was removed; configure plugins\.components\[\]\.config\.atif/,
@@ -627,7 +625,7 @@ describe('nemo-relay OpenClaw plugin shell', () => {
     await api.calls.services[0]!.stop({ stateDir: '/tmp', config: {}, logger: api.logger });
   });
 
-  it('checks unstripped tool parameters and returns a safe block decision on rejection', async () => {
+  it('checks original tool parameters and returns a safe block decision on rejection', async () => {
     const modules = createModules();
     const api = createApi();
     registerPlugin(api, async () => modules);

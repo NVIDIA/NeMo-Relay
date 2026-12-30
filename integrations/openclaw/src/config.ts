@@ -13,13 +13,6 @@ import manifest from '../openclaw.plugin.json' with { type: 'json' };
 
 export type BackendKind = 'hooks';
 
-export type CaptureConfig = {
-  includePrompts: boolean;
-  includeResponses: boolean;
-  stripToolArgs: boolean;
-  stripToolResults: boolean;
-};
-
 export type CorrelationConfig = {
   llmOutputGraceMs: number;
   recordTtlMs: number;
@@ -37,7 +30,6 @@ export type NemoRelayHookBackendConfig = {
   backend: BackendKind;
   requireToolChecks: boolean;
   plugins: NemoRelayPluginHostConfig;
-  capture: CaptureConfig;
   correlation: CorrelationConfig;
 };
 
@@ -53,12 +45,6 @@ export const DEFAULT_CONFIG: NemoRelayHookBackendConfig = {
   backend: 'hooks',
   requireToolChecks: false,
   plugins: DEFAULT_PLUGIN_HOST_CONFIG,
-  capture: {
-    includePrompts: true,
-    includeResponses: true,
-    stripToolArgs: true,
-    stripToolResults: true,
-  },
   correlation: {
     llmOutputGraceMs: 250,
     recordTtlMs: 600_000,
@@ -91,16 +77,14 @@ export const nemoRelayConfigSchema = {
 export function parseConfig(value: unknown): NemoRelayHookBackendConfig {
   const raw = asRecord(value, 'config', true);
   rejectRemovedFields(raw);
-  rejectUnknownFields(raw, 'config', ['enabled', 'backend', 'requireToolChecks', 'plugins', 'capture', 'correlation']);
+  rejectUnknownFields(raw, 'config', ['enabled', 'backend', 'requireToolChecks', 'plugins', 'correlation']);
   const backend = optionalString(raw.backend, 'backend') ?? DEFAULT_CONFIG.backend;
 
   if (backend !== 'hooks') {
     throw new Error(`unsupported nemo-relay backend: ${backend}`);
   }
 
-  const capture = asRecord(raw.capture, 'capture', true);
   const correlation = asRecord(raw.correlation, 'correlation', true);
-  rejectUnknownFields(capture, 'capture', ['includePrompts', 'includeResponses', 'stripToolArgs', 'stripToolResults']);
   rejectUnknownFields(correlation, 'correlation', ['llmOutputGraceMs', 'recordTtlMs', 'maxRecordsPerKey']);
   const grace = optionalNonNegativeInteger(correlation.llmOutputGraceMs, 'correlation.llmOutputGraceMs');
   // Node clamps larger delays to one millisecond.
@@ -113,18 +97,6 @@ export function parseConfig(value: unknown): NemoRelayHookBackendConfig {
     backend,
     requireToolChecks: optionalBoolean(raw.requireToolChecks, 'requireToolChecks') ?? false,
     plugins: parsePluginHostConfig(raw.plugins),
-    capture: {
-      includePrompts:
-        optionalBoolean(capture.includePrompts, 'capture.includePrompts') ?? DEFAULT_CONFIG.capture.includePrompts,
-      includeResponses:
-        optionalBoolean(capture.includeResponses, 'capture.includeResponses') ??
-        DEFAULT_CONFIG.capture.includeResponses,
-      stripToolArgs:
-        optionalBoolean(capture.stripToolArgs, 'capture.stripToolArgs') ?? DEFAULT_CONFIG.capture.stripToolArgs,
-      stripToolResults:
-        optionalBoolean(capture.stripToolResults, 'capture.stripToolResults') ??
-        DEFAULT_CONFIG.capture.stripToolResults,
-    },
     correlation: {
       llmOutputGraceMs: grace ?? DEFAULT_CONFIG.correlation.llmOutputGraceMs,
       recordTtlMs:
@@ -196,6 +168,9 @@ function asRecord(value: unknown, path: string, optional: boolean): Record<strin
 
 /** Reject config fields removed by the generic plugin-host pivot with direct migration hints. */
 function rejectRemovedFields(raw: Record<string, unknown>): void {
+  if (raw.capture !== undefined) {
+    throw new Error('capture was removed. Configure redaction in plugins.components before enabling telemetry.');
+  }
   if (raw.nemoRelay !== undefined) {
     throw new Error('nemoRelay.pluginConfig was removed; use top-level plugins instead');
   }
