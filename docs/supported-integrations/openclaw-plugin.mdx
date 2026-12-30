@@ -70,6 +70,20 @@ plugin.
 
 ## Enable and Configure the Plugin
 
+<Warning>
+
+**Breaking changes in 1.1**
+
+The plugin no longer accepts `config.capture`. Leaving this key in your
+configuration prevents the plugin from registering, including its tool checks.
+
+Relay now receives tool arguments and results by default, even if you never
+set `config.capture`. These values can include tokens, file contents, and local
+paths. Before upgrading, configure redaction with `pii_redaction` in
+`config.plugins.components`, then remove `config.capture`.
+
+</Warning>
+
 Add the `nemo-relay` plugin ID to `plugins.allow`, grant conversation hook
 access, and place the OpenClaw plugin configuration under
 `plugins.entries["nemo-relay"].config`:
@@ -137,12 +151,6 @@ access, and place the OpenClaw plugin configuration under
                 }
               }
             ]
-          },
-          "capture": {
-            "includePrompts": true,
-            "includeResponses": true,
-            "stripToolArgs": true,
-            "stripToolResults": true
           }
         }
       }
@@ -177,11 +185,9 @@ do not use, or set their `enabled` fields to `false`.
   Adaptive plugin. In hook-backed OpenClaw mode, adaptive telemetry can consume
   replayed NeMo Relay events, while request-rewrite features such as adaptive
   hints require a managed execution path.
-- `config.capture` controls prompt, response, tool argument, and tool result
-  capture. By default, both direct and reconstructed requests include system
-  instructions. Set `config.capture.includePrompts` to `false` to omit system
-  instructions and user prompts. Tool arguments and tool results are stripped by default because they
-  often contain user data, local paths, tokens, or large payloads.
+- Relay receives system instructions, prompts, responses, tool arguments,
+  results, and errors. [Check your redaction paths](#check-pii-redaction-paths)
+  before enabling exporters.
 - `config.correlation` controls bounded in-memory hook correlation. By default,
   the plugin waits 250 ms for a matching `llm_input` after an `llm_output`,
   keeps correlation records for 600 seconds, and keeps at most 32 records per
@@ -197,12 +203,12 @@ openclaw gateway restart
 
 ## Configuration Key Names
 
-The OpenClaw wrapper owns `enabled`, `backend`, `requireToolChecks`, `capture`, and `correlation`.
+The OpenClaw wrapper owns `enabled`, `backend`, `requireToolChecks`, and `correlation`.
 The top-level `plugins` object inside the wrapper is the generic NeMo Relay
 plugin configuration document.
 
 <Note>
-OpenClaw wrapper fields such as `includePrompts` and `llmOutputGraceMs` follow
+OpenClaw wrapper fields such as `requireToolChecks` and `llmOutputGraceMs` follow
 the OpenClaw plugin schema. Fields inside `config.plugins` are NeMo Relay generic
 plugin configuration, so they use `snake_case` regardless of language.
 
@@ -259,7 +265,7 @@ through the normal OpenClaw device approval flow and retry the status call.
 Set `plugins.entries["nemo-relay"].config.requireToolChecks` to `true` to
 block intercepted tool calls when Relay cannot initialize. The default is
 `false` so a telemetry outage lets tools continue. An active Relay check
-receives the original parameters even when capture strips arguments. A
+receives the original parameters before telemetry redaction. A
 rejection or exception blocks that call. OpenClaw still controls whether the
 plugin loads and which tools invoke `before_tool_call`. A disabled plugin or
 a missing hook cannot enforce this setting.
@@ -377,8 +383,8 @@ A subscriber flush error alone does not turn off enforcement.
 
 ### Capture limits
 
-Capture settings apply before buffering. Stripped tool spans omit argument
-and result keys. Lifecycle marks omit local paths and raw errors. Relay drops
+OpenClaw buffers replay data before Relay plugins apply redaction.
+Lifecycle marks omit local paths and raw errors. Relay drops
 oversized projections instead of truncating sensitive values. Prompt, system
 text, projected history, assistant text, tool calls, and combined tool span
 payloads have separate limits of 65,536 UTF-16 code units in serialized JSON.
@@ -427,9 +433,8 @@ A blocked tool opens a deferred child trace immediately with the parent
 information available at that point. This keeps the denial out of the
 expiring replay queue. A parent identified later cannot be attached retroactively.
 
-Check `counters.capacityDrops`, `counters.oversizedPayloads` and
-`counters.captureSuppressed` to distinguish capacity pressure, oversized
-values and intentionally disabled capture. Check `counters.ambiguousCalls`
+Check `counters.capacityDrops` for capacity pressure and
+`counters.oversizedPayloads` for oversized values. Check `counters.ambiguousCalls`
 for writes that cannot be attributed safely.
 
 If a lifecycle restart cannot finish closing a session, the next hook retries
@@ -504,7 +509,9 @@ the original provider. The plugin reconstructs these messages from hooks.
 The model still receives the original OpenClaw request.
 
 Review queries on raw ATOF events and OpenTelemetry attributes before upgrading.
-Existing configuration remains valid. Review the gateway minimum and the new optional tool check setting.
+Follow the [configuration migration steps](#enable-and-configure-the-plugin)
+to replace `config.capture` with plugin-based redaction.
+Review the gateway minimum and the optional tool check setting.
 
 | Replay field | 1.0 | 1.1 |
 | --- | --- | --- |
@@ -515,10 +522,7 @@ Existing configuration remains valid. Review the gateway minimum and the new opt
 | Usage | `data.usage` | `data.usage` |
 
 Tool-only replies have null content. Read tool names from `function.name`
-and match results by call ID. When `capture.includeResponses` is false, the
-plugin also omits assistant prose from history and session finalization.
-Tool capture has separate controls. Leave `stripToolArgs` and
-`stripToolResults` enabled unless you need the values.
+and match results by call ID.
 
 ### Check PII Redaction Paths
 
@@ -529,12 +533,14 @@ Keep `/content` in `target_paths` for session output. A rule that selects
 only `/content` misses the nested reply. A rule that selects only
 `/messages/*/content/*/text` misses string content.
 
-If you capture arguments, include both
+For tool arguments, include both
 `/choices/*/message/tool_calls/*/function/arguments` and
 `/messages/*/tool_calls/*/function/arguments`. Cover the separate tool span
 using paths for its parameters, such as `/path` for a file path.
-Check both ATOF and ATIF with distinct synthetic values in text and arguments
-before collecting sensitive conversations.
+For a tool that returns a string, include `/result` in `target_paths`.
+For structured results and errors, select the fields that contain sensitive data.
+Check both ATOF and ATIF with distinct synthetic values in text, arguments,
+and results before collecting sensitive conversations.
 
 ## Troubleshooting
 

@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { JsonValue, LlmRequestShape } from 'nemo-relay-node/typed';
-import type { CaptureConfig, NemoRelayHookBackendConfig } from '../config.js';
 import type { PluginHookLlmOutputEvent } from '../openclaw-hook-types.js';
 import { isRecord, toJsonValue } from './marks.js';
 import type { LlmInputRecord, ModelCallRecord } from './session.js';
@@ -15,16 +14,14 @@ export type ReplayOutput = Omit<PluginHookLlmOutputEvent, 'usage'> & { usage?: u
 export function buildReplayLlmRequest(
   input: LlmInputRecord,
   output: ReplayOutput,
-  config: NemoRelayHookBackendConfig,
   source: string,
 ): LlmRequestShape {
-  const messages = config.capture.includePrompts ? chatHistory(input, config.capture) : [];
   return {
     headers: {},
     content: toJsonValue({
       provider: output.provider,
       model: output.model,
-      messages,
+      messages: chatHistory(input),
       imagesCount: input.imagesCount,
       placeholderRequest: input.placeholderRequest === true,
       source,
@@ -42,11 +39,10 @@ export function outputToolCalls(event: ReplayOutput): unknown[] {
 export function buildReplayLlmResponse(
   event: ReplayOutput,
   timing: ModelCallRecord | undefined,
-  config: NemoRelayHookBackendConfig,
 ): JsonValue {
   const usage = event.usage;
   const calls = outputToolCalls(event);
-  const message = assistantMessage(event.assistantTexts, calls, config.capture);
+  const message = assistantMessage(event.assistantTexts, calls);
   return toJsonValue({
     model: event.model,
     choices: [
@@ -121,8 +117,7 @@ export function stringField(record: Record<string, unknown>, key: string): strin
 }
 
 /** Project only known message fields. Native hook objects may contain unfiltered copies. */
-export function captureHistory(history: unknown[], capture: CaptureConfig): unknown[] {
-  if (!capture.includePrompts) return [];
+export function captureHistory(history: unknown[]): unknown[] {
   const messages: unknown[] = [];
 
   for (const entry of history) {
@@ -132,14 +127,12 @@ export function captureHistory(history: unknown[], capture: CaptureConfig): unkn
     const content = texts.join('\n');
 
     if (role === 'assistant') {
-      messages.push(assistantMessage(texts, extractToolCalls(entry), capture));
+      messages.push(assistantMessage(texts, extractToolCalls(entry)));
     } else if (role === 'tool' || role === 'toolResult') {
       messages.push({
         role: 'tool',
         tool_call_id: stringField(entry, 'tool_call_id') ?? stringField(entry, 'toolCallId') ?? '',
-        content: capture.stripToolResults
-          ? '{"stripped":true}'
-          : isRecord(entry.content) ? JSON.stringify(toJsonValue(entry.content)) : content,
+        content: isRecord(entry.content) ? JSON.stringify(toJsonValue(entry.content)) : content,
       });
     } else if (role === 'user' || role === 'system' || role === 'developer') {
       messages.push({ role, content });
@@ -148,8 +141,8 @@ export function captureHistory(history: unknown[], capture: CaptureConfig): unkn
   return messages;
 }
 
-function chatHistory(input: LlmInputRecord, capture: CaptureConfig): unknown[] {
-  const messages = captureHistory(input.historyMessages, capture);
+function chatHistory(input: LlmInputRecord): unknown[] {
+  const messages = captureHistory(input.historyMessages);
   const last = messages.at(-1);
   const lastUser = isRecord(last) && last.role === 'user' ? last.content : undefined;
   const first = messages[0];
@@ -162,16 +155,14 @@ function chatHistory(input: LlmInputRecord, capture: CaptureConfig): unknown[] {
   return messages;
 }
 
-/** Use the same allowlist and capture decisions for a completion and its later history. */
-export function assistantMessage(texts: string[], calls: unknown[], capture: CaptureConfig) {
+/** Use the same allowlist for a completion and its later history. */
+export function assistantMessage(texts: string[], calls: unknown[]) {
   const toolCalls = calls.flatMap((call) => {
     if (!isRecord(call)) return [];
     const fn = isRecord(call.function) ? call.function : call;
     const name = stringField(fn, 'name') ?? stringField(call, 'toolName') ?? stringField(call, 'functionName');
     if (!name) return [];
-    const args = capture.stripToolArgs
-      ? { stripped: true }
-      : fn.arguments ?? call.arguments ?? call.args ?? call.input ?? call.params ?? {};
+    const args = fn.arguments ?? call.arguments ?? call.args ?? call.input ?? call.params ?? {};
     return [{
       id: stringField(call, 'call_id') ?? stringField(call, 'id') ??
         stringField(call, 'tool_call_id') ?? stringField(call, 'toolCallId') ?? '',
@@ -181,7 +172,7 @@ export function assistantMessage(texts: string[], calls: unknown[], capture: Cap
   });
   return {
     role: 'assistant',
-    content: capture.includeResponses ? texts.join('\n') || null : null,
+    content: texts.join('\n') || null,
     tool_calls: toolCalls.length ? toolCalls : undefined,
   };
 }

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * LLM replay tests for hook correlation, token accounting, capture policy, and diagnostics.
+ * LLM replay tests for hook correlation, token accounting, payloads, and diagnostics.
  */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -259,7 +259,7 @@ describe('LLM replay', () => {
         type: 'function',
         function: {
           name: 'web_search',
-          arguments: '{"stripped":true}',
+          arguments: '{"query":"private search"}',
         },
       },
     ]);
@@ -334,7 +334,7 @@ describe('LLM replay', () => {
       {
         type: 'function',
         id: 'toolu-search-1',
-        function: { name: 'web_search', arguments: '{"stripped":true}' },
+        function: { name: 'web_search', arguments: '{"query":"release notes"}' },
       },
     ]);
     assert.deepEqual(response.usage, {
@@ -946,7 +946,7 @@ describe('LLM replay', () => {
     const secondRequest = nf.calls.llmCall[1]?.request as ReplayRequest;
     assert.deepEqual(secondRequest.content.messages?.[1], firstResponse.choices[0].message);
     assert.deepEqual(secondRequest.content.messages?.at(-1), {
-      role: 'tool', tool_call_id: '', content: '{"stripped":true}',
+      role: 'tool', tool_call_id: '', content: 'tool result',
     });
     assert.equal(secondResponse.choices[0].message.content, 'Final answer.');
     assert.deepEqual(nf.calls.llmCallEnd[1]?.metadata, {
@@ -1682,7 +1682,7 @@ describe('LLM replay', () => {
   it('keeps oversized tool attempts without attaching their timing to the answer', () => {
     for (const direct of [false, true]) {
       const nf = createNemoRelayRuntime();
-      const backend = createBackend(nf, {}, { stripToolArgs: false });
+      const backend = createBackend(nf);
       const ctx = { sessionId: 'session-1' };
       const toolCalls = [{ id: 'abc', name: 'read', arguments: { path: 'secret'.repeat(12000) } }];
       backend.onLlmInput(llmInput(), ctx);
@@ -1804,9 +1804,9 @@ describe('LLM replay', () => {
     assert.equal(nf.calls.llmCallEnd.length, 0);
   });
 
-  it('keeps a tool timing on its attempt with response capture disabled', () => {
+  it('keeps a tool timing on its attempt', () => {
     const nf = createNemoRelayRuntime();
-    const backend = createBackend(nf, {}, { includeResponses: false });
+    const backend = createBackend(nf);
     const ctx = { sessionId: 'session-1' };
     backend.onLlmInput(llmInput(), ctx);
     backend.onModelCallEnded(modelEnded('tool', 1), ctx);
@@ -1820,7 +1820,7 @@ describe('LLM replay', () => {
     assert.equal(nf.calls.llmCallEnd.length, 2);
     assert.match(JSON.stringify(nf.calls.llmCallEnd[0]?.response), /"finish_reason":"tool_calls"/);
     assert.equal((nf.calls.llmCallEnd[0]?.metadata as { callId: string }).callId, 'tool');
-    assert.doesNotMatch(JSON.stringify(nf.calls.llmCallEnd), /private answer/);
+    assert.match(JSON.stringify(nf.calls.llmCallEnd), /private answer/);
   });
 
   it('never substitutes a different provisional answer for a size rejection', async () => {
@@ -1928,10 +1928,10 @@ describe('LLM replay', () => {
     assert.equal(backend.state().counters.skippedEvents, 1);
   });
 
-  it('retains call attribution without buffering disabled summary text', () => {
+  it('retains call attribution for direct and fallback summary text', () => {
     for (const fallback of [false, true]) {
       const nf = createNemoRelayRuntime();
-      const backend = createBackend(nf, {}, { includeResponses: false });
+      const backend = createBackend(nf);
       const ctx = { sessionId: 'session-1' };
       backend.onModelCallEnded(modelEnded('tool', 1), ctx);
       backend.onBeforeMessageWrite({
@@ -1942,7 +1942,7 @@ describe('LLM replay', () => {
         ...llmOutput(), assistantTexts: fallback ? [] : ['private reply'],
         ...(fallback ? { lastAssistant: { role: 'assistant', content: 'private reply' } } : {}),
       }, ctx);
-      assert.doesNotMatch(JSON.stringify([...backend.state().llmOutputsPendingInput.values()].flat()
+      assert.match(JSON.stringify([...backend.state().llmOutputsPendingInput.values()].flat()
         .map(record => record.event)), /private reply/);
       backend.onLlmInput(llmInput(), ctx);
       backend.onBeforeMessageWrite({
@@ -1951,7 +1951,7 @@ describe('LLM replay', () => {
       backend.onAgentEnd({ runId: 'run-1', messages: [], success: true }, ctx);
       assert.deepEqual(nf.calls.llmCallEnd.map(c => (c.metadata as { callId: string }).callId), ['tool', 'answer']);
       assert.match(JSON.stringify(nf.calls.llmCallEnd[0]?.response), /read/);
-      assert.doesNotMatch(JSON.stringify(nf.calls.llmCallEnd), /private reply/);
+      assert.match(JSON.stringify(nf.calls.llmCallEnd), /private reply/);
     }
   });
 
@@ -2107,54 +2107,6 @@ describe('LLM replay', () => {
     });
   });
 
-  it('strips prompt fields when prompt capture is disabled', () => {
-    const nf = createNemoRelayRuntime();
-    const backend = createBackend(
-      nf,
-      {},
-      {
-        includePrompts: false,
-      },
-    );
-
-    backend.onLlmInput(
-      {
-        runId: 'run-1',
-        sessionId: 'session-1',
-        provider: 'openai',
-        model: 'gpt-4',
-        systemPrompt: 'classified system',
-        prompt: 'classified prompt',
-        historyMessages: [{ role: 'user', content: 'classified history' }],
-        imagesCount: 1,
-      },
-      { runId: 'run-1', sessionId: 'session-1' },
-    );
-    backend.onLlmOutput(llmOutput(), { runId: 'run-1', sessionId: 'session-1' });
-
-    const request = nf.calls.llmCall[0]?.request as ReplayRequest;
-    assert.equal('prompt' in request.content, false);
-    assert.equal('systemPrompt' in request.content, false);
-    assert.deepEqual(request.content.messages, []);
-    assert.equal(request.content.imagesCount, 1);
-  });
-
-  it('projects sensitive fields before buffering inputs, writes, and grace timers', async () => {
-    const backend = createBackend(createNemoRelayRuntime(), {}, { includePrompts: false, includeResponses: false });
-    const ctx = { runId: 'run-1', sessionId: 'session-1' };
-    const call = { type: 'toolCall', name: 'read', arguments: { path: 'secret' } };
-    const message = { role: 'assistant', provider: 'openai', model: 'gpt-4',
-      content: [call, { type: 'text', text: 'secret' }] };
-    backend.onLlmInput({ ...llmInput(), prompt: 'secret', historyMessages: [message] }, ctx);
-    backend.onBeforeMessageWrite({ message }, { sessionKey: ctx.sessionId });
-    backend.onLlmOutput({ ...llmOutput(), runId: 'late', lastAssistant: message, assistantTexts: ['secret'] }, ctx);
-    const state = backend.state();
-    const turns = [...state.sessions.values()][0]!.replay.turns;
-    const pending = [...state.llmOutputsPendingInput.values()][0]![0]!;
-    assert.doesNotMatch(JSON.stringify([[...turns.values()], pending.event]), /secret/);
-    await backend.stop('test');
-  });
-
   it('isolates reused run IDs and refuses ambiguous run-only cleanup', async () => {
     const nf = createNemoRelayRuntime();
     const backend = createBackend(nf);
@@ -2268,12 +2220,11 @@ describe('LLM replay', () => {
     assert.equal(session.replay.replies.current, undefined);
   });
 
-  it('matches a compacted transcript without retaining hidden prompts', () => {
-    const backend = createBackend(createNemoRelayRuntime(), {}, { includePrompts: false });
+  it('matches a compacted transcript', () => {
+    const backend = createBackend(createNemoRelayRuntime());
     const ctx = { sessionId: 'session-1', runId: 'run-1' };
     backend.onLlmInput({ ...llmInput(), prompt: 'secret', historyMessages: Array(10).fill({}) }, ctx);
     const session = backend.state().sessions.get(ctx.sessionId)!;
-    assert.doesNotMatch(JSON.stringify([...session.replay.turns.values()]), /secret/);
     backend.onAgentEnd({ success: true, messages: [
       { role: 'user', content: 'secret' }, { role: 'assistant', content: 'answer' },
     ] }, ctx);
@@ -2317,11 +2268,10 @@ describe('LLM replay', () => {
   });
 
   it('bounds distinct keys and preserves live roots under session pressure', () => {
-    const backend = createBackend(createNemoRelayRuntime(), {}, { includePrompts: false });
+    const backend = createBackend(createNemoRelayRuntime());
     for (let i = 0; i < 520; i++) backend.onLlmInput({ ...llmInput(), runId: String(i) }, {});
     const state = backend.state();
     assert.equal(state.llmInputs.size, 512);
-    assert.equal(state.counters.captureSuppressed, 520);
     for (let i = 0; i < 130; i++) backend.onLlmInput({ ...llmInput(), sessionId: 'new-' + i, runId: 'new-' + i }, {});
     assert.equal(state.sessions.size, 128);
     assert.ok(state.sessions.has('session-1'));
@@ -2337,54 +2287,9 @@ describe('LLM replay', () => {
     assert.equal(backend.state().counters.oversizedPayloads, 1);
   });
 
-  it('keeps disabled responses and stripped tool details out of history and root output', async () => {
+  it('forwards mixed output and tool history to Relay', async () => {
     const nf = createNemoRelayRuntime();
-    const backend = createBackend(nf, {}, { includeResponses: false });
-    const ctx = { sessionId: 'session-1', runId: 'run-1' };
-    backend.onLlmInput({ ...llmInput(), historyMessages: [
-      { role: 'assistant', content: 'private reply' },
-      { role: 'toolResult', content: 'private result', details: { text: 'private copy' } },
-    ] }, ctx);
-    backend.onLlmOutput(llmOutput(), ctx);
-    backend.onBeforeAgentFinalize({ ...ctx, lastAssistantMessage: 'private output', stopHookActive: false }, ctx);
-    backend.onAgentEnd({ runId: ctx.runId, messages: [
-      { role: 'user', content: 'hello' }, { role: 'assistant', content: 'private answer' },
-      { role: 'assistant', content: 'private final' },
-    ], success: true }, ctx);
-    await backend.onSessionEnd({ ...ctx, messageCount: 3 }, ctx);
-    assert.equal(nf.calls.llmCall.length, 1);
-    assert.equal(nf.calls.popScope.length, 1);
-    assert.doesNotMatch(JSON.stringify(nf.calls), /private/);
-  });
-
-  it('strips response content when response capture is disabled', () => {
-    const nf = createNemoRelayRuntime();
-    const backend = createBackend(
-      nf,
-      {},
-      {
-        includeResponses: false,
-      },
-    );
-
-    backend.onLlmInput(llmInput(), { runId: 'run-1', sessionId: 'session-1' });
-    backend.onLlmOutput(
-      {
-        ...llmOutput(),
-        assistantTexts: ['classified response'],
-      },
-      { runId: 'run-1', sessionId: 'session-1' },
-    );
-
-    const response = nf.calls.llmCallEnd[0]?.response as ReplayResponse;
-    assert.equal(response.choices[0].message.content, null);
-    assert.equal(JSON.stringify(response).includes('classified response'), false);
-    assert.equal((nf.calls.llmCallEnd[0]?.metadata as Record<string, unknown>).assistantTextsCount, 1);
-  });
-
-  it('applies capture settings to mixed output, history and both session finalizers', async () => {
-    const nf = createNemoRelayRuntime();
-    const backend = createBackend(nf, {}, { includeResponses: false });
+    const backend = createBackend(nf);
     const ctx = { runId: 'run-1', sessionId: 'session-1' };
     const call = { type: 'toolCall', id: 'call-1', name: 'read', arguments: { path: 'private-path' } };
     const assistant = { role: 'assistant', content: [{ type: 'text', text: 'private-reply' }, call] };
@@ -2397,11 +2302,11 @@ describe('LLM replay', () => {
 
     const response = nf.calls.llmCallEnd[0]?.response as ReplayResponse;
     assert.equal(response.choices[0].finish_reason, 'tool_calls');
-    assert.equal(response.choices[0].message.content, null);
+    assert.equal(response.choices[0].message.content, 'private-reply');
     assert.deepEqual(response.choices[0].message.tool_calls, [{
-      id: call.id, type: 'function', function: { name: 'read', arguments: '{"stripped":true}' },
+      id: call.id, type: 'function', function: { name: 'read', arguments: '{"path":"private-path"}' },
     }]);
-    assert.doesNotMatch(JSON.stringify(nf.calls), /private-/);
+    assert.match(JSON.stringify(nf.calls.llmCall[0]?.request), /private-result/);
   });
 
   it('discards direct-turn writes before the next message-write fallback', () => {
@@ -2551,14 +2456,10 @@ type TestNemoRelayRuntime = NemoRelayRuntimeModule & {
 function createBackend(
   nf: TestNemoRelayRuntime,
   correlation: Partial<ReturnType<typeof parseConfig>['correlation']> = {},
-  capture: Partial<ReturnType<typeof parseConfig>['capture']> = {},
 ): HookReplayBackend {
   return new HookReplayBackend({
     nf,
-    config: parseConfig({
-      correlation,
-      capture,
-    }),
+    config: parseConfig({ correlation }),
     logger: createLogger(),
     agentVersion: 'test-version',
   });

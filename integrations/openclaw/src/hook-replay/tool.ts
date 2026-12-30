@@ -3,9 +3,6 @@
 
 /**
  * Tool-call replay from OpenClaw hooks into NeMo Relay spans.
- *
- * Tool payloads can be large or sensitive, so this module applies capture policy
- * before exporting arguments/results while keeping enough metadata for debugging.
  */
 import type {
   PluginHookAfterToolCallEvent,
@@ -73,9 +70,6 @@ export function replayAfterToolCall(
     toolCallId,
     durationMs,
   });
-  if (manager.config.capture.stripToolArgs || manager.config.capture.stripToolResults) {
-    manager.state.counters.captureSuppressed += 1;
-  }
   const result = isRecord(event.result) ? event.result : undefined;
   const details = isRecord(result?.details) ? result.details : undefined;
   const nonzeroExit = toolName === 'exec' && details?.status === 'completed' &&
@@ -85,18 +79,12 @@ export function replayAfterToolCall(
   const endMetadata = failed
     ? { ...metadata, 'otel.status_code': 'ERROR', 'error.type': 'tool_error' }
     : metadata;
-  const argsPayload = toJsonValue(
-    manager.config.capture.stripToolArgs
-      ? { stripped: true }
-      : (event.params ?? {}),
-  );
-  const endPayload = toJsonValue(
-    manager.config.capture.stripToolResults
-      ? toolDisplayPayload(event, true, failed, toolCallId)
-      : event.error
-        ? { ...toolDisplayPayload(event, false, failed, toolCallId), error: errorToJson(event.error), result: event.result ?? null }
-        : { ...toolDisplayPayload(event, false, failed, toolCallId), result: event.result ?? null },
-  );
+  const argsPayload = toJsonValue(event.params ?? {});
+  const endPayload = toJsonValue({
+    ...toolDisplayPayload(event, failed, toolCallId),
+    ...(event.error ? { error: errorToJson(event.error) } : {}),
+    result: event.result ?? null,
+  });
 
   if (JSON.stringify([argsPayload, endPayload]).length > 65536) {
     manager.state.counters.oversizedPayloads += 1;
@@ -122,7 +110,6 @@ export function replayAfterToolCall(
 /** Build the compact default tool output shown in trace UIs. */
 function toolDisplayPayload(
   event: PluginHookAfterToolCallEvent,
-  stripped: boolean,
   hasError: boolean,
   toolCallId: string | undefined,
 ): Record<string, unknown> {
@@ -139,13 +126,12 @@ function toolDisplayPayload(
       toolCallId,
       durationMs: event.durationMs,
       hasError,
-      stripped,
-      resultKeys: stripped ? undefined : resultKeys(event.result),
+      resultKeys: resultKeys(event.result),
     },
   };
 }
 
-/** Include result keys as a low-noise hint for opted-in tool results. */
+/** Include result keys as a low-noise hint for tool results. */
 function resultKeys(result: unknown): string[] | undefined {
   return result && typeof result === 'object' && !Array.isArray(result) ? Object.keys(result) : undefined;
 }

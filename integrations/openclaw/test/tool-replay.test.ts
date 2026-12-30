@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * Tool replay tests for stripped payloads, trusted payload capture, and blocked tools.
+ * Tool replay tests for tool payloads, and blocked tools.
  */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -13,7 +13,7 @@ import type { NemoRelayRuntimeModule } from '../src/modules.js';
 import type { PluginLogger } from '../src/openclaw-api.js';
 
 describe('Tool replay', () => {
-  it('replays after_tool_call with stripped payloads by default', () => {
+  it('replays after_tool_call with arguments and results', () => {
     const nf = createNemoRelayRuntime();
     const backend = createBackend(nf);
 
@@ -39,7 +39,7 @@ describe('Tool replay', () => {
     assert.equal(nf.calls.toolCallEnd.length, 1);
     assert.equal(backend.state().counters.toolSpansReplayed, 1);
     assert.deepEqual(nf.calls.toolCall[0]?.args, {
-      stripped: true,
+      path: '/secret', token: 'value',
     });
     assert.equal(nf.calls.toolCall[0]?.data, null);
     assert.deepEqual(nf.calls.toolCall[0]?.metadata, {
@@ -60,8 +60,9 @@ describe('Tool replay', () => {
           toolCallId: 'tool-call-1',
           durationMs: 7,
           hasError: false,
-          stripped: true,
+          resultKeys: ['text'],
         },
+        result: { text: 'secret' },
       },
     });
     assert.equal(nf.calls.toolCallEnd[0]?.data, null);
@@ -77,52 +78,9 @@ describe('Tool replay', () => {
     assertNoOverclaimedHookMetadata(nf.calls.toolCallEnd[0]?.metadata);
   });
 
-  it('captures full tool payloads only when trusted config opts in', () => {
-    const nf = createNemoRelayRuntime();
-    const backend = createBackend(nf, {
-      capture: {
-        stripToolArgs: false,
-        stripToolResults: false,
-      },
-    });
-
-    backend.onAfterToolCall(
-      {
-        toolName: 'read_file',
-        params: { path: '/workspace/file.txt' },
-        toolCallId: 'tool-call-1',
-        runId: 'run-1',
-        result: { text: 'ok' },
-        durationMs: 7,
-      },
-      { runId: 'run-1', sessionId: 'session-1', toolCallId: 'tool-call-1' },
-    );
-
-    assert.deepEqual(nf.calls.toolCall[0]?.args, { path: '/workspace/file.txt' });
-    assert.deepEqual(nf.calls.toolCallEnd[0]?.result, {
-      result: {
-        content: 'Tool read_file completed.',
-        openclaw: {
-          toolName: 'read_file',
-          toolCallId: 'tool-call-1',
-          durationMs: 7,
-          hasError: false,
-          stripped: false,
-          resultKeys: ['text'],
-        },
-        result: { text: 'ok' },
-      },
-    });
-    assert.equal(nf.calls.toolCallEnd[0]?.data, null);
-  });
-
   it('passes non-null tool end payload when result and error are missing', () => {
     const nf = createNemoRelayRuntime();
-    const backend = createBackend(nf, {
-      capture: {
-        stripToolResults: false,
-      },
-    });
+    const backend = createBackend(nf);
 
     backend.onAfterToolCall(
       {
@@ -141,7 +99,6 @@ describe('Tool replay', () => {
           toolName: 'noop',
           toolCallId: 'tool-call-1',
           hasError: false,
-          stripped: false,
         },
         result: null,
       },
@@ -149,7 +106,7 @@ describe('Tool replay', () => {
     assert.equal(nf.calls.toolCallEnd[0]?.data, null);
   });
 
-  it('reports tool errors without disclosing stripped results or dropping the context call ID', () => {
+  it('reports tool errors with error details and the context call ID', () => {
     for (const outcome of [
       { error: 'secret' },
       { result: { details: { status: 'approval-unavailable', reason: 'secret' } } },
@@ -163,7 +120,7 @@ describe('Tool replay', () => {
       const end = nf.calls.toolCallEnd[0]!;
       assert.equal((end.metadata as Record<string, unknown>)['otel.status_code'], 'ERROR');
       assert.match(JSON.stringify(end.result), /from-context/);
-      assert.doesNotMatch(JSON.stringify(end), /secret/);
+      assert.match(JSON.stringify(end), /secret/);
     }
   });
 
@@ -175,7 +132,7 @@ describe('Tool replay', () => {
     const end = nf.calls.toolCallEnd[0]!;
     assert.equal((end.metadata as Record<string, unknown>)['otel.status_code'], 'ERROR');
     assert.match(JSON.stringify(end.result), /Tool exec failed/);
-    assert.doesNotMatch(JSON.stringify(end), /secret/);
+    assert.match(JSON.stringify(end), /secret/);
   });
 
   it('does not label a background command completed while it is still running', () => {
@@ -185,17 +142,17 @@ describe('Tool replay', () => {
     }, { sessionId: 'session-1' });
     const result = JSON.stringify(nf.calls.toolCallEnd[0]?.result);
     assert.match(result, /Tool exec running/);
-    assert.doesNotMatch(result, /private|completed/);
+    assert.doesNotMatch(result, /completed/);
   });
 
-  it('keeps pending approval distinct from completed execution without exposing approval IDs', () => {
+  it('keeps pending approval distinct from completed execution', () => {
     const nf = createNemoRelayRuntime();
     createBackend(nf).onAfterToolCall({
       toolName: 'exec', params: {}, result: { details: { status: 'approval-pending', approvalId: 'secret' } },
     }, { sessionId: 'session-1' });
     const result = JSON.stringify(nf.calls.toolCallEnd[0]);
     assert.match(result, /awaiting approval/);
-    assert.doesNotMatch(result, /secret|completed/);
+    assert.doesNotMatch(result, /completed/);
   });
 
   it('emits blocked tool mark instead of successful tool span', () => {
@@ -258,17 +215,10 @@ type TestNemoRelayRuntime = NemoRelayRuntimeModule & {
   };
 };
 
-function createBackend(
-  nf: TestNemoRelayRuntime,
-  overrides: {
-    capture?: Partial<ReturnType<typeof parseConfig>['capture']>;
-  } = {},
-): HookReplayBackend {
+function createBackend(nf: TestNemoRelayRuntime): HookReplayBackend {
   return new HookReplayBackend({
     nf,
-    config: parseConfig({
-      capture: overrides.capture,
-    }),
+    config: parseConfig({}),
     logger: createLogger(),
     agentVersion: 'test-version',
   });

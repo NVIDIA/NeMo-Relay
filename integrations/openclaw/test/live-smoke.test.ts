@@ -509,7 +509,6 @@ it('redacts a two-turn trajectory across message writes and llm_output', { skip:
   const outputDir = await fs.mkdtemp(path.join(os.tmpdir(), 'relay-openclaw-redaction-'));
   const api = createApi({
     pluginConfig: {
-      capture: { stripToolArgs: false, stripToolResults: false },
       plugins: {
         version: 1,
         components: [
@@ -535,7 +534,7 @@ it('redacts a two-turn trajectory across message writes and llm_output', { skip:
                 enabled: true, mode: 'builtin', priority: 90,
                 builtin: {
                   action: 'redact', detector: 'email', replacement: '[REDACTED]',
-                  target_paths: ['/content', '/path'],
+                  target_paths: ['/content', '/path', '/result'],
                   target_path_globs: [
                     '/messages/*/content', '/choices/*/message/content',
                     '/messages/*/tool_calls/*/function/arguments',
@@ -566,7 +565,7 @@ it('redacts a two-turn trajectory across message writes and llm_output', { skip:
     const params = { path: 'argument@example.org' };
     const call = { type: 'toolCall', name: 'read', id: 'call-1', arguments: params };
     const assistant = { ...model, role: 'assistant', content: [call] };
-    const result = { role: 'toolResult', toolCallId: call.id, content: 'file contents' };
+    const result = { role: 'toolResult', toolCallId: call.id, content: 'file contents result@example.org' };
     const reply = { ...model, role: 'assistant', content: 'Found prose@example.org' };
     const history = [{ role: 'user', content: 'Read it' }, assistant, result, reply];
     await send('llm_input', { prompt: 'Read it', historyMessages: [], imagesCount: 0 });
@@ -586,7 +585,7 @@ it('redacts a two-turn trajectory across message writes and llm_output', { skip:
     assert.ok(file);
     const atif = await fs.readFile(path.join(outputDir, file), 'utf8');
     for (const data of [raw, atif]) {
-      assert.doesNotMatch(data, /(?:argument|prose)@example\.org/);
+      assert.doesNotMatch(data, /(?:argument|prose|result)@example\.org/);
     }
     const ends = raw.trim().split('\n').map((line) => JSON.parse(line))
       .filter((event) => event.category === 'llm' && event.scope_category === 'end');
@@ -612,7 +611,7 @@ it('redacts a two-turn trajectory across message writes and llm_output', { skip:
     assert.deepEqual(calls.map((c) => [c.function_name, c.tool_call_id]), [['read', 'call-1']]);
     const observation = agents[0]?.observation?.results[0];
     assert.equal(observation?.source_call_id, 'call-1');
-    assert.match(JSON.stringify(observation.content), /file contents/);
+    assert.match(JSON.stringify(observation.content), /file contents \[REDACTED\]/);
   } finally {
     await service.stop?.(serviceContext);
     await fs.rm(outputDir, { recursive: true, force: true });
@@ -658,7 +657,7 @@ it('isolates overlapping async tool checks', { skip: !liveSmokeEnabled }, async 
 it('checks model dispatch without capturing or replacing the request', { skip: !liveSmokeEnabled }, async () => {
   const { registerLlmConditionalExecutionGuardrail, deregisterLlmConditionalExecutionGuardrail } =
     await import('nemo-relay-node');
-  const api = createApi({ pluginConfig: { capture: { includePrompts: false } } });
+  const api = createApi({ pluginConfig: {} });
   const hooks = { allowModelRequest: true, allowConversationAccess: true };
   registerNemoRelayPlugin({ ...api, config: { plugins: { entries: { 'nemo-relay': { hooks } } } } });
   const service = api.calls.services[0]!;
