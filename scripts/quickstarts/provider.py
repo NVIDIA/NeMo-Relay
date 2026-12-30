@@ -54,7 +54,8 @@ def tool_result(request: dict[str, Any]) -> bool:
         request.get("input", []) if isinstance(request.get("input"), list) else []
     ):
         if (message.get("role") == "tool" or message.get("type") == "function_call_output") and (
-            message.get("tool_call_id", message.get("call_id")) == "call_quickstart"
+            # OpenClaw normalizes Chat Completions tool IDs to alphanumeric characters.
+            message.get("tool_call_id", message.get("call_id")) in {"call_quickstart", "callquickstart"}
         ):
             content = message.get("content", message.get("output", ""))
             if successful_result(content):

@@ -36,6 +36,7 @@ def clean_environment() -> dict[str, str]:
                 "CLAUDE_",
                 "ANTHROPIC_",
                 "OPENAI_",
+                "OPENCLAW_",
                 "GOOGLE_",
                 "GEMINI_",
                 "NVIDIA_",
