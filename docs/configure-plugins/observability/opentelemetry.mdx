@@ -1329,7 +1329,7 @@ Explicit [attribute mappings](#attribute-mappings) can add such attributes.
 | `gen_ai.response.id` | Supported | Unique completion or response identifier. Relay projects the normalized response ID. |
 | `gen_ai.response.model` | Supported | Name of the model that generated the response. Relay projects normalized LLM response data or an authoritative embedder response source. |
 | `gen_ai.response.status` | Not supported | Provider-reported lifecycle status when a response is fetched or polled. Relay does not classify fetch or poll operations and intentionally does not copy ordinary inference status into this attribute. |
-| `gen_ai.response.time_to_first_chunk` | Supported | Seconds from managed request execution to the first received provider protocol chunk. This is not time to first text token. Relay omits it for non-streaming calls and streams with no chunk, and emits the companion standard histogram only when provider identity is known. |
+| `gen_ai.response.time_to_first_chunk` | Supported | Seconds from managed request execution to the first received chunk that carries model output, such as text, a refusal, reasoning, audio, an image, or a tool-call name or arguments. Relay omits it for non-streaming calls and streams with no output, and emits the companion standard histogram only when provider identity is known. |
 | `gen_ai.retrieval.documents` | Not supported | Documents returned by retrieval. Relay has no normalized document-result source or content policy; raw retrieval payloads are not exported by the GenAI projection. |
 | `gen_ai.retrieval.query.text` | Not supported | Query text used for retrieval. Relay has no explicit normalized query source or sensitive-content opt-in contract. |
 | `gen_ai.retrieval.top_k` | Supported | Maximum number of requested retrieval documents. Relay projects the canonical key or `top_k` on retriever spans. |
@@ -1408,9 +1408,12 @@ payloads. Response bytes continue to be forwarded unchanged.
 
 For managed streaming LLM calls, the end span also includes
 `gen_ai.response.time_to_first_chunk` in seconds. Relay measures from the
-start of managed stream execution until the first provider protocol chunk is
-received; this is not a first-text-token measurement. The attribute is omitted
-for non-streaming calls and streams that never yield a chunk.
+start of managed stream execution until it receives the first chunk that carries
+model output: text, a refusal, reasoning, audio, an image, or a tool-call name or
+arguments. Start events and events with only roles, IDs, signatures, usage,
+status, or end markers do not count. The attribute is omitted for non-streaming
+calls and streams that never yield output. For custom stream formats that Relay
+cannot read, the first chunk counts.
 
 The metric endpoint records the same sample as the standard
 `gen_ai.client.operation.time_to_first_chunk` `f64` histogram with unit `s`

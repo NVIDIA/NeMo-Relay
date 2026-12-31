@@ -106,7 +106,7 @@ message CategoryProfile {
   AnnotatedLlmRequest annotated_request = 6;
   // Normalized response annotation for LLM end events.
   AnnotatedLlmResponse annotated_response = 7;
-  // Elapsed seconds from managed stream execution to its first received chunk.
+  // Elapsed seconds from managed stream execution to its first chunk with model output.
   optional double time_to_first_chunk_seconds = 8 [(buf.validate.field).double.finite = true];
 }
 

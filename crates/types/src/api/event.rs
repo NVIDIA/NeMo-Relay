@@ -948,7 +948,7 @@ pub struct CategoryProfile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub annotated_response: Option<Arc<AnnotatedLlmResponse>>,
 
-    /// Elapsed seconds from managed stream execution to its first received chunk.
+    /// Elapsed seconds from managed stream execution to its first chunk with model output.
     #[builder(default)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time_to_first_chunk: Option<f64>,
@@ -1452,11 +1452,11 @@ impl Event {
             .and_then(|profile| profile.annotated_response.as_ref())
     }
 
-    /// Return the managed stream time to first received chunk, in seconds.
+    /// Return the managed stream time to first chunk with model output, in seconds.
     ///
     /// # Returns
     /// The measured duration on streaming LLM end events, when at least one
-    /// chunk reached the managed stream wrapper.
+    /// chunk with output reached the managed stream wrapper.
     pub fn time_to_first_chunk(&self) -> Option<f64> {
         self.category_profile()
             .and_then(|profile| profile.time_to_first_chunk)
