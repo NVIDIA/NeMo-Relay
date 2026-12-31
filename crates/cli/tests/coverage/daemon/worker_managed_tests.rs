@@ -4448,7 +4448,33 @@ async fn spawn_gemini_worker_provider()
                 let first = gemini_worker_chunk("Hel", false).to_string();
                 let last = gemini_worker_chunk("lo", true).to_string();
                 let error = r#"{"error":{"code":503,"status":"UNAVAILABLE","message":"provider-secret-text"}}"#;
-                let (content_type, body) = if path_and_query.contains("gemini-big-thought") {
+                let (content_type, body) = if path_and_query.contains("gemini-thought-partial") {
+                    let thought = |fill: &str, size: usize, more: bool| {
+                        serde_json::json!({"candidates": [{"index": 0, "content": {"role": "model", "parts": [{"thought": true, "functionCall": {
+                            "name": "plan", "willContinue": more,
+                            "partialArgs": [{"jsonPath": "$.text", "stringValue": fill.repeat(size)}]
+                        }}]}}], "modelVersion": "gemini-2.5-flash"})
+                        .to_string()
+                    };
+                    let mut chunks = if path_and_query.contains("gemini-thought-partial-first") {
+                        vec![thought("t", 1_200_000, false)]
+                    } else {
+                        vec![thought("a", 600_000, true), thought("r", 600_000, true), thought("a", 1, false)]
+                    };
+                    chunks.push(
+                        serde_json::json!({"candidates": [{"index": 0, "content": {"role": "model", "parts": [{"text": "done"}]}, "finishReason": "STOP"}],
+                            "usageMetadata": {"promptTokenCount": 1, "candidatesTokenCount": 2, "totalTokenCount": 3}, "modelVersion": "gemini-2.5-flash"})
+                        .to_string(),
+                    );
+                    if path_and_query.contains("alt=sse") {
+                        (
+                            "text/event-stream",
+                            chunks.iter().map(|chunk| format!("data: {chunk}\r\n\r\n")).collect::<String>(),
+                        )
+                    } else {
+                        ("application/json", format!("[{}]", chunks.join(",\r\n")))
+                    }
+                } else if path_and_query.contains("gemini-big-thought") {
                     let chunk = serde_json::json!({"candidates": [{"index": 0, "content": {"role": "model", "parts": [{"thought": true, "functionCall": {
                         "name": "plan", "args": {"text": "t".repeat(1_200_000)}
                     }}]}}], "modelVersion": "gemini-2.5-flash"})
@@ -5260,6 +5286,19 @@ async fn managed_gemini_malformed_streams_are_recorded_safely() {
     provider.abort();
 }
 
+async fn assert_next_gemini_request_succeeds(runtime: &ManagedRuntime) {
+    let response = runtime
+        .proxy_provider(
+            pooled_client().expect("provider client"),
+            gemini_worker_request("/v1beta/models/gemini-2.5-flash:generateContent"),
+            ProviderRoute::Gemini,
+        )
+        .await
+        .expect("the worker stays usable");
+    assert_eq!(response.status(), StatusCode::OK);
+    response.into_body().collect().await.expect("body");
+}
+
 #[tokio::test]
 async fn managed_gemini_thought_function_calls_follow_the_argument_limit() {
     use nemo_relay_runtime::api::event::{Event, ScopeCategory};
@@ -5288,33 +5327,57 @@ async fn managed_gemini_thought_function_calls_follow_the_argument_limit() {
     .await
     .expect("initialize managed runtime");
     for query in ["?alt=sse", ""] {
-        let error = match runtime
+        for model in ["gemini-big-thought", "gemini-thought-partial-first"] {
+            let error = match runtime
+                .proxy_provider(
+                    pooled_client().expect("provider client"),
+                    gemini_worker_request(&format!(
+                        "/v1beta/models/{model}:streamGenerateContent{query}"
+                    )),
+                    ProviderRoute::Gemini,
+                )
+                .await
+            {
+                Ok(response) => panic!(
+                    "{model}{query}: expected a failure before the stream starts, got {}",
+                    response.status()
+                ),
+                Err(error) => error,
+            };
+            assert_eq!(
+                error.into_response().status(),
+                StatusCode::BAD_GATEWAY,
+                "{model}{query}"
+            );
+            assert_next_gemini_request_succeeds(&runtime).await;
+        }
+        let response = runtime
             .proxy_provider(
                 pooled_client().expect("provider client"),
                 gemini_worker_request(&format!(
-                    "/v1beta/models/gemini-big-thought:streamGenerateContent{query}"
+                    "/v1beta/models/gemini-thought-partial-later:streamGenerateContent{query}"
                 )),
                 ProviderRoute::Gemini,
             )
             .await
-        {
-            Ok(response) => panic!(
-                "expected a failure before the stream starts, got {}",
-                response.status()
-            ),
-            Err(error) => error,
-        };
-        assert_eq!(error.into_response().status(), StatusCode::BAD_GATEWAY);
-        let response = runtime
-            .proxy_provider(
-                pooled_client().expect("provider client"),
-                gemini_worker_request("/v1beta/models/gemini-2.5-flash:generateContent"),
-                ProviderRoute::Gemini,
-            )
-            .await
-            .expect("the worker stays usable");
+            .expect("the stream starts");
         assert_eq!(response.status(), StatusCode::OK);
-        response.into_body().collect().await.expect("body");
+        let body = response
+            .into_body()
+            .collect()
+            .await
+            .expect("body")
+            .to_bytes();
+        let text = String::from_utf8_lossy(&body).into_owned();
+        assert!(
+            text.contains(r#""status":"INTERNAL""#),
+            "a later over-budget thought chunk ends the stream with a Gemini error ({query})"
+        );
+        assert!(
+            !text.contains(&"r".repeat(64)),
+            "rejected text stays out of the response"
+        );
+        assert_next_gemini_request_succeeds(&runtime).await;
     }
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
@@ -5328,7 +5391,7 @@ async fn managed_gemini_thought_function_calls_follow_the_argument_limit() {
                         && event.scope_category() == Some(ScopeCategory::End)
                 })
                 .count();
-            if ends >= 2 {
+            if ends >= 6 {
                 break;
             }
             tokio::task::yield_now().await;
@@ -5336,10 +5399,11 @@ async fn managed_gemini_thought_function_calls_follow_the_argument_limit() {
     })
     .await
     .expect("the Gemini calls are recorded");
-    let rejected = "t".repeat(64);
+    let rejected = ["t".repeat(64), "r".repeat(64)];
     for event in recorded.lock().unwrap().iter() {
+        let event = event.to_json_value().to_string();
         assert!(
-            !event.to_json_value().to_string().contains(&rejected),
+            rejected.iter().all(|text| !event.contains(text)),
             "rejected arguments stay out of every event"
         );
     }

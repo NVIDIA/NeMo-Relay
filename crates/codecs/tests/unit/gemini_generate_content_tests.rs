@@ -7186,13 +7186,13 @@ fn test_streaming_limits_the_total_size_of_partial_function_arguments() {
     };
     let over = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(16);
     let mut collector = over.collector();
-    assert!(collector(chunk("0123456")).is_ok());
-    assert!(collector(chunk("0123456")).is_err());
+    assert!(collector(chunk("012")).is_ok());
+    assert!(collector(chunk("012")).is_err());
 
     let exact = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(16);
     let mut collector = exact.collector();
-    assert!(collector(chunk("01234")).is_ok());
-    assert!(collector(chunk("0123")).is_ok());
+    assert!(collector(chunk("012")).is_ok());
+    assert!(collector(chunk("45")).is_ok());
 
     let whole = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(16);
     let mut collector = whole.collector();
@@ -7219,7 +7219,7 @@ fn test_streaming_limits_complete_function_call_arguments() {
 
     let exact = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(16);
     let mut collector = exact.collector();
-    assert!(collector(call("0123456")).is_ok());
+    assert!(collector(call("01234")).is_ok());
 }
 
 #[test]
@@ -7296,7 +7296,25 @@ fn test_streaming_limits_function_calls_marked_as_thoughts() {
 
     let within = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(16);
     let mut collector = within.collector();
-    assert!(collector(thought("0123456")).is_ok());
+    assert!(collector(thought("01234")).is_ok());
+
+    let partial = |fragment: &str| {
+        json!({"candidates": [{"index": 0, "content": {"parts": [{"thought": true, "functionCall": {
+            "name": "plan", "willContinue": true,
+            "partialArgs": [{"jsonPath": "$.text", "stringValue": fragment}]
+        }}]}}]})
+    };
+    let streamed_over = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(16);
+    let mut collector = streamed_over.collector();
+    assert!(collector(partial("rejected-thought-arguments")).is_err());
+    let aggregate = streamed_over.finalizer()().to_string();
+    assert!(!aggregate.contains("rejected-thought"), "{aggregate}");
+
+    let streamed = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(16);
+    let mut collector = streamed.collector();
+    assert!(collector(partial("012")).is_ok());
+    assert!(collector(partial("45")).is_ok());
+    assert!(collector(partial("6")).is_err());
 }
 
 #[test]
@@ -7348,4 +7366,84 @@ fn test_streaming_charges_array_arguments_for_what_they_allocate() {
         )
         .is_err()
     );
+}
+
+#[test]
+fn test_streaming_charges_arguments_by_their_serialized_size_in_both_forms() {
+    let array_args = json!({"x": vec![json!(1); 12]});
+    assert_eq!(array_args.to_string().len(), 31);
+    let array_partials: Vec<Json> = (0..12)
+        .map(|i| json!({"jsonPath": format!("$.x[{i}]"), "numberValue": 1}))
+        .collect();
+    let text_args = json!({"text": "a\nb\nc\n"});
+    let text_partials: Vec<Json> = ["a\n", "b\n", "c\n"]
+        .iter()
+        .map(|fragment| json!({"jsonPath": "$.text", "stringValue": fragment}))
+        .collect();
+    let complete_ok = |budget: usize, args: &Json| {
+        let codec = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(budget);
+        let mut collector = codec.collector();
+        collector(
+            json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": {
+                "name": "write_file", "args": args
+            }}]}}]}),
+        )
+        .is_ok()
+    };
+    let streamed_ok = |budget: usize, partials: &[Json]| {
+        let codec = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(budget);
+        let mut collector = codec.collector();
+        partials.iter().all(|partial| {
+            collector(
+                json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": {
+                    "name": "write_file", "willContinue": true, "partialArgs": [partial]
+                }}]}}]}),
+            )
+            .is_ok()
+        })
+    };
+    assert!(complete_ok(64, &array_args) && streamed_ok(64, &array_partials));
+    for (args, partials) in [(&array_args, &array_partials), (&text_args, &text_partials)] {
+        let size = args.to_string().len();
+        for (budget, accepted) in [(size, true), (size - 1, false)] {
+            assert_eq!(
+                complete_ok(budget, args),
+                accepted,
+                "args {args} at {budget}"
+            );
+            assert_eq!(
+                streamed_ok(budget, partials),
+                accepted,
+                "partialArgs for {args} at {budget}"
+            );
+        }
+    }
+}
+
+#[test]
+fn test_streaming_bounds_retained_fragment_state() {
+    let partial = |path: &str, fragment: &str| {
+        json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": {
+            "name": "write_file", "willContinue": true,
+            "partialArgs": [{"jsonPath": path, "stringValue": fragment}]
+        }}]}}]})
+    };
+    let codec = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(64);
+    let mut collector = codec.collector();
+    for _ in 0..4 {
+        assert!(collector(partial("$.text", "")).is_ok());
+    }
+    let retained = |codec: &GeminiGenerateContentStreamingCodec| {
+        let state = codec.state.lock().unwrap();
+        let active = state.active_call.as_ref().expect("an active call");
+        assert_eq!(active.assembled_bytes, active.args.to_string().len());
+        active.args.clone()
+    };
+    assert_eq!(retained(&codec), json!({"text": ""}));
+    assert!(collector(partial("$.prefix.alpha", "a")).is_ok());
+    assert!(collector(partial("$.prefix.beta", "b")).is_ok());
+    let expected = json!({"text": "", "prefix": {"alpha": "a", "beta": "b"}});
+    assert_eq!(retained(&codec), expected);
+    assert!(collector(partial("$.prefix.gamma", &"g".repeat(64))).is_err());
+    assert_eq!(retained(&codec), expected);
 }
