@@ -73,27 +73,27 @@ use crate::py_types::{
 pub(crate) type RustJsonStream = LlmJsonStream;
 
 #[pyfunction]
-fn register_traffic_check(name: &str, callback: Py<PyAny>) -> PyResult<()> {
-    nemo_relay_runtime::api::traffic::register_traffic_check(
+fn _openshell_register_check(name: &str, callback: Py<PyAny>) -> PyResult<()> {
+    nemo_relay_runtime::api::openshell::register_check(
         name,
-        py_callable::wrap_py_traffic_check(callback),
+        py_callable::wrap_python_openshell_check(callback),
     )
     .map_err(flow_error_to_py_err)
 }
 
 #[pyfunction]
-fn deregister_traffic_check(name: &str) -> PyResult<bool> {
-    nemo_relay_runtime::api::traffic::deregister_traffic_check(name).map_err(flow_error_to_py_err)
+fn _openshell_deregister_check(name: &str) -> PyResult<bool> {
+    nemo_relay_runtime::api::openshell::deregister_check(name).map_err(flow_error_to_py_err)
 }
 
-#[pyclass(name = "OpenShellMiddlewareService", module = "nemo_relay._native")]
-struct PyOpenShellMiddlewareService {
+#[pyclass(name = "_OpenShellService", module = "nemo_relay._native")]
+struct PyOpenShellService {
     address: String,
     service: Arc<nemo_relay_openshell::SharedServiceClose>,
 }
 
 #[pymethods]
-impl PyOpenShellMiddlewareService {
+impl PyOpenShellService {
     #[getter]
     fn address(&self) -> &str {
         &self.address
@@ -110,7 +110,7 @@ impl PyOpenShellMiddlewareService {
 }
 
 #[pyfunction]
-fn start_openshell_middleware<'py>(
+fn _openshell_start<'py>(
     py: Python<'py>,
     address: &str,
     config: &Bound<'py, PyAny>,
@@ -128,7 +128,7 @@ fn start_openshell_middleware<'py>(
         attach(|py| {
             Py::new(
                 py,
-                PyOpenShellMiddlewareService {
+                PyOpenShellService {
                     address: service.address().to_string(),
                     service: Arc::new(nemo_relay_openshell::SharedServiceClose::new(service)),
                 },
@@ -2692,10 +2692,10 @@ fn scope_deregister_subscriber(scope_uuid: &str, name: &str) -> PyResult<bool> {
 
 /// Register all API functions into the given `PyModule`.
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    m.add_class::<PyOpenShellMiddlewareService>()?;
-    m.add_function(wrap_pyfunction!(register_traffic_check, m)?)?;
-    m.add_function(wrap_pyfunction!(deregister_traffic_check, m)?)?;
-    m.add_function(wrap_pyfunction!(start_openshell_middleware, m)?)?;
+    m.add_class::<PyOpenShellService>()?;
+    m.add_function(wrap_pyfunction!(_openshell_register_check, m)?)?;
+    m.add_function(wrap_pyfunction!(_openshell_deregister_check, m)?)?;
+    m.add_function(wrap_pyfunction!(_openshell_start, m)?)?;
     m.add_function(wrap_pyfunction!(py_shutdown_default_logging, m)?)?;
     m.add_function(wrap_pyfunction!(log, m)?)?;
     m.add_function(wrap_pyfunction!(py_collect_resource_metrics, m)?)?;

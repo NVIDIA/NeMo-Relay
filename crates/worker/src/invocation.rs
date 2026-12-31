@@ -15,7 +15,7 @@ pub(super) struct CallbackInvocation {
 
 pub(super) enum CallbackPayload {
     Event(Box<wire::Event>),
-    Traffic(wire::JsonValue),
+    OpenShell(wire::JsonValue),
     Tool(ToolPayload),
     Llm(Box<LlmPayload>),
     ConditionalMiddleware(wire::ConditionalMiddlewareInvocation),
@@ -31,7 +31,7 @@ impl TryFrom<wire::InvokeRequest> for CallbackInvocation {
             .invocation
             .ok_or_else(|| WorkerSdkError::InvalidInput("missing invocation alternative".into()))?
         {
-            I::TrafficCheck(value) => (S::TrafficCheck, CallbackPayload::Traffic(value)),
+            I::TrafficCheck(value) => (S::TrafficCheck, CallbackPayload::OpenShell(value)),
             I::Subscriber(v) => (S::Subscriber, CallbackPayload::Event(Box::new(v))),
             I::EventMetadataInjector(v) => (
                 S::EventMetadataInjector,

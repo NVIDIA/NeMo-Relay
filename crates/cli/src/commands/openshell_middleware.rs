@@ -9,10 +9,7 @@ use clap::Args;
 
 use super::serve::ServerArgs;
 use crate::{
-    configuration::{
-        self, OpenShellLegacyInput, OpenShellLegacyRequestCheck, OpenShellMiddlewareConfig,
-        OpenShellRequestCheck,
-    },
+    configuration::{self, LegacyInput, LegacyRequestCheck, OpenShellConfig, RequestCheck},
     error::CliError,
     plugins::lifecycle,
     server,
@@ -91,28 +88,21 @@ pub(super) async fn execute(
 }
 
 impl OpenShellMiddlewareCommand {
-    fn checks(
-        &self,
-        mut config: OpenShellMiddlewareConfig,
-    ) -> Result<OpenShellMiddlewareConfig, CliError> {
+    fn checks(&self, mut config: OpenShellConfig) -> Result<OpenShellConfig, CliError> {
         let request = self
             .check
             .as_ref()
             .map(|name| {
-                OpenShellRequestCheck::Legacy(OpenShellLegacyRequestCheck {
+                RequestCheck::Legacy(LegacyRequestCheck {
                     legacy_intercept: name.clone(),
                     input: if self.raw_json {
-                        OpenShellLegacyInput::ProviderJson
+                        LegacyInput::ProviderJson
                     } else {
-                        OpenShellLegacyInput::Decoded
+                        LegacyInput::Decoded
                     },
                 })
             })
-            .or_else(|| {
-                self.http_request_check
-                    .clone()
-                    .map(OpenShellRequestCheck::Traffic)
-            });
+            .or_else(|| self.http_request_check.clone().map(RequestCheck::Named));
         set_legacy_flag("http_request", &mut config.http_request, request)?;
         set_legacy_flag(
             "http_response",
@@ -122,7 +112,7 @@ impl OpenShellMiddlewareCommand {
         set_legacy_flag(
             "websocket",
             &mut config.websocket,
-            self.websocket_check.clone(),
+            self.websocket_check.clone().map(RequestCheck::Named),
         )?;
         if config.http_request.is_none()
             && config.http_response.is_none()

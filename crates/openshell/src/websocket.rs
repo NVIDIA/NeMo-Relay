@@ -10,13 +10,14 @@ use super::wire::openshell::middleware::v1::{
     web_socket_session_event::Event, web_socket_session_event_result::Result as Reply,
 };
 use super::{
-    BindingContext, Evaluation, HookSender, LIMIT, Status, Streaming, http, send_event,
-    session_end_details,
+    BindingContext, Evaluation, HookSender, LIMIT, ServiceCheck, Status, Streaming, http,
+    model_request, send_event, session_end_details,
 };
-use nemo_relay_types::api::traffic::{TrafficCheck, TrafficDecision, TrafficEvent, TrafficHook};
+use nemo_relay_codecs::resolve::ProviderSurface;
+use nemo_relay_types::api::openshell::{Hook, HookDecision, HookEvent, ModelBody};
 
 pub(super) async fn evaluate(
-    check: TrafficCheck,
+    check: ServiceCheck,
     mut input: Streaming<WebSocketSessionEvent>,
     output: HookSender<WebSocketSessionEventResult>,
 ) -> Result<(), Status> {
@@ -29,7 +30,7 @@ pub(super) async fn evaluate(
         return Err(Status::invalid_argument("missing WebSocket session id"));
     }
     let mut evaluation = Evaluation::new(
-        TrafficHook::WebSocket,
+        Hook::WebSocket,
         check,
         preflight.target,
         preflight.context,
@@ -40,15 +41,21 @@ pub(super) async fn evaluate(
         },
     )?;
     evaluation.context.session_id = Some(preflight.session_id);
-    let action = match evaluation
-        .decide(TrafficEvent::WebSocketUpgrade {
+    let eligible = model_request::websocket_eligible(&evaluation.context);
+    let (action, model_surface) = match evaluation
+        .decide(HookEvent::WebSocketUpgrade {
             subprotocols: preflight.requested_subprotocols,
+            model_inspection: Some(model_request::availability(eligible)),
         })
         .await?
     {
-        TrafficDecision::Allow => WebSocketPreflightAction::Skip,
-        TrafficDecision::InspectMessages => WebSocketPreflightAction::Inspect,
-        TrafficDecision::Deny => WebSocketPreflightAction::Deny,
+        HookDecision::Allow => (WebSocketPreflightAction::Skip, None),
+        HookDecision::InspectMessages => (WebSocketPreflightAction::Inspect, None),
+        HookDecision::InspectModelRequest => match eligible {
+            Ok(surface) => (WebSocketPreflightAction::Inspect, Some(surface)),
+            Err(_) => (WebSocketPreflightAction::Deny, None),
+        },
+        HookDecision::Deny => (WebSocketPreflightAction::Deny, None),
         _ => return Err(http::invalid_decision()),
     };
     send_reply(
@@ -71,16 +78,13 @@ pub(super) async fn evaluate(
             Some(Event::SessionStart(start)) if !started => {
                 let subprotocol =
                     (!start.selected_subprotocol.is_empty()).then_some(start.selected_subprotocol);
-                notification(
-                    &mut evaluation,
-                    TrafficEvent::WebSocketStart { subprotocol },
-                )
-                .await?;
+                notification(&mut evaluation, HookEvent::WebSocketStart { subprotocol }).await?;
                 started = true;
             }
             Some(Event::Message(message)) if started && message.sequence > last_sequence => {
                 last_sequence = message.sequence;
-                let (decision, replacement) = evaluate_message(&mut evaluation, message).await?;
+                let (decision, replacement) =
+                    evaluate_message(&mut evaluation, message, model_surface).await?;
                 send_reply(
                     &output,
                     Reply::MessageResult(WebSocketMessageResult {
@@ -131,7 +135,7 @@ async fn end_session(evaluation: &mut Evaluation, end: MiddlewareSessionEnd) {
     let (reason, protocol_error) = session_end_details(end);
     if let Err(error) = notification(
         evaluation,
-        TrafficEvent::WebSocketEnd {
+        HookEvent::WebSocketEnd {
             reason,
             protocol_error,
         },
@@ -146,28 +150,39 @@ async fn end_session(evaluation: &mut Evaluation, end: MiddlewareSessionEnd) {
 async fn evaluate_message(
     evaluation: &mut Evaluation,
     message: WebSocketMessage,
+    model_surface: Option<ProviderSurface>,
 ) -> Result<(Decision, Option<web_socket_message_result::Replacement>), Status> {
     use web_socket_message::Payload;
     use web_socket_message_result::Replacement;
-    let (event, is_text) = match message.payload {
+    let (event, is_text, decoded) = match message.payload {
         Some(Payload::Text(text)) => {
             http::enforce_limit(text.len(), LIMIT)?;
+            let decoded = model_surface.and_then(|surface| {
+                model_request::DecodedRequest::decode_websocket(surface, &text)
+            });
+            let model = decoded.as_ref().map(|result| match result {
+                Ok(request) => request.body(),
+                Err(reason) => ModelBody::Unavailable { reason: *reason },
+            });
             (
-                TrafficEvent::WebSocketText {
+                HookEvent::WebSocketText {
                     sequence: message.sequence,
                     text,
+                    model,
                 },
                 true,
+                decoded,
             )
         }
         Some(Payload::Binary(data)) => {
             http::enforce_limit(data.len(), LIMIT)?;
             (
-                TrafficEvent::WebSocketBinary {
+                HookEvent::WebSocketBinary {
                     sequence: message.sequence,
                     data,
                 },
                 false,
+                None,
             )
         }
         None => {
@@ -177,24 +192,34 @@ async fn evaluate_message(
         }
     };
     let replacement = match evaluation.decide(event).await? {
-        TrafficDecision::Allow => None,
-        TrafficDecision::Deny => return Ok((Decision::Deny, None)),
-        TrafficDecision::ReplaceText { text } if is_text => {
+        HookDecision::Allow => None,
+        HookDecision::Deny => return Ok((Decision::Deny, None)),
+        HookDecision::ReplaceText { text } if is_text => {
             http::enforce_limit(text.len(), LIMIT)?;
             Some(Replacement::Text(text))
         }
-        TrafficDecision::ReplaceBytes { data } if !is_text => {
+        HookDecision::ReplaceBytes { data } if !is_text => {
             http::enforce_limit(data.len(), LIMIT)?;
             Some(Replacement::Binary(data))
+        }
+        HookDecision::ReplaceDecodedRequest { request } if is_text => {
+            let decoded = decoded
+                .and_then(Result::ok)
+                .ok_or_else(http::invalid_decision)?;
+            let text = decoded.websocket_replacement(&request)?;
+            if let Some(text) = text.as_ref() {
+                http::enforce_limit(text.len(), LIMIT)?;
+            }
+            text.map(Replacement::Text)
         }
         _ => return Err(http::invalid_decision()),
     };
     Ok((Decision::Allow, replacement))
 }
 
-async fn notification(evaluation: &mut Evaluation, event: TrafficEvent) -> Result<(), Status> {
+async fn notification(evaluation: &mut Evaluation, event: HookEvent) -> Result<(), Status> {
     match evaluation.decide(event).await? {
-        TrafficDecision::Allow => Ok(()),
+        HookDecision::Allow => Ok(()),
         _ => Err(http::invalid_decision()),
     }
 }

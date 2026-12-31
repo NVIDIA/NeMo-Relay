@@ -27,5 +27,5 @@ pub mod tool;
 pub(crate) mod shared;
 pub(crate) mod skill_load;
 
-/// Component-owned checks for externally enforced traffic.
-pub mod traffic;
+/// Component-owned OpenShell hook checks.
+pub mod openshell;

@@ -476,12 +476,10 @@ type LlmStreamExecutionFn = Arc<
         + Sync,
 >;
 
-pub use nemo_relay_types::api::traffic::{
-    TrafficDecision, TrafficEvent, TrafficInput, TrafficOutcome,
-};
+pub mod openshell;
+use openshell::{HookInput, HookOutcome};
 
-type WorkerTrafficCheck =
-    Arc<dyn Fn(TrafficInput) -> BoxFutureResult<TrafficOutcome> + Send + Sync>;
+type WorkerTrafficCheck = Arc<dyn Fn(HookInput) -> BoxFutureResult<HookOutcome> + Send + Sync>;
 
 #[derive(Default)]
 struct WorkerHandlers {
@@ -880,10 +878,10 @@ impl PluginContext {
     }
 
     /// Registers a named callback invoked by OpenShell supervisor middleware.
-    pub fn register_traffic_check<F, Fut>(&mut self, name: &str, callback: F)
+    pub(crate) fn register_openshell_check<F, Fut>(&mut self, name: &str, callback: F)
     where
-        F: Fn(TrafficInput) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<TrafficOutcome>> + Send + 'static,
+        F: Fn(HookInput) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<HookOutcome>> + Send + 'static,
     {
         self.push_registration(name, RegistrationSurface::TrafficCheck, 0, false);
         self.handlers.traffic_checks.insert(
@@ -3235,7 +3233,7 @@ impl WorkerService {
         &self,
         request: CallbackInvocation,
     ) -> Result<InvokeResponse> {
-        let Some(CallbackPayload::Traffic(payload)) = request.payload else {
+        let Some(CallbackPayload::OpenShell(payload)) = request.payload else {
             return Err(WorkerSdkError::InvalidInput(
                 "missing traffic check input".into(),
             ));

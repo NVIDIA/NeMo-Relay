@@ -109,7 +109,7 @@ Public functions:
     serve_plugin: Run a local ``nvidia.nemo.relay.worker.v1`` worker until host shutdown.
 """
 
-from . import codecs
+from . import codecs, openshell
 from ._api import (
     AnnotatedLlmRequest,
     ApplicationExecutionContext,
@@ -194,6 +194,7 @@ from ._diagnostics import (
 )
 
 __all__ = [
+    "openshell",
     "ApplicationExecutionContext",
     "codecs",
     "DiagnosticCodeDefinition",

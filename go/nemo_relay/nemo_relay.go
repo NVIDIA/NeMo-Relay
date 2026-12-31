@@ -193,14 +193,14 @@ extern int32_t nemo_relay_deregister_llm_conditional_execution_guardrail(const c
 
 // LLM intercepts
 typedef int32_t (*NemoRelayLlmRequestInterceptCb)(void* user_data, const char* name, const FfiLLMRequest* request, const char* annotated_json, char** out_outcome_json);
-typedef struct FfiOpenShellMiddlewareService FfiOpenShellMiddlewareService;
-typedef int32_t (*NemoRelayTrafficCheckCb)(void*, const char*, char**);
-extern int32_t goTrafficCheckTrampoline(void*, char*, char**);
-extern int32_t nemo_relay_register_traffic_check(const char*, NemoRelayTrafficCheckCb, void*, NemoRelayFreeFn);
-extern int32_t nemo_relay_deregister_traffic_check(const char*);
-extern int32_t nemo_relay_openshell_middleware_start(const char*, const char*, FfiOpenShellMiddlewareService**);
-extern char* nemo_relay_openshell_middleware_address(const FfiOpenShellMiddlewareService*);
-extern int32_t nemo_relay_openshell_middleware_close(FfiOpenShellMiddlewareService*);
+typedef struct FfiOpenShellService FfiOpenShellService;
+typedef int32_t (*NemoRelayOpenShellCheckCb)(void*, const char*, char**);
+extern int32_t goOpenShellCheckTrampoline(void*, char*, char**);
+extern int32_t nemo_relay_openshell_register_check(const char*, NemoRelayOpenShellCheckCb, void*, NemoRelayFreeFn);
+extern int32_t nemo_relay_openshell_deregister_check(const char*);
+extern int32_t nemo_relay_openshell_start(const char*, const char*, FfiOpenShellService**);
+extern char* nemo_relay_openshell_address(const FfiOpenShellService*);
+extern int32_t nemo_relay_openshell_close(FfiOpenShellService*);
 
 extern int32_t nemo_relay_register_llm_request_intercept(const char* name, int32_t priority, _Bool break_chain, NemoRelayLlmRequestInterceptCb cb, void* user_data, NemoRelayFreeFn free_fn);
 extern int32_t nemo_relay_deregister_llm_request_intercept(const char* name);
@@ -4840,57 +4840,57 @@ func LlmStreamCallExecuteContext(ctx context.Context, name string, request LLMRe
 	return LlmStreamCallExecute(name, request, fn, collector, finalizer, opts...)
 }
 
-// RegisterTrafficCheck registers a named application callback for future OpenShell listeners.
-func RegisterTrafficCheck(name string, callback TrafficCheckFunc) error {
+// RegisterOpenShellCheck registers a named application callback for future OpenShell listeners.
+func RegisterOpenShellCheck(name string, callback OpenShellCheckFunc) error {
 	id := registerClosure(callback)
 	cName := C.CString(name)
 	defer C.free(unsafe.Pointer(cName))
 	return callStatus(func() C.int32_t {
-		return C.nemo_relay_register_traffic_check(
-			cName, C.NemoRelayTrafficCheckCb(C.goTrafficCheckTrampoline),
+		return C.nemo_relay_openshell_register_check(
+			cName, C.NemoRelayOpenShellCheckCb(C.goOpenShellCheckTrampoline),
 			id, C.NemoRelayFreeFn(C.goFreeTrampoline),
 		)
 	})
 }
 
-// DeregisterTrafficCheck removes a check from future listener selections.
-func DeregisterTrafficCheck(name string) error {
+// DeregisterOpenShellCheck removes a check from future listener selections.
+func DeregisterOpenShellCheck(name string) error {
 	cName := C.CString(name)
 	defer C.free(unsafe.Pointer(cName))
-	return callStatus(func() C.int32_t { return C.nemo_relay_deregister_traffic_check(cName) })
+	return callStatus(func() C.int32_t { return C.nemo_relay_openshell_deregister_check(cName) })
 }
 
-// OpenShellMiddlewareService owns an embedded supervisor middleware listener.
-type OpenShellMiddlewareService struct {
+// OpenShellService owns an embedded supervisor middleware listener.
+type OpenShellService struct {
 	mutex   sync.Mutex
-	native  *C.FfiOpenShellMiddlewareService
+	native  *C.FfiOpenShellService
 	address string
 }
 
-// StartOpenShellMiddleware binds a loopback listener with the named checks selected by config.
-func StartOpenShellMiddleware(address string, config json.RawMessage) (*OpenShellMiddlewareService, error) {
+// StartOpenShell binds a loopback listener with the named checks selected by config.
+func StartOpenShell(address string, config json.RawMessage) (*OpenShellService, error) {
 	cAddress := C.CString(address)
 	defer C.free(unsafe.Pointer(cAddress))
 	cConfig := C.CString(string(config))
 	defer C.free(unsafe.Pointer(cConfig))
-	var native *C.FfiOpenShellMiddlewareService
+	var native *C.FfiOpenShellService
 	if err := callStatus(func() C.int32_t {
-		return C.nemo_relay_openshell_middleware_start(cAddress, cConfig, &native)
+		return C.nemo_relay_openshell_start(cAddress, cConfig, &native)
 	}); err != nil {
 		return nil, err
 	}
-	boundAddress := C.nemo_relay_openshell_middleware_address(native)
+	boundAddress := C.nemo_relay_openshell_address(native)
 	defer C.nemo_relay_string_free(boundAddress)
-	return &OpenShellMiddlewareService{native: native, address: C.GoString(boundAddress)}, nil
+	return &OpenShellService{native: native, address: C.GoString(boundAddress)}, nil
 }
 
 // Address reports the bound address, including an OS-selected port.
-func (service *OpenShellMiddlewareService) Address() string {
+func (service *OpenShellService) Address() string {
 	return service.address
 }
 
 // Close shuts down the listener. It is safe to call Close more than once.
-func (service *OpenShellMiddlewareService) Close() error {
+func (service *OpenShellService) Close() error {
 	service.mutex.Lock()
 	defer service.mutex.Unlock()
 	if service.native == nil {
@@ -4898,5 +4898,5 @@ func (service *OpenShellMiddlewareService) Close() error {
 	}
 	native := service.native
 	service.native = nil
-	return callStatus(func() C.int32_t { return C.nemo_relay_openshell_middleware_close(native) })
+	return callStatus(func() C.int32_t { return C.nemo_relay_openshell_close(native) })
 }

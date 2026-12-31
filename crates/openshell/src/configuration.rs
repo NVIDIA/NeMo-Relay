@@ -8,39 +8,39 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 /// Named checks to advertise to OpenShell.
-pub struct OpenShellMiddlewareConfig {
+pub struct Config {
     /// Check to run on an HTTP request.
-    pub http_request: Option<OpenShellRequestCheck>,
+    pub http_request: Option<RequestCheck>,
     /// Named check to run on an HTTP response.
     pub http_response: Option<String>,
-    /// Named check to run on a WebSocket session.
-    pub websocket: Option<String>,
+    /// Traffic check or existing model-request intercept for a WebSocket session.
+    pub websocket: Option<RequestCheck>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(untagged)]
-/// Request callback selection.
-pub enum OpenShellRequestCheck {
-    /// Select a named traffic callback.
-    Traffic(String),
+/// Callback selection for HTTP requests or WebSocket model messages.
+pub enum RequestCheck {
+    /// Select a named OpenShell callback.
+    Named(String),
     /// Reuse an existing LLM request intercept.
-    Legacy(OpenShellLegacyRequestCheck),
+    Legacy(LegacyRequestCheck),
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 /// An existing LLM request intercept and its input format.
-pub struct OpenShellLegacyRequestCheck {
+pub struct LegacyRequestCheck {
     /// Name of the existing LLM request intercept.
     pub legacy_intercept: String,
     /// Format supplied to the intercept.
-    pub input: OpenShellLegacyInput,
+    pub input: LegacyInput,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 /// Input supplied to an existing LLM request intercept.
-pub enum OpenShellLegacyInput {
+pub enum LegacyInput {
     /// Supply the decoded model request.
     Decoded,
     /// Supply the original provider JSON.

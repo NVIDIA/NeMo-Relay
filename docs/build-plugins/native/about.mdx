@@ -36,10 +36,18 @@ Export the plugin with
 required native contract from the SDK used to build the plugin.
 
 The default export requires native contract `v1.0`. Plugins that register
-[OpenShell traffic checks](/nemo-relay-cli/openshell-middleware) opt into `v1.1`.
-The host checks the declared contract and complete ABI schema before registration. Rebuild plugins with an
-SDK compatible with the host. Changes that break a published binary contract
-require versioned interfaces or a new native major as appropriate.
+[OpenShell hook checks](/nemo-relay-cli/openshell-middleware) opt into `v1.1`
+by setting `openshell_hooks = true` in the export:
+
+```rust
+nemo_relay_plugin::nemo_relay_plugin!(kind = "your.plugin", openshell_hooks = true, || YourPlugin);
+```
+
+Register those checks with `context.openshell().register_check`; their types are
+in `nemo_relay_plugin::openshell`. Relay checks the declared contract and
+complete ABI schema before registration. Rebuild plugins with an SDK compatible
+with Relay. Changes that break a published binary contract require versioned
+interfaces or a new native major as appropriate.
 
 Refer to [Native ABI Reference](/build-plugins/native/native-abi-reference) for
 ownership and compatibility rules and

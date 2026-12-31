@@ -4,7 +4,7 @@
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
-use clap::Args;
+use clap::{Args, Subcommand};
 
 #[derive(Debug, Clone, Default, Args)]
 pub(crate) struct ServerArgs {
@@ -60,4 +60,18 @@ impl ServerArgs {
             max_passthrough_body_bytes: self.max_passthrough_body_bytes,
         }
     }
+}
+
+/// Run a Relay service selected by its external protocol.
+#[derive(Debug, Clone, Args)]
+pub(crate) struct ServeCommand {
+    #[command(subcommand)]
+    pub(crate) service: ServiceCommand,
+}
+
+/// Relay services that can run independently of the coding-agent gateway.
+#[derive(Debug, Clone, Subcommand)]
+pub(crate) enum ServiceCommand {
+    /// Run Relay checks for OpenShell supervisor HTTP and WebSocket traffic.
+    Openshell(super::openshell_middleware::OpenShellMiddlewareCommand),
 }

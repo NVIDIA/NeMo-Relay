@@ -4586,35 +4586,36 @@ pub fn list_plugin_kinds() -> Vec<String> {
 }
 
 #[napi(
+    namespace = "openshell",
     catch_unwind,
     ts_args_type = "name: string, callback: (input: Json) => Json | Promise<Json>"
 )]
-pub fn register_traffic_check(
+pub fn register_check(
     env: Env,
     name: String,
     callback: Function<JsArg, JsArg>,
 ) -> napi::Result<()> {
-    nemo_relay_runtime::api::traffic::register_traffic_check(
+    nemo_relay_runtime::api::openshell::register_check(
         &name,
-        callable::wrap_js_traffic_check(&env, &callback)?,
+        callable::wrap_javascript_openshell_check(&env, &callback)?,
     )
     .map_err(|error| napi::Error::from_reason(error.to_string()))
 }
 
-#[napi(catch_unwind)]
-pub fn deregister_traffic_check(name: String) -> napi::Result<bool> {
-    nemo_relay_runtime::api::traffic::deregister_traffic_check(&name)
+#[napi(namespace = "openshell", catch_unwind)]
+pub fn deregister_check(name: String) -> napi::Result<bool> {
+    nemo_relay_runtime::api::openshell::deregister_check(&name)
         .map_err(|error| napi::Error::from_reason(error.to_string()))
 }
 
-#[napi(js_name = "OpenShellMiddlewareService")]
-pub struct NodeOpenShellMiddlewareService {
+#[napi(namespace = "openshell", js_name = "Service")]
+pub struct NodeOpenShellService {
     address: String,
     service: nemo_relay_openshell::SharedServiceClose,
 }
 
-#[napi]
-impl NodeOpenShellMiddlewareService {
+#[napi(namespace = "openshell")]
+impl NodeOpenShellService {
     #[napi(getter)]
     pub fn address(&self) -> String {
         self.address.clone()
@@ -4630,14 +4631,12 @@ impl NodeOpenShellMiddlewareService {
 }
 
 #[napi(
-    js_name = "startOpenShellMiddleware",
+    namespace = "openshell",
+    js_name = "start",
     catch_unwind,
     ts_args_type = "address: string, config: Json"
 )]
-pub async fn start_openshell_middleware(
-    address: String,
-    config: Value,
-) -> napi::Result<NodeOpenShellMiddlewareService> {
+pub async fn start_openshell(address: String, config: Value) -> napi::Result<NodeOpenShellService> {
     let address = address
         .parse::<std::net::SocketAddr>()
         .map_err(|error| napi::Error::from_reason(error.to_string()))?;
@@ -4646,7 +4645,7 @@ pub async fn start_openshell_middleware(
     let service = nemo_relay_openshell::start(address, config)
         .await
         .map_err(|error| napi::Error::from_reason(error.to_string()))?;
-    Ok(NodeOpenShellMiddlewareService {
+    Ok(NodeOpenShellService {
         address: service.address().to_string(),
         service: nemo_relay_openshell::SharedServiceClose::new(service),
     })

@@ -34,6 +34,7 @@ from nemo_relay import intercepts as intercepts
 from nemo_relay import llm as llm
 from nemo_relay import model_pricing as model_pricing
 from nemo_relay import observability as observability
+from nemo_relay import openshell as openshell
 from nemo_relay import pii_redaction as pii_redaction
 from nemo_relay import plugin as plugin
 from nemo_relay import resource_metrics as resource_metrics
@@ -127,9 +128,6 @@ from nemo_relay._native import (
     MetricValueType as MetricValueType,
 )
 from nemo_relay._native import (
-    OpenShellMiddlewareService as OpenShellMiddlewareService,
-)
-from nemo_relay._native import (
     OpenTelemetryConfig as OpenTelemetryConfig,
 )
 from nemo_relay._native import (
@@ -188,15 +186,6 @@ from nemo_relay._native import (
 )
 from nemo_relay._native import (
     ToolHandle as ToolHandle,
-)
-from nemo_relay._native import (
-    deregister_traffic_check as deregister_traffic_check,
-)
-from nemo_relay._native import (
-    register_traffic_check as register_traffic_check,
-)
-from nemo_relay._native import (
-    start_openshell_middleware as start_openshell_middleware,
 )
 
 JsonPrimitive: TypeAlias = str | int | float | bool | None

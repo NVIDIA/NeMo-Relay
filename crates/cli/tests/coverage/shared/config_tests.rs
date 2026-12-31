@@ -1189,12 +1189,12 @@ http_request = { legacy_intercept = "system-request", input = "decoded" }
 
     let user_only = load_config_from_paths(vec![(user.clone(), true)], vec![], |_| Ok(())).unwrap();
     assert!(matches!(user_only.openshell_middleware.http_request,
-        Some(OpenShellRequestCheck::Traffic(name)) if name == "user-request"
+        Some(RequestCheck::Named(name)) if name == "user-request"
     ));
     let layered =
         load_config_from_paths(vec![(user, true), (system, true)], vec![], |_| Ok(())).unwrap();
     assert!(matches!(layered.openshell_middleware.http_request,
-        Some(OpenShellRequestCheck::Legacy(OpenShellLegacyRequestCheck { legacy_intercept, input: OpenShellLegacyInput::Decoded }))
+        Some(RequestCheck::Legacy(LegacyRequestCheck { legacy_intercept, input: LegacyInput::Decoded }))
         if legacy_intercept == "system-request"
     ));
     assert_eq!(

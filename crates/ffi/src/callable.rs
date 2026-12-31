@@ -1701,19 +1701,19 @@ mod tests;
 #[path = "../tests/unit/callable_private_tests.rs"]
 mod private_tests;
 
-/// Evaluate one OpenShell event using canonical TrafficInput and TrafficOutcome JSON.
+/// Evaluate one OpenShell event using canonical HookInput and HookOutcome JSON.
 /// The input is borrowed for this call. Allocate the output with Relay's string allocator.
-pub type NemoRelayTrafficCheckCb = unsafe extern "C" fn(
+pub type NemoRelayOpenShellCheckCb = unsafe extern "C" fn(
     user_data: *mut libc::c_void,
     input_json: *const c_char,
     outcome_json: *mut *mut c_char,
 ) -> NemoRelayStatus;
 
-pub(crate) fn traffic_callback(
-    callback: NemoRelayTrafficCheckCb,
+pub(crate) fn openshell_callback(
+    callback: NemoRelayOpenShellCheckCb,
     user_data: *mut libc::c_void,
     free: NemoRelayFreeFn,
-) -> nemo_relay_types::api::traffic::TrafficCheck {
+) -> nemo_relay_types::api::openshell::HookCheck {
     let owned = make_user_data(user_data, free);
     Arc::new(move |input| {
         let owned = owned.clone();

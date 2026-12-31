@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-//! Additive checked callback registration extension for raw traffic.
+//! Additive checked callback registration extension used by OpenShell hook checks.
 
-/// Exact revision required by plugins that opt into traffic checks.
+/// Exact revision required by plugins that opt into OpenShell hook checks.
 pub const VERSION: crate::NativeApiVersion = crate::NativeApiVersion::new(1, 1);
 
 /// Discriminator in the existing extensible registration options object.

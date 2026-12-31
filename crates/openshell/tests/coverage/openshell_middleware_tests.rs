@@ -19,9 +19,9 @@ use tonic::{Code, Streaming};
 use super::wire::openshell::middleware::v1 as protocol;
 use super::*;
 use protocol::{
-    HttpBegin, HttpBodyLimits, HttpBodyMode, HttpHeader, HttpInspect, HttpRequestHookPreflight,
-    HttpRequestPreflightHead, HttpRequestTarget, HttpWholeBody, http_inspect,
-    http_preflight_result, http_request_hook_event::Event,
+    Decision, HttpBegin, HttpBodyLimits, HttpBodyMode, HttpHeader, HttpInspect,
+    HttpRequestHookPreflight, HttpRequestPreflightHead, HttpRequestTarget, HttpWholeBody,
+    http_inspect, http_preflight_result, http_request_hook_event::Event,
     http_request_hook_result::Result as Reply, http_whole_body_result::Body,
 };
 
@@ -51,9 +51,9 @@ impl RequestHook {
             request: Some(ServiceCheck::Legacy(model_request::LegacyCheck::new(
                 check,
                 if raw_json {
-                    OpenShellLegacyInput::ProviderJson
+                    LegacyInput::ProviderJson
                 } else {
-                    OpenShellLegacyInput::Decoded
+                    LegacyInput::Decoded
                 },
             ))),
             response: None,
@@ -131,14 +131,14 @@ impl RequestHook {
 }
 
 fn traffic_service(
-    raw_request: Option<TrafficCheck>,
-    response: Option<TrafficCheck>,
-    websocket: Option<TrafficCheck>,
+    raw_request: Option<HookCheck>,
+    response: Option<HookCheck>,
+    websocket: Option<HookCheck>,
 ) -> CodecService {
     CodecService {
         request: raw_request.map(ServiceCheck::from),
         response,
-        websocket,
+        websocket: websocket.map(ServiceCheck::from),
     }
 }
 
@@ -252,39 +252,111 @@ async fn exchange_body_with_headers(
     result
 }
 
+async fn exchange_websocket_messages(
+    hook: &mut RequestHook,
+    path: &str,
+    messages: Vec<String>,
+) -> (
+    protocol::WebSocketPreflightDecision,
+    Streaming<WebSocketSessionEventResult>,
+) {
+    use protocol::web_socket_session_event::Event as SessionEvent;
+    use protocol::web_socket_session_event_result::Result as SessionReply;
+
+    let (sender, events) = mpsc::channel(2);
+    sender
+        .send(WebSocketSessionEvent {
+            event: Some(SessionEvent::Preflight(protocol::WebSocketPreflight {
+                session_id: "model-session".into(),
+                phase: SupervisorMiddlewarePhase::PreCredentials as i32,
+                middleware_name: "relay-model-check".into(),
+                context: Some(protocol::RequestContext {
+                    request_id: "model-request".into(),
+                    sandbox_id: "model-sandbox".into(),
+                    ..Default::default()
+                }),
+                target: Some(HttpRequestTarget {
+                    method: "GET".into(),
+                    path: path.into(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            })),
+        })
+        .await
+        .unwrap();
+    let mut stream: Streaming<WebSocketSessionEventResult> = hook
+        .exchange_stream(
+            "/openshell.middleware.v1.SupervisorMiddleware/EvaluateWebSocketSession",
+            ReceiverStream::new(events),
+        )
+        .await;
+    let reply = tokio::time::timeout(Duration::from_secs(5), stream.message())
+        .await
+        .expect("WebSocket preflight should respond")
+        .unwrap()
+        .unwrap();
+    let Some(SessionReply::PreflightDecision(decision)) = reply.result else {
+        panic!("expected a WebSocket preflight decision");
+    };
+    if decision.action() == protocol::WebSocketPreflightAction::Inspect {
+        sender
+            .send(WebSocketSessionEvent {
+                event: Some(SessionEvent::SessionStart(
+                    protocol::WebSocketSessionStart::default(),
+                )),
+            })
+            .await
+            .unwrap();
+        for (sequence, text) in (1_u64..).zip(messages) {
+            sender
+                .send(WebSocketSessionEvent {
+                    event: Some(SessionEvent::Message(protocol::WebSocketMessage {
+                        sequence,
+                        payload: Some(protocol::web_socket_message::Payload::Text(text)),
+                    })),
+                })
+                .await
+                .unwrap();
+        }
+    }
+    drop(sender);
+    (decision, stream)
+}
+
 #[tokio::test]
 async fn request_model_hook_accepts_identity_but_rejects_compression() {
-    use nemo_relay_types::api::traffic::{ModelBody, ModelInspection, ModelInspectionFailure};
+    use nemo_relay_types::api::openshell::{ModelBody, ModelInspection, ModelInspectionFailure};
 
-    let check: TrafficCheck = Arc::new(|input| {
+    let check: HookCheck = Arc::new(|input| {
         Box::pin(async move {
             let decision = match input.event {
-                TrafficEvent::HttpHead {
+                HookEvent::HttpHead {
                     model_inspection: Some(ModelInspection::Available { .. }),
                     ..
-                } => TrafficDecision::InspectModelRequest,
-                TrafficEvent::HttpHead {
+                } => HookDecision::InspectModelRequest,
+                HookEvent::HttpHead {
                     model_inspection:
                         Some(ModelInspection::Unavailable {
                             reason: ModelInspectionFailure::UnsupportedRepresentation,
                         }),
                     ..
                 }
-                | TrafficEvent::HttpBody {
+                | HookEvent::HttpBody {
                     model:
                         Some(ModelBody::Unavailable {
                             reason: ModelInspectionFailure::UnsupportedRepresentation,
                         }),
                     ..
-                } => TrafficDecision::Deny,
-                TrafficEvent::HttpBegin { .. }
-                | TrafficEvent::HttpBody {
+                } => HookDecision::Deny,
+                HookEvent::HttpBegin { .. }
+                | HookEvent::HttpBody {
                     model: Some(ModelBody::Decoded { .. }),
                     ..
-                } => TrafficDecision::Allow,
+                } => HookDecision::Allow,
                 event => panic!("unexpected request hook event: {event:?}"),
             };
-            Ok(TrafficOutcome {
+            Ok(HookOutcome {
                 decision,
                 state: input.state,
             })
@@ -528,7 +600,7 @@ async fn request_hook_advertises_only_precredential_requests_and_rejects_attachm
     let service = CodecService {
         request: Some(ServiceCheck::Legacy(model_request::LegacyCheck::new(
             "openshell-regression-describe",
-            OpenShellLegacyInput::Decoded,
+            LegacyInput::Decoded,
         ))),
         response: None,
         websocket: None,
@@ -599,7 +671,7 @@ fn websocket_end_preserves_unknown_open_shell_metadata() {
     use super::wire::openshell::middleware::v1::{
         MiddlewareSessionEnd, MiddlewareSessionProtocolError,
     };
-    use nemo_relay_types::api::traffic::{TrafficEvent, WebSocketProtocolError};
+    use nemo_relay_types::api::openshell::{HookEvent, WebSocketProtocolError};
     use prost::Message as _;
 
     const FUTURE_REASON: i32 = 42;
@@ -616,7 +688,7 @@ fn websocket_end_preserves_unknown_open_shell_metadata() {
         assert_eq!(reason.code, FUTURE_REASON);
         assert_eq!(reason.name, None);
         assert_eq!(protocol_error, expected);
-        let event = TrafficEvent::WebSocketEnd {
+        let event = HookEvent::WebSocketEnd {
             reason,
             protocol_error,
         };
@@ -637,7 +709,7 @@ async fn traffic_hooks_advertise_only_the_configured_operations() {
         SupervisorMiddlewareOperation as Operation, SupervisorMiddlewarePhase as Phase,
     };
 
-    let check: TrafficCheck =
+    let check: HookCheck =
         Arc::new(|_| Box::pin(async { panic!("Describe must not invoke a check") }));
     for (raw_request, response, websocket, expected) in [
         (
@@ -660,7 +732,7 @@ async fn traffic_hooks_advertise_only_the_configured_operations() {
         let service = CodecService {
             request: raw_request.map(ServiceCheck::from),
             response,
-            websocket,
+            websocket: websocket.map(ServiceCheck::from),
         };
         let manifest = service
             .describe(Request::new(MiddlewareDescribeRequest {
@@ -683,23 +755,23 @@ async fn generic_request_hook_preserves_raw_bytes_for_unmodeled_routes() {
     use protocol::RequestContext;
 
     let bytes = b"raw-\x00-\xff";
-    let check: TrafficCheck = Arc::new(move |input| {
+    let check: HookCheck = Arc::new(move |input| {
         Box::pin(async move {
             assert_eq!(input.context.request_id, "raw-id");
             assert_eq!(input.context.path, "/internal/ingest");
             let decision = match input.event {
-                TrafficEvent::HttpHead {
+                HookEvent::HttpHead {
                     whole_body_limit: Some(_),
                     ..
-                } => TrafficDecision::InspectBody,
-                TrafficEvent::HttpBody { data, .. } => {
+                } => HookDecision::InspectBody,
+                HookEvent::HttpBody { data, .. } => {
                     assert_eq!(data, bytes);
-                    TrafficDecision::Allow
+                    HookDecision::Allow
                 }
-                TrafficEvent::HttpBegin { .. } => TrafficDecision::Allow,
+                HookEvent::HttpBegin { .. } => HookDecision::Allow,
                 event => panic!("unexpected raw request event: {event:?}"),
             };
-            Ok(TrafficOutcome {
+            Ok(HookOutcome {
                 decision,
                 state: Vec::new(),
             })
@@ -731,7 +803,7 @@ async fn generic_request_hook_preserves_raw_bytes_for_unmodeled_routes() {
 
 #[tokio::test]
 async fn named_request_check_retains_context_and_bytes_when_decoding_only_one_sandbox() {
-    use nemo_relay_types::api::traffic::{ModelBody, ModelInspection};
+    use nemo_relay_types::api::openshell::{ModelBody, ModelInspection};
     use protocol::{MiddlewareSessionEnd, MiddlewareSessionEndReason, RequestContext};
 
     const ORIGINAL: &[u8] = br#"{ "model":"fixture", "messages":[{"role":"user","content":"ID-42"}], "provider_extra":true }"#;
@@ -742,7 +814,7 @@ async fn named_request_check_retains_context_and_bytes_when_decoding_only_one_sa
     ];
     let (terminal, mut ends) = mpsc::unbounded_channel();
     let expected_headers = begin_headers.clone();
-    let check: TrafficCheck = Arc::new(move |input| {
+    let check: HookCheck = Arc::new(move |input| {
         let terminal = terminal.clone();
         let expected_headers = expected_headers.clone();
         Box::pin(async move {
@@ -761,7 +833,7 @@ async fn named_request_check_retains_context_and_bytes_when_decoding_only_one_sa
                 _ => panic!("unexpected sandbox"),
             }
             let decision = match input.event {
-                TrafficEvent::HttpHead {
+                HookEvent::HttpHead {
                     declared_body_bytes,
                     model_inspection: Some(ModelInspection::Available { .. }),
                     ..
@@ -770,21 +842,21 @@ async fn named_request_check_retains_context_and_bytes_when_decoding_only_one_sa
                     if sandbox == "a" {
                         assert_eq!(declared_body_bytes, Some(ORIGINAL.len() as u64));
                         state.push(7);
-                        TrafficDecision::InspectModelRequest
+                        HookDecision::InspectModelRequest
                     } else {
                         assert_eq!(declared_body_bytes, None);
-                        TrafficDecision::Allow
+                        HookDecision::Allow
                     }
                 }
-                TrafficEvent::HttpBegin { headers } => {
+                HookEvent::HttpBegin { headers } => {
                     assert_eq!(sandbox, "a");
                     assert_eq!(headers, expected_headers);
                     assert_eq!(input.context.headers, expected_headers);
                     assert_eq!(state, [7]);
                     state.push(8);
-                    TrafficDecision::Allow
+                    HookDecision::Allow
                 }
-                TrafficEvent::HttpBody {
+                HookEvent::HttpBody {
                     data,
                     trailers,
                     model: Some(ModelBody::Decoded { mut request, .. }),
@@ -805,9 +877,9 @@ async fn named_request_check_retains_context_and_bytes_when_decoding_only_one_sa
                     };
                     assert_eq!(text, "ID-42");
                     *text = "[REDACTED]".into();
-                    TrafficDecision::ReplaceDecodedRequest { request }
+                    HookDecision::ReplaceDecodedRequest { request }
                 }
-                TrafficEvent::SessionEnd {
+                HookEvent::SessionEnd {
                     reason,
                     protocol_error,
                 } => {
@@ -815,11 +887,11 @@ async fn named_request_check_retains_context_and_bytes_when_decoding_only_one_sa
                     terminal
                         .send((sandbox, state.clone(), reason.code))
                         .unwrap();
-                    TrafficDecision::Allow
+                    HookDecision::Allow
                 }
                 event => panic!("unexpected callback event {event:?}"),
             };
-            Ok(TrafficOutcome { decision, state })
+            Ok(HookOutcome { decision, state })
         })
     });
 
@@ -909,13 +981,13 @@ async fn named_request_check_retains_context_and_bytes_when_decoding_only_one_sa
 
 #[tokio::test]
 async fn named_request_check_reports_unavailable_body_and_can_fall_back_after_decode_failure() {
-    use nemo_relay_types::api::traffic::{ModelBody, ModelInspection, ModelInspectionFailure};
+    use nemo_relay_types::api::openshell::{ModelBody, ModelInspection, ModelInspectionFailure};
     use protocol::{HttpBodyModeUnavailable, HttpBodyUnavailableReason};
 
-    let check: TrafficCheck = Arc::new(|input| {
+    let check: HookCheck = Arc::new(|input| {
         Box::pin(async move {
             let decision = match input.event {
-                TrafficEvent::HttpHead {
+                HookEvent::HttpHead {
                     whole_body_limit: None,
                     unavailable_body_mode_details,
                     model_inspection:
@@ -930,14 +1002,14 @@ async fn named_request_check_reports_unavailable_body_and_can_fall_back_after_de
                     assert_eq!(mode.mode.code, HttpBodyMode::WholeBody as i32);
                     assert_eq!(mode.reason.code, 91);
                     assert_eq!(mode.reason.name, None);
-                    TrafficDecision::Deny
+                    HookDecision::Deny
                 }
-                TrafficEvent::HttpHead {
+                HookEvent::HttpHead {
                     model_inspection: Some(ModelInspection::Available { .. }),
                     ..
-                } => TrafficDecision::InspectModelRequest,
-                TrafficEvent::HttpBegin { .. } => TrafficDecision::Allow,
-                TrafficEvent::HttpBody {
+                } => HookDecision::InspectModelRequest,
+                HookEvent::HttpBegin { .. } => HookDecision::Allow,
+                HookEvent::HttpBody {
                     data,
                     model:
                         Some(ModelBody::Unavailable {
@@ -946,13 +1018,13 @@ async fn named_request_check_reports_unavailable_body_and_can_fall_back_after_de
                     ..
                 } => {
                     assert_eq!(data, b"invalid-\xff");
-                    TrafficDecision::ReplaceBytes {
+                    HookDecision::ReplaceBytes {
                         data: b"raw-fallback".to_vec(),
                     }
                 }
                 event => panic!("unexpected callback event {event:?}"),
             };
-            Ok(TrafficOutcome {
+            Ok(HookOutcome {
                 decision,
                 state: input.state,
             })
@@ -994,7 +1066,7 @@ async fn response_duplex_hook_orders_output_and_stops_on_late_block() {
         RequestContext, header_mutation, http_response_hook_event::Event as In,
         http_response_hook_result::Result as Out,
     };
-    let check: TrafficCheck = Arc::new(|input| {
+    let check: HookCheck = Arc::new(|input| {
         Box::pin(async move {
             assert_eq!(input.context.status, Some(200));
             assert_eq!(input.context.request_id, "response-id");
@@ -1003,33 +1075,31 @@ async fn response_duplex_hook_orders_output_and_stops_on_late_block() {
                 [("accept".into(), "text/event-stream".into())]
             );
             let decision = match input.event {
-                TrafficEvent::HttpHead {
+                HookEvent::HttpHead {
                     duplex_chunk_limit: Some(64),
                     ..
-                } => TrafficDecision::InspectStream { mutable: true },
-                TrafficEvent::HttpChunk { data } if data == b"prefix" => TrafficDecision::Allow,
-                TrafficEvent::HttpChunk { data } if data == b"secret" => {
+                } => HookDecision::InspectStream { mutable: true },
+                HookEvent::HttpChunk { data } if data == b"prefix" => HookDecision::Allow,
+                HookEvent::HttpChunk { data } if data == b"secret" => {
                     match input.context.path.as_str() {
-                        "/block" => TrafficDecision::Deny,
-                        "/rewrite" => TrafficDecision::ReplaceBytes {
+                        "/block" => HookDecision::Deny,
+                        "/rewrite" => HookDecision::ReplaceBytes {
                             data: b"public".to_vec(),
                         },
-                        "/drop" => TrafficDecision::ReplaceBytes { data: Vec::new() },
-                        "/identical" => TrafficDecision::ReplaceBytes { data },
-                        _ => TrafficDecision::Allow,
+                        "/drop" => HookDecision::ReplaceBytes { data: Vec::new() },
+                        "/identical" => HookDecision::ReplaceBytes { data },
+                        _ => HookDecision::Allow,
                     }
                 }
-                TrafficEvent::HttpEnd { .. } if input.context.path == "/append" => {
-                    TrafficDecision::ReplaceBytes {
+                HookEvent::HttpEnd { .. } if input.context.path == "/append" => {
+                    HookDecision::ReplaceBytes {
                         data: b"suffix".to_vec(),
                     }
                 }
-                TrafficEvent::HttpBegin { .. } | TrafficEvent::HttpEnd { .. } => {
-                    TrafficDecision::Allow
-                }
+                HookEvent::HttpBegin { .. } | HookEvent::HttpEnd { .. } => HookDecision::Allow,
                 event => panic!("unexpected response hook event: {event:?}"),
             };
-            Ok(TrafficOutcome {
+            Ok(HookOutcome {
                 decision,
                 state: Vec::new(),
             })
@@ -1168,37 +1238,42 @@ async fn websocket_hook_keeps_order_and_resets_state_for_each_inspected_session(
         web_socket_session_event_result::Result as Out,
     };
     let (observed_end, mut ends) = mpsc::unbounded_channel();
-    let check: TrafficCheck = Arc::new(move |input| {
+    let check: HookCheck = Arc::new(move |input| {
         let observed_end = observed_end.clone();
         Box::pin(async move {
             let mut state = input.state;
             let decision = match input.event {
-                TrafficEvent::WebSocketUpgrade { .. } => {
+                HookEvent::WebSocketUpgrade { .. } => {
                     assert!(state.is_empty());
                     if input.context.path == "/skip" {
-                        TrafficDecision::Allow
+                        HookDecision::Allow
                     } else {
-                        TrafficDecision::InspectMessages
+                        HookDecision::InspectMessages
                     }
                 }
-                TrafficEvent::WebSocketStart { subprotocol } => {
+                HookEvent::WebSocketStart { subprotocol } => {
                     assert_eq!(subprotocol.as_deref(), Some("fixture"));
                     state.push(1);
-                    TrafficDecision::Allow
+                    HookDecision::Allow
                 }
-                TrafficEvent::WebSocketText { sequence: 1, text } => {
+                HookEvent::WebSocketText {
+                    sequence: 1,
+                    text,
+                    model,
+                } => {
                     assert_eq!(state, [1]);
                     assert_eq!(text, "replace");
+                    assert!(model.is_none(), "raw inspection must not decode messages");
                     state.push(2);
-                    TrafficDecision::ReplaceText {
+                    HookDecision::ReplaceText {
                         text: String::new(),
                     }
                 }
-                TrafficEvent::WebSocketText { sequence: 3, .. } => {
+                HookEvent::WebSocketText { sequence: 3, .. } => {
                     assert_eq!(state, [1, 2]);
-                    TrafficDecision::Deny
+                    HookDecision::Deny
                 }
-                TrafficEvent::WebSocketEnd {
+                HookEvent::WebSocketEnd {
                     reason,
                     protocol_error,
                 } => {
@@ -1210,11 +1285,11 @@ async fn websocket_hook_keeps_order_and_resets_state_for_each_inspected_session(
                     observed_end
                         .send(input.context.session_id.unwrap())
                         .unwrap();
-                    TrafficDecision::Allow
+                    HookDecision::Allow
                 }
                 event => panic!("unexpected WebSocket event: {event:?}"),
             };
-            Ok(TrafficOutcome { decision, state })
+            Ok(HookOutcome { decision, state })
         })
     });
     let mut hook = RequestHook::for_service(traffic_service(None, None, Some(check))).await;
@@ -1287,12 +1362,475 @@ async fn websocket_hook_keeps_order_and_resets_state_for_each_inspected_session(
 }
 
 #[tokio::test]
+async fn websocket_model_matches_http_decoding_and_preserves_the_event_envelope() {
+    use nemo_relay_types::api::openshell::{ModelBody, ModelInspection};
+    use protocol::web_socket_session_event_result::Result as SessionReply;
+
+    let (observations, mut observed) = mpsc::unbounded_channel();
+    let check: HookCheck = Arc::new(move |input| {
+        let observations = observations.clone();
+        Box::pin(async move {
+            let decision = match input.event {
+                HookEvent::HttpHead {
+                    model_inspection: Some(ModelInspection::Available { .. }),
+                    ..
+                }
+                | HookEvent::WebSocketUpgrade {
+                    model_inspection: Some(ModelInspection::Available { .. }),
+                    ..
+                } => HookDecision::InspectModelRequest,
+                HookEvent::HttpBegin { .. } | HookEvent::WebSocketStart { .. } => {
+                    HookDecision::Allow
+                }
+                HookEvent::HttpBody {
+                    model: Some(ModelBody::Decoded { mut request, .. }),
+                    ..
+                }
+                | HookEvent::WebSocketText {
+                    model: Some(ModelBody::Decoded { mut request, .. }),
+                    ..
+                } => {
+                    assert_eq!(input.context.sandbox_id, "model-sandbox");
+                    assert_eq!(input.context.request_id, "model-request");
+                    observations.send((*request).clone()).unwrap();
+                    request.model = Some("approved-model".into());
+                    HookDecision::ReplaceDecodedRequest { request }
+                }
+                event => panic!("unexpected model event: {event:?}"),
+            };
+            Ok(HookOutcome {
+                decision,
+                state: input.state,
+            })
+        })
+    });
+    let mut hook =
+        RequestHook::for_service(traffic_service(Some(check.clone()), None, Some(check))).await;
+    let original = json!({
+        "model": "original-model",
+        "input": "customer-reference",
+        "instructions": "Keep customer references private.",
+        "max_output_tokens": 50,
+        "provider_extension": {"keep": true}
+    });
+    let mut head = preflight("/v1/responses", LIMIT);
+    head.context = Some(protocol::RequestContext {
+        request_id: "model-request".into(),
+        sandbox_id: "model-sandbox".into(),
+        ..Default::default()
+    });
+    let headers = head.request.as_ref().unwrap().headers.clone();
+    let mut stream = exchange_body_with_headers(
+        &mut hook,
+        head,
+        headers,
+        serde_json::to_vec(&original).unwrap(),
+    )
+    .await;
+    let Some(Reply::WholeBodyResult(result)) = next(&mut stream).await.unwrap() else {
+        panic!("expected the edited HTTP request");
+    };
+    let Some(Body::Replacement(replacement)) = result.body else {
+        panic!("expected a provider request replacement");
+    };
+    let mut expected = original.clone();
+    expected["model"] = json!("approved-model");
+    assert_eq!(
+        serde_json::from_slice::<Json>(&replacement).unwrap(),
+        expected
+    );
+    assert!(next(&mut stream).await.unwrap().is_none());
+
+    let mut message = original;
+    message["type"] = json!("response.create");
+    message["stream_id"] = json!("customer-lane");
+    message["event_id"] = json!("customer-event");
+    message["generate"] = json!(false);
+    let (decision, stream) =
+        exchange_websocket_messages(&mut hook, "/v1/responses", vec![message.to_string()]).await;
+    assert_eq!(
+        decision.action(),
+        protocol::WebSocketPreflightAction::Inspect
+    );
+    let results = drain_hook(stream).await;
+    let [
+        WebSocketSessionEventResult {
+            result: Some(SessionReply::MessageResult(result)),
+        },
+    ] = results.as_slice()
+    else {
+        panic!("expected one edited WebSocket message");
+    };
+    assert_eq!(result.sequence, 1);
+    assert_eq!(result.decision(), Decision::Allow);
+    let Some(protocol::web_socket_message_result::Replacement::Text(replacement)) =
+        &result.replacement
+    else {
+        panic!("expected an edited WebSocket model message");
+    };
+    message["model"] = json!("approved-model");
+    assert_eq!(serde_json::from_str::<Json>(replacement).unwrap(), message);
+    let http_request = observed.try_recv().unwrap();
+    let websocket_request = observed.try_recv().unwrap();
+    assert_eq!(http_request, websocket_request);
+    assert!(observed.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn websocket_model_preserves_original_text_when_allowed_or_unchanged() {
+    use nemo_relay_types::api::openshell::ModelBody;
+    use protocol::web_socket_session_event_result::Result as SessionReply;
+
+    const ORIGINAL: &str = "{ \"type\":\"response.create\", \"model\":\"fixture\", \"input\":\"hello\", \"stream_id\":\"lane\" }\n";
+    for return_unchanged_model in [false, true] {
+        let check: HookCheck = Arc::new(move |input| {
+            Box::pin(async move {
+                let decision = match input.event {
+                    HookEvent::WebSocketUpgrade { .. } => HookDecision::InspectModelRequest,
+                    HookEvent::WebSocketStart { .. } => HookDecision::Allow,
+                    HookEvent::WebSocketText {
+                        text,
+                        model: Some(ModelBody::Decoded { request, .. }),
+                        ..
+                    } => {
+                        assert_eq!(text, ORIGINAL);
+                        assert_eq!(request.model.as_deref(), Some("fixture"));
+                        if return_unchanged_model {
+                            HookDecision::ReplaceDecodedRequest { request }
+                        } else {
+                            HookDecision::Allow
+                        }
+                    }
+                    event => panic!("unexpected model event: {event:?}"),
+                };
+                Ok(HookOutcome {
+                    decision,
+                    state: input.state,
+                })
+            })
+        });
+        let mut hook = RequestHook::for_service(traffic_service(None, None, Some(check))).await;
+        let (_, stream) =
+            exchange_websocket_messages(&mut hook, "/v1/responses", vec![ORIGINAL.into()]).await;
+        let results = drain_hook(stream).await;
+        let [
+            WebSocketSessionEventResult {
+                result: Some(SessionReply::MessageResult(result)),
+            },
+        ] = results.as_slice()
+        else {
+            panic!("expected an unchanged message result");
+        };
+        assert_eq!(result.decision(), Decision::Allow);
+        assert!(result.replacement.is_none());
+    }
+}
+
+#[tokio::test]
+async fn websocket_model_rejects_edits_to_envelope_and_http_only_fields() {
+    use nemo_relay_types::api::openshell::ModelBody;
+    use nemo_relay_types::codec::request::ApiSpecificRequest;
+
+    for protected_field in [
+        "type",
+        "stream_id",
+        "event_id",
+        "generate",
+        "stream",
+        "background",
+    ] {
+        let check: HookCheck = Arc::new(move |input| {
+            Box::pin(async move {
+                let decision = match input.event {
+                    HookEvent::WebSocketUpgrade { .. } => HookDecision::InspectModelRequest,
+                    HookEvent::WebSocketStart { .. } => HookDecision::Allow,
+                    HookEvent::WebSocketText {
+                        model: Some(ModelBody::Decoded { mut request, .. }),
+                        ..
+                    } => {
+                        match protected_field {
+                            "stream" => request.stream = Some(true),
+                            "background" => {
+                                let Some(ApiSpecificRequest::OpenAIResponses {
+                                    background, ..
+                                }) = request.api_specific.as_mut()
+                                else {
+                                    panic!("expected Responses settings");
+                                };
+                                *background = Some(true);
+                            }
+                            "generate" => {
+                                request.extra.insert(protected_field.into(), json!(true));
+                            }
+                            _ => {
+                                request
+                                    .extra
+                                    .insert(protected_field.into(), json!("changed"));
+                            }
+                        }
+                        HookDecision::ReplaceDecodedRequest { request }
+                    }
+                    event => panic!("unexpected model event: {event:?}"),
+                };
+                Ok(HookOutcome {
+                    decision,
+                    state: input.state,
+                })
+            })
+        });
+        let mut hook = RequestHook::for_service(traffic_service(None, None, Some(check))).await;
+        let original = json!({
+            "type": "response.create", "model": "fixture", "input": "hello",
+            "stream_id": "lane", "event_id": "event", "generate": false
+        });
+        let (_, mut stream) =
+            exchange_websocket_messages(&mut hook, "/v1/responses", vec![original.to_string()])
+                .await;
+        let error = tokio::time::timeout(Duration::from_secs(5), stream.message())
+            .await
+            .expect("an invalid edit should finish")
+            .expect_err("the protected field must not be rewritten");
+        assert_eq!(error.code(), Code::FailedPrecondition, "{protected_field}");
+        assert!(
+            error
+                .message()
+                .contains("preserve WebSocket event identity")
+        );
+    }
+}
+
+#[tokio::test]
+async fn websocket_model_reports_invalid_input_without_losing_original_text() {
+    use nemo_relay_types::api::openshell::{ModelBody, ModelInspectionFailure};
+    use protocol::web_socket_session_event_result::Result as SessionReply;
+
+    for (original, expected_reason) in [
+        ("{".to_owned(), ModelInspectionFailure::InvalidJson),
+        ("[]".to_owned(), ModelInspectionFailure::InvalidJson),
+        (
+            json!({"type":"response.create","input":17}).to_string(),
+            ModelInspectionFailure::DecodeFailed,
+        ),
+        (
+            json!({"type":"response.create","input":"hello","stream":false}).to_string(),
+            ModelInspectionFailure::UnsupportedRepresentation,
+        ),
+        (
+            json!({"type":"response.create","input":"hello","background":false}).to_string(),
+            ModelInspectionFailure::UnsupportedRepresentation,
+        ),
+    ] {
+        let expected_text = original.clone();
+        let check: HookCheck = Arc::new(move |input| {
+            let expected_text = expected_text.clone();
+            Box::pin(async move {
+                let decision = match input.event {
+                    HookEvent::WebSocketUpgrade { .. } => HookDecision::InspectModelRequest,
+                    HookEvent::WebSocketStart { .. } => HookDecision::Allow,
+                    HookEvent::WebSocketText {
+                        text,
+                        model: Some(ModelBody::Unavailable { reason }),
+                        ..
+                    } => {
+                        assert_eq!(text, expected_text);
+                        assert_eq!(
+                            serde_json::to_value(reason).unwrap(),
+                            serde_json::to_value(expected_reason).unwrap()
+                        );
+                        HookDecision::Deny
+                    }
+                    event => panic!("unexpected model event: {event:?}"),
+                };
+                Ok(HookOutcome {
+                    decision,
+                    state: input.state,
+                })
+            })
+        });
+        let mut hook = RequestHook::for_service(traffic_service(None, None, Some(check))).await;
+        let (_, stream) =
+            exchange_websocket_messages(&mut hook, "/v1/responses", vec![original]).await;
+        let results = drain_hook(stream).await;
+        let [
+            WebSocketSessionEventResult {
+                result: Some(SessionReply::MessageResult(result)),
+            },
+        ] = results.as_slice()
+        else {
+            panic!("expected a denied message result");
+        };
+        assert_eq!(result.decision(), Decision::Deny);
+        assert!(result.replacement.is_none());
+    }
+}
+
+#[tokio::test]
+async fn websocket_model_leaves_non_model_events_available_as_raw_text() {
+    const ORIGINAL: &str = r#"{"type":"response.cancel","stream_id":"lane"}"#;
+    let check: HookCheck = Arc::new(|input| {
+        Box::pin(async move {
+            let decision = match input.event {
+                HookEvent::WebSocketUpgrade { .. } => HookDecision::InspectModelRequest,
+                HookEvent::WebSocketStart { .. } => HookDecision::Allow,
+                HookEvent::WebSocketText { text, model, .. } => {
+                    assert_eq!(text, ORIGINAL);
+                    assert!(model.is_none());
+                    HookDecision::Allow
+                }
+                event => panic!("unexpected model event: {event:?}"),
+            };
+            Ok(HookOutcome {
+                decision,
+                state: input.state,
+            })
+        })
+    });
+    let mut hook = RequestHook::for_service(traffic_service(None, None, Some(check))).await;
+    let (_, stream) =
+        exchange_websocket_messages(&mut hook, "/v1/responses", vec![ORIGINAL.into()]).await;
+    let results = drain_hook(stream).await;
+    assert!(matches!(
+        results.as_slice(),
+        [WebSocketSessionEventResult {
+            result: Some(protocol::web_socket_session_event_result::Result::MessageResult(result))
+        }] if result.decision() == Decision::Allow && result.replacement.is_none()
+    ));
+}
+
+#[tokio::test]
+async fn websocket_model_denies_an_unsupported_decoded_route_at_preflight() {
+    use nemo_relay_types::api::openshell::{ModelInspection, ModelInspectionFailure};
+
+    let check: HookCheck = Arc::new(|input| {
+        Box::pin(async move {
+            assert!(matches!(
+                input.event,
+                HookEvent::WebSocketUpgrade {
+                    model_inspection: Some(ModelInspection::Unavailable {
+                        reason: ModelInspectionFailure::UnsupportedRoute
+                    }),
+                    ..
+                }
+            ));
+            Ok(HookOutcome {
+                decision: HookDecision::InspectModelRequest,
+                state: input.state,
+            })
+        })
+    });
+    let mut hook = RequestHook::for_service(traffic_service(None, None, Some(check))).await;
+    let (decision, stream) =
+        exchange_websocket_messages(&mut hook, "/unsupported-model-route", vec![]).await;
+    assert_eq!(decision.action(), protocol::WebSocketPreflightAction::Deny);
+    assert!(drain_hook(stream).await.is_empty());
+}
+
+#[tokio::test]
+async fn websocket_model_reuses_named_interceptors_for_decoded_and_provider_json_input() {
+    use protocol::web_socket_session_event_result::Result as SessionReply;
+
+    for (name, input_mode, provider_json) in [
+        ("websocket-model-decoded", "decoded", false),
+        ("websocket-model-provider", "provider_json", true),
+    ] {
+        let (invocations, mut observed) = mpsc::unbounded_channel();
+        let _check = RegisteredCheck::new(
+            name,
+            Arc::new(move |_, mut request, annotation| {
+                let invocations = invocations.clone();
+                Box::pin(async move {
+                    invocations.send(request.content.clone()).unwrap();
+                    for field in ["type", "stream_id", "event_id", "generate"] {
+                        assert!(request.content.get(field).is_none());
+                    }
+                    if provider_json {
+                        assert!(annotation.is_none());
+                        request.content["model"] = json!("approved-model");
+                        Ok(request.into())
+                    } else {
+                        let mut annotation = annotation.expect("expected decoded model input");
+                        annotation.model = Some("approved-model".into());
+                        Ok((request, annotation).into())
+                    }
+                })
+            }),
+        );
+        let config: Config = serde_json::from_value(json!({
+            "websocket": {"legacy_intercept": name, "input": input_mode}
+        }))
+        .unwrap();
+        let Some(RequestCheck::Legacy(selection)) = config.websocket else {
+            panic!("expected the existing named-interceptor selection format");
+        };
+        let mut hook = RequestHook::for_service(CodecService {
+            request: None,
+            response: None,
+            websocket: Some(ServiceCheck::Legacy(model_request::LegacyCheck::new(
+                &selection.legacy_intercept,
+                selection.input,
+            ))),
+        })
+        .await;
+        let provider_request = json!({
+            "model":"original-model", "input":"hello", "provider_extension":{"keep":true}
+        });
+        let mut model_message = provider_request.clone();
+        model_message["type"] = json!("response.create");
+        model_message["stream_id"] = json!("lane");
+        model_message["event_id"] = json!("event");
+        model_message["generate"] = json!(false);
+        let (decision, stream) = exchange_websocket_messages(
+            &mut hook,
+            "/v1/responses",
+            vec![
+                json!({"type":"response.cancel"}).to_string(),
+                model_message.to_string(),
+            ],
+        )
+        .await;
+        assert_eq!(
+            decision.action(),
+            protocol::WebSocketPreflightAction::Inspect
+        );
+        let results = drain_hook(stream).await;
+        let [
+            WebSocketSessionEventResult {
+                result: Some(SessionReply::MessageResult(control)),
+            },
+            WebSocketSessionEventResult {
+                result: Some(SessionReply::MessageResult(model)),
+            },
+        ] = results.as_slice()
+        else {
+            panic!("expected control and model message results");
+        };
+        assert_eq!(control.sequence, 1);
+        assert_eq!(control.decision(), Decision::Allow);
+        assert!(control.replacement.is_none());
+        assert_eq!(model.sequence, 2);
+        assert_eq!(model.decision(), Decision::Allow);
+        let Some(protocol::web_socket_message_result::Replacement::Text(replacement)) =
+            &model.replacement
+        else {
+            panic!("expected the model interceptor's edit");
+        };
+        model_message["model"] = json!("approved-model");
+        assert_eq!(
+            serde_json::from_str::<Json>(replacement).unwrap(),
+            model_message
+        );
+        assert_eq!(observed.try_recv().unwrap(), provider_request);
+        assert!(observed.try_recv().is_err());
+    }
+}
+
+#[tokio::test]
 async fn embedded_listener_restarts_with_the_registered_check() {
-    use nemo_relay_runtime::api::traffic::{deregister_traffic_check, register_traffic_check};
+    use nemo_relay_runtime::api::openshell::{deregister_check, register_check};
 
     const NAME: &str = "openshell-embedded-listener-test";
-    let config = OpenShellMiddlewareConfig {
-        http_request: Some(OpenShellRequestCheck::Traffic(NAME.into())),
+    let config = Config {
+        http_request: Some(RequestCheck::Named(NAME.into())),
         ..Default::default()
     };
     let bind = "127.0.0.1:0".parse().unwrap();
@@ -1300,20 +1838,20 @@ async fn embedded_listener_restarts_with_the_registered_check() {
         start(bind, config.clone()).await,
         Err(FlowError::InvalidArgument(message)) if message.contains(NAME)
     ));
-    let check: TrafficCheck = Arc::new(|input| {
+    let check: HookCheck = Arc::new(|input| {
         Box::pin(async move {
             assert_eq!(input.context.path, "/embedded-check");
-            assert!(matches!(input.event, TrafficEvent::HttpHead { .. }));
-            Ok(TrafficOutcome {
-                decision: TrafficDecision::Deny,
+            assert!(matches!(input.event, HookEvent::HttpHead { .. }));
+            Ok(HookOutcome {
+                decision: HookDecision::Deny,
                 state: input.state,
             })
         })
     });
-    register_traffic_check(NAME, check.clone()).unwrap();
+    register_check(NAME, check.clone()).unwrap();
     let _registration = ApplicationCheckRegistration(NAME);
     assert!(matches!(
-        register_traffic_check(NAME, check),
+        register_check(NAME, check),
         Err(FlowError::AlreadyExists(_))
     ));
 
@@ -1330,7 +1868,7 @@ async fn embedded_listener_restarts_with_the_registered_check() {
     }
 
     let restarted = start(address, config.clone()).await.unwrap();
-    assert!(deregister_traffic_check(NAME).unwrap());
+    assert!(deregister_check(NAME).unwrap());
     assert_embedded_request_denied(restarted.address()).await;
     restarted.shutdown().await.unwrap();
     assert!(matches!(
@@ -1343,7 +1881,7 @@ struct ApplicationCheckRegistration(&'static str);
 
 impl Drop for ApplicationCheckRegistration {
     fn drop(&mut self) {
-        let _ = nemo_relay_runtime::api::traffic::deregister_traffic_check(self.0);
+        let _ = nemo_relay_runtime::api::openshell::deregister_check(self.0);
     }
 }
 
@@ -1379,7 +1917,7 @@ async fn assert_embedded_request_denied(address: SocketAddr) {
 
 #[tokio::test]
 async fn shutdown_timeout_cancels_active_hook_and_releases_listener() {
-    use nemo_relay_runtime::api::traffic::register_traffic_check;
+    use nemo_relay_runtime::api::openshell::register_check;
     use tokio::sync::Notify;
 
     struct NotifyOnDrop(Arc<Notify>);
@@ -1393,7 +1931,7 @@ async fn shutdown_timeout_cancels_active_hook_and_releases_listener() {
     const NAME: &str = "openshell-shutdown-timeout-test";
     let entered = Arc::new(Notify::new());
     let cancelled = Arc::new(Notify::new());
-    let check: TrafficCheck = {
+    let check: HookCheck = {
         let entered = Arc::clone(&entered);
         let cancelled = Arc::clone(&cancelled);
         Arc::new(move |_| {
@@ -1406,10 +1944,10 @@ async fn shutdown_timeout_cancels_active_hook_and_releases_listener() {
             })
         })
     };
-    register_traffic_check(NAME, check).unwrap();
+    register_check(NAME, check).unwrap();
     let _registration = ApplicationCheckRegistration(NAME);
-    let config = OpenShellMiddlewareConfig {
-        http_request: Some(OpenShellRequestCheck::Traffic(NAME.into())),
+    let config = Config {
+        http_request: Some(RequestCheck::Named(NAME.into())),
         ..Default::default()
     };
     let service = start("127.0.0.1:0".parse().unwrap(), config.clone())

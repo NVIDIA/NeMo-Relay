@@ -56,7 +56,7 @@ class Plugin(WorkerPlugin):
             assert value["event"]["protocol_error"] == "unknown"
             return {"decision": {"action": "allow"}, "state": [value["event"]["reason"]["code"]]}
 
-        ctx.register_traffic_check("observe-traffic", observe_traffic)
+        ctx.openshell.register_check("observe-traffic", observe_traffic)
 
 
 @pytest.mark.parametrize(
@@ -226,7 +226,7 @@ async def test_typed_named_traffic_callback_retains_original_bytes_and_decoded_e
                 decoded["messages"][0]["content"] = "[REDACTED]"
                 return {"decision": {"action": "replace_decoded_request", "request": decoded}}
 
-            ctx.register_traffic_check("customer-ids", check)
+            ctx.openshell.register_check("customer-ids", check)
 
     plugin = NamedPlugin()
     credentials = common_pb.Credentials(activation_id="act", auth_token="token")
@@ -316,7 +316,7 @@ async def test_typed_traffic_errors_release_the_invocation_id(scenario, error_co
                     raise RuntimeError("traffic callback failed")
                 return expected_outcome
 
-            ctx.register_traffic_check("recoverable-check", check)
+            ctx.openshell.register_check("recoverable-check", check)
 
     plugin = RecoveringTrafficPlugin()
     credentials = common_pb.Credentials(activation_id="act", auth_token="token")

@@ -17,9 +17,9 @@ use super::{
     BindingContext, Evaluation, HookSender, LIMIT, ServiceCheck, Status, Streaming, model_request,
     send_event, session_end_details, traffic_code,
 };
-use nemo_relay_types::api::traffic::{
-    ModelBody, ModelInspection, TrafficBodyLimits, TrafficCheck, TrafficCode, TrafficDecision,
-    TrafficDuration, TrafficEvent, TrafficHeaders, TrafficHook, TrafficUnavailableBodyMode,
+use nemo_relay_types::api::openshell::{
+    BodyLimits, Code, Duration, Headers, Hook, HookCheck, HookDecision, HookEvent, ModelBody,
+    ModelInspection, UnavailableBodyMode,
 };
 
 const INTEGRITY_HEADERS: &[&str] = &[
@@ -36,9 +36,9 @@ struct BodyModes {
     whole: Option<u64>,
     duplex: Option<u64>,
     declared: Option<u64>,
-    permitted: Vec<TrafficCode>,
-    unavailable: Vec<TrafficUnavailableBodyMode>,
-    limits: Option<TrafficBodyLimits>,
+    permitted: Vec<Code>,
+    unavailable: Vec<UnavailableBodyMode>,
+    limits: Option<BodyLimits>,
 }
 
 impl BodyModes {
@@ -48,7 +48,7 @@ impl BodyModes {
         unavailable: Vec<HttpBodyModeUnavailable>,
         declared: Option<u64>,
     ) -> Self {
-        fn mode_code(code: i32) -> TrafficCode {
+        fn mode_code(code: i32) -> Code {
             traffic_code(
                 code,
                 HttpBodyMode::try_from(code)
@@ -72,7 +72,7 @@ impl BodyModes {
             permitted: offered.into_iter().map(mode_code).collect(),
             unavailable: unavailable
                 .into_iter()
-                .map(|entry| TrafficUnavailableBodyMode {
+                .map(|entry| UnavailableBodyMode {
                     mode: mode_code(entry.mode),
                     reason: traffic_code(
                         entry.reason,
@@ -82,10 +82,10 @@ impl BodyModes {
                     ),
                 })
                 .collect(),
-            limits: limits.map(|limits| TrafficBodyLimits {
+            limits: limits.map(|limits| BodyLimits {
                 max_chunk_bytes: limits.max_chunk_bytes,
                 max_whole_body_bytes: limits.max_whole_body_bytes,
-                idle_timeout: limits.idle_timeout.map(|value| TrafficDuration {
+                idle_timeout: limits.idle_timeout.map(|value| Duration {
                     seconds: value.seconds,
                     nanos: value.nanos,
                 }),
@@ -94,8 +94,8 @@ impl BodyModes {
         }
     }
 
-    fn event(&self, offer_duplex: bool, model_inspection: Option<ModelInspection>) -> TrafficEvent {
-        TrafficEvent::HttpHead {
+    fn event(&self, offer_duplex: bool, model_inspection: Option<ModelInspection>) -> HookEvent {
+        HookEvent::HttpHead {
             whole_body_limit: self.whole,
             duplex_chunk_limit: self.duplex.filter(|_| offer_duplex),
             declared_body_bytes: self.declared,
@@ -135,7 +135,7 @@ pub(super) async fn request(
         preflight.declared_body_bytes,
     );
     let mut evaluation = Evaluation::new(
-        TrafficHook::HttpRequest,
+        Hook::HttpRequest,
         check,
         head.target,
         preflight.context,
@@ -151,13 +151,13 @@ pub(super) async fn request(
         .decide(modes.event(false, Some(model_request::availability(eligible))))
         .await?;
     let selection = match (decision, eligible) {
-        (TrafficDecision::Allow, _) => Err(Reply::PreflightResult(skip())),
-        (TrafficDecision::Deny, _) | (TrafficDecision::InspectModelRequest, Err(_)) => {
+        (HookDecision::Allow, _) => Err(Reply::PreflightResult(skip())),
+        (HookDecision::Deny, _) | (HookDecision::InspectModelRequest, Err(_)) => {
             Err(Reply::Deny(denial()))
         }
-        (TrafficDecision::InspectBody, _) if modes.whole.is_none() => Err(Reply::Deny(denial())),
-        (TrafficDecision::InspectBody, _) => Ok(None),
-        (TrafficDecision::InspectModelRequest, Ok(surface)) => Ok(Some(surface)),
+        (HookDecision::InspectBody, _) if modes.whole.is_none() => Err(Reply::Deny(denial())),
+        (HookDecision::InspectBody, _) => Ok(None),
+        (HookDecision::InspectModelRequest, Ok(surface)) => Ok(Some(surface)),
         _ => return Err(invalid_decision()),
     };
     match selection {
@@ -195,7 +195,7 @@ pub(super) async fn request(
 }
 
 pub(super) async fn response(
-    check: TrafficCheck,
+    check: HookCheck,
     mut input: Streaming<HttpResponseHookEvent>,
     output: HookSender<HttpResponseHookResult>,
 ) -> Result<(), Status> {
@@ -217,7 +217,7 @@ pub(super) async fn response(
         preflight.declared_body_bytes,
     );
     let mut evaluation = Evaluation::new(
-        TrafficHook::HttpResponse,
+        Hook::HttpResponse,
         check,
         head.target,
         preflight.context,
@@ -231,10 +231,10 @@ pub(super) async fn response(
     evaluation.context.headers = headers(head.headers);
     evaluation.context.request_headers = headers(head.request_headers);
     let mode = match evaluation.decide(modes.event(true, None)).await? {
-        TrafficDecision::Allow => Err(Reply::PreflightResult(skip())),
-        TrafficDecision::Deny => Err(Reply::BlockDelivery(denial())),
-        TrafficDecision::InspectBody => Ok(HttpMode::Whole(whole_mode(modes.whole)?)),
-        TrafficDecision::InspectStream { mutable } => Ok(HttpMode::Duplex {
+        HookDecision::Allow => Err(Reply::PreflightResult(skip())),
+        HookDecision::Deny => Err(Reply::BlockDelivery(denial())),
+        HookDecision::InspectBody => Ok(HttpMode::Whole(whole_mode(modes.whole)?)),
+        HookDecision::InspectStream { mutable } => Ok(HttpMode::Duplex {
             chunk_limit: modes.duplex.ok_or_else(invalid_decision)?,
             mutable,
         }),
@@ -300,11 +300,8 @@ pub(super) async fn response(
 async fn evaluate_begin(evaluation: &mut Evaluation, begin: HttpBegin) -> Result<(), Status> {
     let headers = headers(begin.headers);
     evaluation.context.headers.clone_from(&headers);
-    match evaluation
-        .decide(TrafficEvent::HttpBegin { headers })
-        .await?
-    {
-        TrafficDecision::Allow => Ok(()),
+    match evaluation.decide(HookEvent::HttpBegin { headers }).await? {
+        HookDecision::Allow => Ok(()),
         _ => Err(invalid_decision()),
     }
 }
@@ -312,7 +309,7 @@ async fn evaluate_begin(evaluation: &mut Evaluation, begin: HttpBegin) -> Result
 async fn notify_end(evaluation: &mut Evaluation, end: MiddlewareSessionEnd) -> Result<(), Status> {
     let (reason, protocol_error) = session_end_details(end);
     let _ = evaluation
-        .decide(TrafficEvent::SessionEnd {
+        .decide(HookEvent::SessionEnd {
             reason,
             protocol_error,
         })
@@ -345,14 +342,18 @@ async fn evaluate_body(
     enforce_limit(body.data.len(), limit).map_err(|error| body_limit_error(evaluation, error))?;
     let trailers = headers(body.trailers);
     let decoded = surface.map(|surface| {
-        model_request::DecodedRequest::decode(surface, &evaluation.context.headers, &body.data)
+        model_request::DecodedRequest::decode_buffered_body(
+            surface,
+            &evaluation.context.headers,
+            &body.data,
+        )
     });
     let model = decoded.as_ref().map(|result| match result {
         Ok(model) => model.body(),
         Err(reason) => ModelBody::Unavailable { reason: *reason },
     });
     let decision = evaluation
-        .decide(TrafficEvent::HttpBody {
+        .decide(HookEvent::HttpBody {
             data: body.data.clone(),
             trailers: trailers.clone(),
             model,
@@ -360,14 +361,14 @@ async fn evaluate_body(
         .await?;
     use http_whole_body_result::Body;
     let data = match decision {
-        TrafficDecision::Allow => None,
-        TrafficDecision::ReplaceBytes { data } if data == body.data => None,
-        TrafficDecision::ReplaceBytes { data } => Some(data),
-        TrafficDecision::ReplaceDecodedRequest { request } => decoded
+        HookDecision::Allow => None,
+        HookDecision::ReplaceBytes { data } if data == body.data => None,
+        HookDecision::ReplaceBytes { data } => Some(data),
+        HookDecision::ReplaceDecodedRequest { request } => decoded
             .and_then(Result::ok)
             .ok_or_else(invalid_decision)?
             .replacement(&request)?,
-        TrafficDecision::Deny => return Ok(None),
+        HookDecision::Deny => return Ok(None),
         _ => return Err(invalid_decision()),
     };
     let mut result = HttpWholeBodyResult::default();
@@ -407,17 +408,17 @@ async fn duplex(
             Some(Event::InputChunk(chunk)) => {
                 enforce_limit(chunk.data.len(), limit)?;
                 let decision = evaluation
-                    .decide(TrafficEvent::HttpChunk {
+                    .decide(HookEvent::HttpChunk {
                         data: chunk.data.clone(),
                     })
                     .await?;
                 let data = match decision {
-                    TrafficDecision::Allow => chunk.data,
-                    TrafficDecision::ReplaceBytes { data } if mutable => {
+                    HookDecision::Allow => chunk.data,
+                    HookDecision::ReplaceBytes { data } if mutable => {
                         body_changed |= data != chunk.data;
                         data
                     }
-                    TrafficDecision::Deny => {
+                    HookDecision::Deny => {
                         response_reply(output, Reply::BlockDelivery(denial())).await?;
                         return Ok(true);
                     }
@@ -432,14 +433,14 @@ async fn duplex(
             Some(Event::InputEnd(end)) => {
                 let trailers = headers(end.trailers);
                 let decision = evaluation
-                    .decide(TrafficEvent::HttpEnd {
+                    .decide(HookEvent::HttpEnd {
                         trailers: trailers.clone(),
                     })
                     .await?;
                 let data = match decision {
-                    TrafficDecision::Allow => Vec::new(),
-                    TrafficDecision::ReplaceBytes { data } if mutable => data,
-                    TrafficDecision::Deny => {
+                    HookDecision::Allow => Vec::new(),
+                    HookDecision::ReplaceBytes { data } if mutable => data,
+                    HookDecision::Deny => {
                         response_reply(output, Reply::BlockDelivery(denial())).await?;
                         return Ok(true);
                     }
@@ -488,7 +489,7 @@ async fn start_output(
     Ok(())
 }
 
-fn integrity_removals(headers: &TrafficHeaders) -> Vec<HeaderMutation> {
+fn integrity_removals(headers: &Headers) -> Vec<HeaderMutation> {
     INTEGRITY_HEADERS
         .iter()
         .filter(|name| {
@@ -504,7 +505,7 @@ fn integrity_removals(headers: &TrafficHeaders) -> Vec<HeaderMutation> {
         .collect()
 }
 
-fn headers(values: Vec<HttpHeader>) -> TrafficHeaders {
+fn headers(values: Vec<HttpHeader>) -> Headers {
     values
         .into_iter()
         .map(|header| (header.name, header.value))

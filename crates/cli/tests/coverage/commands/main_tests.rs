@@ -607,6 +607,83 @@ fn completions_helper_returns_output_write_errors() {
 }
 
 #[test]
+fn cli_parses_serve_openshell_as_a_service_command() {
+    use super::serve::{ServeCommand, ServiceCommand};
+
+    let command = Cli::try_parse_from(["nemo-relay", "serve", "openshell"]).unwrap();
+    assert!(matches!(
+        command.command,
+        Some(Command::Serve(ServeCommand {
+            service: ServiceCommand::Openshell(_)
+        }))
+    ));
+}
+
+#[test]
+fn cli_serve_without_a_service_displays_subcommand_help() {
+    let error = Cli::try_parse_from(["nemo-relay", "serve"]).unwrap_err();
+    assert_eq!(
+        error.kind(),
+        clap::error::ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand
+    );
+    let help = error.to_string();
+    assert!(
+        help.contains("nemo-relay serve [OPTIONS] <COMMAND>"),
+        "{help}"
+    );
+    assert!(help.contains("openshell"), "{help}");
+}
+
+#[test]
+fn cli_serve_openshell_help_lists_preserved_hook_flags() {
+    let error = Cli::try_parse_from(["nemo-relay", "serve", "openshell", "--help"]).unwrap_err();
+    assert_eq!(error.kind(), clap::error::ErrorKind::DisplayHelp);
+    let help = error.to_string();
+    assert!(help.contains("nemo-relay serve openshell"), "{help}");
+    for flag in [
+        "--bind",
+        "--check",
+        "--raw-json",
+        "--http-request-check",
+        "--http-response-check",
+        "--websocket-check",
+    ] {
+        assert!(help.contains(flag), "missing {flag}: {help}");
+    }
+}
+
+#[test]
+fn cli_rejects_the_old_openshell_root_command_and_invalid_flag_combinations() {
+    let error = Cli::try_parse_from(["nemo-relay", "openshell-middleware"]).unwrap_err();
+    assert_eq!(error.kind(), clap::error::ErrorKind::InvalidSubcommand);
+
+    for arguments in [
+        vec!["nemo-relay", "serve", "openshell", "--raw-json"],
+        vec![
+            "nemo-relay",
+            "serve",
+            "openshell",
+            "--check",
+            "legacy",
+            "--http-request-check",
+            "named",
+        ],
+    ] {
+        assert!(Cli::try_parse_from(arguments).is_err());
+    }
+}
+
+#[test]
+fn cli_without_a_subcommand_preserves_gateway_startup_arguments() {
+    let command = Cli::try_parse_from(["nemo-relay"]).unwrap();
+    assert!(command.command.is_none());
+
+    let command = Cli::try_parse_from(["nemo-relay", "--bind", "127.0.0.1:4041"]).unwrap();
+    assert!(command.command.is_none());
+    assert_eq!(command.server.bind, Some("127.0.0.1:4041".parse().unwrap()));
+}
+
+#[test]
 fn cli_parses_native_mcp_subcommand_and_bind_override() {
     let cli = Cli::try_parse_from(["nemo-relay", "mcp"]).unwrap();
     assert!(matches!(cli.command, Some(Command::Mcp)));

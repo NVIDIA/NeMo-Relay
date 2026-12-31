@@ -2236,7 +2236,7 @@ impl WorkerPluginInstance {
                     let name = &registration.local_name;
                     let instance = Arc::new(self.clone_for_callback());
                     let callback_name = name.clone();
-                    ctx.register_traffic_check(
+                    ctx.register_openshell_check(
                         name,
                         Arc::new(move |input| {
                             let instance = instance.clone();
@@ -3234,8 +3234,8 @@ impl WorkerPluginCallback {
     async fn invoke_traffic_check(
         &self,
         registration_name: &str,
-        input: nemo_relay_types::api::traffic::TrafficInput,
-    ) -> FlowResult<nemo_relay_types::api::traffic::TrafficOutcome> {
+        input: nemo_relay_types::api::openshell::HookInput,
+    ) -> FlowResult<nemo_relay_types::api::openshell::HookOutcome> {
         let input =
             serde_json::to_value(input).map_err(|error| FlowError::Internal(error.to_string()))?;
         let invoke = self.base_request(

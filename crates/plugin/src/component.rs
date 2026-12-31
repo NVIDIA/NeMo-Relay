@@ -348,13 +348,13 @@ pub trait PluginRegistrationContext: Send {
     ) -> Result<()>;
 
     /// Install middleware and track its rollback.
-    fn register_traffic_check(
+    fn register_openshell_check(
         &mut self,
         _name: &str,
-        _callback: nemo_relay_types::api::traffic::TrafficCheck,
+        _callback: nemo_relay_types::api::openshell::HookCheck,
     ) -> Result<()> {
         Err(PluginError::RegistrationFailed(
-            "this plugin host does not support traffic checks".into(),
+            "this plugin host does not support OpenShell checks".into(),
         ))
     }
 

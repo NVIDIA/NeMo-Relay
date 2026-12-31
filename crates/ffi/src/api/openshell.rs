@@ -4,11 +4,11 @@
 //! Named application traffic checks and the embedded listener's C lifecycle.
 
 use super::*;
-use crate::callable::{NemoRelayFreeFn, NemoRelayTrafficCheckCb, traffic_callback};
-use nemo_relay_runtime::api::traffic as registry;
+use crate::callable::{NemoRelayFreeFn, NemoRelayOpenShellCheckCb, openshell_callback};
+use nemo_relay_runtime::api::openshell as registry;
 
-/// Owned OpenShell listener. Close it once with `nemo_relay_openshell_middleware_close`.
-pub struct FfiOpenShellMiddlewareService(nemo_relay_openshell::RunningService);
+/// Owned OpenShell listener. Close it once with `nemo_relay_openshell_close`.
+pub struct FfiOpenShellService(nemo_relay_openshell::Service);
 
 /// Register a named callback. Relay takes ownership of user data even on error.
 ///
@@ -16,19 +16,19 @@ pub struct FfiOpenShellMiddlewareService(nemo_relay_openshell::RunningService);
 /// The name must be a valid C string. The callback and user data must support
 /// concurrent invocation and outlive their registration until the free callback runs.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn nemo_relay_register_traffic_check(
+pub unsafe extern "C" fn nemo_relay_openshell_register_check(
     name: *const c_char,
-    callback: NemoRelayTrafficCheckCb,
+    callback: NemoRelayOpenShellCheckCb,
     user_data: *mut libc::c_void,
     free: NemoRelayFreeFn,
 ) -> NemoRelayStatus {
     clear_last_error();
-    let callback = traffic_callback(callback, user_data, free);
+    let callback = openshell_callback(callback, user_data, free);
     let name = match c_str_to_string(name) {
         Ok(name) => name,
         Err(status) => return status,
     };
-    match registry::register_traffic_check(&name, callback) {
+    match registry::register_check(&name, callback) {
         Ok(()) => NemoRelayStatus::Ok,
         Err(error) => status_from_error(&error),
     }
@@ -39,7 +39,7 @@ pub unsafe extern "C" fn nemo_relay_register_traffic_check(
 /// # Safety
 /// The name must be a valid C string.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn nemo_relay_deregister_traffic_check(
+pub unsafe extern "C" fn nemo_relay_openshell_deregister_check(
     name: *const c_char,
 ) -> NemoRelayStatus {
     clear_last_error();
@@ -47,7 +47,7 @@ pub unsafe extern "C" fn nemo_relay_deregister_traffic_check(
         Ok(name) => name,
         Err(status) => return status,
     };
-    match registry::deregister_traffic_check(&name) {
+    match registry::deregister_check(&name) {
         Ok(_) => NemoRelayStatus::Ok,
         Err(error) => status_from_error(&error),
     }
@@ -58,10 +58,10 @@ pub unsafe extern "C" fn nemo_relay_deregister_traffic_check(
 /// # Safety
 /// Both input pointers must be valid C strings and out must be writable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn nemo_relay_openshell_middleware_start(
+pub unsafe extern "C" fn nemo_relay_openshell_start(
     address: *const c_char,
     config: *const c_char,
-    out: *mut *mut FfiOpenShellMiddlewareService,
+    out: *mut *mut FfiOpenShellService,
 ) -> NemoRelayStatus {
     clear_last_error();
     if out.is_null() {
@@ -86,7 +86,7 @@ pub unsafe extern "C" fn nemo_relay_openshell_middleware_start(
     };
     match block_on(result) {
         Ok(service) => {
-            unsafe { *out = Box::into_raw(Box::new(FfiOpenShellMiddlewareService(service))) };
+            unsafe { *out = Box::into_raw(Box::new(FfiOpenShellService(service))) };
             NemoRelayStatus::Ok
         }
         Err(error) => status_from_error(&error),
@@ -98,8 +98,8 @@ pub unsafe extern "C" fn nemo_relay_openshell_middleware_start(
 /// # Safety
 /// The pointer must address a live service. Free the result with `nemo_relay_string_free`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn nemo_relay_openshell_middleware_address(
-    service: *const FfiOpenShellMiddlewareService,
+pub unsafe extern "C" fn nemo_relay_openshell_address(
+    service: *const FfiOpenShellService,
 ) -> *mut c_char {
     match unsafe { service.as_ref() } {
         Some(service) => str_to_c_string(&service.0.address().to_string()),
@@ -112,8 +112,8 @@ pub unsafe extern "C" fn nemo_relay_openshell_middleware_address(
 /// # Safety
 /// Pass the live handle at most once and exclude concurrent access to it.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn nemo_relay_openshell_middleware_close(
-    service: *mut FfiOpenShellMiddlewareService,
+pub unsafe extern "C" fn nemo_relay_openshell_close(
+    service: *mut FfiOpenShellService,
 ) -> NemoRelayStatus {
     clear_last_error();
     if service.is_null() {

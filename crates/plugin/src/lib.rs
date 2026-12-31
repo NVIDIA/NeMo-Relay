@@ -76,7 +76,7 @@ pub type Result<T> = checked::Result<T>;
 /// Export a checked native plugin with its SDK-required contract version.
 #[macro_export]
 macro_rules! nemo_relay_plugin {
-    (kind = $kind:literal, traffic_checks = true, $constructor:expr) => {
+    (kind = $kind:literal, openshell_hooks = true, $constructor:expr) => {
         $crate::abi::export_factory!(
             kind = $kind,
             create = || $crate::checked::create_plugin($constructor, $kind),
@@ -88,5 +88,5 @@ macro_rules! nemo_relay_plugin {
     };
 }
 
-/// Types used by a named traffic check.
-pub use nemo_relay_types::api::traffic;
+/// OpenShell hook types and component-owned registration.
+pub mod openshell;

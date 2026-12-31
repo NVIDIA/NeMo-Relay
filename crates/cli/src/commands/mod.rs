@@ -496,9 +496,11 @@ async fn run_command(
         Command::Gateway(command) => {
             gateway::execute(command, server, bootstrap_shutdown_token).await
         }
-        Command::OpenshellMiddleware(command) => {
-            openshell_middleware::execute(command, server).await
-        }
+        Command::Serve(command) => match command.service {
+            serve::ServiceCommand::Openshell(command) => {
+                openshell_middleware::execute(command, server).await
+            }
+        },
         Command::Config(command) => configure::execute(command, cli).await,
         Command::Plugins(command) => plugins::execute(command, server),
         Command::ModelPricing(command) => model_pricing::execute(command),

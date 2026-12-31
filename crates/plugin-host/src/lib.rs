@@ -2993,19 +2993,19 @@ fn join_error_messages(report: &ConfigReport) -> String {
 mod tests;
 
 impl PluginRegistrationContext for HostPluginRegistrationContext {
-    fn register_traffic_check(
+    fn register_openshell_check(
         &mut self,
         name: &str,
-        callback: nemo_relay_types::api::traffic::TrafficCheck,
+        callback: nemo_relay_types::api::openshell::HookCheck,
     ) -> Result<()> {
         let qualified_name = self.qualify_name(name);
-        nemo_relay_runtime::api::traffic::register(&qualified_name, name, callback)
+        nemo_relay_runtime::api::openshell::register(&qualified_name, name, callback)
             .map_err(|error| PluginError::RegistrationFailed(error.to_string()))?;
         self.registrations.push(PluginRegistration::new(
             "plugin",
             qualified_name.clone(),
             Box::new(move || {
-                nemo_relay_runtime::api::traffic::deregister(&qualified_name)
+                nemo_relay_runtime::api::openshell::deregister(&qualified_name)
                     .map_err(|error| PluginError::RegistrationFailed(error.to_string()))
             }),
         ));

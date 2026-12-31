@@ -2335,6 +2335,7 @@ dependencies = [
  "async-stream",
  "log",
  "nemo-relay-codecs",
+ "nemo-relay-plugin-host",
  "nemo-relay-runtime",
  "nemo-relay-types",
  "prost",
@@ -2343,9 +2344,27 @@ dependencies = [
  "protoc-bin-vendored",
  "serde",
  "serde_json",
+ "sha2",
+ "tempfile",
  "tokio",
  "tokio-stream",
  "tokio-util",
+ "tonic",
+ "tonic-prost",
+ "tonic-prost-build",
+]
+
+[[package]]
+name = "nemo-relay-openshell-hook-client"
+version = "1.1.0"
+dependencies = [
+ "prost",
+ "prost-build",
+ "prost-types",
+ "protoc-bin-vendored",
+ "serde_json",
+ "tokio",
+ "tokio-stream",
  "tonic",
  "tonic-prost",
  "tonic-prost-build",

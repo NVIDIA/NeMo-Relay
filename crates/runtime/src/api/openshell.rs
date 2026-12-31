@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-//! Component-owned named checks for traffic evaluated outside the managed LLM chain.
+//! Component-owned and application-owned OpenShell hook registrations.
 
 use std::{
     collections::{BTreeMap, btree_map::Entry},
@@ -9,13 +9,13 @@ use std::{
 };
 
 use nemo_relay_types::{
-    api::traffic::TrafficCheck,
+    api::openshell::HookCheck,
     error::{FlowError, Result},
 };
 
 struct Check {
     local_name: String,
-    callback: TrafficCheck,
+    callback: HookCheck,
 }
 
 #[derive(Eq, Ord, PartialEq, PartialOrd)]
@@ -28,7 +28,7 @@ static CHECKS: Mutex<BTreeMap<OwnerKey, Check>> = Mutex::new(BTreeMap::new());
 
 /// Install a component-owned check and retain its exact qualified identity.
 #[doc(hidden)]
-pub fn register(qualified_name: &str, local_name: &str, callback: TrafficCheck) -> Result<()> {
+pub fn register(qualified_name: &str, local_name: &str, callback: HookCheck) -> Result<()> {
     insert(
         OwnerKey::Component(qualified_name.to_owned()),
         local_name,
@@ -36,10 +36,10 @@ pub fn register(qualified_name: &str, local_name: &str, callback: TrafficCheck) 
     )
 }
 
-fn insert(key: OwnerKey, local_name: &str, callback: TrafficCheck) -> Result<()> {
+fn insert(key: OwnerKey, local_name: &str, callback: HookCheck) -> Result<()> {
     if local_name.trim().is_empty() {
         return Err(FlowError::InvalidArgument(
-            "traffic check name is empty".into(),
+            "OpenShell check name is empty".into(),
         ));
     }
     let display_name = match &key {
@@ -67,14 +67,14 @@ pub fn deregister(qualified_name: &str) -> Result<()> {
 }
 
 /// Register a named application callback for future OpenShell listeners.
-pub fn register_traffic_check(name: &str, callback: TrafficCheck) -> Result<()> {
+pub fn register_check(name: &str, callback: HookCheck) -> Result<()> {
     insert(OwnerKey::Application(name.to_owned()), name, callback)
 }
 
 /// Remove an application callback from future listener selections.
 ///
 /// A running listener retains the callback it selected at startup.
-pub fn deregister_traffic_check(name: &str) -> Result<bool> {
+pub fn deregister_check(name: &str) -> Result<bool> {
     remove(&OwnerKey::Application(name.to_owned()))
 }
 
@@ -88,7 +88,7 @@ fn remove(key: &OwnerKey) -> Result<bool> {
 
 /// Resolve an unambiguous component-local name at service startup.
 #[doc(hidden)]
-pub fn resolve(name: &str) -> Result<TrafficCheck> {
+pub fn resolve(name: &str) -> Result<HookCheck> {
     let entries = CHECKS
         .lock()
         .map_err(|e| FlowError::Internal(e.to_string()))?;
@@ -98,7 +98,7 @@ pub fn resolve(name: &str) -> Result<TrafficCheck> {
         .ok_or_else(|| FlowError::NotFound(name.to_owned()))?;
     if matches.next().is_some() {
         return Err(FlowError::InvalidArgument(format!(
-            "traffic check '{name}' is ambiguous"
+            "OpenShell check '{name}' is ambiguous"
         )));
     }
     Ok(entry.callback.clone())

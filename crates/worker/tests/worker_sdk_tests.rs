@@ -5077,12 +5077,12 @@ async fn content_inspection_worker_uses_typed_host_snapshot_and_explicit_unsuppo
 }
 
 #[tokio::test]
-async fn worker_service_round_trips_a_named_traffic_check() {
-    use nemo_relay_worker::{TrafficDecision, TrafficEvent, TrafficOutcome};
+async fn worker_service_round_trips_a_named_openshell_check() {
+    use nemo_relay_worker::openshell::{HookDecision, HookEvent, HookOutcome};
 
-    struct TrafficPlugin;
+    struct OpenShellPlugin;
 
-    impl WorkerPlugin for TrafficPlugin {
+    impl WorkerPlugin for OpenShellPlugin {
         fn plugin_kind(&self) -> &str {
             "fixture.named_traffic"
         }
@@ -5093,26 +5093,29 @@ async fn worker_service_round_trips_a_named_traffic_check() {
             context: &'a mut PluginContext,
         ) -> nemo_relay_worker::PluginFuture<'a, ()> {
             Box::pin(async move {
-                context.register_traffic_check("rewrite-traffic", |input| async move {
-                    assert_eq!(input.context.request_id, "traffic-request");
-                    assert_eq!(input.context.sandbox_id, "traffic-sandbox");
-                    assert_eq!(input.state, [5]);
-                    let TrafficEvent::HttpBody { data, .. } = input.event else {
-                        return Err(WorkerSdkError::InvalidInput("expected HTTP body".into()));
-                    };
-                    assert_eq!(data, [0, 255]);
-                    Ok(TrafficOutcome {
-                        decision: TrafficDecision::ReplaceBytes { data: vec![255, 0] },
-                        state: vec![6],
-                    })
-                });
+                context
+                    .openshell()
+                    .register_check("rewrite-traffic", |input| async move {
+                        assert_eq!(input.context.request_id, "traffic-request");
+                        assert_eq!(input.context.sandbox_id, "traffic-sandbox");
+                        assert_eq!(input.state, [5]);
+                        let HookEvent::HttpBody { data, .. } = input.event else {
+                            return Err(WorkerSdkError::InvalidInput("expected HTTP body".into()));
+                        };
+                        assert_eq!(data, [0, 255]);
+                        Ok(HookOutcome {
+                            decision: HookDecision::ReplaceBytes { data: vec![255, 0] },
+                            state: vec![6],
+                        })
+                    });
                 Ok(())
             })
         }
     }
 
     let (host, endpoint) = spawn_host(MockHost::default()).await;
-    let (worker, mut client) = spawn_worker(Arc::new(TrafficPlugin), tcp_endpoint(&endpoint)).await;
+    let (worker, mut client) =
+        spawn_worker(Arc::new(OpenShellPlugin), tcp_endpoint(&endpoint)).await;
     let registrations = register_plugin(&mut client).await;
     assert!(registrations.iter().any(|registration| {
         registration.local_name == "rewrite-traffic"

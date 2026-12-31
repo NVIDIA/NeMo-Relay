@@ -40,6 +40,7 @@ mod convert_coverage_tests;
 mod diagnostics_tests;
 #[path = "../coverage/error_tests.rs"]
 mod error_coverage_tests;
+mod openshell_tests;
 mod plugin_activation_tests;
 mod scope_stack_coverage_tests;
 mod stream_source_tests;

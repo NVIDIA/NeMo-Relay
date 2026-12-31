@@ -29,6 +29,7 @@ members = [
     # Unpublished examples, test fixtures, and benchmark tools share Cargo.lock.
     "crates/plugin-host/tests/fixtures/native_plugin",
     "crates/plugin-host/tests/fixtures/worker_plugin",
+    "crates/openshell/tests/fixtures/hook_client",
     "examples/rust-native-plugin",
     "examples/rust-grpc-worker-plugin",
     "examples/language-binding-plugin/rust",

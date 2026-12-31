@@ -239,8 +239,8 @@ pub use scope_registry::*;
 pub use scope_stack::*;
 pub use tool_lifecycle::*;
 pub use tool_registry::*;
-mod traffic;
-pub use traffic::*;
+mod openshell;
+pub use openshell::*;
 
 thread_local! {
     static RUNTIME_THREAD: Cell<bool> = const { Cell::new(false) };

@@ -323,9 +323,9 @@ typedef struct FfiLlmStreamContinuation FfiLlmStreamContinuation;
 typedef struct FfiLlmStreamSource FfiLlmStreamSource;
 
 /**
- * Owned OpenShell listener. Close it once with `nemo_relay_openshell_middleware_close`.
+ * Owned OpenShell listener. Close it once with `nemo_relay_openshell_close`.
  */
-typedef struct FfiOpenShellMiddlewareService FfiOpenShellMiddlewareService;
+typedef struct FfiOpenShellService FfiOpenShellService;
 
 /**
  * Opaque OpenTelemetry log subscriber handle.
@@ -866,12 +866,12 @@ typedef NemoRelayStatus (*NemoRelayOptionalStreamCloseFn)(void*);
 typedef char *(*NemoRelayToolExecCb)(void *user_data, const char *args_json);
 
 /**
- * Evaluate one OpenShell event using canonical TrafficInput and TrafficOutcome JSON.
+ * Evaluate one OpenShell event using canonical HookInput and HookOutcome JSON.
  * The input is borrowed for this call. Allocate the output with Relay's string allocator.
  */
-typedef NemoRelayStatus (*NemoRelayTrafficCheckCb)(void *user_data,
-                                                   const char *input_json,
-                                                   char **outcome_json);
+typedef NemoRelayStatus (*NemoRelayOpenShellCheckCb)(void *user_data,
+                                                     const char *input_json,
+                                                     char **outcome_json);
 
 /**
  * Unspecified metric kind. This value is invalid for a measurement.
@@ -3811,10 +3811,10 @@ NemoRelayStatus nemo_relay_deregister_tool_execution_intercept(const char *name)
  * The name must be a valid C string. The callback and user data must support
  * concurrent invocation and outlive their registration until the free callback runs.
  */
-NemoRelayStatus nemo_relay_register_traffic_check(const char *name,
-                                                  NemoRelayTrafficCheckCb callback,
-                                                  void *user_data,
-                                                  NemoRelayFreeFn free);
+NemoRelayStatus nemo_relay_openshell_register_check(const char *name,
+                                                    NemoRelayOpenShellCheckCb callback,
+                                                    void *user_data,
+                                                    NemoRelayFreeFn free);
 
 /**
  * Remove the application callback from future listeners.
@@ -3822,7 +3822,7 @@ NemoRelayStatus nemo_relay_register_traffic_check(const char *name,
  * # Safety
  * The name must be a valid C string.
  */
-NemoRelayStatus nemo_relay_deregister_traffic_check(const char *name);
+NemoRelayStatus nemo_relay_openshell_deregister_check(const char *name);
 
 /**
  * Start an OpenShell listener with the registered callbacks selected by config JSON.
@@ -3830,9 +3830,9 @@ NemoRelayStatus nemo_relay_deregister_traffic_check(const char *name);
  * # Safety
  * Both input pointers must be valid C strings and out must be writable.
  */
-NemoRelayStatus nemo_relay_openshell_middleware_start(const char *address,
-                                                      const char *config,
-                                                      struct FfiOpenShellMiddlewareService **out);
+NemoRelayStatus nemo_relay_openshell_start(const char *address,
+                                           const char *config,
+                                           struct FfiOpenShellService **out);
 
 /**
  * Get the bound address as an owned Relay string.
@@ -3840,7 +3840,7 @@ NemoRelayStatus nemo_relay_openshell_middleware_start(const char *address,
  * # Safety
  * The pointer must address a live service. Free the result with `nemo_relay_string_free`.
  */
-char *nemo_relay_openshell_middleware_address(const struct FfiOpenShellMiddlewareService *service);
+char *nemo_relay_openshell_address(const struct FfiOpenShellService *service);
 
 /**
  * Shut down the listener and consume the service handle.
@@ -3848,7 +3848,7 @@ char *nemo_relay_openshell_middleware_address(const struct FfiOpenShellMiddlewar
  * # Safety
  * Pass the live handle at most once and exclude concurrent access to it.
  */
-NemoRelayStatus nemo_relay_openshell_middleware_close(struct FfiOpenShellMiddlewareService *service);
+NemoRelayStatus nemo_relay_openshell_close(struct FfiOpenShellService *service);
 
 /**
  * Copy a C string into Relay-owned storage for a callback result.

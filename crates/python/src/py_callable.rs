@@ -1720,9 +1720,9 @@ pub fn wrap_py_llm_conditional_fn(py_fn: Py<PyAny>) -> LlmConditionalFn {
 }
 
 /// Wrap a named traffic check using the registration's Python event loop.
-pub(crate) fn wrap_py_traffic_check(
+pub(crate) fn wrap_python_openshell_check(
     py_fn: Py<PyAny>,
-) -> nemo_relay_types::api::traffic::TrafficCheck {
+) -> nemo_relay_types::api::openshell::HookCheck {
     let py_fn = Arc::new(py_fn);
     let task_locals = capture_python_task_locals();
     Arc::new(move |input| {

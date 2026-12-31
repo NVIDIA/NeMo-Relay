@@ -1448,7 +1448,7 @@ pub fn apply_registration(
                 "traffic checks require native API v1.1".into(),
             ));
         }
-        return ctx.register_traffic_check(
+        return ctx.register_openshell_check(
             name,
             Arc::new(move |input| {
                 let owner = owner.clone();

@@ -14,9 +14,9 @@ use std::{
 
 use nemo_relay_types::{
     Json,
-    api::traffic::{
-        TrafficCheck, TrafficCode, TrafficContext, TrafficDecision, TrafficEvent, TrafficHook,
-        TrafficInput, TrafficOutcome, TrafficProcess, WebSocketProtocolError,
+    api::openshell::{
+        Code, Hook, HookCheck, HookContext, HookDecision, HookEvent, HookInput, HookOutcome,
+        Process, WebSocketProtocolError,
     },
 };
 use prost::Message as _;
@@ -47,10 +47,7 @@ mod websocket;
 
 mod configuration;
 
-pub use configuration::{
-    OpenShellLegacyInput, OpenShellLegacyRequestCheck, OpenShellMiddlewareConfig,
-    OpenShellRequestCheck,
-};
+pub use configuration::{Config, LegacyInput, LegacyRequestCheck, RequestCheck};
 use nemo_relay_types::error::{FlowError, Result as FlowResult};
 
 #[allow(clippy::all, clippy::pedantic, clippy::nursery, dead_code)]
@@ -85,14 +82,14 @@ const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 const FORCED_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// A bound OpenShell supervisor middleware listener owned by its caller.
-pub struct RunningService {
+pub struct Service {
     address: SocketAddr,
     shutdown: Option<oneshot::Sender<()>>,
     force_shutdown: CancellationToken,
     task: Option<JoinHandle<FlowResult<()>>>,
 }
 
-impl RunningService {
+impl Service {
     /// Return the bound endpoint address, including an OS-selected port.
     pub fn address(&self) -> SocketAddr {
         self.address
@@ -132,7 +129,7 @@ impl RunningService {
     }
 }
 
-impl Drop for RunningService {
+impl Drop for Service {
     fn drop(&mut self) {
         if let Some(shutdown) = self.shutdown.take() {
             let _ = shutdown.send(());
@@ -204,13 +201,13 @@ type CloseResult = Option<FlowResult<()>>;
 /// Coordinates repeated close calls on the same embedded service.
 #[doc(hidden)]
 pub struct SharedServiceClose {
-    pending: Mutex<Option<(RunningService, watch::Sender<CloseResult>)>>,
+    pending: Mutex<Option<(Service, watch::Sender<CloseResult>)>>,
     result: watch::Receiver<CloseResult>,
 }
 
 impl SharedServiceClose {
     /// Transfer the running service to a handle that publishes one close result.
-    pub fn new(service: RunningService) -> Self {
+    pub fn new(service: Service) -> Self {
         let (sender, result) = watch::channel(None);
         Self {
             pending: Mutex::new(Some((service, sender))),
@@ -242,10 +239,7 @@ impl SharedServiceClose {
 ///
 /// The caller owns its Relay registrations and Tokio runtime. OpenShell can discover the
 /// service as soon as this function returns.
-pub async fn start(
-    address: SocketAddr,
-    config: OpenShellMiddlewareConfig,
-) -> FlowResult<RunningService> {
+pub async fn start(address: SocketAddr, config: Config) -> FlowResult<Service> {
     if !address.ip().is_loopback() {
         return Err(FlowError::InvalidArgument(
             "OpenShell middleware requires a loopback bind address".into(),
@@ -277,7 +271,7 @@ pub async fn start(
             .await
             .map_err(|error| FlowError::Internal(format!("OpenShell middleware listener: {error}")))
     });
-    Ok(RunningService {
+    Ok(Service {
         address,
         shutdown: Some(shutdown),
         force_shutdown,
@@ -288,24 +282,33 @@ pub async fn start(
 #[derive(Clone)]
 struct CodecService {
     request: Option<ServiceCheck>,
-    response: Option<TrafficCheck>,
-    websocket: Option<TrafficCheck>,
+    response: Option<HookCheck>,
+    websocket: Option<ServiceCheck>,
 }
 
 #[derive(Clone)]
 enum ServiceCheck {
-    Traffic(TrafficCheck),
+    Traffic(HookCheck),
     Legacy(model_request::LegacyCheck),
 }
 
-impl From<TrafficCheck> for ServiceCheck {
-    fn from(check: TrafficCheck) -> Self {
+impl From<HookCheck> for ServiceCheck {
+    fn from(check: HookCheck) -> Self {
         Self::Traffic(check)
     }
 }
 
 impl ServiceCheck {
-    async fn decide(&self, input: TrafficInput) -> Result<TrafficOutcome, Status> {
+    fn from_selection(selection: RequestCheck) -> FlowResult<Self> {
+        match selection {
+            RequestCheck::Named(name) => Ok(named_check(&name)?.into()),
+            RequestCheck::Legacy(selection) => {
+                model_request::LegacyCheck::resolve(selection).map(Self::Legacy)
+            }
+        }
+    }
+
+    async fn decide(&self, input: HookInput) -> Result<HookOutcome, Status> {
         match self {
             Self::Traffic(check) => check(input)
                 .await
@@ -315,21 +318,18 @@ impl ServiceCheck {
     }
 }
 
-fn named_check(name: &str) -> FlowResult<TrafficCheck> {
-    nemo_relay_runtime::api::traffic::resolve(name).map_err(|error| {
+fn named_check(name: &str) -> FlowResult<HookCheck> {
+    nemo_relay_runtime::api::openshell::resolve(name).map_err(|error| {
         FlowError::InvalidArgument(format!("cannot resolve traffic check '{name}': {error}"))
     })
 }
 
 impl CodecService {
-    fn from_config(config: OpenShellMiddlewareConfig) -> FlowResult<Self> {
-        let request = match config.http_request {
-            Some(OpenShellRequestCheck::Traffic(name)) => Some(named_check(&name)?.into()),
-            Some(OpenShellRequestCheck::Legacy(selection)) => Some(ServiceCheck::Legacy(
-                model_request::LegacyCheck::resolve(selection)?,
-            )),
-            None => None,
-        };
+    fn from_config(config: Config) -> FlowResult<Self> {
+        let request = config
+            .http_request
+            .map(ServiceCheck::from_selection)
+            .transpose()?;
         Ok(Self {
             request,
             response: config
@@ -337,7 +337,10 @@ impl CodecService {
                 .as_deref()
                 .map(named_check)
                 .transpose()?,
-            websocket: config.websocket.as_deref().map(named_check).transpose()?,
+            websocket: config
+                .websocket
+                .map(ServiceCheck::from_selection)
+                .transpose()?,
         })
     }
 
@@ -381,14 +384,14 @@ struct BindingContext {
 }
 
 struct Evaluation {
-    context: TrafficContext,
+    context: HookContext,
     check: ServiceCheck,
     state: Vec<u8>,
 }
 
 impl Evaluation {
     fn new(
-        hook: TrafficHook,
+        hook: Hook,
         check: impl Into<ServiceCheck>,
         target: Option<HttpRequestTarget>,
         context: Option<RequestContext>,
@@ -397,7 +400,7 @@ impl Evaluation {
         let target = target.ok_or_else(|| Status::invalid_argument("missing traffic target"))?;
         let context = context.ok_or_else(|| Status::invalid_argument("missing traffic context"))?;
         Ok(Self {
-            context: TrafficContext {
+            context: HookContext {
                 hook,
                 request_id: context.request_id,
                 sandbox_id: context.sandbox_id,
@@ -418,7 +421,7 @@ impl Evaluation {
                 port: target.port,
                 path: target.path,
                 query: target.query,
-                process: context.originating_process.map(|origin| TrafficProcess {
+                process: context.originating_process.map(|origin| Process {
                     binary: origin.binary,
                     pid: origin.pid,
                     ancestors: origin.ancestors,
@@ -432,10 +435,10 @@ impl Evaluation {
         })
     }
 
-    async fn decide(&mut self, event: TrafficEvent) -> Result<TrafficDecision, Status> {
+    async fn decide(&mut self, event: HookEvent) -> Result<HookDecision, Status> {
         let result = self
             .check
-            .decide(TrafficInput {
+            .decide(HookInput {
                 context: self.context.clone(),
                 event,
                 state: std::mem::take(&mut self.state),
@@ -451,14 +454,14 @@ impl Evaluation {
     }
 }
 
-fn traffic_code(code: i32, name: Option<&str>) -> TrafficCode {
-    TrafficCode {
+fn traffic_code(code: i32, name: Option<&str>) -> Code {
+    Code {
         code,
         name: name.map(str::to_owned),
     }
 }
 
-fn session_end_details(end: MiddlewareSessionEnd) -> (TrafficCode, Option<WebSocketProtocolError>) {
+fn session_end_details(end: MiddlewareSessionEnd) -> (Code, Option<WebSocketProtocolError>) {
     let reason = traffic_code(
         end.reason,
         MiddlewareSessionEndReason::try_from(end.reason)
@@ -680,3 +683,7 @@ impl HttpHooks for CodecService {
 #[cfg(test)]
 #[path = "../tests/coverage/openshell_middleware_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../tests/coverage/plugin_exchange_tests.rs"]
+mod plugin_exchange_tests;

@@ -1048,12 +1048,12 @@ impl PluginContext<'_> {
             }),
         )
     }
-    /// Register a named check for the external traffic service. The plugin must opt into
-    /// the traffic ABI with `traffic_checks = true` in its export.
-    pub fn register_traffic_check<F, Fut>(&mut self, name: &str, callback: F) -> Result<()>
+    /// Register a named check for OpenShell hooks. The plugin must opt into
+    /// native v1.1 with `openshell_hooks = true` in its export.
+    pub(crate) fn register_openshell_check<F, Fut>(&mut self, name: &str, callback: F) -> Result<()>
     where
-        F: Fn(crate::traffic::TrafficInput) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<crate::traffic::TrafficOutcome>> + Send + 'static,
+        F: Fn(crate::openshell::HookInput) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<crate::openshell::HookOutcome>> + Send + 'static,
     {
         let callback = Arc::new(callback);
         self.push(

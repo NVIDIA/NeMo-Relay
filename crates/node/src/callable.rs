@@ -473,10 +473,10 @@ pub(crate) fn wrap_js_llm_conditional_promise_fn(
     }))
 }
 
-pub(crate) fn wrap_js_traffic_check(
+pub(crate) fn wrap_javascript_openshell_check(
     env: &Env,
     func: &Function<JsArg, JsArg>,
-) -> napi::Result<nemo_relay_types::api::traffic::TrafficCheck> {
+) -> napi::Result<nemo_relay_types::api::openshell::HookCheck> {
     let func = Arc::new(PromiseAwareFn::new(env, func)?);
     Ok(Arc::new(move |input| {
         let func = func.clone();

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-//! Named checks on traffic handled by an external enforcement point.
+//! OpenShell hook contracts shared by applications and plugin SDKs.
 
 use std::{future::Future, pin::Pin, sync::Arc};
 
@@ -13,7 +13,7 @@ pub use crate::codec::request::{AnnotatedLlmRequest, ContentPart, Message, Messa
 /// Hook selected by the service configuration.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum TrafficHook {
+pub enum Hook {
     /// HTTP request before upstream forwarding.
     HttpRequest,
     /// HTTP response before sandbox delivery.
@@ -23,13 +23,13 @@ pub enum TrafficHook {
 }
 
 /// Filtered HTTP headers and trailers, preserving repeated values and order.
-pub type TrafficHeaders = Vec<(String, String)>;
+pub type Headers = Vec<(String, String)>;
 
 /// Immutable metadata for the current evaluation.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct TrafficContext {
+pub struct HookContext {
     /// Selected hook.
-    pub hook: TrafficHook,
+    pub hook: Hook,
     /// OpenShell request correlation ID.
     pub request_id: String,
     /// OpenShell sandbox identity.
@@ -39,7 +39,7 @@ pub struct TrafficContext {
     /// Display name of the originating workspace.
     pub workspace: String,
     /// Phase advertised by the OpenShell middleware binding.
-    pub binding_phase: TrafficCode,
+    pub binding_phase: Code,
     /// Name under which OpenShell registered the service.
     pub middleware_name: String,
     /// Optional OpenShell attachment settings supplied to the check as data.
@@ -59,18 +59,18 @@ pub struct TrafficContext {
     /// Request query when provided. Response and upgrade hooks redact it.
     pub query: String,
     /// Originating process if OpenShell could resolve it.
-    pub process: Option<TrafficProcess>,
+    pub process: Option<Process>,
     /// HTTP response status, for response evaluations.
     pub status: Option<u32>,
     /// Filtered headers on the evaluated HTTP message.
-    pub headers: TrafficHeaders,
+    pub headers: Headers,
     /// Filtered originating request headers for responses.
-    pub request_headers: TrafficHeaders,
+    pub request_headers: Headers,
 }
 
 /// Supervisor-reported connection origin.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct TrafficProcess {
+pub struct Process {
     /// Executable path.
     pub binary: String,
     /// Sandbox process ID.
@@ -81,7 +81,7 @@ pub struct TrafficProcess {
 
 /// A numeric value supplied by the hook, with its protocol name when known.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct TrafficCode {
+pub struct Code {
     /// Original numeric value, including values from newer peers.
     pub code: i32,
     /// Protocol enum name, when recognized.
@@ -90,20 +90,20 @@ pub struct TrafficCode {
 
 /// Original body limits advertised by the hook.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct TrafficBodyLimits {
+pub struct BodyLimits {
     /// Maximum duplex chunk size.
     pub max_chunk_bytes: u64,
     /// Maximum complete body size.
     pub max_whole_body_bytes: u64,
     /// Idle timeout, when supplied.
-    pub idle_timeout: Option<TrafficDuration>,
+    pub idle_timeout: Option<Duration>,
     /// Total output cap, when supplied.
     pub max_output_body_bytes: Option<u64>,
 }
 
 /// The components of the hook's protobuf duration.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct TrafficDuration {
+pub struct Duration {
     /// Whole seconds.
     pub seconds: i64,
     /// Nanosecond remainder.
@@ -112,18 +112,18 @@ pub struct TrafficDuration {
 
 /// A body mode withheld by the hook and the reason it was withheld.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct TrafficUnavailableBodyMode {
+pub struct UnavailableBodyMode {
     /// The body mode.
-    pub mode: TrafficCode,
+    pub mode: Code,
     /// Why this mode was withheld.
-    pub reason: TrafficCode,
+    pub reason: Code,
 }
 
-/// Whether the request supports decoded inspection at preflight.
+/// Whether a hook can offer decoded model-request inspection at preflight.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum ModelInspection {
-    /// Model decoding is available for this route and body mode.
+    /// Model decoding is available for eligible requests on this route.
     Available {
         /// Name of the Relay codec surface for the route.
         surface: String,
@@ -135,7 +135,7 @@ pub enum ModelInspection {
     },
 }
 
-/// The result of attempting model interpretation, alongside the original body.
+/// Model interpretation alongside the original body or WebSocket text.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum ModelBody {
@@ -174,7 +174,7 @@ pub enum ModelInspectionFailure {
 /// A single event in an evaluation. A duplex chunk is an arbitrary byte range.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "phase", rename_all = "snake_case")]
-pub enum TrafficEvent {
+pub enum HookEvent {
     /// Select a permitted mode for an HTTP message.
     HttpHead {
         /// Maximum whole body size, when eligible.
@@ -186,25 +186,25 @@ pub enum TrafficEvent {
         /// Protocol-owned codes explaining unavailable modes.
         unavailable_body_modes: Vec<String>,
         /// Original modes advertised by OpenShell, in order.
-        permitted_body_modes: Vec<TrafficCode>,
+        permitted_body_modes: Vec<Code>,
         /// Each withheld mode and its reason.
-        unavailable_body_mode_details: Vec<TrafficUnavailableBodyMode>,
+        unavailable_body_mode_details: Vec<UnavailableBodyMode>,
         /// Original limits supplied by OpenShell, when present.
-        limits: Option<TrafficBodyLimits>,
+        limits: Option<BodyLimits>,
         /// Availability of decoded inspection for an HTTP request.
         model_inspection: Option<ModelInspection>,
     },
     /// Effective headers at the start of body input.
     HttpBegin {
         /// Headers in the order supplied by OpenShell.
-        headers: TrafficHeaders,
+        headers: Headers,
     },
     /// Complete buffered message body.
     HttpBody {
         /// Raw body bytes.
         data: Vec<u8>,
         /// Filtered trailers.
-        trailers: TrafficHeaders,
+        trailers: Headers,
         /// Decoded view or explicit failure when model inspection was selected.
         model: Option<ModelBody>,
     },
@@ -216,12 +216,12 @@ pub enum TrafficEvent {
     /// End of the streaming input.
     HttpEnd {
         /// Filtered trailers.
-        trailers: TrafficHeaders,
+        trailers: Headers,
     },
     /// Best-effort terminal HTTP notification.
     SessionEnd {
         /// Terminal reason.
-        reason: TrafficCode,
+        reason: Code,
         /// Protocol-error category, when supplied.
         protocol_error: Option<WebSocketProtocolError>,
     },
@@ -229,6 +229,9 @@ pub enum TrafficEvent {
     WebSocketUpgrade {
         /// Requested application subprotocols.
         subprotocols: Vec<String>,
+        /// Availability of decoded inspection for supported outbound model messages.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        model_inspection: Option<ModelInspection>,
     },
     /// After a successful upstream upgrade.
     WebSocketStart {
@@ -241,6 +244,10 @@ pub enum TrafficEvent {
         sequence: u64,
         /// Decoded UTF-8 message.
         text: String,
+        /// Decoded request or explicit failure when model inspection was selected.
+        /// Absent for raw inspection and messages that do not create model requests.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        model: Option<ModelBody>,
     },
     /// Binary logical payload when delivered by a WebSocket peer.
     WebSocketBinary {
@@ -259,7 +266,7 @@ pub enum TrafficEvent {
 }
 
 /// Why OpenShell ended a WebSocket middleware session.
-pub type WebSocketEndReason = TrafficCode;
+pub type WebSocketEndReason = Code;
 
 /// Domain of a protocol error reported by OpenShell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -275,11 +282,11 @@ pub enum WebSocketProtocolError {
 
 /// Input to a named check.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct TrafficInput {
+pub struct HookInput {
     /// Context supplied by the enforcement point.
-    pub context: TrafficContext,
+    pub context: HookContext,
     /// Current protocol event.
-    pub event: TrafficEvent,
+    pub event: HookEvent,
     /// Bounded private state returned by the preceding check invocation.
     pub state: Vec<u8>,
 }
@@ -287,14 +294,16 @@ pub struct TrafficInput {
 /// A result valid for the corresponding event.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
-pub enum TrafficDecision {
+pub enum HookDecision {
     /// Keep the input unchanged or acknowledge a notification.
     Allow,
     /// Inspect an eligible complete HTTP body.
     InspectBody,
-    /// Inspect a complete HTTP request using its Relay model codec.
+    /// At HTTP preflight, inspect a complete request using its Relay model codec.
+    /// At WebSocket upgrade, decode supported outbound model-request messages.
     InspectModelRequest,
-    /// Apply supported edits to the decoded request using the original codec.
+    /// Replace a decoded HTTP body or WebSocket model request using its original codec.
+    /// WebSocket event identity and routing fields must remain unchanged.
     ReplaceDecodedRequest {
         /// Edited decoded request.
         request: Box<AnnotatedLlmRequest>,
@@ -324,19 +333,17 @@ pub enum TrafficDecision {
 
 /// Output from a named check.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct TrafficOutcome {
+pub struct HookOutcome {
     /// Action to apply.
-    pub decision: TrafficDecision,
+    pub decision: HookDecision,
     /// State to retain on this evaluation only.
     #[serde(default)]
     pub state: Vec<u8>,
 }
 
 /// An independently invoked check installed by a plugin component.
-pub type TrafficCheck = Arc<
-    dyn Fn(
-            TrafficInput,
-        ) -> Pin<Box<dyn Future<Output = crate::error::Result<TrafficOutcome>> + Send>>
+pub type HookCheck = Arc<
+    dyn Fn(HookInput) -> Pin<Box<dyn Future<Output = crate::error::Result<HookOutcome>> + Send>>
         + Send
         + Sync,
 >;

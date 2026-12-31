@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-//! Model interpretation and legacy intercept adaptation for buffered HTTP requests.
+//! Shared model interpretation and named-interceptor adaptation for OpenShell hooks.
 
 use std::sync::Arc;
 
@@ -17,20 +17,20 @@ use nemo_relay_types::{
     Json,
     api::{
         llm::LlmRequest,
-        traffic::{
-            ModelBody, ModelInspection, ModelInspectionFailure as Failure, TrafficContext,
-            TrafficDecision, TrafficEvent, TrafficHeaders, TrafficInput, TrafficOutcome,
+        openshell::{
+            Headers, HookContext, HookDecision, HookEvent, HookInput, HookOutcome, ModelBody,
+            ModelInspection, ModelInspectionFailure as Failure,
         },
     },
     codec::request::AnnotatedLlmRequest,
 };
 use tonic::Status;
 
-use crate::{OpenShellLegacyInput, OpenShellLegacyRequestCheck};
+use crate::{LegacyInput, LegacyRequestCheck};
 use nemo_relay_types::error::{FlowError, Result as FlowResult};
 
 pub(super) fn eligible(
-    context: &TrafficContext,
+    context: &HookContext,
     whole_body_limit: Option<u64>,
 ) -> Result<ProviderSurface, Failure> {
     if context.method != "POST" {
@@ -42,6 +42,66 @@ pub(super) fn eligible(
     }
     whole_body_limit.ok_or(Failure::BodyUnavailable)?;
     Ok(surface)
+}
+
+pub(super) fn websocket_eligible(context: &HookContext) -> Result<ProviderSurface, Failure> {
+    match context.path.as_str() {
+        "/v1/responses" => Ok(ProviderSurface::OpenAIResponses),
+        _ => Err(Failure::UnsupportedRoute),
+    }
+}
+
+// Keep WebSocket dispatch and warmup controls outside the shared model-request view.
+const WEBSOCKET_ENVELOPE_FIELDS: [&str; 4] = ["type", "stream_id", "event_id", "generate"];
+
+struct WebSocketRequest {
+    request: LlmRequest,
+    envelope: serde_json::Map<String, Json>,
+}
+
+fn websocket_request(text: &str) -> Result<Option<WebSocketRequest>, Failure> {
+    let mut request = provider_request(text.as_bytes())?;
+    if request.content.get("type").and_then(Json::as_str) != Some("response.create") {
+        return Ok(None);
+    }
+    if ["stream", "background"]
+        .iter()
+        .any(|field| request.content.get(*field).is_some())
+    {
+        return Err(Failure::UnsupportedRepresentation);
+    }
+    let content = request
+        .content
+        .as_object_mut()
+        .ok_or(Failure::InvalidJson)?;
+    let envelope = WEBSOCKET_ENVELOPE_FIELDS
+        .into_iter()
+        .filter_map(|field| content.remove(field).map(|value| (field.to_owned(), value)))
+        .collect();
+    Ok(Some(WebSocketRequest { request, envelope }))
+}
+
+fn encode_websocket_replacement(
+    envelope: &serde_json::Map<String, Json>,
+    mut edited: Json,
+) -> Result<String, Status> {
+    let content = edited.as_object_mut().ok_or_else(|| {
+        Status::failed_precondition("model request replacement must be a JSON object")
+    })?;
+    if WEBSOCKET_ENVELOPE_FIELDS
+        .iter()
+        .any(|field| content.contains_key(*field))
+        || ["stream", "background"]
+            .iter()
+            .any(|field| content.contains_key(*field))
+    {
+        return Err(Status::failed_precondition(
+            "model edits must preserve WebSocket event identity and routing without HTTP-only flags",
+        ));
+    }
+    content.extend(envelope.clone());
+    serde_json::to_string(&edited)
+        .map_err(|_| Status::internal("could not encode WebSocket model request"))
 }
 
 pub(super) fn availability(result: Result<ProviderSurface, Failure>) -> ModelInspection {
@@ -75,7 +135,7 @@ fn gemini_model(path: &str) -> Option<&str> {
     .then_some(model)
 }
 
-fn json_representation(headers: &TrafficHeaders) -> bool {
+fn json_representation(headers: &Headers) -> bool {
     let mut content_types = headers
         .iter()
         .filter(|(name, _)| name.eq_ignore_ascii_case("content-type"));
@@ -120,18 +180,38 @@ pub(super) struct DecodedRequest {
     surface: ProviderSurface,
     original: LlmRequest,
     baseline: AnnotatedLlmRequest,
+    websocket_envelope: Option<serde_json::Map<String, Json>>,
 }
 
 impl DecodedRequest {
-    pub(super) fn decode(
+    pub(super) fn decode_buffered_body(
         surface: ProviderSurface,
-        headers: &TrafficHeaders,
+        headers: &Headers,
         body: &[u8],
     ) -> Result<Self, Failure> {
         if !json_representation(headers) {
             return Err(Failure::UnsupportedRepresentation);
         }
-        let original = provider_request(body)?;
+        Self::decode_request(surface, provider_request(body)?)
+    }
+
+    pub(super) fn decode_websocket(
+        surface: ProviderSurface,
+        text: &str,
+    ) -> Option<Result<Self, Failure>> {
+        match websocket_request(text) {
+            Ok(Some(WebSocketRequest { request, envelope })) => {
+                Some(Self::decode_request(surface, request).map(|mut decoded| {
+                    decoded.websocket_envelope = Some(envelope);
+                    decoded
+                }))
+            }
+            Ok(None) => None,
+            Err(reason) => Some(Err(reason)),
+        }
+    }
+
+    fn decode_request(surface: ProviderSurface, original: LlmRequest) -> Result<Self, Failure> {
         let baseline = request_codec(surface)
             .decode(&original)
             .map_err(|_| Failure::DecodeFailed)?;
@@ -139,6 +219,7 @@ impl DecodedRequest {
             surface,
             original,
             baseline,
+            websocket_envelope: None,
         })
     }
 
@@ -153,6 +234,29 @@ impl DecodedRequest {
         &self,
         edited: &AnnotatedLlmRequest,
     ) -> Result<Option<Vec<u8>>, Status> {
+        self.edited_content(edited)?
+            .map(|content| {
+                serde_json::to_vec(&content)
+                    .map_err(|_| Status::internal("could not encode rewritten body"))
+            })
+            .transpose()
+    }
+
+    pub(super) fn websocket_replacement(
+        &self,
+        edited: &AnnotatedLlmRequest,
+    ) -> Result<Option<String>, Status> {
+        let Some(content) = self.edited_content(edited)? else {
+            return Ok(None);
+        };
+        let envelope = self
+            .websocket_envelope
+            .as_ref()
+            .ok_or_else(super::http::invalid_decision)?;
+        encode_websocket_replacement(envelope, content).map(Some)
+    }
+
+    fn edited_content(&self, edited: &AnnotatedLlmRequest) -> Result<Option<Json>, Status> {
         if edited == &self.baseline {
             return Ok(None);
         }
@@ -160,7 +264,12 @@ impl DecodedRequest {
             .encode_with_baseline(edited, &self.original, &self.baseline)
             .map_err(|_| Status::failed_precondition("could not encode model request"))?
             .content;
-        replacement_json(&self.original.content, content)
+        if !content.is_object() {
+            return Err(Status::failed_precondition(
+                "model request replacement must be a JSON object",
+            ));
+        }
+        Ok((content != self.original.content).then_some(content))
     }
 }
 
@@ -181,18 +290,18 @@ fn replacement_json(original: &Json, edited: Json) -> Result<Option<Vec<u8>>, St
 #[derive(Clone)]
 pub(super) struct LegacyCheck {
     effective_name: Arc<str>,
-    input: OpenShellLegacyInput,
+    input: LegacyInput,
 }
 
 impl LegacyCheck {
-    pub(super) fn new(effective_name: &str, input: OpenShellLegacyInput) -> Self {
+    pub(super) fn new(effective_name: &str, input: LegacyInput) -> Self {
         Self {
             effective_name: Arc::from(effective_name),
             input,
         }
     }
 
-    pub(super) fn resolve(selection: OpenShellLegacyRequestCheck) -> FlowResult<Self> {
+    pub(super) fn resolve(selection: LegacyRequestCheck) -> FlowResult<Self> {
         let name = &selection.legacy_intercept;
         let kind = RuntimeRegistrationKind::LlmRequestIntercept;
         let registrations = list_runtime_registrations(Some(&[kind].into())).map_err(|error| {
@@ -217,20 +326,31 @@ impl LegacyCheck {
         Ok(Self::new(&entry.effective_name, selection.input))
     }
 
-    pub(super) async fn decide(&self, input: TrafficInput) -> Result<TrafficOutcome, Status> {
+    pub(super) async fn decide(&self, input: HookInput) -> Result<HookOutcome, Status> {
         let decision = match input.event {
-            TrafficEvent::HttpHead {
+            HookEvent::HttpHead {
                 model_inspection: Some(ModelInspection::Available { .. }),
                 ..
             } => match self.input {
-                OpenShellLegacyInput::Decoded => TrafficDecision::InspectModelRequest,
-                OpenShellLegacyInput::ProviderJson => TrafficDecision::InspectBody,
+                LegacyInput::Decoded => HookDecision::InspectModelRequest,
+                LegacyInput::ProviderJson => HookDecision::InspectBody,
             },
-            TrafficEvent::HttpHead {
+            HookEvent::HttpHead {
                 model_inspection: Some(ModelInspection::Unavailable { reason }),
                 ..
             } => return Err(legacy_failure(reason)),
-            TrafficEvent::HttpBody {
+            HookEvent::WebSocketUpgrade {
+                model_inspection: Some(ModelInspection::Available { .. }),
+                ..
+            } => match self.input {
+                LegacyInput::Decoded => HookDecision::InspectModelRequest,
+                LegacyInput::ProviderJson => HookDecision::InspectMessages,
+            },
+            HookEvent::WebSocketUpgrade {
+                model_inspection: Some(ModelInspection::Unavailable { reason }),
+                ..
+            } => return Err(legacy_failure(reason)),
+            HookEvent::HttpBody {
                 data,
                 trailers,
                 model,
@@ -242,12 +362,16 @@ impl LegacyCheck {
                 }
                 self.body(&input.context, &data, model).await?
             }
-            TrafficEvent::HttpBegin { .. } | TrafficEvent::SessionEnd { .. } => {
-                TrafficDecision::Allow
+            HookEvent::WebSocketText { text, model, .. } => {
+                self.websocket_text(&input.context, &text, model).await?
             }
+            HookEvent::HttpBegin { .. }
+            | HookEvent::SessionEnd { .. }
+            | HookEvent::WebSocketStart { .. }
+            | HookEvent::WebSocketEnd { .. } => HookDecision::Allow,
             _ => return Err(super::http::invalid_decision()),
         };
-        Ok(TrafficOutcome {
+        Ok(HookOutcome {
             decision,
             state: input.state,
         })
@@ -255,22 +379,55 @@ impl LegacyCheck {
 
     async fn body(
         &self,
-        context: &TrafficContext,
+        context: &HookContext,
         bytes: &[u8],
         model: Option<ModelBody>,
-    ) -> Result<TrafficDecision, Status> {
+    ) -> Result<HookDecision, Status> {
         let surface = eligible(context, Some(1)).map_err(legacy_failure)?;
-        let annotation = match (self.input, model) {
-            (OpenShellLegacyInput::ProviderJson, None) => None,
-            (OpenShellLegacyInput::Decoded, Some(ModelBody::Decoded { request, .. })) => {
-                Some(*request)
+        let request = provider_request(bytes).map_err(legacy_failure)?;
+        self.invoke_request(context, surface, request, model).await
+    }
+
+    async fn websocket_text(
+        &self,
+        context: &HookContext,
+        text: &str,
+        model: Option<ModelBody>,
+    ) -> Result<HookDecision, Status> {
+        let surface = websocket_eligible(context).map_err(legacy_failure)?;
+        let Some(WebSocketRequest { request, envelope }) =
+            websocket_request(text).map_err(legacy_failure)?
+        else {
+            return Ok(HookDecision::Allow);
+        };
+        match self
+            .invoke_request(context, surface, request, model)
+            .await?
+        {
+            HookDecision::ReplaceBytes { data } => {
+                let edited = provider_request(&data).map_err(legacy_failure)?;
+                let text = encode_websocket_replacement(&envelope, edited.content)?;
+                Ok(HookDecision::ReplaceText { text })
             }
-            (OpenShellLegacyInput::Decoded, Some(ModelBody::Unavailable { reason })) => {
+            decision => Ok(decision),
+        }
+    }
+
+    async fn invoke_request(
+        &self,
+        context: &HookContext,
+        surface: ProviderSurface,
+        request: LlmRequest,
+        model: Option<ModelBody>,
+    ) -> Result<HookDecision, Status> {
+        let annotation = match (self.input, model) {
+            (LegacyInput::ProviderJson, None) => None,
+            (LegacyInput::Decoded, Some(ModelBody::Decoded { request, .. })) => Some(*request),
+            (LegacyInput::Decoded, Some(ModelBody::Unavailable { reason })) => {
                 return Err(legacy_failure(reason));
             }
             _ => return Err(super::http::invalid_decision()),
         };
-        let request = provider_request(bytes).map_err(legacy_failure)?;
         let model_name = request
             .content
             .get("model")
@@ -302,12 +459,12 @@ impl LegacyCheck {
             ));
         }
         match (decoded, outcome.annotated_request) {
-            (true, Some(edited)) => Ok(TrafficDecision::ReplaceDecodedRequest {
+            (true, Some(edited)) => Ok(HookDecision::ReplaceDecodedRequest {
                 request: Box::new(edited),
             }),
             (false, None) => Ok(replacement_json(&request.content, outcome.request.content)?
-                .map_or(TrafficDecision::Allow, |data| {
-                    TrafficDecision::ReplaceBytes { data }
+                .map_or(HookDecision::Allow, |data| HookDecision::ReplaceBytes {
+                    data,
                 })),
             _ => Err(Status::failed_precondition(
                 "unexpected decoded request outcome",

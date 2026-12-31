@@ -30,7 +30,10 @@ tonic-prost.workspace = true
 
 [dev-dependencies]
 async-stream.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread"] }
+nemo-relay-plugin-host = { workspace = true, features = ["__skip-implicit-config"] }
+sha2.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["process", "rt-multi-thread"] }
 
 [build-dependencies]
 prost-build.workspace = true

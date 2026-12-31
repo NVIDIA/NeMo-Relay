@@ -76,7 +76,7 @@ const TEST_SKIP_IMPLICIT_CONFIG_ENV: &str = "NEMO_RELAY_TEST_SKIP_IMPLICIT_CONFI
 // `GatewayConfig` / `AgentConfigs`; plugin configuration lives in `plugins.toml`.
 #[derive(Debug, Clone, Default, Deserialize)]
 struct FileConfig {
-    openshell_middleware: Option<OpenShellMiddlewareConfig>,
+    openshell_middleware: Option<OpenShellConfig>,
     daemon: Option<FileDaemonConfig>,
     gateway: Option<FileGatewayConfig>,
     upstream: Option<FileUpstreamConfig>,

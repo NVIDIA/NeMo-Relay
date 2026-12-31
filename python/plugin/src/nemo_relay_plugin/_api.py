@@ -93,6 +93,7 @@ from typing import Any, ClassVar, Literal, NotRequired, Protocol, TypeAlias, Typ
 from urllib.parse import urlsplit
 
 from . import _protocol, codecs
+from . import openshell as openshell_hooks
 from ._diagnostics import DiagnosticDeliveryError, WorkerDiagnostics, _open_diagnostic_channel
 from ._message_limits import (
     CALLBACK_NAME,
@@ -1519,6 +1520,11 @@ class PluginContext:
         self._restored_middleware_gates: tuple[RestoredMiddlewareGate, ...] = ()
 
     @property
+    def openshell(self) -> openshell_hooks.Registration:
+        """Access this component's OpenShell hook registrations."""
+        return openshell_hooks.Registration(self._register_openshell_check)
+
+    @property
     def relay_version(self) -> str | None:
         """Return the host build version supplied during the worker handshake."""
         return self._relay_version
@@ -1836,7 +1842,7 @@ class PluginContext:
         )
         self._handlers.llm_conditionals[name] = callback
 
-    def register_traffic_check(
+    def _register_openshell_check(
         self,
         name: str,
         callback: Callable[[dict[str, Json]], dict[str, Json] | Awaitable[dict[str, Json]]],
@@ -1846,8 +1852,11 @@ class PluginContext:
         The check receives context, a phase-tagged event, and evaluation-local
         state. Return a decision and optional state. Use `bytes(event["data"])`
         to recover the original octets of a body, chunk, or binary message.
-        For a model request, return `inspect_model_request` at preflight and
-        inspect the buffered body's `model` result. Return
+        For an HTTP model request, return `inspect_model_request` at preflight
+        and inspect the buffered body's `model` result. At WebSocket upgrade on
+        `/v1/responses`, the same decision decodes outbound `response.create`
+        messages. Read the original message from `text` and the decoded result
+        from `model`. Other valid JSON events have no decoded model. Return
         `replace_decoded_request` with the edited `request` to apply changes.
         """
 
