@@ -4448,7 +4448,45 @@ async fn spawn_gemini_worker_provider()
                 let first = gemini_worker_chunk("Hel", false).to_string();
                 let last = gemini_worker_chunk("lo", true).to_string();
                 let error = r#"{"error":{"code":503,"status":"UNAVAILABLE","message":"provider-secret-text"}}"#;
-                let (content_type, body) = if path_and_query.contains("gemini-thought-partial") {
+                let finish = serde_json::json!({"candidates": [{"index": 0, "content": {"role": "model", "parts": [{"text": "done"}]}, "finishReason": "STOP"}],
+                    "usageMetadata": {"promptTokenCount": 1, "candidatesTokenCount": 2, "totalTokenCount": 3}, "modelVersion": "gemini-2.5-flash"})
+                .to_string();
+                let frame = |chunks: Vec<String>| {
+                    if path_and_query.contains("alt=sse") {
+                        (
+                            "text/event-stream",
+                            chunks.iter().map(|chunk| format!("data: {chunk}\r\n\r\n")).collect::<String>(),
+                        )
+                    } else {
+                        ("application/json", format!("[{}]", chunks.join(",\r\n")))
+                    }
+                };
+                let thought_part = |part: serde_json::Value| {
+                    serde_json::json!({"candidates": [{"index": 0, "content": {"role": "model", "parts": [part]}}], "modelVersion": "gemini-2.5-flash"}).to_string()
+                };
+                let (content_type, body) = if path_and_query.contains("gemini-thought-split") {
+                    frame(vec![
+                        thought_part(serde_json::json!({"thought": true, "thoughtSignature": "sig", "functionCall": {"name": "get_weather", "id": "call-1", "willContinue": true, "partialArgs": [{"jsonPath": "$.city", "stringValue": "Pa"}]}})),
+                        thought_part(serde_json::json!({"thought": true, "functionCall": {"willContinue": true, "partialArgs": [{"jsonPath": "$.city", "stringValue": ""}]}})),
+                        thought_part(serde_json::json!({"thought": true, "functionCall": {"willContinue": false, "partialArgs": [{"jsonPath": "$.city", "stringValue": "ris"}]}})),
+                        finish.clone(),
+                    ])
+                } else if path_and_query.contains("gemini-thought-beneath") {
+                    frame(vec![
+                        thought_part(serde_json::json!({"thought": true, "functionCall": {"name": "get_weather", "id": "call-1", "willContinue": true, "partialArgs": [{"jsonPath": "$.city", "stringValue": "Pa"}]}})),
+                        thought_part(serde_json::json!({"thought": true, "functionCall": {"willContinue": true, "partialArgs": [{"jsonPath": "$.city.secret", "stringValue": "beneath-a-scalar"}]}})),
+                        finish.clone(),
+                    ])
+                } else if path_and_query.contains("gemini-work-replace") {
+                    let mut chunks = Vec::new();
+                    for _ in 0..6 {
+                        chunks.push(thought_part(serde_json::json!({"functionCall": {"name": "write_file", "willContinue": true, "args": {"blob": "x".repeat(900_000)}}})));
+                        chunks.push(thought_part(serde_json::json!({"functionCall": {"name": "write_file", "willContinue": true, "args": {"blob": null}}})));
+                    }
+                    chunks.push(thought_part(serde_json::json!({"functionCall": {"name": "write_file", "willContinue": false}})));
+                    chunks.push(finish.clone());
+                    frame(chunks)
+                } else if path_and_query.contains("gemini-thought-partial") {
                     let thought = |fill: &str, size: usize, more: bool| {
                         serde_json::json!({"candidates": [{"index": 0, "content": {"role": "model", "parts": [{"thought": true, "functionCall": {
                             "name": "plan", "willContinue": more,
@@ -5406,6 +5444,147 @@ async fn managed_gemini_thought_function_calls_follow_the_argument_limit() {
             rejected.iter().all(|text| !event.contains(text)),
             "rejected arguments stay out of every event"
         );
+    }
+    runtime.close().await.expect("close managed runtime");
+    provider.abort();
+}
+
+#[tokio::test]
+async fn managed_gemini_records_assembled_thought_calls_and_rejects_writes_beneath_scalars() {
+    use nemo_relay_runtime::api::event::{Event, ScopeCategory};
+    use nemo_relay_runtime::api::subscriber::{flush_subscribers, register_subscriber};
+    const SUBSCRIBER: &str = "daemon-worker-gemini-assembled-thought-events";
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let _subscriber = LlmGuardrailRegistration(SUBSCRIBER);
+    let recorded = Arc::new(std::sync::Mutex::new(Vec::<Event>::new()));
+    register_subscriber(
+        SUBSCRIBER,
+        Arc::new({
+            let recorded = recorded.clone();
+            move |event| recorded.lock().unwrap().push(event.clone())
+        }),
+    )
+    .unwrap();
+    let (origin, _captured, provider) = spawn_gemini_worker_provider().await;
+    let runtime = ManagedRuntime::initialize(
+        GatewayConfig {
+            gemini_base_url: origin,
+            ..GatewayConfig::default()
+        },
+        Vec::new(),
+        "machine-owner".into(),
+    )
+    .await
+    .expect("initialize managed runtime");
+    for query in ["?alt=sse", ""] {
+        for model in ["gemini-thought-split", "gemini-thought-beneath"] {
+            let response = runtime
+                .proxy_provider(
+                    pooled_client().expect("provider client"),
+                    gemini_worker_request(&format!(
+                        "/v1beta/models/{model}:streamGenerateContent{query}"
+                    )),
+                    ProviderRoute::Gemini,
+                )
+                .await
+                .expect("the stream starts");
+            assert_eq!(response.status(), StatusCode::OK);
+            let body = response
+                .into_body()
+                .collect()
+                .await
+                .expect("body")
+                .to_bytes();
+            let text = String::from_utf8_lossy(&body).into_owned();
+            if model == "gemini-thought-beneath" {
+                assert!(text.contains(r#""status":"INTERNAL""#), "{model}{query}");
+            }
+            assert!(!text.contains("beneath-a-scalar"), "{model}{query}");
+            assert_next_gemini_request_succeeds(&runtime).await;
+        }
+    }
+    let ends = |recorded: &std::sync::Mutex<Vec<Event>>| {
+        recorded
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|event| {
+                event.name() == "gemini.generate_content"
+                    && event.scope_category() == Some(ScopeCategory::End)
+            })
+            .map(|event| event.to_json_value().to_string())
+            .collect::<Vec<_>>()
+    };
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            flush_subscribers().unwrap();
+            if ends(&recorded).len() >= 8 {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the Gemini calls are recorded");
+    let ends = ends(&recorded);
+    assert!(ends.iter().all(|end| !end.contains("beneath-a-scalar")));
+    let split: Vec<&String> = ends.iter().filter(|end| end.contains("Paris")).collect();
+    assert_eq!(
+        split.len(),
+        2,
+        "the assembled thought call is recorded once per format"
+    );
+    for end in split {
+        assert!(
+            !end.contains("partialArgs") && !end.contains(r#""ris""#),
+            "{end}"
+        );
+    }
+    runtime.close().await.expect("close managed runtime");
+    provider.abort();
+}
+
+#[tokio::test]
+async fn managed_gemini_streams_stop_when_argument_work_exceeds_the_limit() {
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let (origin, _captured, provider) = spawn_gemini_worker_provider().await;
+    let runtime = ManagedRuntime::initialize(
+        GatewayConfig {
+            gemini_base_url: origin,
+            ..GatewayConfig::default()
+        },
+        Vec::new(),
+        "machine-owner".into(),
+    )
+    .await
+    .expect("initialize managed runtime");
+    for query in ["?alt=sse", ""] {
+        let response = runtime
+            .proxy_provider(
+                pooled_client().expect("provider client"),
+                gemini_worker_request(&format!(
+                    "/v1beta/models/gemini-work-replace:streamGenerateContent{query}"
+                )),
+                ProviderRoute::Gemini,
+            )
+            .await
+            .expect("the stream starts");
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = response
+            .into_body()
+            .collect()
+            .await
+            .expect("body")
+            .to_bytes();
+        let text = String::from_utf8_lossy(&body).into_owned();
+        assert!(
+            text.contains(r#""status":"INTERNAL""#),
+            "repeated replacement ends the stream with a Gemini error ({query})"
+        );
+        if query.is_empty() {
+            let _: Vec<Value> = serde_json::from_slice(&body).expect("the JSON array stays valid");
+        }
+        assert_next_gemini_request_succeeds(&runtime).await;
     }
     runtime.close().await.expect("close managed runtime");
     provider.abort();

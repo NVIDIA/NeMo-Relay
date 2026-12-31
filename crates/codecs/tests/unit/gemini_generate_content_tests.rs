@@ -7447,3 +7447,141 @@ fn test_streaming_bounds_retained_fragment_state() {
     assert!(collector(partial("$.prefix.gamma", &"g".repeat(64))).is_err());
     assert_eq!(retained(&codec), expected);
 }
+
+#[test]
+fn test_streaming_records_the_assembled_thought_call() {
+    let streaming_codec = GeminiGenerateContentStreamingCodec::new();
+    let mut collector = streaming_codec.collector();
+    for chunk in [
+        json!({"candidates": [{"index": 0, "content": {"parts": [{
+            "thought": true, "thoughtSignature": "sig",
+            "functionCall": {"name": "get_weather", "id": "call-1", "willContinue": true,
+                "partialArgs": [{"jsonPath": "$.city", "stringValue": "Pa"}]}
+        }]}}]}),
+        json!({"candidates": [{"index": 0, "content": {"parts": [{
+            "thought": true,
+            "functionCall": {"willContinue": true, "partialArgs": [{"jsonPath": "$.city", "stringValue": ""}]}
+        }]}}]}),
+        json!({"candidates": [{"index": 0, "content": {"parts": [{
+            "thought": true,
+            "functionCall": {"willContinue": false, "partialArgs": [{"jsonPath": "$.city", "stringValue": "ris"}]}
+        }]}}]}),
+    ] {
+        collector(chunk).unwrap();
+    }
+    let assembled = streaming_codec.finalizer()();
+    assert_eq!(
+        assembled["candidates"][0]["content"]["parts"],
+        json!([{"thought": true, "thoughtSignature": "sig", "functionCall": {
+            "name": "get_weather", "id": "call-1", "args": {"city": "Paris"}
+        }}])
+    );
+    assert!(
+        GeminiGenerateContentCodec
+            .decode_response(&assembled)
+            .is_ok()
+    );
+}
+
+#[test]
+fn test_streaming_rejects_a_write_beneath_a_scalar() {
+    for thought in [false, true] {
+        let part = |partial: Json| {
+            let mut part = json!({"functionCall": {
+                "name": "get_weather", "willContinue": true, "partialArgs": [partial]
+            }});
+            if thought {
+                part["thought"] = json!(true);
+            }
+            json!({"candidates": [{"index": 0, "content": {"parts": [part]}}]})
+        };
+        let codec = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(1024);
+        let mut collector = codec.collector();
+        assert!(collector(part(json!({"jsonPath": "$.city", "stringValue": "Paris"}))).is_ok());
+        assert!(
+            collector(part(
+                json!({"jsonPath": "$.city.secret", "stringValue": "beneath-a-scalar"})
+            ))
+            .is_err(),
+            "thought: {thought}"
+        );
+        let aggregate = codec.finalizer()().to_string();
+        assert!(!aggregate.contains("beneath-a-scalar"), "{aggregate}");
+    }
+}
+
+#[test]
+fn test_streaming_bounds_cumulative_argument_work() {
+    const WORK: usize = 150;
+    let call = |name: &str, partials: Vec<Json>, more: bool| {
+        json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": {
+            "name": name, "willContinue": more, "partialArgs": partials
+        }}]}}]})
+    };
+    let dense: Vec<Json> = (0..10)
+        .map(|i| json!({"jsonPath": format!("$.a[{i}]"), "numberValue": 1}))
+        .collect();
+    let control = GeminiGenerateContentStreamingCodec::with_max_function_args_work_bytes(WORK);
+    let mut collector = control.collector();
+    assert!(collector(call("dense", dense, false)).is_ok());
+
+    let grow: Vec<Json> = (0..10)
+        .map(|i| json!({"jsonPath": format!("$.a.b[{i}]"), "numberValue": 1}))
+        .collect();
+    let replace = vec![json!({"jsonPath": "$.a", "nullValue": "NULL_VALUE"})];
+    let codec = GeminiGenerateContentStreamingCodec::with_max_function_args_work_bytes(WORK);
+    let mut collector = codec.collector();
+    let mut completed_cycles = 0;
+    let mut rejected = false;
+    for cycle in 0..10 {
+        let name = if cycle % 2 == 0 { "first" } else { "second" };
+        if collector(call(name, grow.clone(), true)).is_err()
+            || collector(call(name, replace.clone(), false)).is_err()
+        {
+            rejected = true;
+            break;
+        }
+        completed_cycles += 1;
+    }
+    assert!(rejected, "growing and replacing across calls is bounded");
+    assert!(completed_cycles >= 1, "at least one cycle fits the budget");
+    let state = codec.state.lock().unwrap();
+    assert!(
+        state.args_work.used <= WORK,
+        "work stops before the budget: {}",
+        state.args_work.used
+    );
+}
+
+#[test]
+fn test_streaming_rejects_malformed_and_oversized_argument_paths() {
+    let long = format!("$.{}", "a".repeat(5000));
+    let cases: Vec<(&str, bool)> = vec![
+        ("$['city']", true),
+        ("$.tags[1]", true),
+        ("$.a[", false),
+        ("$['a", false),
+        (long.as_str(), false),
+    ];
+    for thought in [false, true] {
+        for (path, accepted) in &cases {
+            let mut part = json!({"functionCall": {
+                "name": "write_file", "willContinue": true,
+                "partialArgs": [{"jsonPath": path, "stringValue": "v"}]
+            }});
+            if thought {
+                part["thought"] = json!(true);
+            }
+            let codec = GeminiGenerateContentStreamingCodec::new();
+            let mut collector = codec.collector();
+            let result =
+                collector(json!({"candidates": [{"index": 0, "content": {"parts": [part]}}]}));
+            assert_eq!(
+                result.is_ok(),
+                *accepted,
+                "path {} (thought: {thought})",
+                &path[..path.len().min(20)]
+            );
+        }
+    }
+}

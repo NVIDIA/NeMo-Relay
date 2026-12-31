@@ -613,7 +613,9 @@ upstream are rejected. The
 arguments of one function call are limited to 1 MiB of serialized JSON, however
 they are streamed. A first chunk
 that exceeds the limit fails the request with a `502` before the stream starts;
-after the first chunk, exceeding it ends the stream with a Gemini error.
+after the first chunk, exceeding it ends the stream with a Gemini error. The
+cumulative work of assembling arguments in one stream, including replaced values,
+is limited to 8 MiB.
 
 ### LLM Middleware
 
