@@ -1718,21 +1718,27 @@ pub(crate) fn openshell_callback(
     Arc::new(move |input| {
         let owned = owned.clone();
         Box::pin(async move {
-            let value = serde_json::to_string(&input)
-                .map_err(|error| FlowError::Internal(error.to_string()))?;
-            let input =
-                CString::new(value).map_err(|error| FlowError::Internal(error.to_string()))?;
-            let mut output = std::ptr::null_mut();
-            clear_last_error();
-            let status = unsafe { callback(owned.ptr, input.as_ptr(), &mut output) };
-            let outcome = if status == NemoRelayStatus::Ok {
-                json_result_from_ptr(output, "traffic callback returned no output")
-            } else {
-                Err(last_error_as_flow_error("traffic callback failed"))
-            };
-            unsafe { nemo_relay_string_free_internal(output) };
-            serde_json::from_value(outcome?)
-                .map_err(|error| FlowError::InvalidArgument(error.to_string()))
+            tokio::task::spawn_blocking(move || {
+                let value = serde_json::to_string(&input)
+                    .map_err(|error| FlowError::Internal(error.to_string()))?;
+                let input =
+                    CString::new(value).map_err(|error| FlowError::Internal(error.to_string()))?;
+                let mut output = std::ptr::null_mut();
+                clear_last_error();
+                let status = unsafe { callback(owned.ptr, input.as_ptr(), &mut output) };
+                let outcome = if status == NemoRelayStatus::Ok {
+                    json_result_from_ptr(output, "traffic callback returned no output")
+                } else {
+                    Err(last_error_as_flow_error("traffic callback failed"))
+                };
+                unsafe { nemo_relay_string_free_internal(output) };
+                serde_json::from_value(outcome?)
+                    .map_err(|error| FlowError::InvalidArgument(error.to_string()))
+            })
+            .await
+            .map_err(|error| {
+                FlowError::Internal(format!("OpenShell callback task failed: {error}"))
+            })?
         })
     })
 }
