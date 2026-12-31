@@ -3648,6 +3648,135 @@ async fn serve_listener_uses_the_sanitized_llm_response_as_turn_output() {
 }
 
 #[tokio::test]
+async fn claude_hook_marks_remove_selected_fields_before_log_export() {
+    use nemo_relay_observability::{
+        host::DetachedHost, normalization::EventView, otel_logs::LogEventProcessor,
+    };
+    use nemo_relay_runtime::api::event::LogSeverity;
+    use opentelemetry::Key;
+    use opentelemetry::logs::{AnyValue, LoggerProvider};
+    use opentelemetry_sdk::logs::{InMemoryLogExporter, SdkLoggerProvider};
+
+    const SESSION: &str = "claude-hook-redaction";
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let _ = crate::test_support::plugin_host::test_close_plugin_host();
+    let exporter = InMemoryLogExporter::default();
+    let provider = SdkLoggerProvider::builder()
+        .with_simple_exporter(exporter.clone())
+        .build();
+    let processor = Mutex::new(LogEventProcessor::new(
+        provider.logger(SESSION),
+        LogSeverity::Info,
+        None,
+    ));
+    register_subscriber(
+        SESSION,
+        Arc::new(move |event| {
+            if event
+                .metadata()
+                .is_some_and(|meta| meta["session_id"] == SESSION)
+            {
+                processor
+                    .lock()
+                    .unwrap()
+                    .process(&EventView::new(event, &DetachedHost));
+            }
+        }),
+    )
+    .unwrap();
+    let _subscriber_cleanup = SubscriberCleanup(SESSION);
+
+    let mut config = test_config();
+    config.plugin_config = Some(json!({
+        "version": 1,
+        "components": [{
+            "kind": "pii_redaction",
+            "config": {"profiles": [{"mode": "builtin", "builtin": {
+                "action": "remove",
+                "target_paths": ["/compact_summary", "/last_assistant_message"]
+            }}]}
+        }]
+    }));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let (shutdown, stop) = oneshot::channel();
+    let gateway = tokio::spawn(async move { serve_listener(listener, config, Some(stop)).await });
+    wait_for_gateway(&url).await;
+    let client = test_http_client();
+    // Send the unmatched stops first because compaction can open a turn.
+    for mut hook in [
+        json!({"hook_event_name": "SessionStart"}),
+        json!({"hook_event_name": "Stop", "last_assistant_message": "private reply"}),
+        json!({
+            "hook_event_name": "SubagentStop", "agent_id": "internal",
+            "agent_type": "", "last_assistant_message": "private suggestion"
+        }),
+        json!({
+            "hook_event_name": "SubagentStop", "agent_id": "worker",
+            "agent_type": "reviewer", "last_assistant_message": "private review"
+        }),
+        json!({
+            "hook_event_name": "PostCompact", "trigger": "auto",
+            "compact_summary": "private summary"
+        }),
+    ] {
+        hook["session_id"] = json!(SESSION);
+        client
+            .post(format!("{url}/hooks/claude-code"))
+            .json(&hook)
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap();
+    }
+    shutdown.send(()).unwrap();
+    gateway.await.unwrap().unwrap();
+    provider.force_flush().unwrap();
+
+    let logs = exporter.get_emitted_logs().unwrap();
+    for (name, subagent) in [
+        ("turn_end_without_start", None),
+        ("claude_agent_stop_unclassified", Some("internal")),
+        ("subagent_end_without_start", Some("worker")),
+        ("compaction", None),
+    ] {
+        let record = logs
+            .iter()
+            .map(|log| &log.record)
+            .find(|record| {
+                record.attributes_iter().any(|(key, value)| {
+                    key.as_str() == "nemo_relay.mark.name" && value == &AnyValue::from(name)
+                })
+            })
+            .unwrap_or_else(|| panic!("missing {name} log"));
+        let Some(AnyValue::Map(body)) = record.body() else {
+            panic!("missing {name} body");
+        };
+        let Some((_, AnyValue::Map(metadata))) = record
+            .attributes_iter()
+            .find(|(key, _)| key.as_str() == "nemo_relay.mark.metadata")
+        else {
+            panic!("missing {name} metadata");
+        };
+        assert_eq!(metadata[&Key::new("session_id")], AnyValue::from(SESSION));
+        if name == "compaction" {
+            assert!(!body.contains_key(&Key::new("compact_summary")));
+            assert_eq!(body[&Key::new("trigger")], AnyValue::from("auto"));
+        } else {
+            assert!(
+                !body.contains_key(&Key::new("last_assistant_message")),
+                "{name}"
+            );
+            assert_eq!(metadata[&Key::new("start_observed")], AnyValue::from(false));
+        }
+        if let Some(id) = subagent {
+            assert_eq!(metadata[&Key::new("subagent_id")], AnyValue::from(id));
+        }
+    }
+}
+
+#[tokio::test]
 async fn claude_stop_reuses_builtin_redacted_llm_response() {
     const SECRET: &str = "FAKE-SECRET-72";
     const JSON_BODY: &str = r#"{
