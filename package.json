@@ -15,11 +15,11 @@
     "fern-api": "5.168.0",
     "typescript": "^5.9.3"
   },
-  "//": "Patched cross-spawn (GHSA-ghv9-86vm-4v8m), ip-address (GHSA-rxp7-6hxx-x8q5), glob (GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c), and ws (GHSA-37g9-w4hg-h9qr). Retain minimatch 10.2.6 to avoid the unapproved @isaacs/nonrecursive-glob-match dependency; .audit-ci.jsonc documents the advisory exception.",
+  "//": "Patched cross-spawn (GHSA-ghv9-86vm-4v8m), ip-address (GHSA-rxp7-6hxx-x8q5), glob (GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c, GHSA-c2rc-mfgr-7g6v, GHSA-hp5p-9wvv-f553, GHSA-ph72-6qx5-m2gq, GHSA-w4g8-mp59-hhc3), and ws (GHSA-37g9-w4hg-h9qr). Retain minimatch 10.2.6 to avoid the unapproved @isaacs/nonrecursive-glob-match dependency; .audit-ci.jsonc documents the advisory exception.",
   "overrides": {
     "@hono/node-server": "2.1.8",
     "cross-spawn": "^7.1.0",
-    "glob": "^14.0.6",
+    "glob": "^15.0.14",
     "hono": "4.13.26",
     "ip-address": "^10.7.4",
     "minimatch": "10.2.6",
