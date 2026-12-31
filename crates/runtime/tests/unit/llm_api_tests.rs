@@ -280,6 +280,10 @@ impl LlmCodec for RuntimeIdentityCodec {
 }
 
 impl LlmResponseCodec for RuntimeIdentityCodec {
+    fn chunk_has_output(&self, chunk: &Json) -> Option<bool> {
+        chunk.get("generated").map(Json::is_string)
+    }
+
     fn codec_identity(&self) -> LlmCodecIdentity {
         LlmCodecIdentity::Runtime("com.example.chat.v1".into())
     }
@@ -1586,6 +1590,61 @@ fn managed_stream_records_time_to_first_chunk_on_the_end_event() {
     assert!(value <= (total - pause).as_secs_f64(), "{value}");
 
     assert!(deregister_subscriber("stream-time-to-first-chunk").unwrap());
+}
+
+#[test]
+fn managed_stream_uses_the_response_codec_to_classify_output() {
+    let _guard = lock_global_runtime();
+    reset_global();
+    set_thread_scope_stack(create_scope_stack());
+
+    let timings = Arc::new(Mutex::new(Vec::new()));
+    let captured = Arc::clone(&timings);
+    register_subscriber(
+        "custom-stream-output",
+        Arc::new(move |event| {
+            if event.scope_category() == Some(ScopeCategory::End) {
+                captured.lock().unwrap().push(event.time_to_first_chunk());
+            }
+        }),
+    )
+    .unwrap();
+
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        for chunk in [
+            json!({"generated": null, "sequence": 1}),
+            json!({"generated": "Hello", "choices": []}),
+            json!({"choices": [{"delta": {"content": "Fallback"}}]}),
+        ] {
+            let sent = chunk.clone();
+            let mut stream = llm_stream_call_execute(
+                LlmStreamCallExecuteParams::builder()
+                    .name("custom.stream")
+                    .request(request())
+                    .response_codec(Arc::new(RuntimeIdentityCodec))
+                    .func(Arc::new(move |_| {
+                        let chunk = sent.clone();
+                        Box::pin(
+                            async move { Ok(LlmJsonStream::new(tokio_stream::once(Ok(chunk)))) },
+                        )
+                    }))
+                    .collector(Box::new(|_| Ok(())))
+                    .finalizer(Box::new(|| Json::Null))
+                    .build(),
+            )
+            .await
+            .unwrap();
+            assert_eq!(stream.next().await.unwrap().unwrap(), chunk);
+            assert!(stream.next().await.is_none());
+        }
+    });
+
+    flush_subscribers().unwrap();
+    assert!(matches!(
+        &timings.lock().unwrap()[..],
+        [None, Some(_), Some(_)]
+    ));
+    assert!(deregister_subscriber("custom-stream-output").unwrap());
 }
 
 #[test]

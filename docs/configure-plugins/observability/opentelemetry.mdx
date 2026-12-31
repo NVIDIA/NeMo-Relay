@@ -1414,8 +1414,13 @@ name or arguments. For supported formats, events carrying only roles, IDs,
 signatures, usage, status, or end markers do not count. Relay omits the attribute
 for non-streaming calls and streams with no qualifying chunk.
 
-For unrecognized formats, Relay skips empty JSON objects and objects containing
-only `error`, `finishReason`, `pad`, `serviceTier`, `type`, or `usage`.
+A Rust response codec can implement `LlmResponseCodec::chunk_has_output` to
+classify its own chunks. Otherwise, Relay detects supported formats and skips
+unrecognized objects that are empty or contain only `error`, `finishReason`,
+`pad`, `serviceTier`, `type`, `usage`, or Google ADK metadata fields
+(`cache_metadata`, `citation_metadata`, `custom_metadata`, `error_code`,
+`error_message`, `finish_reason`, `grounding_metadata`, `interaction_id`,
+`model_version`, `partial`, `provider_reported`, `usage_metadata`).
 The first object with any other field, or the first non-object value, counts
 as output.
 

@@ -46,6 +46,9 @@ impl LlmResponseCodec for PricedResponseCodec {
     fn codec_identity(&self) -> LlmCodecIdentity {
         self.inner.codec_identity()
     }
+    fn chunk_has_output(&self, chunk: &Json) -> Option<bool> {
+        self.inner.chunk_has_output(chunk)
+    }
     fn allows_estimated_cost(&self, raw: &Json) -> bool {
         self.inner.allows_estimated_cost(raw)
     }
