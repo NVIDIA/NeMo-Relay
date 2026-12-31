@@ -685,8 +685,14 @@ impl Stream for LlmStreamWrapper {
         });
         match polled {
             Poll::Ready(Some(Ok(raw_chunk))) => {
-                this.first_chunk_elapsed
-                    .get_or_insert_with(|| this.stream_started_at.elapsed());
+                if this.first_chunk_elapsed.is_none() {
+                    let elapsed = this.stream_started_at.elapsed();
+                    this.first_chunk_elapsed = nemo_relay_codecs::chunk_has_output(
+                        this.response_codec.as_deref(),
+                        &raw_chunk,
+                    )
+                    .then_some(elapsed);
+                }
                 let chunk_index = this.chunk_index;
                 this.chunk_index += 1;
                 this.emit_chunk_mark(chunk_index, &raw_chunk);

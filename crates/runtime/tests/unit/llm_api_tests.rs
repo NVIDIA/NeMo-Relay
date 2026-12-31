@@ -280,6 +280,10 @@ impl LlmCodec for RuntimeIdentityCodec {
 }
 
 impl LlmResponseCodec for RuntimeIdentityCodec {
+    fn chunk_has_output(&self, chunk: &Json) -> Option<bool> {
+        chunk.get("generated").map(Json::is_string)
+    }
+
     fn codec_identity(&self) -> LlmCodecIdentity {
         LlmCodecIdentity::Runtime("com.example.chat.v1".into())
     }
@@ -1543,21 +1547,26 @@ fn managed_stream_records_time_to_first_chunk_on_the_end_event() {
     )
     .unwrap();
 
+    // Each chunk arrives one pause after the previous one. Only the second has output.
+    let pause = std::time::Duration::from_millis(20);
+    let started_at = std::time::Instant::now();
     let runtime = tokio::runtime::Runtime::new().unwrap();
     runtime.block_on(async {
         let mut stream = llm_stream_call_execute(
             LlmStreamCallExecuteParams::builder()
                 .name("openai.chat.completions")
                 .request(request())
-                .func(Arc::new(|_request| {
-                    Box::pin(async {
-                        Ok(LlmJsonStream::new(tokio_stream::iter(vec![Ok::<
-                            Json,
-                            FlowError,
-                        >(
-                            json!({"choices": []}),
-                        )])))
-                    })
+                .func(Arc::new(move |_request| {
+                    let chunks = [
+                        json!({"choices": [{"delta": {"role": "assistant", "content": ""}}]}),
+                        json!({"choices": [{"delta": {"content": "Hello"}}]}),
+                        json!({"choices": [{"delta": {}, "finish_reason": "stop"}]}),
+                    ];
+                    let stream = tokio_stream::iter(chunks).then(move |chunk| async move {
+                        tokio::time::sleep(pause).await;
+                        Ok(chunk)
+                    });
+                    Box::pin(async move { Ok(LlmJsonStream::new(stream)) })
                 }))
                 .collector(Box::new(|_chunk| Ok(())))
                 .finalizer(Box::new(|| Json::Null))
@@ -1569,16 +1578,131 @@ fn managed_stream_records_time_to_first_chunk_on_the_end_event() {
             chunk.unwrap();
         }
     });
+    let total = started_at.elapsed();
 
     flush_subscribers().unwrap();
     let end_events = events.lock().unwrap();
     assert_eq!(end_events.len(), 1);
     let value = end_events[0]
         .time_to_first_chunk()
-        .expect("the first received stream chunk should produce a measurement");
-    assert!(value.is_finite() && value >= 0.0);
+        .expect("the first chunk with output should produce a measurement");
+    assert!(value >= (pause * 2).as_secs_f64(), "{value}");
+    assert!(value <= (total - pause).as_secs_f64(), "{value}");
 
     assert!(deregister_subscriber("stream-time-to-first-chunk").unwrap());
+}
+
+#[test]
+fn managed_stream_uses_the_response_codec_to_classify_output() {
+    let _guard = lock_global_runtime();
+    reset_global();
+    set_thread_scope_stack(create_scope_stack());
+
+    let timings = Arc::new(Mutex::new(Vec::new()));
+    let captured = Arc::clone(&timings);
+    register_subscriber(
+        "custom-stream-output",
+        Arc::new(move |event| {
+            if event.scope_category() == Some(ScopeCategory::End) {
+                captured.lock().unwrap().push(event.time_to_first_chunk());
+            }
+        }),
+    )
+    .unwrap();
+
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        for chunk in [
+            json!({"generated": null, "sequence": 1}),
+            json!({"generated": "Hello", "choices": []}),
+            json!({"choices": [{"delta": {"content": "Fallback"}}]}),
+        ] {
+            let sent = chunk.clone();
+            let mut stream = llm_stream_call_execute(
+                LlmStreamCallExecuteParams::builder()
+                    .name("custom.stream")
+                    .request(request())
+                    .response_codec(Arc::new(RuntimeIdentityCodec))
+                    .func(Arc::new(move |_| {
+                        let chunk = sent.clone();
+                        Box::pin(
+                            async move { Ok(LlmJsonStream::new(tokio_stream::once(Ok(chunk)))) },
+                        )
+                    }))
+                    .collector(Box::new(|_| Ok(())))
+                    .finalizer(Box::new(|| Json::Null))
+                    .build(),
+            )
+            .await
+            .unwrap();
+            assert_eq!(stream.next().await.unwrap().unwrap(), chunk);
+            assert!(stream.next().await.is_none());
+        }
+    });
+
+    flush_subscribers().unwrap();
+    assert!(matches!(
+        &timings.lock().unwrap()[..],
+        [None, Some(_), Some(_)]
+    ));
+    assert!(deregister_subscriber("custom-stream-output").unwrap());
+}
+
+#[test]
+fn managed_stream_omits_time_to_first_chunk_without_output() {
+    let _guard = lock_global_runtime();
+    reset_global();
+    set_thread_scope_stack(create_scope_stack());
+
+    let events = Arc::new(Mutex::new(Vec::<Event>::new()));
+    let captured = Arc::clone(&events);
+    register_subscriber(
+        "stream-without-output",
+        Arc::new(move |event| {
+            if event.scope_category() == Some(ScopeCategory::End) {
+                captured.lock().unwrap().push(event.clone());
+            }
+        }),
+    )
+    .unwrap();
+
+    let start = json!({"choices": [{"delta": {"role": "assistant", "content": ""}}]});
+    let finish = json!({"choices": [{"delta": {}, "finish_reason": "length"}]});
+    let usage = json!({"choices": [], "usage": {"completion_tokens": 0}});
+    let failed = FlowError::Internal("failed before output".into());
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    runtime.block_on(async {
+        for chunks in [
+            vec![Ok(start.clone()), Ok(finish), Ok(usage)],
+            vec![Ok(start), Err(failed)],
+        ] {
+            let mut stream = llm_stream_call_execute(
+                LlmStreamCallExecuteParams::builder()
+                    .name("openai.chat.completions")
+                    .request(request())
+                    .func(Arc::new(move |_request| {
+                        let chunks = chunks.clone();
+                        Box::pin(async move { Ok(LlmJsonStream::new(tokio_stream::iter(chunks))) })
+                    }))
+                    .collector(Box::new(|_chunk| Ok(())))
+                    .finalizer(Box::new(|| Json::Null))
+                    .build(),
+            )
+            .await
+            .unwrap();
+            while stream.next().await.is_some() {}
+        }
+    });
+
+    flush_subscribers().unwrap();
+    let end_events = events.lock().unwrap();
+    assert_eq!(end_events.len(), 2);
+    assert!(
+        end_events
+            .iter()
+            .all(|event| event.time_to_first_chunk().is_none())
+    );
+
+    assert!(deregister_subscriber("stream-without-output").unwrap());
 }
 
 #[test]

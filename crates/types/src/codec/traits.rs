@@ -131,6 +131,12 @@ pub trait LlmResponseCodec: Send + Sync {
         LlmCodecIdentity::Opaque
     }
 
+    /// Classify a raw stream chunk for time to first output. Return `Some(true)` for
+    /// model output or `Some(false)` for metadata. `None` uses built-in format detection.
+    fn chunk_has_output(&self, _chunk: &Json) -> Option<bool> {
+        None
+    }
+
     /// Return whether aggregate response usage can be priced from its response model.
     ///
     /// Most providers report usage for one model, so the default permits model-based cost

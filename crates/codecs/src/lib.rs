@@ -15,6 +15,8 @@ pub use reasoning::provider_reasoning_texts;
 pub use redaction::edit_normalized_request;
 pub mod resolve;
 mod response;
+mod stream_output;
+pub use stream_output::chunk_has_output;
 pub mod streaming;
 mod telemetry;
 use nemo_relay_types::Json;

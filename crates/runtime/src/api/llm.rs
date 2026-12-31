@@ -192,9 +192,9 @@ pub struct EndLlmHandleParams<'a> {
     /// Optional normalized response annotation produced by a response codec.
     #[builder(default)]
     pub annotated_response: Option<Arc<AnnotatedLlmResponse>>,
-    /// Elapsed seconds from managed stream execution to its first received
-    /// chunk. Omitted for non-streaming calls and streams that never yield a
-    /// chunk.
+    /// Elapsed seconds from managed stream execution to its first chunk with
+    /// model output. Omitted for non-streaming calls and streams that never
+    /// yield output.
     #[builder(default)]
     pub time_to_first_chunk: Option<f64>,
     /// Optional timestamp recorded on the emitted end event. When omitted, the
