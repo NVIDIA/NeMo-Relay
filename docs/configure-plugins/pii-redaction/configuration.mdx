@@ -1466,6 +1466,56 @@ The model proposes tool calls in its response. The `/tool_calls/**` selector
 covers matching strings anywhere in those calls, including arguments. To
 sanitize a subsequent tool execution event, configure a separate tool policy.
 
+## Remove Conversation Text From Claude Code Marks
+
+Claude Code can send conversation text in hook payloads. Relay records these
+payloads in mark `data`. A targeted LLM profile covers only the LLM documents
+you select. Use a `builtin` profile to remove fields from marks before
+subscribers and exporters receive them.
+
+The following paths are relative to the root of the hook payload.
+
+| Claude Code Hook | Relay Mark | Fields to Review |
+| --- | --- | --- |
+| `PreCompact` | `compaction` | `/custom_instructions` |
+| `PostCompact` | `compaction` | `/compact_summary` |
+| `Stop` without an open turn | `turn_end_without_start` | `/last_assistant_message` |
+| `SubagentStop` without a matching start | `claude_agent_stop_unclassified` or `subagent_end_without_start` | `/last_assistant_message`, `/agent_transcript_path` |
+| `Notification` | `notification` | `/message`, `/title` |
+
+The following `plugins.toml` example removes compaction summaries and assistant
+replies. If you already use profiles, add the profile to your existing
+`pii_redaction` component.
+
+```toml
+version = 1
+
+[[components]]
+kind = "pii_redaction"
+
+[[components.config.profiles]]
+mode = "builtin"
+
+[components.config.profiles.builtin]
+action = "remove"
+target_paths = ["/compact_summary", "/last_assistant_message"]
+```
+
+This profile removes the two fields wherever those paths match, including
+outside marks. It preserves `trigger`, `metadata.session_id`, and
+`metadata.start_observed` when present. Review new fields as hooks change.
+For broader removal, the
+[`trajectory_context` preset](/configure-plugins/pii-redaction/redaction-behavior#trajectory-context-preset)
+empties these marks' data and removes most mark metadata, including the session
+ID. Relay preserves the mark UUID and parent UUID.
+
+To verify the profile, inspect mark `data` in ATOF or the OpenTelemetry log
+body. For the `compaction` mark from `PostCompact`, check that `trigger`
+remains and `compact_summary` is absent. For unmatched completion marks,
+check that `last_assistant_message` is absent.
+The `full` and `openinference` trace projections can also include mark data.
+The `gen_ai` trace projection omits marks.
+
 ## Verify the Policy
 
 Valid selector syntax does not guarantee that the policy changes a payload.

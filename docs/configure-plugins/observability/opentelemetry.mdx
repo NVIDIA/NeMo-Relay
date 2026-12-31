@@ -1139,6 +1139,10 @@ structured body. An absent or top-level JSON `null` payload has no body; a
 nested JSON `null` becomes the string `"null"` because OTLP `AnyValue` has no
 null variant.
 
+Hook payloads can include conversation text even when `enable_full_payloads`
+is `false`. For an example of how to remove summaries and replies from log
+bodies, refer to [Remove Conversation Text From Claude Code Marks](/configure-plugins/pii-redaction/configuration#remove-conversation-text-from-claude-code-marks).
+
 The log attributes preserve the mark name, UUID, optional parent UUID,
 category and category profile, schema, sanitized metadata, and ATOF version
 under `nemo_relay.*` keys. A mark in a resolvable active or completed scope
