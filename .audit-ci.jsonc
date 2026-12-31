@@ -18,13 +18,8 @@
     "GHSA-c859-jr93-m5j4|c8>test-exclude>minimatch",
     "GHSA-c859-jr93-m5j4|minimatch>",
     "GHSA-c859-jr93-m5j4|openclaw>minimatch",
-    // Maintainer-approved exceptions for the locked development-only c8 glob
-    // and OpenClaw ws dependencies. Revisit when their dependency graph is
-    // updated; retain exact advisory paths so new findings remain fatal.
-    "GHSA-c2rc-mfgr-7g6v|c8>test-exclude>glob",
-    "GHSA-hp5p-9wvv-f553|c8>test-exclude>glob",
-    "GHSA-ph72-6qx5-m2gq|c8>test-exclude>glob",
-    "GHSA-w4g8-mp59-hhc3|c8>test-exclude>glob",
+    // Revisit these exceptions when the development-only OpenClaw host
+    // resolves to a patched version of ws (8.23.4 or later).
     "GHSA-25qv-j4h4-x525|openclaw>ws",
     "GHSA-8862-65x6-997w|openclaw>ws",
     "GHSA-rx28-c24h-x234|openclaw>ws",
