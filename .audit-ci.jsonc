@@ -18,6 +18,17 @@
     "GHSA-c859-jr93-m5j4|c8>test-exclude>minimatch",
     "GHSA-c859-jr93-m5j4|minimatch>",
     "GHSA-c859-jr93-m5j4|openclaw>minimatch",
+    // Maintainer-approved exceptions for the locked development-only c8 glob
+    // and OpenClaw ws dependencies. Revisit when their dependency graph is
+    // updated; retain exact advisory paths so new findings remain fatal.
+    "GHSA-c2rc-mfgr-7g6v|c8>test-exclude>glob",
+    "GHSA-hp5p-9wvv-f553|c8>test-exclude>glob",
+    "GHSA-ph72-6qx5-m2gq|c8>test-exclude>glob",
+    "GHSA-w4g8-mp59-hhc3|c8>test-exclude>glob",
+    "GHSA-25qv-j4h4-x525|openclaw>ws",
+    "GHSA-8862-65x6-997w|openclaw>ws",
+    "GHSA-rx28-c24h-x234|openclaw>ws",
+    "GHSA-w7p6-25gg-jppr|openclaw>ws",
     // Approved exceptions for tar@7.5.21 through the development-only
     // OpenClaw host. The patched tar 8 API removes ReadEntry.concat(), which
     // OpenClaw 2026.9.3 uses to verify backups. Newer OpenClaw releases still
@@ -47,6 +58,7 @@
     "GHSA-p4w4-63wp-74wq|openclaw>tar",
     "GHSA-p96f-8xj2-g85p|openclaw>tar",
     "GHSA-ph3c-p786-j4rp|openclaw>tar",
+    "GHSA-q375-c72j-q2hj|openclaw>tar",
     "GHSA-qm2x-gh7j-rqqf|openclaw>tar",
     "GHSA-qv2w-fc3h-pm27|openclaw>tar",
     "GHSA-rgjp-p5j7-w36x|openclaw>tar",
