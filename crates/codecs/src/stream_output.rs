@@ -124,6 +124,8 @@ fn openai_responses_event_has_output(event: &Json) -> bool {
     let finalized = match event["type"].as_str() {
         Some("response.output_text.done") => has_text(event, &["text"]),
         Some("response.refusal.done") => has_text(event, &["refusal"]),
+        Some("response.function_call_arguments.done") => has_text(event, &["arguments"]),
+        Some("response.custom_tool_call_input.done") => has_text(event, &["input"]),
         Some("response.content_part.added" | "response.content_part.done") => {
             has_text(&event["part"], &["text", "refusal"])
         }

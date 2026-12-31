@@ -32,6 +32,8 @@ fn chunks_with_new_output_are_recognized() {
         // OpenAI Responses
         json!({"type": "response.output_text.done", "text": "Hi"}),
         json!({"type": "response.refusal.done", "refusal": "No"}),
+        json!({"type": "response.function_call_arguments.done", "arguments": "{}"}),
+        json!({"type": "response.custom_tool_call_input.done", "input": "Hello"}),
         json!({"type": "response.content_part.done", "part": {"type": "output_text", "text": "Hi"}}),
         json!({"type": "response.content_part.added", "part": {"type": "refusal", "refusal": "No"}}),
         json!({"type": "response.output_text.delta", "delta": "Hi"}),
@@ -141,6 +143,9 @@ fn chunks_without_new_output_are_recognized() {
         // OpenAI Responses
         chat(json!({"thinking_blocks": [{"type": "thinking", "signature": "abc"}]})),
         json!({"type": "response.output_text.done", "text": ""}),
+        json!({"type": "response.function_call_arguments.done", "arguments": ""}),
+        json!({"type": "response.custom_tool_call_input.done", "input": ""}),
+        json!({"type": "response.created", "input": "original prompt"}),
         responses("response.created"),
         responses("response.in_progress"),
         responses("response.completed"),
