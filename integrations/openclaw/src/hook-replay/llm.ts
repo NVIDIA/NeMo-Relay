@@ -145,17 +145,16 @@ export function recordLlmOutput(
       isRecord(event.lastAssistant) && event.lastAssistant.role === 'assistant') {
     event = { ...event, assistantTexts: extractTextBlocks(event.lastAssistant) };
   }
-  const capture = manager.config.capture;
   const calls = outputToolCalls(event);
   const usage = mapUsage(event.usage);
   // Keep only the fields consumed by replay, including during the grace timer.
   const projected: PendingLlmOutputRecord['event'] = {
     runId: event.runId, sessionId: event.sessionId, model: event.model, provider: event.provider,
-    // Correlate on presence even when text is disabled or exceeds the payload limit.
+    // Correlate on presence even when text exceeds the payload limit.
     hasText: event.assistantTexts.some(Boolean),
     hasTools: calls.length > 0,
-    assistantTexts: capture.includeResponses ? bounded(manager, [...event.assistantTexts], []) : event.assistantTexts.slice(0, 1024).map(() => ''),
-    assistantToolCalls: bounded(manager, assistantMessage([], calls, capture).tool_calls ?? [], []),
+    assistantTexts: bounded(manager, [...event.assistantTexts], []),
+    assistantToolCalls: bounded(manager, assistantMessage([], calls).tool_calls ?? [], []),
     ...(event.harnessId ? { harnessId: event.harnessId } : {}),
     ...(event.resolvedRef ? { resolvedRef: event.resolvedRef } : {}),
     ...(usage === undefined ? {} : { usage }),
@@ -291,10 +290,10 @@ export function recordBeforeMessageWrite(
     const provider = stringField(message, 'provider');
     const model = stringField(message, 'model');
     const texts = extractTextBlocks(message);
-    const assistantTexts = manager.config.capture.includeResponses ? bounded(manager, texts, []) : [];
+    const assistantTexts = bounded(manager, texts, []);
     const calls = extractToolCalls(message);
     const assistantToolCalls = bounded(manager,
-      assistantMessage([], calls, manager.config.capture).tool_calls ?? [], []);
+      assistantMessage([], calls).tool_calls ?? [], []);
     const usage = mapUsage(message.usage);
     if (provider && model && (texts.length > 0 || calls.length > 0 || usage !== undefined)) {
       turn.pending.push({
@@ -315,7 +314,7 @@ export function recordBeforeMessageWrite(
     }
   }
 
-  turn.history.push(...bounded(manager, captureHistory([message], manager.config.capture), []));
+  turn.history.push(...bounded(manager, captureHistory([message]), []));
   while (turn.history.length > manager.config.correlation.maxRecordsPerKey) turn.history.shift();
   while (JSON.stringify(turn.history).length > 65536) {
     manager.state.counters.skippedEvents += 1;
@@ -671,8 +670,8 @@ function emitAttempt(
     timing?.startedAtMs === undefined
       ? (startMicrosFromDuration(endMicros, timing?.durationMs) ?? observedStartMicros)
       : Math.min(Math.round(timing.startedAtMs * 1000), endMicros);
-  const request = buildReplayLlmRequest(input, event, manager.config, source);
-  const response = buildReplayLlmResponse(event, timing, manager.config);
+  const request = buildReplayLlmRequest(input, event, source);
+  const response = buildReplayLlmResponse(event, timing);
   const metadata = toJsonRecord({
     source,
     runId: event.runId,
@@ -943,7 +942,7 @@ function emitModelTimingSummaryMark(manager: SessionManager, session: SessionSta
   });
 }
 
-// Compare compacted transcripts without storing disabled prompt text or
+// Compare compacted transcripts without storing oversized prompt text or
 // a reusable digest that could be matched against a prompt dictionary.
 const promptKey = randomBytes(32);
 function promptTag(text: string): string {
@@ -957,7 +956,7 @@ function createInputRecord(
   event: PluginHookLlmInputEvent,
   observedAtMicros: number,
 ): LlmInputRecord {
-  const prompt = manager.config.capture.includePrompts ? bounded(manager, event.prompt, '') : '';
+  const prompt = bounded(manager, event.prompt, '');
   return {
     sessionOwnerKey: session.ownerKey,
     sessionId: event.sessionId,
@@ -969,11 +968,11 @@ function createInputRecord(
     ...(!prompt && event.prompt && event.historyMessages.length
       ? { promptTag: promptTag(event.prompt) } : {}),
     historyMessages: bounded(manager, captureHistory(
-      event.historyMessages.slice(-manager.config.correlation.maxRecordsPerKey), manager.config.capture,
+      event.historyMessages.slice(-manager.config.correlation.maxRecordsPerKey),
     ), []),
     imagesCount: event.imagesCount,
     observedAtMs: observedAtMicros / 1000,
-    ...(manager.config.capture.includePrompts && event.systemPrompt
+    ...(event.systemPrompt
       ? { systemPrompt: bounded(manager, event.systemPrompt, '') } : {}),
   };
 }
@@ -1055,7 +1054,7 @@ function finalOutputFromAgentEnd(
   manager: SessionManager,
   session: SessionState,
 ): JsonRecord | undefined {
-  const lastText = manager.config.capture.includeResponses ? lastAssistantText(messages) : undefined;
+  const lastText = lastAssistantText(messages);
   if (lastText && lastText.length > 65536) {
     session.replay.replies.reject(runId ?? null);
     manager.state.counters.oversizedPayloads += 1;

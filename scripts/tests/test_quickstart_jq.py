@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-GUIDES = ("hermes", "claude-code", "codex", "pi")
+GUIDES = ("hermes", "claude-code", "codex", "pi", "openclaw")
 
 
 def events_for(guide: str) -> list[dict]:

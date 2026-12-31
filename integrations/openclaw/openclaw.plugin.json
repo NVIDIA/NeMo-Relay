@@ -29,33 +29,6 @@
         "$ref": "#/$defs/nemoRelayPluginConfig",
         "description": "Generic NeMo Relay plugin configuration document. Use the observability component to configure ATIF and typed OpenTelemetry exporters."
       },
-      "capture": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "includePrompts": {
-            "type": "boolean",
-            "default": true,
-            "description": "Includes LLM prompt text in replayed telemetry when true."
-          },
-          "includeResponses": {
-            "type": "boolean",
-            "default": true,
-            "description": "Includes LLM response text in replayed telemetry when true."
-          },
-          "stripToolArgs": {
-            "type": "boolean",
-            "default": true,
-            "description": "Strips tool arguments from replayed tool spans by default."
-          },
-          "stripToolResults": {
-            "type": "boolean",
-            "default": true,
-            "description": "Strips tool results from replayed tool spans by default."
-          }
-        },
-        "description": "Controls sensitive payload capture for replayed LLM and tool telemetry."
-      },
       "correlation": {
         "type": "object",
         "additionalProperties": false,

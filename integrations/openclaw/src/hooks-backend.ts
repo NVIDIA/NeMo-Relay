@@ -163,13 +163,11 @@ export class HookReplayBackend {
 
   /** Buffer an LLM request snapshot until a matching response or trajectory replay arrives. */
   onLlmInput(event: PluginHookLlmInputEvent, ctx: PluginHookAgentContext): void {
-    if (!this.config.capture.includePrompts) this.stateValue.counters.captureSuppressed += 1;
     recordLlmInput(this.sessionManager(), event, ctx);
   }
 
   /** Replay an LLM output immediately or keep it briefly for a late input snapshot. */
   onLlmOutput(event: PluginHookLlmOutputEvent, ctx: PluginHookAgentContext): void {
-    if (!this.config.capture.includeResponses) this.stateValue.counters.captureSuppressed += 1;
     recordLlmOutput(this.sessionManager(), event, ctx);
   }
 
@@ -270,7 +268,7 @@ export class HookReplayBackend {
     const key = runId ?? null;
     if (!session.replay.canFinalize(key)) return;
     const text = event.lastAssistantMessage;
-    if (this.config.capture.includeResponses && text?.trim()) {
+    if (text?.trim()) {
       if (text.length > 65536) {
         session.replay.replies.reject(key);
         this.stateValue.counters.oversizedPayloads += 1;

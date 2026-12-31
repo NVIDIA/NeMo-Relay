@@ -141,7 +141,6 @@ function emptyCounters(): HookReplayBackendState['counters'] {
     skippedEvents: 0,
     capacityDrops: 0,
     oversizedPayloads: 0,
-    captureSuppressed: 0,
     flushFailures: 0,
     ambiguousCalls: 0,
   };

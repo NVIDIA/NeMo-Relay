@@ -73,12 +73,18 @@ async fn shutdown_drains_synchronous_runtime_calls_before_collecting_scopes() {
 }
 
 struct CaptureRuntime {
+    version_reply: Option<a::Result<abi::Json>>,
     base: a::RuntimeBox,
     callbacks: Arc<Mutex<Vec<a::Registration>>>,
     component: Arc<Mutex<Option<a::ComponentBox>>>,
 }
 impl a::Runtime for CaptureRuntime {
     fn call_sync(&self, op: String, args: abi::Json) -> a::Result<abi::Json> {
+        if op == "host.relay_version"
+            && let Some(reply) = &self.version_reply
+        {
+            return reply.clone();
+        }
         self.base.call_sync(op, args)
     }
     fn call(&self, op: String, args: abi::Json) -> FfiFuture<a::Result<abi::Json>> {
@@ -160,6 +166,44 @@ fn library() -> CheckedNativeLibrary {
     .unwrap()
 }
 
+/// A loaded SDK plugin can register against hosts with different version capabilities.
+#[tokio::test]
+async fn native_registration_reads_optional_host_version() {
+    let library = library();
+    for (reply, expected) in [
+        (
+            Ok(abi::Json::String("9.8.7-rc.1".into())),
+            Some("9.8.7-rc.1"),
+        ),
+        (
+            Err(abi_error(err(
+                "unsupported native runtime operation 'host.relay_version'",
+            ))),
+            None,
+        ),
+        (Ok(abi::Json::Bool(false)), None),
+    ] {
+        let host = HostRuntime::new("version-test".into()).unwrap();
+        let runtime = a::RuntimeBox::new(CaptureRuntime {
+            base: host.runtime_box(),
+            version_reply: Some(reply),
+            callbacks: Default::default(),
+            component: Default::default(),
+        });
+        let registration = library
+            .create_plugin()
+            .unwrap()
+            .register(
+                into_abi(json!({"expected_host_version": expected})),
+                runtime,
+            )
+            .await
+            .unwrap();
+        assert!(registration.error.is_none(), "{:?}", registration.error);
+        registration.component.shutdown().await.unwrap();
+    }
+}
+
 /// A failed stream close must retain ownership for retry and cancel a pending pull.
 #[tokio::test]
 async fn stream_cleanup_retries_errors_and_cancels_a_live_pull() {
@@ -172,6 +216,7 @@ async fn stream_cleanup_retries_errors_and_cancels_a_live_pull() {
             let bound = Arc::new(Mutex::new(None));
             let runtime = a::RuntimeBox::new(
                 CaptureRuntime {
+                    version_reply: None,
                     base: owner.runtime_box(),
                     callbacks: callbacks.clone(),
                     component: bound.clone(),
@@ -1232,6 +1277,7 @@ async fn sdk_background_tasks_preserve_scope_and_are_cancelled_with_their_compon
     let callbacks = Arc::new(Mutex::new(Vec::new()));
     let bound = Arc::new(Mutex::new(None));
     let runtime = a::RuntimeBox::new(CaptureRuntime {
+        version_reply: None,
         base: host.runtime_box(),
         callbacks,
         component: bound.clone(),

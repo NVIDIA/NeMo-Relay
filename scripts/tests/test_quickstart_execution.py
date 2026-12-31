@@ -139,6 +139,18 @@ class QuickstartExecutionTests(unittest.TestCase):
             with self.subTest(url=url), self.assertRaises(ValueError):
                 ASSETS.safe_url(url)
 
+    def test_openclaw_uses_the_selected_archive_and_only_falls_back_to_npm_for_releases(self):
+        assets = self.assets()
+        with self.assertRaisesRegex(ValueError, "nemo-relay-openclaw"):
+            assets.openclaw()
+        assets.source["release"] = "https://github.com/NVIDIA/NeMo-Relay/releases/tag/0.11.0-rc.2"
+        self.assertEqual(assets.openclaw(), "nemo-relay-openclaw@0.11.0-rc.2")
+        path = self.catalog / "nemo-relay-openclaw-0.11.0-rc.2.tgz"
+        path.write_bytes(b"selected plugin")
+        assets = self.assets()
+        self.assertEqual(assets.openclaw(), path.resolve())
+        self.assertEqual(assets.records[path.name]["sha256"], ASSETS.sha256(path))
+
     def test_https_directory_discovers_assets_from_checksums(self):
         path = self.wheel()
         sums = f"{ASSETS.sha256(path)}  {path.name}\n".encode()
@@ -545,6 +557,15 @@ class QuickstartExecutionTests(unittest.TestCase):
         fixture.verify()
         self.assertFalse((self.root / "relay-check.txt").exists())
         self.assertFalse((self.root / "logs/events.jsonl").exists())
+
+    def test_openclaw_normalized_tool_id_still_requires_a_successful_write(self):
+        message = {"role": "tool", "tool_call_id": "callquickstart", "content": "Permission denied"}
+        request = {"messages": [message]}
+        self.assertFalse(provider.tool_result(request))
+        message["content"] = "Successfully wrote 24 bytes to relay-check.txt"
+        self.assertTrue(provider.tool_result(request))
+        message["tool_call_id"] = "anothercall"
+        self.assertFalse(provider.tool_result(request))
 
     def test_provider_streams_real_write_tool_protocols(self):
         for route, tool, expected in (

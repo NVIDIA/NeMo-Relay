@@ -87,6 +87,8 @@ def prepare(root: Path, source: Path, output: Path, surfaces: set[str], execute:
         for surface, recipe in (("cli", "build-cli"), ("python", "package-python"), ("nodejs", "package-node"))
         if surface in surfaces
     ]
+    if "openclaw" in surfaces:
+        commands.append(("openclaw", shell.command(*arguments, "--set", "ci", "true", "package-openclaw")))
     record["commands"] = commands
     provenance.write_text(json.dumps(record, indent=2) + "\n")
     for name, command in commands:

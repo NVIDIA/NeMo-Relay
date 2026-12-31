@@ -16,12 +16,13 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
 from packaging.version import Version
-from quickstarts import agents, build, shell
+from quickstarts import agents, build, openclaw, shell
 from quickstarts.assets import Assets, host_platform, sha256
 from quickstarts.provider import Fixture
 
@@ -34,6 +35,7 @@ SURFACES = {
     **dict.fromkeys(agents.PYTHON_CASES | {"hermes"}, "python"),
     **dict.fromkeys({"codex", "claude-code", "pi"}, "cli"),
     "nodejs": "nodejs",
+    "openclaw": "openclaw",
     "rust": "rust",
 }
 
@@ -148,12 +150,18 @@ def _run_scenario_blocks(scenario, name, assets, resolved, work, folder, fixture
             path = cwd / block["path"]
             path.parent.mkdir(parents=True, exist_ok=True)
             content = block["content"]
-            if fixture and block["id"] == "config":
+            if fixture and name != "openclaw" and block["id"] == "config":
                 content = agents.gateway_config(content, fixture)
             path.write_text(content, encoding="utf-8")
             result["samples"][str(path.relative_to(work))] = sha256(path)
         elif block["role"] in {"run", "manual", "input"}:
-            _run_command_block(block, name, assets, resolved, work, folder, fixture, environment, result, outputs)
+            gateway = (
+                openclaw.gateway(work, folder, environment, result["host"]["port"])
+                if name == "openclaw" and block["id"] == "run"
+                else nullcontext()
+            )
+            with gateway:
+                _run_command_block(block, name, assets, resolved, work, folder, fixture, environment, result, outputs)
         elif block["role"] != "expected":
             raise ValueError(f"Unattended setup is missing for {block['id']} ({block['role']})")
     return outputs
@@ -174,10 +182,15 @@ def _verify_installed_version(name, scenario, assets, work, folder, environment)
             env=environment,
         )
         write_json(folder / "dependencies.json", json.loads(dependencies))
-    elif name == "nodejs":
-        installed = json.loads((project / "node_modules/nemo-relay-node/package.json").read_text())["version"]
-        if installed != assets.version:
-            raise ValueError("Installed Node package version differs from the requested version")
+    elif name in {"nodejs", "openclaw"}:
+        packages = ["nemo-relay-node"]
+        if name == "openclaw":
+            project = work / "plugin"
+            packages.append("nemo-relay-openclaw")
+        for package in packages:
+            metadata = json.loads((project / "node_modules" / package / "package.json").read_text())
+            if metadata["version"] != assets.version:
+                raise ValueError(f"Installed Node package {package} differs from the requested version")
     elif name == "rust":
         lock = project / "Cargo.lock"
         import tomllib
@@ -194,6 +207,8 @@ def _verify_installed_version(name, scenario, assets, work, folder, environment)
 
 def _collect_case_evidence(scenario, work, folder, result):
     evidence = set(result["samples"])
+    if result["case"] == "openclaw":
+        evidence.update({"host/package-lock.json", "plugin/package-lock.json"})
     evidence.update(str(Path(scenario["cwd"]) / check["path"]) for check in scenario["checks"])
     evidence.update(str(Path(scenario["cwd"]) / name) for name in ("uv.lock", "package-lock.json", "Cargo.lock"))
     for relative in evidence:
@@ -244,9 +259,13 @@ def run_case(
     )
     fixture = Fixture(work / scenario["cwd"], folder / "provider.jsonl") if scenario.get("mode") == "live" else None
     try:
+        if name == "openclaw":
+            scenario = openclaw.bind_inputs(scenario, work)
         if fixture:
             fixture.start()
-            result["host"] = agents.prepare(name, work, folder, environment, resolved, fixture, execute, hermes_ref)
+            result["host"] = agents.prepare(
+                name, work, folder, environment, resolved, fixture, execute, scenario.get("requires", {}), hermes_ref
+            )
         if name == "rust" and resolved["rust"]:
             config = work / ".cargo/config.toml"
             config.parent.mkdir()
@@ -372,8 +391,11 @@ def main() -> int:
             setattr(CONTRACTS, "PAGES", source / "docs/getting-started/quick-start")
         scenarios = inventory()
         selected = select_cases(args.cases, scenarios)
+        surfaces = {SURFACES[name] for name in selected}
+        if "openclaw" in surfaces:
+            surfaces.add("nodejs")
         if source:
-            build.prepare(ROOT, source, output, {SURFACES[name] for name in selected}, execute, report["build"])
+            build.prepare(ROOT, source, output, surfaces, execute, report["build"])
         report.update(
             platform=host_platform(),
             cases=selected,
@@ -404,12 +426,13 @@ def main() -> int:
             if source
             else (assets.override(json.loads(args.overrides.read_text())) if args.overrides else "")
         )
-        surfaces = {SURFACES[name] for name in selected}
         resolved = {}
         if "python" in surfaces:
             resolved["python"] = assets.python()
         if "nodejs" in surfaces:
             resolved["nodejs"] = assets.nodejs()
+        if "openclaw" in surfaces:
+            resolved["openclaw"] = assets.openclaw()
         if "rust" in surfaces:
             resolved["rust"] = assets.rust(rust_source)
         if "cli" in surfaces:

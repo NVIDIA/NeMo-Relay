@@ -257,6 +257,16 @@ class Assets:
         # Install the native dependency explicitly; do not retrieve optional binaries from another registry.
         return [selected[name] for name in sorted(expected, reverse=True)]
 
+    def openclaw(self) -> Path | str:
+        name = f"nemo-relay-openclaw-{self.version}.tgz"
+        candidates = [entry for entry in self.entries if entry["name"] == name]
+        if not candidates and "release" in self.source:
+            # GitHub Releases carry the split Node binding. The plugin ships separately on npm.
+            return f"nemo-relay-openclaw@{self.version}"
+        if len(candidates) != 1:
+            raise ValueError(f"Expected one {name}, found {len(candidates)}")
+        return self.materialize(candidates[0])
+
     def rust(self, source: str = "") -> dict[str, str]:
         if source:
             path = Path(source).expanduser().resolve()

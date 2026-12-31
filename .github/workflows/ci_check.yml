@@ -298,12 +298,14 @@ jobs:
             scripts.tests.test_check_native_abi_toolchains \
             scripts.tests.test_native_plugin_benchmark
 
-      - name: Test docs version retention
+      - name: Test docs version retention and licensing
         working-directory: ${{ env.NEMO_RELAY_CI_WORKSPACE }}
         run: |
           uv run --no-sync python -m unittest \
             scripts.tests.test_sync_fern_docs_branch \
-            scripts.tests.test_attributions_lockfile_md
+            scripts.tests.test_attributions_lockfile_md \
+            scripts.tests.test_dependency_approval \
+            scripts.tests.test_license_diff
 
       - name: Test Rust coverage export
         working-directory: ${{ env.NEMO_RELAY_CI_WORKSPACE }}
