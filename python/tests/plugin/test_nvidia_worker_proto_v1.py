@@ -274,9 +274,11 @@ OPEN_JSON_FIELDS = frozenset(
     FunctionDefinition.parameters
     FunctionToolDefinition.extra
     ImageUrlContentPart.extra
+    InvokeRequest.traffic_check
     InvokeResponse.llm_response
     InvokeResponse.metadata_additions
     InvokeResponse.tool_value
+    InvokeResponse.traffic_outcome
     InvokeStreamResponse.value
     JsonArray.values
     JsonContentPart.extra

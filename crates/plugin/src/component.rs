@@ -348,6 +348,17 @@ pub trait PluginRegistrationContext: Send {
     ) -> Result<()>;
 
     /// Install middleware and track its rollback.
+    fn register_openshell_check(
+        &mut self,
+        _name: &str,
+        _callback: nemo_relay_types::api::openshell::HookCheck,
+    ) -> Result<()> {
+        Err(PluginError::RegistrationFailed(
+            "this plugin host does not support OpenShell checks".into(),
+        ))
+    }
+
+    /// Register an LLM request intercept.
     fn register_llm_request_intercept(
         &mut self,
         name: &str,

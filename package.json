@@ -19,7 +19,7 @@
   "overrides": {
     "@hono/node-server": "2.1.8",
     "cross-spawn": "^7.1.0",
-    "glob": "^14.0.6",
+    "glob": "15.0.14",
     "hono": "4.13.26",
     "ip-address": "^10.7.4",
     "minimatch": "10.2.6",

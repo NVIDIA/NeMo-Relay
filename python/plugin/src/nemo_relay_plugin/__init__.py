@@ -105,11 +105,12 @@ Public authoring types:
 
 Public functions:
     codecs: Async host inspection and typed local snapshots for normalized annotations.
+    openshell: OpenShell hook callback contracts and component-owned registration.
     http_error_message: Format an upstream HTTP error status for forwarding.
     serve_plugin: Run a local ``nvidia.nemo.relay.worker.v1`` worker until host shutdown.
 """
 
-from . import codecs
+from . import codecs, openshell
 from ._api import (
     AnnotatedLlmRequest,
     ApplicationExecutionContext,
@@ -194,6 +195,7 @@ from ._diagnostics import (
 )
 
 __all__ = [
+    "openshell",
     "ApplicationExecutionContext",
     "codecs",
     "DiagnosticCodeDefinition",

@@ -27,13 +27,14 @@ with the manifest cause loading to fail before registration. Looking up the
 descriptor and modules does not create components, register callbacks, or start
 executors.
 
-Declare `compat.native_api = "v1.0"` and `load.library` in the manifest. Set
+Declare `compat.native_api` and `load.library` in the manifest. Set
 `compat.relay` to the Relay release range that the plugin supports.
 
-The export macro sets the required native contract from the build SDK. The
-current SDK uses native contract **v1.0**; the manifest and exported descriptor
-must agree. The native contract is independent of Relay's package version and
-the worker protocol version.
+The `nemo_relay_plugin!` export macro requires `v1.0` by default. Setting
+`openshell_hooks = true` selects `v1.1` for
+[OpenShell hook checks](/nemo-relay-cli/openshell-middleware).
+The manifest and exported descriptor must agree. The native contract is
+independent of Relay's package version and the worker protocol version.
 
 The complete ABI schema must match before a factory can be created; the version
 string alone does not prove binary compatibility. A plugin built against an
@@ -70,6 +71,18 @@ Adapters restore the callback's scope stack, event parentage, and codecs before
 an invocation and each future poll. After the host revokes a handle, it cannot
 perform runtime operations. Refer to
 [PluginContext](/build-plugins/fundamentals/plugin-context) for codec lifetimes.
+
+### OpenShell Hook Checks
+
+Register OpenShell checks through `context.openshell().register_check`. The
+source types `HookInput`, `HookOutcome`, and `HookDecision` are exported from
+`nemo_relay_plugin::openshell`. Relay selects a named check when starting an
+OpenShell listener; the check receives each event with exchange-local state.
+
+The native v1.1 contract retains the `relay.traffic-check.v1` discriminator and
+its schema labels `TrafficInput` and `TrafficOutcome`. These are wire contract
+names. The SDK serializes the OpenShell source types through the existing tagged
+unary callback, with no continuation. Base v1.0 layouts stay unchanged.
 
 ### Application Execution Context
 

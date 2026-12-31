@@ -87,6 +87,30 @@ FERN_COMPONENT_TAG_PATTERN = re.compile(
 )
 
 
+EXTERNAL_DOCUMENTATION_REDIRECTS = (
+    (
+        r"^(https://doc\.rust-lang\.org/[^/]+/core/ops/)(?:arith|bit|deref|drop|index)/(trait\.[^/?#]+\.html)(?=[?#]|$)",
+        r"\1\2",
+    ),
+    (
+        r"^(https://doc\.rust-lang\.org/[^/]+/core/iter/)traits/collect/(trait\.[^/?#]+\.html)(?=[?#]|$)",
+        r"\1\2",
+    ),
+    (
+        r"^(https://doc\.rust-lang\.org/[^/]+/core/future/)future/(trait\.[^/?#]+\.html)(?=[?#]|$)",
+        r"\1\2",
+    ),
+    (
+        r"^(https://doc\.rust-lang\.org/[^/]+/core/str/)traits/(trait\.[^/?#]+\.html)(?=[?#]|$)",
+        r"\1\2",
+    ),
+    (
+        r"^(https://docs\.rs/prost/[^/]+/prost/)(?:message|name)/(trait\.[^/?#]+\.html)(?=[?#]|$)",
+        r"\1\2",
+    ),
+)
+
+
 @dataclass(frozen=True, slots=True)
 class Page:
     html_path: Path
@@ -226,6 +250,8 @@ def _resolve_href(page: Page, href: str, pages_by_html: dict[Path, Page]) -> str
     if not href or href.startswith("#"):
         return None
     if href.startswith(("http://", "https://")):
+        for pattern, replacement in EXTERNAL_DOCUMENTATION_REDIRECTS:
+            href = re.sub(pattern, replacement, href)
         return href
     href_no_fragment, _fragment = urldefrag(href)
     if href_no_fragment.startswith("../src/") or "/src/" in href_no_fragment:

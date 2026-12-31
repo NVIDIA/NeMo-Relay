@@ -22,3 +22,8 @@ nemo-relay-plugin.workspace = true
 futures.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, default-features = true, features = ["io-util", "time"] }
+
+[[example]]
+name = "openshell"
+path = "examples/openshell.rs"
+crate-type = ["cdylib"]

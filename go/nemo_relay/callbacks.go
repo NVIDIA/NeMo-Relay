@@ -1500,3 +1500,19 @@ func codecCallbackString(value json.RawMessage) *C.char {
 	}
 	return relayCallbackString(string(value))
 }
+
+// OpenShellCheckFunc consumes canonical HookInput JSON and returns HookOutcome JSON.
+type OpenShellCheckFunc func(input json.RawMessage) (json.RawMessage, error)
+
+//export goOpenShellCheckTrampoline
+func goOpenShellCheckTrampoline(userData unsafe.Pointer, input *C.char, output **C.char) (status C.int32_t) {
+	defer recoverCallbackPanic("OpenShell check", func() { status = nemoRelayStatusInternal })
+	check := lookupClosure(userData).(OpenShellCheckFunc)
+	outcome, err := check(json.RawMessage(C.GoString(input)))
+	if err != nil {
+		setCallbackError(err)
+		return nemoRelayStatusInternal
+	}
+	*output = relayCallbackString(string(outcome))
+	return 0
+}

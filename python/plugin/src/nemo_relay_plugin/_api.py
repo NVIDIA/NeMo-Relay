@@ -93,6 +93,7 @@ from typing import Any, ClassVar, Literal, NotRequired, Protocol, TypeAlias, Typ
 from urllib.parse import urlsplit
 
 from . import _protocol, codecs
+from . import openshell as openshell_hooks
 from ._diagnostics import DiagnosticDeliveryError, WorkerDiagnostics, _open_diagnostic_channel
 from ._message_limits import (
     CALLBACK_NAME,
@@ -1448,6 +1449,7 @@ class _Handlers:
     llm_sanitize_requests: dict[str, LlmSanitizeRequestCallback]
     llm_sanitize_responses: dict[str, LlmSanitizeResponseCallback]
     llm_conditionals: dict[str, LlmConditionalCallback]
+    traffic_checks: dict[str, Callable[[dict[str, Json]], dict[str, Json] | Awaitable[dict[str, Json]]]]
     llm_requests: dict[str, LlmRequestCallback]
     llm_executions: dict[str, LlmExecutionCallback]
     llm_stream_executions: dict[str, LlmStreamExecutionCallback]
@@ -1471,6 +1473,7 @@ class _Handlers:
             llm_sanitize_requests={},
             llm_sanitize_responses={},
             llm_conditionals={},
+            traffic_checks={},
             llm_requests={},
             llm_executions={},
             llm_stream_executions={},
@@ -1515,6 +1518,11 @@ class PluginContext:
         self._runtime = runtime
         self._handlers = _Handlers.empty()
         self._restored_middleware_gates: tuple[RestoredMiddlewareGate, ...] = ()
+
+    @property
+    def openshell(self) -> openshell_hooks.Registration:
+        """Access this component's OpenShell hook registrations."""
+        return openshell_hooks.Registration(self._register_openshell_check)
 
     @property
     def relay_version(self) -> str | None:
@@ -1833,6 +1841,27 @@ class PluginContext:
             name, common_pb.REGISTRATION_SURFACE_LLM_CONDITIONAL_EXECUTION_GUARDRAIL, priority, False
         )
         self._handlers.llm_conditionals[name] = callback
+
+    def _register_openshell_check(
+        self,
+        name: str,
+        callback: Callable[[dict[str, Json]], dict[str, Json] | Awaitable[dict[str, Json]]],
+    ) -> None:
+        """Register a named check for an external traffic hook.
+
+        The check receives context, a phase-tagged event, and evaluation-local
+        state. Return a decision and optional state. Use `bytes(event["data"])`
+        to recover the original octets of a body, chunk, or binary message.
+        For an HTTP model request, return `inspect_model_request` at preflight
+        and inspect the buffered body's `model` result. At WebSocket upgrade on
+        `/v1/responses`, the same decision decodes outbound `response.create`
+        messages. Read the original message from `text` and the decoded result
+        from `model`. Other valid JSON events have no decoded model. Return
+        `replace_decoded_request` with the edited `request` to apply changes.
+        """
+
+        self._push_registration(name, common_pb.REGISTRATION_SURFACE_TRAFFIC_CHECK, 0, False)
+        self._handlers.traffic_checks[name] = callback
 
     def register_llm_request_intercept(
         self,
@@ -3239,6 +3268,15 @@ class _WorkerService(worker_grpc.PluginWorkerServiceServicer):
                 kinds = {_runtime_registration_kind(kind) for kind in payload.kinds}
                 result = await _maybe_await(callback(kinds, payload.registration_name))
                 return worker_pb.InvokeResponse(guardrail=_guardrail(result))
+            if surface == common_pb.REGISTRATION_SURFACE_TRAFFIC_CHECK:
+                value = _decode_json_value(payload, "traffic check input")
+                if not isinstance(value, dict):
+                    raise WorkerSdkError("traffic check input must be an object")
+                callback = self._handler(self._handlers.traffic_checks, request.registration_name)
+                outcome = await _maybe_await(callback(value))
+                if not isinstance(outcome, dict):
+                    raise WorkerSdkError("traffic check outcome must be an object")
+                return worker_pb.InvokeResponse(traffic_outcome=_json_value(outcome))
             if surface in PluginContext._LLM_HANDLER_ATTRIBUTES:
                 return await self._invoke_llm_result(request, surface, payload)
             if surface == common_pb.REGISTRATION_SURFACE_SUBSCRIBER:
@@ -3462,6 +3500,7 @@ def _all_surfaces() -> list[common_pb.RegistrationSurface]:
     return [
         *(_runtime_registration_surface(kind) for kind in RuntimeRegistrationKind),
         common_pb.REGISTRATION_SURFACE_CONDITIONAL_MIDDLEWARE_GUARDRAIL,
+        common_pb.REGISTRATION_SURFACE_TRAFFIC_CHECK,
     ]
 
 

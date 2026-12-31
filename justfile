@@ -518,6 +518,7 @@ local_dependencies = (
     "nemo-relay-adaptive",
     "nemo-relay-pii-redaction",
     "nemo-relay-builtins",
+    "nemo-relay-openshell",
 )
 found_dependencies = set()
 
@@ -920,6 +921,7 @@ published_cargo_packages() {
         nemo-relay-adaptive \
         nemo-relay-pii-redaction \
         nemo-relay-builtins \
+        nemo-relay-openshell \
         nemo-relay-ffi \
         nemo-relay-cli \
         nemo-relay
@@ -1010,8 +1012,9 @@ PY
     done <<< "$requirements"
     local grpcio_tools_version=""
     grpcio_tools_version="$(python_plugin_grpcio_tools_version)"
+    # Keep independent schema tests free of SDK-only conftest fixtures.
     uvx --from "grpcio-tools==$grpcio_tools_version" "${test_dependencies[@]}" python -m pytest \
-        python/tests/plugin/test_nvidia_worker_proto_v1.py -q -o asyncio_default_fixture_loop_scope=function
+        python/tests/plugin/test_nvidia_worker_proto_v1.py --noconftest -q -o asyncio_default_fixture_loop_scope=function
 }
 
 python_plugin_grpcio_tools_version() {
@@ -1055,6 +1058,7 @@ prepare_test_plugin_fixtures() {
     local target_dir="${CARGO_LLVM_COV_TARGET_DIR:-$NEMO_RELAY_REPO_ROOT/target/test-plugin-fixtures}"
     local native_library=""
     local worker_executable="nemo-relay-worker-plugin-fixture"
+    local hook_client_executable="nemo-relay-openshell-hook-client"
     local host_os=""
 
     host_os="$(uname -s 2>/dev/null || true)"
@@ -1062,6 +1066,7 @@ prepare_test_plugin_fixtures() {
         Windows:*|*:msys*:*|*:win32*:*|*:*:MINGW*|*:*:MSYS*|*:*:CYGWIN*)
             native_library="nemo_relay_plugin_fixture.dll"
             worker_executable="${worker_executable}.exe"
+            hook_client_executable="${hook_client_executable}.exe"
             ;;
         *:darwin*:*|*:*:Darwin)
             native_library="libnemo_relay_plugin_fixture.dylib"
@@ -1079,6 +1084,26 @@ prepare_test_plugin_fixtures() {
         --manifest-path crates/plugin-host/tests/fixtures/worker_plugin/Cargo.toml \
         --target-dir "$target_dir"
 
+    # Build the OpenShell v1.1 fixture separately from the frozen v1.0 library.
+    cargo build --quiet --locked \
+        --manifest-path crates/plugin-host/tests/fixtures/native_plugin/Cargo.toml \
+        --example openshell --target-dir "$target_dir"
+    local openshell_library="${native_library/nemo_relay_plugin_fixture/openshell}"
+    export NEMO_RELAY_TEST_OPENSHELL_NATIVE_PLUGIN="$target_dir/debug/examples/$openshell_library"
+    if [[ ! -f "$NEMO_RELAY_TEST_OPENSHELL_NATIVE_PLUGIN" ]]; then
+        echo "ERROR: missing OpenShell plugin test fixture: $NEMO_RELAY_TEST_OPENSHELL_NATIVE_PLUGIN" >&2
+        exit 1
+    fi
+
+    cargo build --quiet --locked \
+        --manifest-path crates/openshell/tests/fixtures/hook_client/Cargo.toml \
+        --target-dir "$target_dir"
+    export NEMO_RELAY_TEST_OPENSHELL_HOOK_CLIENT="$target_dir/debug/$hook_client_executable"
+    if [[ ! -f "$NEMO_RELAY_TEST_OPENSHELL_HOOK_CLIENT" ]]; then
+        echo "ERROR: missing OpenShell hook client test fixture: $NEMO_RELAY_TEST_OPENSHELL_HOOK_CLIENT" >&2
+        exit 1
+    fi
+
     export NEMO_RELAY_TEST_NATIVE_PLUGIN="$target_dir/debug/$native_library"
     export NEMO_RELAY_TEST_WORKER_PLUGIN="$target_dir/debug/$worker_executable"
     if [[ ! -f "$NEMO_RELAY_TEST_NATIVE_PLUGIN" ]]; then
@@ -1090,10 +1115,17 @@ prepare_test_plugin_fixtures() {
         exit 1
     fi
 
+    if [[ -x "$NEMO_RELAY_REPO_ROOT/.venv/bin/python" || -x "$NEMO_RELAY_REPO_ROOT/.venv/Scripts/python.exe" ]]; then
+        export NEMO_RELAY_TEST_OPENSHELL_PYTHON="$(project_python_executable)"
+    fi
+
     if command -v cygpath >/dev/null 2>&1; then
         NEMO_RELAY_TEST_NATIVE_PLUGIN="$(cygpath -w "$NEMO_RELAY_TEST_NATIVE_PLUGIN")"
         NEMO_RELAY_TEST_WORKER_PLUGIN="$(cygpath -w "$NEMO_RELAY_TEST_WORKER_PLUGIN")"
         export NEMO_RELAY_TEST_NATIVE_PLUGIN NEMO_RELAY_TEST_WORKER_PLUGIN
+        NEMO_RELAY_TEST_OPENSHELL_NATIVE_PLUGIN="$(cygpath -w "$NEMO_RELAY_TEST_OPENSHELL_NATIVE_PLUGIN")"
+        NEMO_RELAY_TEST_OPENSHELL_HOOK_CLIENT="$(cygpath -w "$NEMO_RELAY_TEST_OPENSHELL_HOOK_CLIENT")"
+        export NEMO_RELAY_TEST_OPENSHELL_NATIVE_PLUGIN NEMO_RELAY_TEST_OPENSHELL_HOOK_CLIENT
     fi
 }
 
@@ -1387,6 +1419,8 @@ build-test-plugin-fixtures:
     prepare_test_plugin_fixtures
     printf 'Native plugin fixture: %s\n' "$NEMO_RELAY_TEST_NATIVE_PLUGIN"
     printf 'Worker plugin fixture: %s\n' "$NEMO_RELAY_TEST_WORKER_PLUGIN"
+    printf 'OpenShell native plugin fixture: %s\n' "$NEMO_RELAY_TEST_OPENSHELL_NATIVE_PLUGIN"
+    printf 'OpenShell hook client fixture: %s\n' "$NEMO_RELAY_TEST_OPENSHELL_HOOK_CLIENT"
 
 
 # --set [ci=true|false]
@@ -1994,6 +2028,7 @@ test-node:
     nextest_args=(--locked -p nemo-relay-node --features __skip-implicit-config --lib --profile ci)
     cargo nextest run "${nextest_args[@]}"
     npm install --workspace=nemo-relay-node --ignore-scripts
+    prepare_test_plugin_fixtures
     if is_true "{{ ci }}"; then
         npm run coverage --workspace=nemo-relay-node
         cp crates/node/coverage/cobertura-coverage.xml "$coverage_out"

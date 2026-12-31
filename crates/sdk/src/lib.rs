@@ -11,6 +11,16 @@
 
 pub use nemo_relay_builtins::initialize_runtime;
 
+/// OpenShell hook contracts, application registration, and optional listener startup.
+pub mod openshell {
+    #[cfg(feature = "openshell-middleware")]
+    pub use nemo_relay_openshell::{
+        Config, LegacyInput, LegacyRequestCheck, RequestCheck, Service, start,
+    };
+    pub use nemo_relay_runtime::api::openshell::{deregister_check, register_check};
+    pub use nemo_relay_types::api::openshell::*;
+}
+
 /// Explicit operational logging configuration and sink lifecycle.
 ///
 /// The SDK does not install a logger automatically. Applications can keep their

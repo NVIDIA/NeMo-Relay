@@ -84,6 +84,7 @@ from __future__ import annotations
 
 import atexit
 import contextvars
+import importlib
 import typing
 import warnings
 from collections.abc import Callable as AbcCallable
@@ -839,7 +840,10 @@ Event = typing.Union[
     MarkEvent,
 ]
 
+openshell = importlib.import_module(".openshell", __name__)
+
 __all__ = [
+    "openshell",
     "ApplicationExecutionContext",
     "ExecutionOptions",
     # Submodules

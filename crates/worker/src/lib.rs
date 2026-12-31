@@ -476,8 +476,14 @@ type LlmStreamExecutionFn = Arc<
         + Sync,
 >;
 
+pub mod openshell;
+use openshell::{HookInput, HookOutcome};
+
+type WorkerTrafficCheck = Arc<dyn Fn(HookInput) -> BoxFutureResult<HookOutcome> + Send + Sync>;
+
 #[derive(Default)]
 struct WorkerHandlers {
+    traffic_checks: BTreeMap<String, WorkerTrafficCheck>,
     registrations: Vec<Registration>,
     conditional_middleware_guardrails: Vec<ConditionalMiddlewareGuardrailRegistration>,
     conditional_middleware_callbacks: HashMap<String, ConditionalMiddlewareFn>,
@@ -868,6 +874,19 @@ impl PluginContext {
         self.handlers.llm_conditionals.insert(
             name.into(),
             Arc::new(move |request| Box::pin(callback(request))),
+        );
+    }
+
+    /// Registers a named callback invoked by OpenShell supervisor middleware.
+    pub(crate) fn register_openshell_check<F, Fut>(&mut self, name: &str, callback: F)
+    where
+        F: Fn(HookInput) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<HookOutcome>> + Send + 'static,
+    {
+        self.push_registration(name, RegistrationSurface::TrafficCheck, 0, false);
+        self.handlers.traffic_checks.insert(
+            name.into(),
+            Arc::new(move |input| Box::pin(callback(input))),
         );
     }
 
@@ -3201,12 +3220,45 @@ impl WorkerService {
             | RegistrationSurface::LlmExecutionIntercept => {
                 self.invoke_llm_response(request, &scope, surface).await
             }
+            RegistrationSurface::TrafficCheck => self.invoke_traffic_check_response(request).await,
             RegistrationSurface::LlmStreamExecutionIntercept | RegistrationSurface::Unspecified => {
                 Err(WorkerSdkError::InvalidInput(
                     "surface must use InvokeStream or is unspecified".into(),
                 ))
             }
         }
+    }
+
+    async fn invoke_traffic_check_response(
+        &self,
+        request: CallbackInvocation,
+    ) -> Result<InvokeResponse> {
+        let Some(CallbackPayload::OpenShell(payload)) = request.payload else {
+            return Err(WorkerSdkError::InvalidInput(
+                "missing traffic check input".into(),
+            ));
+        };
+        let callback = self
+            .handlers
+            .lock()
+            .map_err(|error| WorkerSdkError::Callback(error.to_string()))?
+            .traffic_checks
+            .get(&request.registration_name)
+            .cloned()
+            .ok_or_else(|| {
+                WorkerSdkError::InvalidInput("traffic check is not registered".into())
+            })?;
+        let value: serde_json::Value = decode_wire(&payload)?;
+        let input = serde_json::from_value(value)
+            .map_err(|error| WorkerSdkError::InvalidInput(error.to_string()))?;
+        let outcome = callback(input).await?;
+        let value = serde_json::to_value(outcome)
+            .map_err(|error| WorkerSdkError::Callback(error.to_string()))?;
+        Ok(InvokeResponse {
+            result: Some(wire::invoke_response::Result::TrafficOutcome(encode_wire(
+                &value,
+            )?)),
+        })
     }
 
     async fn invoke_conditional_middleware_response(
@@ -4219,11 +4271,11 @@ fn runtime_registration_kind(surface: RegistrationSurface) -> Result<RuntimeRegi
         RegistrationSurface::LlmStreamExecutionIntercept => {
             Ok(RuntimeRegistrationKind::LlmStreamExecutionIntercept)
         }
-        RegistrationSurface::ConditionalMiddlewareGuardrail | RegistrationSurface::Unspecified => {
-            Err(WorkerSdkError::Callback(
-                "surface is not a runtime registration kind".into(),
-            ))
-        }
+        RegistrationSurface::TrafficCheck
+        | RegistrationSurface::ConditionalMiddlewareGuardrail
+        | RegistrationSurface::Unspecified => Err(WorkerSdkError::Callback(
+            "surface is not a runtime registration kind".into(),
+        )),
     }
 }
 

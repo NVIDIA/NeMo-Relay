@@ -18,3 +18,6 @@ pub mod tool;
 
 /// Middleware callback and invocation contracts.
 pub mod runtime;
+
+/// OpenShell hook contracts.
+pub mod openshell;

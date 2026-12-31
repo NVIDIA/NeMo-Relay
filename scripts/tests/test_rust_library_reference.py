@@ -15,6 +15,73 @@ with patch.object(sys, "path", [str(Path(__file__).resolve().parents[1] / "docs"
 
 
 class RustReferenceTests(unittest.TestCase):
+    def test_external_trait_links_use_canonical_pages_and_preserve_fragments(self) -> None:
+        cases = (
+            (
+                "https://doc.rust-lang.org/1.100.0/core/ops/drop/trait.Drop.html?search=Drop#method.pin_drop",
+                "https://doc.rust-lang.org/1.100.0/core/ops/trait.Drop.html?search=Drop#method.pin_drop",
+            ),
+            (
+                "https://doc.rust-lang.org/1.100.0/core/ops/arith/trait.Sub.html#tymethod.sub",
+                "https://doc.rust-lang.org/1.100.0/core/ops/trait.Sub.html#tymethod.sub",
+            ),
+            (
+                "https://doc.rust-lang.org/1.100.0/core/ops/bit/trait.BitAnd.html#associatedtype.Output",
+                "https://doc.rust-lang.org/1.100.0/core/ops/trait.BitAnd.html#associatedtype.Output",
+            ),
+            (
+                "https://doc.rust-lang.org/1.100.0/core/ops/deref/trait.Deref.html#tymethod.deref",
+                "https://doc.rust-lang.org/1.100.0/core/ops/trait.Deref.html#tymethod.deref",
+            ),
+            (
+                "https://doc.rust-lang.org/1.100.0/core/ops/index/trait.IndexMut.html#tymethod.index_mut",
+                "https://doc.rust-lang.org/1.100.0/core/ops/trait.IndexMut.html#tymethod.index_mut",
+            ),
+            (
+                "https://doc.rust-lang.org/1.100.0/core/iter/traits/collect/trait.IntoIterator.html#associatedtype.Item",
+                "https://doc.rust-lang.org/1.100.0/core/iter/trait.IntoIterator.html#associatedtype.Item",
+            ),
+            (
+                "https://doc.rust-lang.org/1.100.0/core/future/future/trait.Future.html#associatedtype.Output",
+                "https://doc.rust-lang.org/1.100.0/core/future/trait.Future.html#associatedtype.Output",
+            ),
+            (
+                "https://doc.rust-lang.org/1.100.0/core/str/traits/trait.FromStr.html#associatedtype.Err",
+                "https://doc.rust-lang.org/1.100.0/core/str/trait.FromStr.html#associatedtype.Err",
+            ),
+            (
+                "https://docs.rs/prost/0.14.3/prost/message/trait.Message.html#method.decode",
+                "https://docs.rs/prost/0.14.3/prost/trait.Message.html#method.decode",
+            ),
+            (
+                "https://docs.rs/prost/0.14.3/prost/name/trait.Name.html#method.type_url",
+                "https://docs.rs/prost/0.14.3/prost/trait.Name.html#method.type_url",
+            ),
+            (
+                "https://doc.rust-lang.org/std/io/struct.Error.html",
+                "https://doc.rust-lang.org/std/io/struct.Error.html",
+            ),
+            (
+                "https://docs.rs/prost/0.14.3/prost/trait.Message.html#method.decode",
+                "https://docs.rs/prost/0.14.3/prost/trait.Message.html#method.decode",
+            ),
+            (
+                "https://example.test/prost/0.14.3/prost/message/trait.Message.html#method.decode",
+                "https://example.test/prost/0.14.3/prost/message/trait.Message.html#method.decode",
+            ),
+        )
+        for source_url, expected_url in cases:
+            with self.subTest(source_url=source_url), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                source = root / "index.html"
+                source.write_text(
+                    f'<main id="main-content"><p><a href="{source_url}">Target</a></p></main>',
+                    encoding="utf-8",
+                )
+                page = REFERENCE.Page(source, root / "index.mdx", "/sample", "sample", "sample")
+                rendered = REFERENCE._render_page(page, {source: page}, 1)
+                self.assertIn(f"[Target]({expected_url})", rendered)
+
     def test_example_test_status_survives_rustdoc_conversion(self) -> None:
         from markdown_it import MarkdownIt
 

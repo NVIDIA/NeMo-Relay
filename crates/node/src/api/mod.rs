@@ -4584,3 +4584,69 @@ pub fn validate_exact(#[napi(ts_arg_type = "TConfig")] config: Json) -> Result<J
 pub fn list_plugin_kinds() -> Vec<String> {
     list_plugin_kinds_impl()
 }
+
+#[napi(
+    namespace = "openshell",
+    catch_unwind,
+    ts_args_type = "name: string, callback: (input: Json) => Json | Promise<Json>"
+)]
+pub fn register_check(
+    env: Env,
+    name: String,
+    callback: Function<JsArg, JsArg>,
+) -> napi::Result<()> {
+    nemo_relay_runtime::api::openshell::register_check(
+        &name,
+        callable::wrap_javascript_openshell_check(&env, &callback)?,
+    )
+    .map_err(|error| napi::Error::from_reason(error.to_string()))
+}
+
+#[napi(namespace = "openshell", catch_unwind)]
+pub fn deregister_check(name: String) -> napi::Result<bool> {
+    nemo_relay_runtime::api::openshell::deregister_check(&name)
+        .map_err(|error| napi::Error::from_reason(error.to_string()))
+}
+
+#[napi(namespace = "openshell", js_name = "Service")]
+pub struct NodeOpenShellService {
+    address: String,
+    service: nemo_relay_openshell::SharedServiceClose,
+}
+
+#[napi(namespace = "openshell")]
+impl NodeOpenShellService {
+    #[napi(getter)]
+    pub fn address(&self) -> String {
+        self.address.clone()
+    }
+
+    #[napi(catch_unwind)]
+    pub async fn close(&self) -> napi::Result<()> {
+        self.service
+            .close()
+            .await
+            .map_err(|error| napi::Error::from_reason(error.to_string()))
+    }
+}
+
+#[napi(
+    namespace = "openshell",
+    js_name = "start",
+    catch_unwind,
+    ts_args_type = "address: string, config: Json"
+)]
+pub async fn start_openshell(address: String, config: Value) -> napi::Result<NodeOpenShellService> {
+    let address = address
+        .parse::<std::net::SocketAddr>()
+        .map_err(|error| napi::Error::from_reason(error.to_string()))?;
+    let config = serde_json::from_value(config)
+        .map_err(|error| napi::Error::from_reason(error.to_string()))?;
+    let service = nemo_relay_openshell::start(address, config)
+        .await
+        .map_err(|error| napi::Error::from_reason(error.to_string()))?;
+    Ok(NodeOpenShellService {
+        address: service.address().to_string(),
+        service: nemo_relay_openshell::SharedServiceClose::new(service),
+    })
+}

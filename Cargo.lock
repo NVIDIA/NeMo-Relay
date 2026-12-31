@@ -1987,6 +1987,7 @@ dependencies = [
  "nemo-relay-diagnostics",
  "nemo-relay-logging",
  "nemo-relay-observability",
+ "nemo-relay-openshell",
  "nemo-relay-plugin",
  "nemo-relay-plugin-host",
  "nemo-relay-resource-metrics",
@@ -2075,6 +2076,7 @@ dependencies = [
  "nemo-relay-logging",
  "nemo-relay-model-pricing",
  "nemo-relay-observability",
+ "nemo-relay-openshell",
  "nemo-relay-pii-redaction",
  "nemo-relay-plugin-host",
  "nemo-relay-resource-metrics",
@@ -2103,6 +2105,7 @@ dependencies = [
  "thiserror 2.0.18",
  "tokio",
  "tokio-rustls",
+ "tokio-stream",
  "tokio-tungstenite",
  "toml",
  "toml_edit",
@@ -2186,6 +2189,7 @@ dependencies = [
  "nemo-relay-diagnostics",
  "nemo-relay-logging",
  "nemo-relay-observability",
+ "nemo-relay-openshell",
  "nemo-relay-pii-redaction",
  "nemo-relay-plugin-host",
  "nemo-relay-runtime",
@@ -2263,6 +2267,7 @@ dependencies = [
  "nemo-relay-diagnostics",
  "nemo-relay-logging",
  "nemo-relay-observability",
+ "nemo-relay-openshell",
  "nemo-relay-pii-redaction",
  "nemo-relay-plugin-host",
  "nemo-relay-runtime",
@@ -2321,6 +2326,48 @@ dependencies = [
  "unicode-general-category",
  "uuid",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "nemo-relay-openshell"
+version = "1.1.0"
+dependencies = [
+ "async-stream",
+ "log",
+ "nemo-relay-codecs",
+ "nemo-relay-plugin-host",
+ "nemo-relay-runtime",
+ "nemo-relay-types",
+ "prost",
+ "prost-build",
+ "prost-types",
+ "protoc-bin-vendored",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+ "tokio-stream",
+ "tokio-util",
+ "tonic",
+ "tonic-prost",
+ "tonic-prost-build",
+]
+
+[[package]]
+name = "nemo-relay-openshell-hook-client"
+version = "1.1.0"
+dependencies = [
+ "prost",
+ "prost-build",
+ "prost-types",
+ "protoc-bin-vendored",
+ "serde_json",
+ "tokio",
+ "tokio-stream",
+ "tonic",
+ "tonic-prost",
+ "tonic-prost-build",
 ]
 
 [[package]]
@@ -2457,6 +2504,7 @@ dependencies = [
  "nemo-relay-diagnostics",
  "nemo-relay-logging",
  "nemo-relay-observability",
+ "nemo-relay-openshell",
  "nemo-relay-pii-redaction",
  "nemo-relay-plugin-host",
  "nemo-relay-runtime",
