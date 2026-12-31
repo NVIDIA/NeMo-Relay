@@ -1409,11 +1409,15 @@ payloads. Response bytes continue to be forwarded unchanged.
 For managed streaming LLM calls, the end span also includes
 `gen_ai.response.time_to_first_chunk` in seconds. Relay measures from the
 start of managed stream execution until it receives the first chunk that carries
-model output: text, a refusal, reasoning, audio, an image, or a tool-call name or
-arguments. Start events and events with only roles, IDs, signatures, usage,
-status, or end markers do not count. The attribute is omitted for non-streaming
-calls and streams that never yield output. For custom stream formats that Relay
-cannot read, the first chunk counts.
+model output, such as text, a refusal, reasoning, audio, an image, or a tool-call
+name or arguments. For supported formats, events carrying only roles, IDs,
+signatures, usage, status, or end markers do not count. Relay omits the attribute
+for non-streaming calls and streams with no qualifying chunk.
+
+For unrecognized formats, Relay skips empty JSON objects and objects containing
+only `error`, `finishReason`, `pad`, `serviceTier`, `type`, or `usage`.
+The first object with any other field, or the first non-object value, counts
+as output.
 
 The metric endpoint records the same sample as the standard
 `gen_ai.client.operation.time_to_first_chunk` `f64` histogram with unit `s`
