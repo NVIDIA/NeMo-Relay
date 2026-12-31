@@ -2397,6 +2397,18 @@ fn gemini_trailer_request(uri: &str, token: &str) -> Request<RelayBody> {
     );
     trailers.insert("cookie", HeaderValue::from_static("session=caller"));
     trailers.insert("x-checksum", HeaderValue::from_static("request-sum"));
+    trailers.insert(
+        "x-nemo-relay-proxy-token",
+        HeaderValue::from_static("proxy-secret"),
+    );
+    trailers.insert(
+        "x-nemo-relay-client-token",
+        HeaderValue::from_static("client-proof"),
+    );
+    trailers.insert(
+        "proxy-authorization",
+        HeaderValue::from_static("Basic proxy-secret"),
+    );
     let frames = vec![
         Ok::<_, Infallible>(Frame::data(Bytes::from_static(br#"{"contents":[]}"#))),
         Ok(Frame::trailers(trailers)),
@@ -2407,7 +2419,7 @@ fn gemini_trailer_request(uri: &str, token: &str) -> Request<RelayBody> {
         .header("te", "trailers")
         .header(
             "trailer",
-            "x-goog-api-key, authorization, cookie, x-checksum",
+            "x-goog-api-key, authorization, cookie, x-checksum, x-nemo-relay-proxy-token, x-nemo-relay-client-token, proxy-authorization",
         )
         .body(box_body(http_body_util::StreamBody::new(
             futures_util::stream::iter(frames),
@@ -2420,6 +2432,13 @@ fn assert_gemini_request_trailers(trailers: &HeaderMap) {
     assert_eq!(trailers["x-goog-api-key"], "caller-key");
     assert!(!trailers.contains_key("authorization"));
     assert!(!trailers.contains_key("cookie"));
+    for name in [
+        "x-nemo-relay-proxy-token",
+        "x-nemo-relay-client-token",
+        "proxy-authorization",
+    ] {
+        assert!(!trailers.contains_key(name), "{name}");
+    }
 }
 
 #[tokio::test]

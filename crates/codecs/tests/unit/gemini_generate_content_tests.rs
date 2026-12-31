@@ -7186,12 +7186,12 @@ fn test_streaming_limits_the_total_size_of_partial_function_arguments() {
     };
     let over = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(16);
     let mut collector = over.collector();
-    assert!(collector(chunk("0123456789")).is_ok());
-    assert!(collector(chunk("0123456789")).is_err());
+    assert!(collector(chunk("0123456")).is_ok());
+    assert!(collector(chunk("0123456")).is_err());
 
     let exact = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(16);
     let mut collector = exact.collector();
-    assert!(collector(chunk("0123")).is_ok());
+    assert!(collector(chunk("01234")).is_ok());
     assert!(collector(chunk("0123")).is_ok());
 
     let whole = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(16);
@@ -7219,7 +7219,7 @@ fn test_streaming_limits_complete_function_call_arguments() {
 
     let exact = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(16);
     let mut collector = exact.collector();
-    assert!(collector(call("0123456789")).is_ok());
+    assert!(collector(call("0123456")).is_ok());
 }
 
 #[test]
@@ -7279,4 +7279,73 @@ fn test_streaming_rejected_function_arguments_are_not_retained() {
     let aggregate = keys.finalizer()().to_string();
     assert!(aggregate.contains("accepted"), "{aggregate}");
     assert!(!aggregate.contains("rejected"), "{aggregate}");
+}
+
+#[test]
+fn test_streaming_limits_function_calls_marked_as_thoughts() {
+    let thought = |text: &str| {
+        json!({"candidates": [{"index": 0, "content": {"parts": [{"thought": true, "functionCall": {
+            "name": "plan", "args": {"text": text}
+        }}]}}]})
+    };
+    let over = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(16);
+    let mut collector = over.collector();
+    assert!(collector(thought("rejected-thought-arguments")).is_err());
+    let aggregate = over.finalizer()().to_string();
+    assert!(!aggregate.contains("rejected-thought"), "{aggregate}");
+
+    let within = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(16);
+    let mut collector = within.collector();
+    assert!(collector(thought("0123456")).is_ok());
+}
+
+#[test]
+fn test_streaming_charges_array_arguments_for_what_they_allocate() {
+    const BUDGET: usize = 20_000;
+    let items: Vec<Json> = (0..1500).map(|i| json!(i)).collect();
+    let complete = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(BUDGET);
+    let mut collector = complete.collector();
+    assert!(
+        collector(
+            json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": {
+                "name": "write_file", "args": {"items": items}
+            }}]}}]})
+        )
+        .is_ok()
+    );
+
+    let streamed = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(BUDGET);
+    let mut collector = streamed.collector();
+    for i in 0..1500 {
+        let chunk = json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": {
+            "name": "write_file", "willContinue": true,
+            "partialArgs": [{"jsonPath": format!("$.items[{i}]"), "numberValue": i}]
+        }}]}}]});
+        assert!(collector(chunk).is_ok(), "element {i}");
+    }
+
+    let sparse = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(BUDGET);
+    let mut collector = sparse.collector();
+    assert!(
+        collector(
+            json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": {
+                "name": "write_file", "willContinue": true,
+                "partialArgs": [{"jsonPath": "$.items[5000]", "numberValue": 1}]
+            }}]}}]})
+        )
+        .is_err()
+    );
+
+    let mut sparse_items = vec![Json::Null; 5000];
+    sparse_items.push(json!(1));
+    let sparse_complete = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(BUDGET);
+    let mut collector = sparse_complete.collector();
+    assert!(
+        collector(
+            json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": {
+                "name": "write_file", "args": {"items": sparse_items}
+            }}]}}]})
+        )
+        .is_err()
+    );
 }

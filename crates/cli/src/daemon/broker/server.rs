@@ -2132,7 +2132,7 @@ async fn public_proxy_inner(
         request = request.map(|body| {
             Body::new(crate::daemon::common::transport::TrailerFilter::new(
                 body,
-                crate::daemon::common::routes::apply_gemini_header_policy,
+                crate::daemon::common::routes::apply_gemini_trailer_policy,
             ))
         });
     }

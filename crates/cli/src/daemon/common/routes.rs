@@ -210,6 +210,15 @@ pub(crate) fn apply_gemini_header_policy(headers: &mut axum::http::HeaderMap) {
     }
 }
 
+// Request trailers follow the broker's full private-field and proxy-credential rules as well as the
+// Gemini credential policy: every `x-nemo-relay-*` field, including the transparent proxy token, and
+// `proxy-authorization` are removed.
+pub(crate) fn apply_gemini_trailer_policy(trailers: &mut axum::http::HeaderMap) {
+    apply_gemini_header_policy(trailers);
+    strip_relay_response_headers(trailers);
+    trailers.remove(axum::http::header::PROXY_AUTHORIZATION);
+}
+
 // Only Relay sets its own control headers. A provider response must not carry any `x-nemo-relay-*`
 // header, which the broker could otherwise read, for example as a worker route failure.
 pub(crate) fn strip_relay_response_headers(headers: &mut axum::http::HeaderMap) {
