@@ -24,6 +24,41 @@ Keep the original callable behavior stable while adding Relay lifecycle capture.
 - Use manual lifecycle APIs only when the host framework cannot be wrapped by the
   managed execute helpers.
 
+## Verify An Existing Agent
+
+Use the [Python walkthrough](scripts/instrument_existing_agent.py) when the
+application owns the model and tool calls. Locate the model request, tool
+invocation, and model request that receives the tool result. Check which calls
+your [framework integration](https://docs.nvidia.com/nemo/relay/latest/supported-integrations/about)
+already instruments before wrapping the remaining application-owned calls. Pass
+each callable and its arguments to Relay and keep the application's existing
+flow for sending the tool result back to the model. In async Python apps, keep
+blocking model and tool I/O off the event loop.
+
+Run from the skill directory with Python 3.11 or later and `nemo-relay` 1.0 or
+later in the active environment. Use a clean environment without configured
+exporters.
+
+```sh
+python3 scripts/instrument_existing_agent.py
+```
+
+The example runs the same synthetic agent before and after instrumentation. It
+checks the original return value and exception, one tool execution per run, and
+matching start and end events under the agent scope. In the failure case, the
+tool and agent end with an error and the second model call is skipped. Relay
+events can carry prompts and tool data. The example subscriber retains only
+lifecycle fields and status. Opt in explicitly before saving or exporting
+payloads.
+
+Register the subscriber before opening the agent scope. After the calls finish
+and the scope exits, use `await subscribers.flush_async()` before deregistering
+or exiting the event loop. If a start is missing, check that the call went
+through the wrapper while the subscriber was registered. If an end is missing,
+check that you awaited the managed call and let the scope exit before flushing.
+For each model or tool pair, check that its event UUIDs match and both parent
+UUIDs match the agent's UUID.
+
 ## Embedded Runtime Semantics
 
 - Managed tool and LLM execution runs conditional-execution guardrails first on
@@ -70,8 +105,8 @@ Choose another skill when the task requires a neighboring workflow:
 - Use `nemo-relay-plugin-observability` for traces, ATIF, or export setup.
 - Use `nemo-relay-debug-runtime-integration` to debug missing events or load
   failures.
-- Use `nemo-relay-instrument-context-isolation` for per-request isolation or
-  worker-pool guidance.
+- Use `nemo-relay-instrument-context-isolation` to isolate concurrent runs or
+  propagate scope through a worker pool.
 - Use `nemo-relay-plugin-build` for reusable, configuration-activated runtime
   behavior.
 
@@ -80,6 +115,7 @@ Choose another skill when the task requires a neighboring workflow:
 Use these skills for adjacent workflows:
 
 - Start onboarding with `nemo-relay-get-started`.
-- Add typed wrappers with `nemo-relay-instrument-typed-wrappers`.
+- Use `nemo-relay-instrument-typed-wrappers` for typed wrappers or when a request
+  or response needs a provider codec.
 - Configure export with `nemo-relay-plugin-observability`.
 - Package reusable behavior with `nemo-relay-plugin-build`.
