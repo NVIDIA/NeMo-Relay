@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-FileCopyrightText: Copyright (c) 2026-2027, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
 //! Built-in codec for the Gemini generateContent API.
@@ -3350,15 +3350,15 @@ impl GeminiGenerateContentStreamingState {
                 return Ok(());
             }
         }
-        let active = match &mut self.active_call {
+        // A new call stays local until its first part succeeds, so a call whose first part fails is
+        // never recorded. Starting it checks the initial `{}` and charges it to the work once.
+        let mut started = None;
+        let active = match self.active_call.as_mut() {
             Some(active) => active,
-            None => {
-                self.parts.push(Json::Null);
-                self.active_call.insert(GeminiStreamingFunctionCall::new(
-                    self.parts.len() - 1,
-                    max_args,
-                ))
-            }
+            None => started.insert(GeminiStreamingFunctionCall::start(
+                max_args,
+                &mut self.args_work,
+            )?),
         };
         if active.name.is_none() {
             active.name = call.name;
@@ -3376,6 +3376,11 @@ impl GeminiGenerateContentStreamingState {
         }
         for partial in &call.partial_args {
             active.apply_partial_arg(partial, &mut self.args_work)?;
+        }
+        if let Some(mut started) = started {
+            self.parts.push(Json::Null);
+            started.slot = self.parts.len() - 1;
+            self.active_call = Some(started);
         }
         if call.will_continue != Some(true) {
             self.flush_function_call();
@@ -3547,6 +3552,17 @@ impl GeminiStreamingFunctionCall {
         }
     }
 
+    // Starts a call. Its initial `{}` must fit the per-call limit, and its two bytes are charged to the
+    // stream's work once; continuations of the call reuse that charge.
+    fn start(max_bytes: usize, work: &mut GeminiArgsWork) -> Result<Self> {
+        let call = Self::new(0, max_bytes);
+        if call.assembled_bytes > max_bytes {
+            return Err(gemini_args_limit_error(max_bytes));
+        }
+        work.charge(call.assembled_bytes)?;
+        Ok(call)
+    }
+
     fn set_arg(&mut self, key: String, value: Json, work: &mut GeminiArgsWork) -> Result<()> {
         self.write_arg(&[GeminiArgPathToken::Key(key)], value, work)
     }
@@ -3709,7 +3725,13 @@ fn parse_gemini_arg_path(path: &str) -> Result<Vec<GeminiArgPathToken>> {
                     ));
                 }
             },
-            '.' | ']' => i += 1,
+            '.' => i += 1,
+            // A closing bracket is consumed with its opening one, so any other is malformed.
+            ']' => {
+                return Err(FlowError::InvalidArgument(
+                    "Gemini streaming partialArgs jsonPath has a stray closing bracket".into(),
+                ));
+            }
             _ => {
                 let (key, end) = gemini_arg_path_bare_key(&chars, i);
                 if end == i {

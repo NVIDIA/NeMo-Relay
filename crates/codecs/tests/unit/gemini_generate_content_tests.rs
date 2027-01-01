@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-FileCopyrightText: Copyright (c) 2026-2027, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
 //! Unit tests for GeminiGenerateContentCodec in the NeMo Relay core crate.
@@ -7583,5 +7583,143 @@ fn test_streaming_rejects_malformed_and_oversized_argument_paths() {
                 &path[..path.len().min(20)]
             );
         }
+    }
+}
+
+fn gemini_call_chunk(call: Json) -> Json {
+    json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": call}]}}]})
+}
+
+#[test]
+fn test_streaming_charges_the_initial_object_to_work_once_per_call() {
+    let forms: [fn(&str) -> Json; 3] = [
+        |name| gemini_call_chunk(json!({"name": name, "args": {"x": 1}})),
+        |name| gemini_call_chunk(json!({"name": name, "willContinue": false, "args": {"x": 1}})),
+        |name| {
+            gemini_call_chunk(json!({"name": name, "willContinue": false,
+                "partialArgs": [{"jsonPath": "$.x", "numberValue": 1}]}))
+        },
+    ];
+    for (form_index, form) in forms.iter().enumerate() {
+        let codec = GeminiGenerateContentStreamingCodec::with_max_function_args_work_bytes(15);
+        let mut collector = codec.collector();
+        assert!(collector(form("first")).is_ok(), "form {form_index}");
+        assert!(collector(form("second")).is_ok(), "form {form_index}");
+        assert_eq!(
+            codec.state.lock().unwrap().args_work.used,
+            14,
+            "form {form_index}"
+        );
+        assert!(collector(form("third")).is_err(), "form {form_index}");
+    }
+
+    for empty in [
+        json!({"name": "empty", "args": {}}),
+        json!({"name": "empty", "willContinue": false}),
+    ] {
+        let codec = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(1);
+        let mut collector = codec.collector();
+        assert!(
+            collector(gemini_call_chunk(empty.clone())).is_err(),
+            "{empty}"
+        );
+    }
+
+    let codec = GeminiGenerateContentStreamingCodec::with_max_function_args_work_bytes(100);
+    let mut collector = codec.collector();
+    assert!(
+        collector(gemini_call_chunk(
+            json!({"name": "continued", "willContinue": true,
+        "partialArgs": [{"jsonPath": "$.x", "numberValue": 1}]})
+        ))
+        .is_ok()
+    );
+    assert!(
+        collector(gemini_call_chunk(json!({"willContinue": false,
+        "partialArgs": [{"jsonPath": "$.y", "numberValue": 2}]})))
+        .is_ok()
+    );
+    assert_eq!(
+        codec.state.lock().unwrap().args_work.used,
+        13,
+        "the continuation reuses the initial charge"
+    );
+}
+
+#[test]
+fn test_streaming_records_a_call_only_after_its_first_part_succeeds() {
+    for blocked in [
+        json!({"name": "blocked", "willContinue": false, "args": {"x": "long"}}),
+        json!({"name": "blocked", "willContinue": false,
+            "partialArgs": [{"jsonPath": "$.x", "stringValue": "long"}]}),
+    ] {
+        let codec = GeminiGenerateContentStreamingCodec::with_max_function_args_work_bytes(14);
+        let mut collector = codec.collector();
+        assert!(collector(gemini_call_chunk(json!({"name": "good", "args": {"x": 1}}))).is_ok());
+        assert!(
+            collector(gemini_call_chunk(blocked.clone())).is_err(),
+            "{blocked}"
+        );
+        let aggregate = codec.finalizer()();
+        let parts = &aggregate["candidates"][0]["content"]["parts"];
+        assert_eq!(parts.as_array().map(Vec::len), Some(1), "{aggregate}");
+        assert_eq!(parts[0]["functionCall"]["name"], "good", "{aggregate}");
+    }
+
+    let codec = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(32);
+    let mut collector = codec.collector();
+    assert!(
+        collector(gemini_call_chunk(
+            json!({"name": "write_file", "willContinue": true,
+        "partialArgs": [{"jsonPath": "$.text", "stringValue": "accepted"}]})
+        ))
+        .is_ok()
+    );
+    assert!(
+        collector(gemini_call_chunk(json!({"willContinue": true,
+        "partialArgs": [{"jsonPath": "$.text", "stringValue": "rejected-rejected-rejected"}]})))
+        .is_err()
+    );
+    let aggregate = codec.finalizer()();
+    assert_eq!(
+        aggregate["candidates"][0]["content"]["parts"][0]["functionCall"]["args"]["text"],
+        "accepted",
+        "a later failing continuation keeps the parts accepted before it"
+    );
+}
+
+#[test]
+fn test_streaming_rejects_a_stray_closing_bracket_in_a_path() {
+    let codec = GeminiGenerateContentStreamingCodec::new();
+    let mut collector = codec.collector();
+    assert!(
+        collector(gemini_call_chunk(
+            json!({"name": "set", "willContinue": true,
+        "partialArgs": [{"jsonPath": "$.allowed", "boolValue": false}]})
+        ))
+        .is_ok()
+    );
+    assert!(
+        collector(gemini_call_chunk(json!({"willContinue": true,
+        "partialArgs": [{"jsonPath": "$.allowed]", "boolValue": true}]})))
+        .is_err()
+    );
+    let aggregate = codec.finalizer()();
+    assert_eq!(
+        aggregate["candidates"][0]["content"]["parts"][0]["functionCall"]["args"]["allowed"],
+        json!(false)
+    );
+
+    for path in ["$['a]']", "$.items[0]"] {
+        let codec = GeminiGenerateContentStreamingCodec::new();
+        let mut collector = codec.collector();
+        assert!(
+            collector(gemini_call_chunk(
+                json!({"name": "set", "willContinue": true,
+                "partialArgs": [{"jsonPath": path, "boolValue": true}]})
+            ))
+            .is_ok(),
+            "{path}"
+        );
     }
 }
