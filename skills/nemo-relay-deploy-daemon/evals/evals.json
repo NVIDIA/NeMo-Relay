@@ -1,0 +1,40 @@
+[
+  {
+    "id": "nemo-relay-deploy-daemon-001",
+    "question": "On my Mac, one user needs a Relay daemon only while signed in. A personal Relay gateway is already listening on port 47632. Plan the install and tell me how I can prove the daemon handles a request. Do not change the Mac yet.",
+    "expected_skill": "nemo-relay-deploy-daemon",
+    "expected_script": null,
+    "ground_truth": "Use the macOS user LaunchAgent guide. Keep the personal gateway running during planning, and propose either a planned switch or a different daemon port and a matching managed bundle. Plan a worker event sink, and check the test session's broker registration, worker readiness, and request event before calling the deployment ready.",
+    "expected_behavior": [
+      "Chooses the user LaunchAgent and links the maintained macOS guide",
+      "Accounts for the occupied port and uses the advertised client URL in the managed bundle, harness, and checks",
+      "Plans an approved worker event sink and ties the test session's registration to a ready worker and a fresh request event",
+      "Leaves the running gateway and host settings alone during planning"
+    ]
+  },
+  {
+    "id": "nemo-relay-deploy-daemon-002",
+    "question": "Our remote Linux Relay daemon answers health checks over the VPN. A client's model requests succeed and the daemon lists a ready worker, but this client's requests produce no Relay events. The client administrator says the user's .client-token already exists. What should we check next?",
+    "expected_skill": "nemo-relay-deploy-daemon",
+    "expected_script": null,
+    "ground_truth": "Use the remote client and operations guides to distinguish pass-through from worker execution. Check MCP registration and the outgoing model credential separately, then confirm the daemon can reach the client worker. Correlate a test request with a Relay event before declaring recovery.",
+    "expected_behavior": [
+      "Treats provider success and an unidentified ready worker as inconclusive",
+      "Checks whether the harness sends the route header and whether MCP registered, without exposing the token",
+      "Checks that the daemon can open a connection to the client worker over the private network",
+      "Uses a request correlated with a new Relay event as the recovery check"
+    ]
+  },
+  {
+    "id": "nemo-relay-deploy-daemon-003",
+    "question": "We run a shared Relay daemon as a Linux systemd service. I need a checklist for restarting it, checking that clients are back, and later removing just the service without touching their personal Relay settings.",
+    "expected_skill": "nemo-relay-deploy-daemon",
+    "expected_script": null,
+    "ground_truth": "Follow the Linux system service and operations guides. Drain workers and preserve daemon state and client identity across restart. Verify a managed session registers again, reaches a ready worker, and produces a fresh event. Scope removal to the service and authorized deployment artifacts.",
+    "expected_behavior": [
+      "Uses the maintained systemd service workflow, drains affected workers, and preserves daemon identity state",
+      "Rechecks MCP registration, worker status, and a fresh event after restart",
+      "Keeps credentials and unrelated user settings when removing the service"
+    ]
+  }
+]
