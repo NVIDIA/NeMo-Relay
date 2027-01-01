@@ -26,11 +26,14 @@ Use these references only for target-specific routing and cautions:
 
 | Established boundary | Reference |
 |---|---|
-| Local coding agent or CLI | [CLI Trial](references/cli-try-now.md) |
-| Native agent runtime or managed plugin | [Agent Runtime Trial](references/agent-runtimes-try-now.md) |
-| Maintained framework integration | [Framework Trial](references/built-in-integrations-try-now.md) |
+| Coding agent, native agent runtime, or maintained framework integration | [Supported Integration Trials](references/built-in-integrations-try-now.md) |
 | Switchyard routing | [Switchyard Trial](references/switchyard-try-now.md) |
 | Application-owned language calls | [Language Trial](references/manual-language-try-now.md) |
+
+Check the release-matched Relay and host guides for a maintained route. If
+neither covers the framework or harness, use `nemo-relay-integrate-upstream`
+to assess how Relay can attach. If that skill is missing locally, read the
+[upstream integration skill and its references in the Relay repository](https://github.com/NVIDIA/NeMo-Relay/tree/main/skills/nemo-relay-integrate-upstream).
 
 ## Follow The Current Guide
 
@@ -92,8 +95,7 @@ release-matched documentation or official source. Do not repeat Observability
 setup if the guide already established it, or offer capabilities unsupported
 by the selected integration.
 
-Hand broader instrumentation to `nemo-relay-instrument-calls`, unsupported
-framework work to `nemo-relay-integrate-upstream`, and additional export to
-`nemo-relay-plugin-observability`. Persistent host setup belongs to
+Hand broader instrumentation to `nemo-relay-instrument-calls` and additional
+export to `nemo-relay-plugin-observability`. Persistent host setup belongs to
 `nemo-relay-install`, including its applicable Codex Desktop continuity gate.
 Production deployment and multiple new behaviors belong to follow-up work.

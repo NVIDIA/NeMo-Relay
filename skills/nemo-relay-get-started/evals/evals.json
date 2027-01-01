@@ -310,5 +310,19 @@
       "Explain and verify a minimal correction only within the existing trial scope",
       "Report the original failure separately from a corrected successful run"
     ]
+  },
+  {
+    "id": "nemo-relay-get-started-023",
+    "question": "I use Relay 0.9.4 with a LangChain agent. The current LangChain quick start doesn't match my install. How do I set up Relay and tell it captured a call? Show me the steps before running anything.",
+    "expected_skill": "nemo-relay-get-started",
+    "expected_script": null,
+    "ground_truth": "Use the maintained LangChain integration guide from Relay 0.9.4. That release has a setup and verification guide for LangChain under Supported Integrations.",
+    "expected_behavior": [
+      "Use the LangChain guide from Relay 0.9.4 or its matching source tag",
+      "Use the existing Relay middleware and callbacks without adding an adapter or changing releases",
+      "Reuse an active Relay output or describe how to set up one from the Relay 0.9.4 Observability guide",
+      "After the output's documented delivery step, check for a fresh managed model call under the request scope and expect tool activity only if the agent uses a tool",
+      "Describe the steps without installing packages or sending a model request"
+    ]
   }
 ]
