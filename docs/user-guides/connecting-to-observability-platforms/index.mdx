@@ -177,6 +177,9 @@ Send GenAI spans to Agents and verify conversation grouping for multi-turn work.
 <Card title="Datadog" href="/user-guides/connecting-to-observability-platforms/datadog" icon="fa-solid fa-chart-simple">
 Export OTLP through your Agent or Collector to the appropriate Datadog site.
 </Card>
+<Card title="Elastic" href="/user-guides/connecting-to-observability-platforms/elastic" icon="fa-solid fa-database">
+Send GenAI traces, logs, and metrics to the Elastic Cloud Managed OTLP Endpoint.
+</Card>
 </CardGroup>
 
 ### Exercise a representative workload
@@ -342,7 +345,7 @@ your existing provider configuration. Configure one with `hermes model` if neede
 The [Hermes Quick Start](/getting-started/quick-start/hermes) explains provider
 setup and the NeMo Relay Plugins diagnostics in `hermes doctor`.
 For a hosted destination, use that recipe's environment variables and
-`--destination langsmith`, `weave`, or `datadog`; `--verify` is Phoenix-specific.
+`--destination langsmith`, `weave`, `datadog`, or `elastic`; `--verify` is Phoenix-specific.
 Use a fresh Hermes home for each destination or changed plugin policy.
 
 In another terminal on your **local computer**, forward the Phoenix UI:
