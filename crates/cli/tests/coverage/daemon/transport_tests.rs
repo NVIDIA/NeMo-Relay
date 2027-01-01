@@ -1536,3 +1536,32 @@ fn http_model_hosts_provider_hop_removes_gemini_oauth_tokens() {
     .unwrap();
     assert_eq!(prepared.uri().query(), Some("alt=json"));
 }
+
+#[tokio::test]
+async fn gemini_trailer_filter_keeps_data_and_allowed_trailers() {
+    use http_body_util::BodyExt;
+    let mut trailers = axum::http::HeaderMap::new();
+    trailers.insert("x-goog-api-key", "caller-key".parse().unwrap());
+    trailers.insert("authorization", "Bearer unrelated".parse().unwrap());
+    trailers.insert("cookie", "session=caller".parse().unwrap());
+    trailers.insert("x-nemo-relay-client-token", "proof".parse().unwrap());
+    trailers.insert("x-checksum", "abc".parse().unwrap());
+    let frames = vec![
+        Ok::<_, std::convert::Infallible>(hyper::body::Frame::data(bytes::Bytes::from_static(
+            b"payload",
+        ))),
+        Ok(hyper::body::Frame::trailers(trailers)),
+    ];
+    let body = super::TrailerFilter::new(
+        http_body_util::StreamBody::new(futures_util::stream::iter(frames)),
+        crate::daemon::common::routes::apply_gemini_header_policy,
+    );
+    let collected = body.collect().await.unwrap();
+    let trailers = collected.trailers().cloned().expect("trailers");
+    assert_eq!(collected.to_bytes(), bytes::Bytes::from_static(b"payload"));
+    assert_eq!(trailers["x-goog-api-key"], "caller-key");
+    assert_eq!(trailers["x-checksum"], "abc");
+    for name in ["authorization", "cookie", "x-nemo-relay-client-token"] {
+        assert!(!trailers.contains_key(name), "{name}");
+    }
+}

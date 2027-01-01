@@ -4410,3 +4410,1182 @@ async fn pre_header_failures_log_safe_transport_causes() {
     server.abort();
     logging.shutdown();
 }
+
+type GeminiWorkerRequests = Arc<std::sync::Mutex<Vec<(String, axum::http::HeaderMap)>>>;
+
+fn gemini_worker_chunk(text: &str, last: bool) -> Value {
+    let mut candidate =
+        serde_json::json!({"content": {"role": "model", "parts": [{"text": text}]}, "index": 0});
+    let mut chunk = serde_json::json!({"modelVersion": "gemini-2.5-flash"});
+    if last {
+        candidate["finishReason"] = serde_json::json!("STOP");
+        chunk["usageMetadata"] = serde_json::json!(
+            {"promptTokenCount": 1, "candidatesTokenCount": 2, "totalTokenCount": 3}
+        );
+    }
+    chunk["candidates"] = serde_json::json!([candidate]);
+    chunk
+}
+
+async fn spawn_gemini_worker_provider()
+-> (String, GeminiWorkerRequests, tokio::task::JoinHandle<()>) {
+    let captured: GeminiWorkerRequests = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let state = Arc::clone(&captured);
+    let app = Router::new().route(
+        "/v1beta/models/{model_action}",
+        post(move |request: Request<Body>| {
+            let captured = Arc::clone(&state);
+            async move {
+                let path_and_query = request
+                    .uri()
+                    .path_and_query()
+                    .map(|value| value.as_str().to_owned())
+                    .unwrap_or_default();
+                captured
+                    .lock()
+                    .unwrap()
+                    .push((path_and_query.clone(), request.headers().clone()));
+                let first = gemini_worker_chunk("Hel", false).to_string();
+                let last = gemini_worker_chunk("lo", true).to_string();
+                let error = r#"{"error":{"code":503,"status":"UNAVAILABLE","message":"provider-secret-text"}}"#;
+                let finish = serde_json::json!({"candidates": [{"index": 0, "content": {"role": "model", "parts": [{"text": "done"}]}, "finishReason": "STOP"}],
+                    "usageMetadata": {"promptTokenCount": 1, "candidatesTokenCount": 2, "totalTokenCount": 3}, "modelVersion": "gemini-2.5-flash"})
+                .to_string();
+                let frame = |chunks: Vec<String>| {
+                    if path_and_query.contains("alt=sse") {
+                        (
+                            "text/event-stream",
+                            chunks.iter().map(|chunk| format!("data: {chunk}\r\n\r\n")).collect::<String>(),
+                        )
+                    } else {
+                        ("application/json", format!("[{}]", chunks.join(",\r\n")))
+                    }
+                };
+                let thought_part = |part: serde_json::Value| {
+                    serde_json::json!({"candidates": [{"index": 0, "content": {"role": "model", "parts": [part]}}], "modelVersion": "gemini-2.5-flash"}).to_string()
+                };
+                let (content_type, body) = if path_and_query.contains("gemini-thought-split") {
+                    frame(vec![
+                        thought_part(serde_json::json!({"thought": true, "thoughtSignature": "sig", "functionCall": {"name": "get_weather", "id": "call-1", "willContinue": true, "partialArgs": [{"jsonPath": "$.city", "stringValue": "Pa"}]}})),
+                        thought_part(serde_json::json!({"thought": true, "functionCall": {"willContinue": true, "partialArgs": [{"jsonPath": "$.city", "stringValue": ""}]}})),
+                        thought_part(serde_json::json!({"thought": true, "functionCall": {"willContinue": false, "partialArgs": [{"jsonPath": "$.city", "stringValue": "ris"}]}})),
+                        finish.clone(),
+                    ])
+                } else if path_and_query.contains("gemini-thought-beneath") {
+                    frame(vec![
+                        thought_part(serde_json::json!({"thought": true, "functionCall": {"name": "get_weather", "id": "call-1", "willContinue": true, "partialArgs": [{"jsonPath": "$.city", "stringValue": "Pa"}]}})),
+                        thought_part(serde_json::json!({"thought": true, "functionCall": {"willContinue": true, "partialArgs": [{"jsonPath": "$.city.secret", "stringValue": "beneath-a-scalar"}]}})),
+                        finish.clone(),
+                    ])
+                } else if path_and_query.contains("gemini-work-replace") {
+                    let mut chunks = Vec::new();
+                    for _ in 0..6 {
+                        chunks.push(thought_part(serde_json::json!({"functionCall": {"name": "write_file", "willContinue": true, "args": {"blob": "x".repeat(900_000)}}})));
+                        chunks.push(thought_part(serde_json::json!({"functionCall": {"name": "write_file", "willContinue": true, "args": {"blob": null}}})));
+                    }
+                    chunks.push(thought_part(serde_json::json!({"functionCall": {"name": "write_file", "willContinue": false}})));
+                    chunks.push(finish.clone());
+                    frame(chunks)
+                } else if path_and_query.contains("gemini-thought-partial") {
+                    let thought = |fill: &str, size: usize, more: bool| {
+                        serde_json::json!({"candidates": [{"index": 0, "content": {"role": "model", "parts": [{"thought": true, "functionCall": {
+                            "name": "plan", "willContinue": more,
+                            "partialArgs": [{"jsonPath": "$.text", "stringValue": fill.repeat(size)}]
+                        }}]}}], "modelVersion": "gemini-2.5-flash"})
+                        .to_string()
+                    };
+                    let mut chunks = if path_and_query.contains("gemini-thought-partial-first") {
+                        vec![thought("t", 1_200_000, false)]
+                    } else {
+                        vec![thought("a", 600_000, true), thought("r", 600_000, true), thought("a", 1, false)]
+                    };
+                    chunks.push(
+                        serde_json::json!({"candidates": [{"index": 0, "content": {"role": "model", "parts": [{"text": "done"}]}, "finishReason": "STOP"}],
+                            "usageMetadata": {"promptTokenCount": 1, "candidatesTokenCount": 2, "totalTokenCount": 3}, "modelVersion": "gemini-2.5-flash"})
+                        .to_string(),
+                    );
+                    if path_and_query.contains("alt=sse") {
+                        (
+                            "text/event-stream",
+                            chunks.iter().map(|chunk| format!("data: {chunk}\r\n\r\n")).collect::<String>(),
+                        )
+                    } else {
+                        ("application/json", format!("[{}]", chunks.join(",\r\n")))
+                    }
+                } else if path_and_query.contains("gemini-big-thought") {
+                    let chunk = serde_json::json!({"candidates": [{"index": 0, "content": {"role": "model", "parts": [{"thought": true, "functionCall": {
+                        "name": "plan", "args": {"text": "t".repeat(1_200_000)}
+                    }}]}}], "modelVersion": "gemini-2.5-flash"})
+                    .to_string();
+                    if path_and_query.contains("alt=sse") {
+                        ("text/event-stream", format!("data: {chunk}\r\n\r\n"))
+                    } else {
+                        ("application/json", format!("[{chunk}]"))
+                    }
+                } else if path_and_query.contains("gemini-malformed-first") {
+                    ("text/event-stream", "data: {\"candidates\": provider-secret-text\r\n\r\n".to_owned())
+                } else if path_and_query.contains("gemini-malformed-after") {
+                    ("text/event-stream", format!("data: {first}\r\n\r\ndata: {{\"candidates\": provider-secret-text\r\n\r\n"))
+                } else if path_and_query.contains("gemini-big-first") {
+                    let chunk = serde_json::json!({"candidates": [{"index": 0, "content": {"role": "model", "parts": [{"functionCall": {
+                        "name": "write_file", "willContinue": true,
+                        "partialArgs": [{"jsonPath": "$.text", "stringValue": "a".repeat(1_200_000)}]
+                    }}]}}], "modelVersion": "gemini-2.5-flash"})
+                    .to_string();
+                    if path_and_query.contains("alt=sse") {
+                        ("text/event-stream", format!("data: {chunk}\r\n\r\n"))
+                    } else {
+                        ("application/json", format!("[{chunk}]"))
+                    }
+                } else if path_and_query.contains("gemini-big-args") {
+                    let call = |fill: &str| {
+                        serde_json::json!({"candidates": [{"index": 0, "content": {"role": "model", "parts": [{"functionCall": {
+                            "name": "write_file", "willContinue": true,
+                            "partialArgs": [{"jsonPath": "$.text", "stringValue": fill.repeat(600_000)}]
+                        }}]}}], "modelVersion": "gemini-2.5-flash"})
+                        .to_string()
+                    };
+                    let (accepted, rejected) = (call("a"), call("b"));
+                    let last = serde_json::json!({"candidates": [{"index": 0, "content": {"role": "model", "parts": [{"functionCall": {"willContinue": false}}]}, "finishReason": "STOP"}],
+                        "usageMetadata": {"promptTokenCount": 1, "candidatesTokenCount": 2, "totalTokenCount": 3}, "modelVersion": "gemini-2.5-flash"})
+                    .to_string();
+                    if path_and_query.contains("alt=sse") {
+                        ("text/event-stream", format!("data: {accepted}\r\n\r\ndata: {rejected}\r\n\r\ndata: {last}\r\n\r\n"))
+                    } else {
+                        ("application/json", format!("[{accepted},\r\n{rejected},\r\n{last}]"))
+                    }
+                } else if path_and_query.contains("gemini-truncated") {
+                    ("text/event-stream", format!("data: {first}\r\n\r\n"))
+                } else if path_and_query.contains("gemini-error-after") {
+                    ("text/event-stream", format!("data: {first}\r\n\r\ndata: {error}\r\n\r\n"))
+                } else if path_and_query.contains(":streamGenerateContent") {
+                    if path_and_query.contains("alt=sse") {
+                        (
+                            "text/event-stream",
+                            format!("data: {first}\r\n\r\ndata: {last}\r\n\r\n"),
+                        )
+                    } else {
+                        ("application/json", format!("[{first},\r\n{last}]"))
+                    }
+                } else {
+                    ("application/json", last)
+                };
+                Response::builder()
+                    .header(CONTENT_TYPE, content_type)
+                    .body(Body::from(body))
+                    .expect("provider response")
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind provider");
+    let address = listener.local_addr().expect("provider address");
+    let task = tokio::spawn(async move {
+        axum::serve(listener, app).await.expect("serve provider");
+    });
+    (format!("http://{address}"), captured, task)
+}
+
+fn gemini_worker_request(path_and_query: &str) -> Request<Body> {
+    Request::post(path_and_query)
+        .header("x-goog-api-key", "caller-key")
+        .header("authorization", "Bearer unrelated")
+        .header(CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            r#"{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}"#,
+        ))
+        .expect("provider request")
+}
+
+#[tokio::test]
+async fn managed_runtime_routes_gemini_through_the_gateway_without_middleware() {
+    use nemo_relay_runtime::api::event::{Event, ScopeCategory};
+    use nemo_relay_runtime::api::subscriber::{flush_subscribers, register_subscriber};
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    const SUBSCRIBER: &str = "daemon-worker-gemini-events";
+    let _subscriber = LlmGuardrailRegistration(SUBSCRIBER);
+    let recorded = Arc::new(std::sync::Mutex::new(Vec::<Event>::new()));
+    register_subscriber(
+        SUBSCRIBER,
+        Arc::new({
+            let recorded = recorded.clone();
+            move |event| recorded.lock().unwrap().push(event.clone())
+        }),
+    )
+    .unwrap();
+    let (origin, captured, provider) = spawn_gemini_worker_provider().await;
+    let config = GatewayConfig {
+        gemini_base_url: origin,
+        openai_auth_header: Some("Bearer daemon-held-secret".into()),
+        ..GatewayConfig::default()
+    };
+    let runtime = ManagedRuntime::initialize(config, Vec::new(), "machine-owner".into())
+        .await
+        .expect("initialize managed runtime");
+    assert!(
+        !runtime
+            .provider_middleware_requirements()
+            .unwrap()
+            .managed_execution_required
+    );
+
+    // The gateway's Gemini rules apply; a native proxy mode would have forwarded this request.
+    let rejected = runtime
+        .proxy_provider(
+            pooled_client().expect("provider client"),
+            gemini_worker_request("/v1beta/models/gemini-2.5-flash:generateContent?alt=proto"),
+            ProviderRoute::Gemini,
+        )
+        .await;
+    assert!(rejected.is_err());
+    assert!(captured.lock().unwrap().is_empty());
+
+    let response = runtime
+        .proxy_provider(
+            pooled_client().expect("provider client"),
+            gemini_worker_request("/v1beta/models/gemini-2.5-flash:generateContent"),
+            ProviderRoute::Gemini,
+        )
+        .await
+        .expect("buffered Gemini");
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response
+        .into_body()
+        .collect()
+        .await
+        .expect("body")
+        .to_bytes();
+    let value: Value = serde_json::from_slice(&body).expect("buffered JSON");
+    assert_eq!(value["candidates"][0]["finishReason"], "STOP");
+    assert_eq!(value["candidates"][0]["content"]["parts"][0]["text"], "lo");
+
+    let response = runtime
+        .proxy_provider(
+            pooled_client().expect("provider client"),
+            gemini_worker_request("/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse"),
+            ProviderRoute::Gemini,
+        )
+        .await
+        .expect("SSE Gemini");
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(
+        response.headers()[CONTENT_TYPE]
+            .to_str()
+            .unwrap()
+            .starts_with("text/event-stream")
+    );
+    let body = response
+        .into_body()
+        .collect()
+        .await
+        .expect("body")
+        .to_bytes();
+    let frames: Vec<Value> = String::from_utf8_lossy(&body)
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("data: ").map(str::to_owned))
+        .map(|data| serde_json::from_str(&data).expect("SSE JSON"))
+        .collect();
+    assert_gemini_worker_chunks(&frames);
+
+    let response = runtime
+        .proxy_provider(
+            pooled_client().expect("provider client"),
+            gemini_worker_request("/v1beta/models/gemini-2.5-flash:streamGenerateContent"),
+            ProviderRoute::Gemini,
+        )
+        .await
+        .expect("JSON-array Gemini");
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(
+        response.headers()[CONTENT_TYPE]
+            .to_str()
+            .unwrap()
+            .starts_with("application/json")
+    );
+    let body = response
+        .into_body()
+        .collect()
+        .await
+        .expect("body")
+        .to_bytes();
+    let elements: Vec<Value> = serde_json::from_slice(&body).expect("JSON array");
+    assert_gemini_worker_chunks(&elements);
+
+    let requests = captured.lock().unwrap().clone();
+    assert_eq!(requests.len(), 3);
+    for (_, headers) in &requests {
+        assert_eq!(headers["x-goog-api-key"], "caller-key");
+        assert!(!headers.contains_key("authorization"));
+    }
+    let count = |scope| {
+        recorded
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|event| {
+                event.name() == "gemini.generate_content" && event.scope_category() == Some(scope)
+            })
+            .count()
+    };
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            flush_subscribers().unwrap();
+            if count(ScopeCategory::End) == 3 {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the three Gemini calls are recorded");
+    assert_eq!(count(ScopeCategory::Start), 3);
+    runtime.close().await.expect("close managed runtime");
+    provider.abort();
+}
+
+#[tokio::test]
+async fn managed_gemini_responses_never_carry_relay_control_headers() {
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let app = Router::new().route(
+        "/v1beta/models/{model_action}",
+        post({
+            let calls = Arc::clone(&calls);
+            move || {
+                let calls = Arc::clone(&calls);
+                async move {
+                    let first = calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0;
+                    let (status, body) = if first {
+                        (
+                            StatusCode::INTERNAL_SERVER_ERROR,
+                            r#"{"error":{"code":500,"message":"boom","status":"INTERNAL"}}"#
+                                .to_owned(),
+                        )
+                    } else {
+                        (StatusCode::OK, gemini_worker_chunk("hi", true).to_string())
+                    };
+                    Response::builder()
+                        .status(status)
+                        .header(CONTENT_TYPE, "application/json")
+                        .header("x-nemo-relay-worker-route-failure", "pass-through")
+                        .body(Body::from(body))
+                        .expect("provider response")
+                }
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind provider");
+    let address = listener.local_addr().expect("provider address");
+    let provider = tokio::spawn(async move {
+        axum::serve(listener, app).await.expect("serve provider");
+    });
+    let runtime = ManagedRuntime::initialize(
+        GatewayConfig {
+            gemini_base_url: format!("http://{address}"),
+            ..GatewayConfig::default()
+        },
+        Vec::new(),
+        "machine-owner".into(),
+    )
+    .await
+    .expect("initialize managed runtime");
+    for expected in [StatusCode::INTERNAL_SERVER_ERROR, StatusCode::OK] {
+        let response = runtime
+            .proxy_provider(
+                pooled_client().expect("provider client"),
+                gemini_worker_request("/v1beta/models/gemini-2.5-flash:generateContent"),
+                ProviderRoute::Gemini,
+            )
+            .await
+            .expect("Gemini response");
+        assert_eq!(response.status(), expected);
+        assert!(
+            !response
+                .headers()
+                .contains_key("x-nemo-relay-worker-route-failure")
+        );
+        response.into_body().collect().await.expect("body");
+    }
+    runtime.close().await.expect("close managed runtime");
+    provider.abort();
+}
+
+#[tokio::test]
+async fn managed_gemini_stream_failures_are_recorded_safely() {
+    use nemo_relay_runtime::api::event::{Event, ScopeCategory};
+    use nemo_relay_runtime::api::subscriber::{flush_subscribers, register_subscriber};
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    const SUBSCRIBER: &str = "daemon-worker-gemini-failure-events";
+    let _subscriber = LlmGuardrailRegistration(SUBSCRIBER);
+    let recorded = Arc::new(std::sync::Mutex::new(Vec::<Event>::new()));
+    register_subscriber(
+        SUBSCRIBER,
+        Arc::new({
+            let recorded = recorded.clone();
+            move |event| recorded.lock().unwrap().push(event.clone())
+        }),
+    )
+    .unwrap();
+    let (origin, _captured, provider) = spawn_gemini_worker_provider().await;
+    let runtime = ManagedRuntime::initialize(
+        GatewayConfig {
+            gemini_base_url: origin,
+            ..GatewayConfig::default()
+        },
+        Vec::new(),
+        "machine-owner".into(),
+    )
+    .await
+    .expect("initialize managed runtime");
+    let response = runtime
+        .proxy_provider(
+            pooled_client().expect("provider client"),
+            gemini_worker_request(
+                "/v1beta/models/gemini-error-after:streamGenerateContent?alt=sse",
+            ),
+            ProviderRoute::Gemini,
+        )
+        .await
+        .expect("Gemini stream");
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response
+        .into_body()
+        .collect()
+        .await
+        .expect("body")
+        .to_bytes();
+    let text = String::from_utf8_lossy(&body).into_owned();
+    assert!(
+        text.contains(r#""text":"Hel""#),
+        "the first chunk is kept: {text}"
+    );
+    assert!(
+        text.contains(r#""status":"INTERNAL""#),
+        "the stream ends with a Gemini error: {text}"
+    );
+    assert!(!text.contains("provider-secret-text"));
+
+    let end = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            flush_subscribers().unwrap();
+            if let Some(event) = recorded.lock().unwrap().iter().find(|event| {
+                event.name() == "gemini.generate_content"
+                    && event.scope_category() == Some(ScopeCategory::End)
+            }) {
+                break event.to_json_value();
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the failed Gemini call is recorded");
+    let metadata = &end["metadata"];
+    assert_eq!(metadata["error.type"], "upstream_error", "{end}");
+    let description = metadata["otel.status_description"]
+        .as_str()
+        .unwrap_or_default();
+    assert!(!description.is_empty(), "{end}");
+    assert!(
+        !description.contains("provider-secret-text"),
+        "{description}"
+    );
+    assert!(!description.contains("caller-key"), "{description}");
+    runtime.close().await.expect("close managed runtime");
+    provider.abort();
+}
+
+#[tokio::test]
+async fn managed_gemini_truncated_streams_are_recorded_safely() {
+    use nemo_relay_runtime::api::event::{Event, ScopeCategory};
+    use nemo_relay_runtime::api::subscriber::{flush_subscribers, register_subscriber};
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    const SUBSCRIBER: &str = "daemon-worker-gemini-truncation-events";
+    let _subscriber = LlmGuardrailRegistration(SUBSCRIBER);
+    let recorded = Arc::new(std::sync::Mutex::new(Vec::<Event>::new()));
+    register_subscriber(
+        SUBSCRIBER,
+        Arc::new({
+            let recorded = recorded.clone();
+            move |event| recorded.lock().unwrap().push(event.clone())
+        }),
+    )
+    .unwrap();
+    let (origin, _captured, provider) = spawn_gemini_worker_provider().await;
+    let runtime = ManagedRuntime::initialize(
+        GatewayConfig {
+            gemini_base_url: origin,
+            ..GatewayConfig::default()
+        },
+        Vec::new(),
+        "machine-owner".into(),
+    )
+    .await
+    .expect("initialize managed runtime");
+    let response = runtime
+        .proxy_provider(
+            pooled_client().expect("provider client"),
+            gemini_worker_request("/v1beta/models/gemini-truncated:streamGenerateContent?alt=sse"),
+            ProviderRoute::Gemini,
+        )
+        .await
+        .expect("Gemini stream");
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response
+        .into_body()
+        .collect()
+        .await
+        .expect("body")
+        .to_bytes();
+    let text = String::from_utf8_lossy(&body).into_owned();
+    assert!(
+        text.contains(r#""text":"Hel""#),
+        "the first chunk is kept: {text}"
+    );
+    assert!(
+        text.contains(r#""status":"INTERNAL""#),
+        "the stream ends with a Gemini error: {text}"
+    );
+    assert!(!text.contains("provider-secret-text"));
+
+    let end = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            flush_subscribers().unwrap();
+            if let Some(event) = recorded.lock().unwrap().iter().find(|event| {
+                event.name() == "gemini.generate_content"
+                    && event.scope_category() == Some(ScopeCategory::End)
+            }) {
+                break event.to_json_value();
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the failed Gemini call is recorded");
+    let metadata = &end["metadata"];
+    assert_eq!(metadata["error.type"], "upstream_error", "{end}");
+    let description = metadata["otel.status_description"]
+        .as_str()
+        .unwrap_or_default();
+    assert!(
+        description.contains("the Gemini stream failed"),
+        "{description}"
+    );
+    assert!(
+        !description.contains("provider-secret-text"),
+        "{description}"
+    );
+    assert!(!description.contains("caller-key"), "{description}");
+    runtime.close().await.expect("close managed runtime");
+    provider.abort();
+}
+
+#[tokio::test]
+async fn managed_gemini_streams_stop_when_function_arguments_exceed_the_limit() {
+    const SUBSCRIBER: &str = "daemon-worker-gemini-argument-limit-events";
+    const EXPECTED_ENDS: usize = 4;
+    use nemo_relay_runtime::api::event::{Event, ScopeCategory};
+    use nemo_relay_runtime::api::subscriber::{flush_subscribers, register_subscriber};
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let _subscriber = LlmGuardrailRegistration(SUBSCRIBER);
+    let recorded = Arc::new(std::sync::Mutex::new(Vec::<Event>::new()));
+    register_subscriber(
+        SUBSCRIBER,
+        Arc::new({
+            let recorded = recorded.clone();
+            move |event| recorded.lock().unwrap().push(event.clone())
+        }),
+    )
+    .unwrap();
+    let (origin, _captured, provider) = spawn_gemini_worker_provider().await;
+    let runtime = ManagedRuntime::initialize(
+        GatewayConfig {
+            gemini_base_url: origin,
+            ..GatewayConfig::default()
+        },
+        Vec::new(),
+        "machine-owner".into(),
+    )
+    .await
+    .expect("initialize managed runtime");
+    for query in ["?alt=sse", ""] {
+        let response = runtime
+            .proxy_provider(
+                pooled_client().expect("provider client"),
+                gemini_worker_request(&format!(
+                    "/v1beta/models/gemini-big-args:streamGenerateContent{query}"
+                )),
+                ProviderRoute::Gemini,
+            )
+            .await
+            .expect("Gemini stream");
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = response
+            .into_body()
+            .collect()
+            .await
+            .expect("body")
+            .to_bytes();
+        let text = String::from_utf8_lossy(&body).into_owned();
+        assert!(
+            text.contains(r#""status":"INTERNAL""#),
+            "the stream ends with a Gemini error ({query})"
+        );
+        if query.is_empty() {
+            let _: Vec<Value> = serde_json::from_slice(&body).expect("the JSON array stays valid");
+        }
+
+        let response = runtime
+            .proxy_provider(
+                pooled_client().expect("provider client"),
+                gemini_worker_request("/v1beta/models/gemini-2.5-flash:generateContent"),
+                ProviderRoute::Gemini,
+            )
+            .await
+            .expect("the worker stays usable");
+        assert_eq!(response.status(), StatusCode::OK);
+        response.into_body().collect().await.expect("body");
+    }
+    let events = |scope| {
+        recorded
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|event| {
+                event.name() == "gemini.generate_content" && event.scope_category() == Some(scope)
+            })
+            .map(|event| event.to_json_value())
+            .collect::<Vec<_>>()
+    };
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            flush_subscribers().unwrap();
+            if events(ScopeCategory::End).len() >= EXPECTED_ENDS {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the Gemini calls are recorded");
+    let bulk_rejected = "b".repeat(64);
+    for end in events(ScopeCategory::End) {
+        assert!(
+            !end.to_string().contains(&bulk_rejected),
+            "rejected arguments stay out of the end event"
+        );
+    }
+    runtime.close().await.expect("close managed runtime");
+    provider.abort();
+}
+
+fn assert_gemini_worker_chunks(chunks: &[Value]) {
+    assert_eq!(chunks.len(), 2, "{chunks:?}");
+    assert_eq!(
+        chunks[0]["candidates"][0]["content"]["parts"][0]["text"],
+        "Hel"
+    );
+    assert_eq!(
+        chunks[1]["candidates"][0]["content"]["parts"][0]["text"],
+        "lo"
+    );
+    assert_eq!(chunks[1]["candidates"][0]["finishReason"], "STOP");
+    assert_eq!(chunks[1]["usageMetadata"]["totalTokenCount"], 3);
+}
+
+#[tokio::test]
+async fn managed_gemini_first_chunk_over_the_argument_limit_fails_before_the_stream_starts() {
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let (origin, _captured, provider) = spawn_gemini_worker_provider().await;
+    let runtime = ManagedRuntime::initialize(
+        GatewayConfig {
+            gemini_base_url: origin,
+            ..GatewayConfig::default()
+        },
+        Vec::new(),
+        "machine-owner".into(),
+    )
+    .await
+    .expect("initialize managed runtime");
+    for query in ["?alt=sse", ""] {
+        let result = runtime
+            .proxy_provider(
+                pooled_client().expect("provider client"),
+                gemini_worker_request(&format!(
+                    "/v1beta/models/gemini-big-first:streamGenerateContent{query}"
+                )),
+                ProviderRoute::Gemini,
+            )
+            .await;
+        let error = match result {
+            Ok(response) => panic!(
+                "expected a failure before the stream starts, got {}",
+                response.status()
+            ),
+            Err(error) => error,
+        };
+        let message = error.to_string();
+        assert!(message.contains("the Gemini stream failed"), "{message}");
+        assert_eq!(error.into_response().status(), StatusCode::BAD_GATEWAY);
+        let response = runtime
+            .proxy_provider(
+                pooled_client().expect("provider client"),
+                gemini_worker_request("/v1beta/models/gemini-2.5-flash:generateContent"),
+                ProviderRoute::Gemini,
+            )
+            .await
+            .expect("the worker stays usable");
+        assert_eq!(response.status(), StatusCode::OK);
+        response.into_body().collect().await.expect("body");
+    }
+    runtime.close().await.expect("close managed runtime");
+    provider.abort();
+}
+
+#[tokio::test]
+async fn managed_gemini_requests_drop_the_codex_client_proof() {
+    const SUBSCRIBER: &str = "daemon-worker-gemini-proof-events";
+    const EXPECTED_ENDS: usize = 1;
+    use nemo_relay_runtime::api::event::{Event, ScopeCategory};
+    use nemo_relay_runtime::api::subscriber::{flush_subscribers, register_subscriber};
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let _subscriber = LlmGuardrailRegistration(SUBSCRIBER);
+    let recorded = Arc::new(std::sync::Mutex::new(Vec::<Event>::new()));
+    register_subscriber(
+        SUBSCRIBER,
+        Arc::new({
+            let recorded = recorded.clone();
+            move |event| recorded.lock().unwrap().push(event.clone())
+        }),
+    )
+    .unwrap();
+    let (origin, captured, provider) = spawn_gemini_worker_provider().await;
+    let runtime = ManagedRuntime::initialize(
+        GatewayConfig {
+            gemini_base_url: origin,
+            ..GatewayConfig::default()
+        },
+        Vec::new(),
+        "machine-owner".into(),
+    )
+    .await
+    .expect("initialize managed runtime");
+    let request = Request::post("/v1beta/models/gemini-2.5-flash:generateContent")
+        .header("x-goog-api-key", "caller-key")
+        .header("openai-project", "nemo-relay-v1;first-proof;project")
+        .header("openai-project", "nemo-relay-v1;second-proof;project")
+        .header(CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            r#"{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}"#,
+        ))
+        .expect("provider request");
+    let response = runtime
+        .proxy_provider(
+            pooled_client().expect("provider client"),
+            request,
+            ProviderRoute::Gemini,
+        )
+        .await
+        .expect("Gemini response");
+    assert_eq!(response.status(), StatusCode::OK);
+    response.into_body().collect().await.expect("body");
+    let events = |scope| {
+        recorded
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|event| {
+                event.name() == "gemini.generate_content" && event.scope_category() == Some(scope)
+            })
+            .map(|event| event.to_json_value())
+            .collect::<Vec<_>>()
+    };
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            flush_subscribers().unwrap();
+            if events(ScopeCategory::End).len() >= EXPECTED_ENDS {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the Gemini calls are recorded");
+    let requests = captured.lock().unwrap().clone();
+    assert_eq!(requests.len(), 1);
+    assert!(
+        requests[0]
+            .1
+            .get_all("openai-project")
+            .iter()
+            .next()
+            .is_none()
+    );
+    for start in events(ScopeCategory::Start) {
+        let start = start.to_string();
+        assert!(
+            !start.contains("nemo-relay-v1;") && !start.contains("-proof"),
+            "{start}"
+        );
+    }
+    runtime.close().await.expect("close managed runtime");
+    provider.abort();
+}
+
+#[tokio::test]
+async fn managed_gemini_malformed_streams_are_recorded_safely() {
+    const SUBSCRIBER: &str = "daemon-worker-gemini-malformed-events";
+    const EXPECTED_ENDS: usize = 2;
+    use nemo_relay_runtime::api::event::{Event, ScopeCategory};
+    use nemo_relay_runtime::api::subscriber::{flush_subscribers, register_subscriber};
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let _subscriber = LlmGuardrailRegistration(SUBSCRIBER);
+    let recorded = Arc::new(std::sync::Mutex::new(Vec::<Event>::new()));
+    register_subscriber(
+        SUBSCRIBER,
+        Arc::new({
+            let recorded = recorded.clone();
+            move |event| recorded.lock().unwrap().push(event.clone())
+        }),
+    )
+    .unwrap();
+    let (origin, _captured, provider) = spawn_gemini_worker_provider().await;
+    let runtime = ManagedRuntime::initialize(
+        GatewayConfig {
+            gemini_base_url: origin,
+            ..GatewayConfig::default()
+        },
+        Vec::new(),
+        "machine-owner".into(),
+    )
+    .await
+    .expect("initialize managed runtime");
+    for model in ["gemini-malformed-first", "gemini-malformed-after"] {
+        let result = runtime
+            .proxy_provider(
+                pooled_client().expect("provider client"),
+                gemini_worker_request(&format!(
+                    "/v1beta/models/{model}:streamGenerateContent?alt=sse"
+                )),
+                ProviderRoute::Gemini,
+            )
+            .await;
+        if let Ok(response) = result {
+            let body = response
+                .into_body()
+                .collect()
+                .await
+                .expect("body")
+                .to_bytes();
+            assert!(
+                !String::from_utf8_lossy(&body).contains("provider-secret-text"),
+                "{model}"
+            );
+        }
+    }
+    let events = |scope| {
+        recorded
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|event| {
+                event.name() == "gemini.generate_content" && event.scope_category() == Some(scope)
+            })
+            .map(|event| event.to_json_value())
+            .collect::<Vec<_>>()
+    };
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            flush_subscribers().unwrap();
+            if events(ScopeCategory::End).len() >= EXPECTED_ENDS {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the Gemini calls are recorded");
+    let ends = events(ScopeCategory::End);
+    assert_eq!(ends.len(), 2, "{ends:?}");
+    for end in ends {
+        let metadata = &end["metadata"];
+        assert_eq!(metadata["error.type"], "upstream_error", "{end}");
+        let description = metadata["otel.status_description"]
+            .as_str()
+            .unwrap_or_default();
+        assert!(
+            !description.contains("provider-secret-text"),
+            "{description}"
+        );
+    }
+    runtime.close().await.expect("close managed runtime");
+    provider.abort();
+}
+
+async fn assert_next_gemini_request_succeeds(runtime: &ManagedRuntime) {
+    let response = runtime
+        .proxy_provider(
+            pooled_client().expect("provider client"),
+            gemini_worker_request("/v1beta/models/gemini-2.5-flash:generateContent"),
+            ProviderRoute::Gemini,
+        )
+        .await
+        .expect("the worker stays usable");
+    assert_eq!(response.status(), StatusCode::OK);
+    response.into_body().collect().await.expect("body");
+}
+
+#[tokio::test]
+async fn managed_gemini_thought_function_calls_follow_the_argument_limit() {
+    use nemo_relay_runtime::api::event::{Event, ScopeCategory};
+    use nemo_relay_runtime::api::subscriber::{flush_subscribers, register_subscriber};
+    const SUBSCRIBER: &str = "daemon-worker-gemini-thought-events";
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let _subscriber = LlmGuardrailRegistration(SUBSCRIBER);
+    let recorded = Arc::new(std::sync::Mutex::new(Vec::<Event>::new()));
+    register_subscriber(
+        SUBSCRIBER,
+        Arc::new({
+            let recorded = recorded.clone();
+            move |event| recorded.lock().unwrap().push(event.clone())
+        }),
+    )
+    .unwrap();
+    let (origin, _captured, provider) = spawn_gemini_worker_provider().await;
+    let runtime = ManagedRuntime::initialize(
+        GatewayConfig {
+            gemini_base_url: origin,
+            ..GatewayConfig::default()
+        },
+        Vec::new(),
+        "machine-owner".into(),
+    )
+    .await
+    .expect("initialize managed runtime");
+    for query in ["?alt=sse", ""] {
+        for model in ["gemini-big-thought", "gemini-thought-partial-first"] {
+            let error = match runtime
+                .proxy_provider(
+                    pooled_client().expect("provider client"),
+                    gemini_worker_request(&format!(
+                        "/v1beta/models/{model}:streamGenerateContent{query}"
+                    )),
+                    ProviderRoute::Gemini,
+                )
+                .await
+            {
+                Ok(response) => panic!(
+                    "{model}{query}: expected a failure before the stream starts, got {}",
+                    response.status()
+                ),
+                Err(error) => error,
+            };
+            assert_eq!(
+                error.into_response().status(),
+                StatusCode::BAD_GATEWAY,
+                "{model}{query}"
+            );
+            assert_next_gemini_request_succeeds(&runtime).await;
+        }
+        let response = runtime
+            .proxy_provider(
+                pooled_client().expect("provider client"),
+                gemini_worker_request(&format!(
+                    "/v1beta/models/gemini-thought-partial-later:streamGenerateContent{query}"
+                )),
+                ProviderRoute::Gemini,
+            )
+            .await
+            .expect("the stream starts");
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = response
+            .into_body()
+            .collect()
+            .await
+            .expect("body")
+            .to_bytes();
+        let text = String::from_utf8_lossy(&body).into_owned();
+        assert!(
+            text.contains(r#""status":"INTERNAL""#),
+            "a later over-budget thought chunk ends the stream with a Gemini error ({query})"
+        );
+        assert!(
+            !text.contains(&"r".repeat(64)),
+            "rejected text stays out of the response"
+        );
+        assert_next_gemini_request_succeeds(&runtime).await;
+    }
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            flush_subscribers().unwrap();
+            let ends = recorded
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|event| {
+                    event.name() == "gemini.generate_content"
+                        && event.scope_category() == Some(ScopeCategory::End)
+                })
+                .count();
+            if ends >= 6 {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the Gemini calls are recorded");
+    let rejected = ["t".repeat(64), "r".repeat(64)];
+    for event in recorded.lock().unwrap().iter() {
+        let event = event.to_json_value().to_string();
+        assert!(
+            rejected.iter().all(|text| !event.contains(text)),
+            "rejected arguments stay out of every event"
+        );
+    }
+    runtime.close().await.expect("close managed runtime");
+    provider.abort();
+}
+
+#[tokio::test]
+async fn managed_gemini_records_assembled_thought_calls_and_rejects_writes_beneath_scalars() {
+    use nemo_relay_runtime::api::event::{Event, ScopeCategory};
+    use nemo_relay_runtime::api::subscriber::{flush_subscribers, register_subscriber};
+    const SUBSCRIBER: &str = "daemon-worker-gemini-assembled-thought-events";
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let _subscriber = LlmGuardrailRegistration(SUBSCRIBER);
+    let recorded = Arc::new(std::sync::Mutex::new(Vec::<Event>::new()));
+    register_subscriber(
+        SUBSCRIBER,
+        Arc::new({
+            let recorded = recorded.clone();
+            move |event| recorded.lock().unwrap().push(event.clone())
+        }),
+    )
+    .unwrap();
+    let (origin, _captured, provider) = spawn_gemini_worker_provider().await;
+    let runtime = ManagedRuntime::initialize(
+        GatewayConfig {
+            gemini_base_url: origin,
+            ..GatewayConfig::default()
+        },
+        Vec::new(),
+        "machine-owner".into(),
+    )
+    .await
+    .expect("initialize managed runtime");
+    for query in ["?alt=sse", ""] {
+        for model in ["gemini-thought-split", "gemini-thought-beneath"] {
+            let response = runtime
+                .proxy_provider(
+                    pooled_client().expect("provider client"),
+                    gemini_worker_request(&format!(
+                        "/v1beta/models/{model}:streamGenerateContent{query}"
+                    )),
+                    ProviderRoute::Gemini,
+                )
+                .await
+                .expect("the stream starts");
+            assert_eq!(response.status(), StatusCode::OK);
+            let body = response
+                .into_body()
+                .collect()
+                .await
+                .expect("body")
+                .to_bytes();
+            let text = String::from_utf8_lossy(&body).into_owned();
+            if model == "gemini-thought-beneath" {
+                assert!(text.contains(r#""status":"INTERNAL""#), "{model}{query}");
+            }
+            assert!(!text.contains("beneath-a-scalar"), "{model}{query}");
+            assert_next_gemini_request_succeeds(&runtime).await;
+        }
+    }
+    let ends = |recorded: &std::sync::Mutex<Vec<Event>>| {
+        recorded
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|event| {
+                event.name() == "gemini.generate_content"
+                    && event.scope_category() == Some(ScopeCategory::End)
+            })
+            .map(|event| event.to_json_value().to_string())
+            .collect::<Vec<_>>()
+    };
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            flush_subscribers().unwrap();
+            if ends(&recorded).len() >= 8 {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the Gemini calls are recorded");
+    let ends = ends(&recorded);
+    assert!(ends.iter().all(|end| !end.contains("beneath-a-scalar")));
+    let split: Vec<&String> = ends.iter().filter(|end| end.contains("Paris")).collect();
+    assert_eq!(
+        split.len(),
+        2,
+        "the assembled thought call is recorded once per format"
+    );
+    for end in split {
+        assert!(
+            !end.contains("partialArgs") && !end.contains(r#""ris""#),
+            "{end}"
+        );
+    }
+    runtime.close().await.expect("close managed runtime");
+    provider.abort();
+}
+
+#[tokio::test]
+async fn managed_gemini_streams_stop_when_argument_work_exceeds_the_limit() {
+    let _guard = PLUGIN_CONFIG_TEST_LOCK.lock().await;
+    let (origin, _captured, provider) = spawn_gemini_worker_provider().await;
+    let runtime = ManagedRuntime::initialize(
+        GatewayConfig {
+            gemini_base_url: origin,
+            ..GatewayConfig::default()
+        },
+        Vec::new(),
+        "machine-owner".into(),
+    )
+    .await
+    .expect("initialize managed runtime");
+    for query in ["?alt=sse", ""] {
+        let response = runtime
+            .proxy_provider(
+                pooled_client().expect("provider client"),
+                gemini_worker_request(&format!(
+                    "/v1beta/models/gemini-work-replace:streamGenerateContent{query}"
+                )),
+                ProviderRoute::Gemini,
+            )
+            .await
+            .expect("the stream starts");
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = response
+            .into_body()
+            .collect()
+            .await
+            .expect("body")
+            .to_bytes();
+        let text = String::from_utf8_lossy(&body).into_owned();
+        assert!(
+            text.contains(r#""status":"INTERNAL""#),
+            "repeated replacement ends the stream with a Gemini error ({query})"
+        );
+        if query.is_empty() {
+            let _: Vec<Value> = serde_json::from_slice(&body).expect("the JSON array stays valid");
+        }
+        assert_next_gemini_request_succeeds(&runtime).await;
+    }
+    runtime.close().await.expect("close managed runtime");
+    provider.abort();
+}

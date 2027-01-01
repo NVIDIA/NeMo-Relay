@@ -57,6 +57,7 @@ For a new deployment, create `config.toml` with these contents:
 [upstream]
 openai_base_url = "https://api.openai.com/v1"
 anthropic_base_url = "https://api.anthropic.com"
+gemini_base_url = "https://generativelanguage.googleapis.com"
 response_timeout_secs = 0
 
 [daemon.logging]
@@ -1000,23 +1001,21 @@ generation, user path, or route value is written into the managed artifact.
 
 ### Supported Provider Routes
 
-The managed daemon accepts provider requests for only these API types:
+The managed daemon accepts provider requests for these API types:
 
 - OpenAI Completions
 - OpenAI Responses
 - Anthropic Messages
+- Gemini `generateContent` and `streamGenerateContent`
 
-The daemon does not have a route for Google's Gemini or Vertex API. Requests to
-those normal Google endpoints do not pass through Relay, so Relay cannot record
-the LLM call or apply LLM request rules to it.
-
-To send Gemini model traffic through the daemon, use a provider or proxy that
-accepts OpenAI Completions, OpenAI Responses, or Anthropic Messages requests,
-then configure the client to use that compatible API. Do not point a Gemini
-endpoint at the daemon's OpenAI or Anthropic routes; the request formats are
-different. Relay's Gemini codec can translate Gemini data in
-[application integrations](/integrate-into-frameworks/provider-codecs), but it
-does not add a managed daemon route.
+The daemon serves Gemini `POST /v1beta/models/{model}:generateContent` and
+`:streamGenerateContent` requests and sends them to `gemini_base_url`; see
+[Gemini Requests](/daemon/reference#gemini-requests). Two limitations remain.
+Pi does not route Gemini models through Relay yet, so it skips a Gemini model
+with `unserviceable-api`; see [Pi](/nemo-relay-cli/pi). The daemon also has no
+route for Google's Vertex API, so Relay cannot record a Vertex call or apply
+LLM request rules to it. Vertex requests use different paths and authentication,
+so do not point a Vertex endpoint at the daemon's routes.
 
 ### Codex Responses Compatibility
 

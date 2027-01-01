@@ -6514,3 +6514,388 @@ async fn worker_stream_application_errors_preserve_the_route_and_next_request() 
             .unwrap();
     }
 }
+
+#[test]
+fn daemon_classifies_gemini_paths_with_the_gateway_parser() {
+    use crate::daemon::common::routes::{ProviderRoute as DaemonRoute, PublicRoute};
+    for path in [
+        "/v1beta/models/gemini-2.5-flash:generateContent",
+        "/v1beta/models/gemini-2.5-flash:streamGenerateContent",
+    ] {
+        assert_eq!(
+            PublicRoute::from_path(path),
+            Some(PublicRoute::Provider(DaemonRoute::Gemini)),
+            "{path}"
+        );
+    }
+    for path in [
+        "/v1beta/models/..:generateContent",
+        "/v1beta/models/tuned/model:generateContent",
+        "/v1/models/gemini-2.5-flash:generateContent",
+        "/v1beta/models/gemini-2.5-flash:countTokens",
+    ] {
+        assert_eq!(PublicRoute::from_path(path), None, "{path}");
+    }
+    let config = GatewayConfig {
+        gemini_base_url: "https://gemini.example/".into(),
+        ..GatewayConfig::default()
+    };
+    assert_eq!(
+        DaemonRoute::Gemini.upstream_url(
+            &config,
+            "/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse"
+        ),
+        "https://gemini.example/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse"
+    );
+    assert_eq!(DaemonRoute::Gemini.as_str(), "gemini");
+}
+
+#[tokio::test]
+async fn gemini_credentials_keep_only_the_caller_key() {
+    use crate::daemon::common::routes::{ProviderRoute as DaemonRoute, apply_provider_credentials};
+    let config = GatewayConfig {
+        openai_auth_header: Some("Bearer configured".into()),
+        ..GatewayConfig::default()
+    };
+    let mut headers = HeaderMap::new();
+    headers.insert("x-goog-api-key", HeaderValue::from_static("caller-key"));
+    headers.insert(AUTHORIZATION, HeaderValue::from_static("Bearer unrelated"));
+    headers.insert("x-api-key", HeaderValue::from_static("unrelated"));
+    apply_provider_credentials(
+        &mut headers,
+        "https://gemini.example",
+        DaemonRoute::Gemini,
+        true,
+        &config,
+    )
+    .await
+    .unwrap();
+    assert_eq!(headers.get("x-goog-api-key").unwrap(), "caller-key");
+    assert!(!headers.contains_key(AUTHORIZATION));
+    assert!(!headers.contains_key("x-api-key"));
+
+    let mut headers = HeaderMap::new();
+    apply_provider_credentials(
+        &mut headers,
+        "https://gemini.example",
+        DaemonRoute::Gemini,
+        true,
+        &config,
+    )
+    .await
+    .unwrap();
+    assert!(headers.is_empty());
+
+    let remote = GatewayConfig {
+        insecure_http_model_hosts: crate::configuration::HttpModelHosts::parse(vec![
+            "model.test".into(),
+        ])
+        .unwrap(),
+        gemini_base_url: "http://model.test:9000".into(),
+        ..config.clone()
+    };
+    let mut headers = HeaderMap::new();
+    headers.insert("x-goog-api-key", HeaderValue::from_static("caller-key"));
+    apply_provider_credentials(
+        &mut headers,
+        "http://model.test:9000",
+        DaemonRoute::Gemini,
+        true,
+        &remote,
+    )
+    .await
+    .unwrap();
+    assert!(!headers.contains_key("x-goog-api-key"));
+
+    let mut headers = HeaderMap::new();
+    apply_provider_credentials(
+        &mut headers,
+        "https://provider.example",
+        DaemonRoute::OpenAi,
+        true,
+        &config,
+    )
+    .await
+    .unwrap();
+    assert_eq!(headers.get(AUTHORIZATION).unwrap(), "Bearer configured");
+}
+
+async fn gemini_capturing_provider()
+-> (String, CapturedProviderRequest, tokio::task::JoinHandle<()>) {
+    let captured: CapturedProviderRequest = Arc::new(std::sync::Mutex::new(None));
+    let provider = Router::new()
+        .route(
+            "/v1beta/models/{model_action}",
+            post(
+                |State(captured): State<CapturedProviderRequest>,
+                 request: Request<Body>| async move {
+                    let (parts, body) = request.into_parts();
+                    let body = axum::body::to_bytes(body, usize::MAX)
+                        .await
+                        .expect("provider request body");
+                    *captured.lock().expect("capture provider request") =
+                        Some((parts.headers, body));
+                    Response::builder()
+                        .header(axum::http::header::CONTENT_TYPE, "application/json")
+                        .header("x-nemo-relay-worker-route-failure", "pass-through")
+                        .body(Body::from(r#"{"candidates":[]}"#))
+                        .expect("provider response")
+                },
+            ),
+        )
+        .with_state(Arc::clone(&captured));
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind provider");
+    let origin = format!(
+        "http://{}",
+        listener.local_addr().expect("provider address")
+    );
+    let task = tokio::spawn(async move {
+        axum::serve(listener, provider)
+            .await
+            .expect("serve provider");
+    });
+    (origin, captured, task)
+}
+
+#[tokio::test]
+async fn pass_through_forwards_gemini_with_only_the_caller_key() {
+    let (provider_origin, captured, provider_task) = gemini_capturing_provider().await;
+    let state = test_daemon_state(
+        true,
+        "unused",
+        GatewayConfig {
+            gemini_base_url: provider_origin,
+            openai_auth_header: Some("Bearer daemon-held-secret".into()),
+            ..GatewayConfig::default()
+        },
+    );
+    let app = router(Arc::clone(&state));
+    let path = "/v1beta/models/gemini-2.5-flash:generateContent";
+
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post(path)
+                .header("x-goog-api-key", "caller-key")
+                .header(AUTHORIZATION, "Bearer unrelated")
+                .header("x-api-key", "unrelated")
+                .header(axum::http::header::COOKIE, "session=caller")
+                .header(axum::http::header::CONTENT_TYPE, "application/json")
+                .body(Body::from(r#"{"contents":[]}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(
+        !response
+            .headers()
+            .contains_key("x-nemo-relay-worker-route-failure")
+    );
+    let (headers, body) = take_provider_request(&captured);
+    assert_eq!(headers["x-goog-api-key"], "caller-key");
+    assert!(!headers.contains_key(AUTHORIZATION));
+    assert!(!headers.contains_key("x-api-key"));
+    assert!(!headers.contains_key(axum::http::header::COOKIE));
+    assert_eq!(body, bytes::Bytes::from_static(br#"{"contents":[]}"#));
+
+    let response = app
+        .clone()
+        .oneshot(
+            Request::get(path)
+                .header("x-goog-api-key", "caller-key")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post(path)
+                .header("x-goog-api-key", "caller-key")
+                .header(
+                    crate::agents::pi::alignment::UPSTREAM_BASE_URL_HEADER,
+                    "https://named.example.com",
+                )
+                .body(Body::from("{}"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert!(!response.headers().contains_key(RETRY_AFTER));
+    assert!(
+        captured.lock().unwrap().is_none(),
+        "provider must receive nothing"
+    );
+    provider_task.abort();
+}
+
+#[tokio::test]
+async fn bound_gemini_routes_get_no_relay_credentials_and_cannot_name_an_upstream() {
+    let (provider_origin, captured, provider_task) = gemini_capturing_provider().await;
+    let named_origin = provider_origin.clone();
+    let _environment = EnvScope::set(&[(
+        "OPENAI_API_KEY",
+        Some(std::ffi::OsStr::new("daemon-env-secret")),
+    )]);
+    let state = test_daemon_state(
+        true,
+        "",
+        GatewayConfig {
+            gemini_base_url: provider_origin,
+            openai_auth_header: Some("Bearer configured-provider".into()),
+            ..GatewayConfig::default()
+        },
+    );
+    let token = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode([0x33_u8; 32]);
+    let credential = RouteCredential::parse(token.clone()).unwrap();
+    let fingerprint = MachineIdentity::generate().unwrap().identity.fingerprint();
+    state
+        .registry
+        .register_mcp(
+            McpRegistration {
+                fingerprint,
+                token_digest: credential.digest(),
+                session_id: McpSessionId::new("bound-gemini-route").unwrap(),
+                lease_expires_at_unix_ms: u64::MAX,
+            },
+            fresh_launch(WorkerNetworkHint::new("127.0.0.1", None).unwrap()).unwrap(),
+        )
+        .unwrap();
+    let app = router(Arc::clone(&state));
+    let path = "/v1beta/models/gemini-2.5-flash:generateContent";
+
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post(path)
+                .header(CLIENT_TOKEN_HEADER, &token)
+                .header("x-goog-api-key", "caller-key")
+                .header(AUTHORIZATION, "Bearer unrelated")
+                .header(axum::http::header::COOKIE, "session=caller")
+                .body(Body::from(r#"{"contents":[]}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let (headers, _) = take_provider_request(&captured);
+    assert_eq!(headers["x-goog-api-key"], "caller-key");
+    assert!(!headers.contains_key(AUTHORIZATION));
+    assert!(!headers.contains_key(CLIENT_TOKEN_HEADER));
+    assert!(!headers.contains_key(axum::http::header::COOKIE));
+
+    let response = app
+        .oneshot(
+            Request::post(path)
+                .header(CLIENT_TOKEN_HEADER, &token)
+                .header("x-goog-api-key", "caller-key")
+                .header(AUTHORIZATION, "Bearer named-upstream-key")
+                .header(
+                    crate::agents::pi::alignment::UPSTREAM_BASE_URL_HEADER,
+                    &named_origin,
+                )
+                .body(Body::from("{}"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert!(
+        captured.lock().unwrap().is_none(),
+        "provider must receive nothing"
+    );
+    provider_task.abort();
+}
+
+#[tokio::test]
+async fn pass_through_filters_gemini_request_trailers() {
+    use http_body_util::BodyExt;
+    type Captured = Arc<std::sync::Mutex<Option<(bytes::Bytes, Option<HeaderMap>)>>>;
+    let captured: Captured = Arc::new(std::sync::Mutex::new(None));
+    let provider = Router::new().route(
+        "/v1beta/models/{model_action}",
+        post({
+            let captured = Arc::clone(&captured);
+            move |request: Request<Body>| {
+                let captured = Arc::clone(&captured);
+                async move {
+                    let collected = request.into_body().collect().await.expect("provider body");
+                    let trailers = collected.trailers().cloned();
+                    *captured.lock().unwrap() = Some((collected.to_bytes(), trailers));
+                    "{}"
+                }
+            }
+        }),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind provider");
+    let origin = format!(
+        "http://{}",
+        listener.local_addr().expect("provider address")
+    );
+    let provider_task = tokio::spawn(async move {
+        axum::serve(listener, provider)
+            .await
+            .expect("serve provider");
+    });
+    let state = test_daemon_state(
+        true,
+        "unused",
+        GatewayConfig {
+            gemini_base_url: origin,
+            ..GatewayConfig::default()
+        },
+    );
+    let mut trailers = HeaderMap::new();
+    trailers.insert("x-goog-api-key", HeaderValue::from_static("caller-key"));
+    trailers.insert(AUTHORIZATION, HeaderValue::from_static("Bearer unrelated"));
+    trailers.insert(
+        axum::http::header::COOKIE,
+        HeaderValue::from_static("session=caller"),
+    );
+    trailers.insert("x-checksum", HeaderValue::from_static("abc"));
+    let frames = vec![
+        Ok::<_, std::convert::Infallible>(hyper::body::Frame::data(bytes::Bytes::from_static(
+            br#"{"contents":[]}"#,
+        ))),
+        Ok(hyper::body::Frame::trailers(trailers)),
+    ];
+    let body = Body::new(http_body_util::StreamBody::new(futures_util::stream::iter(
+        frames,
+    )));
+    let response = router(Arc::clone(&state))
+        .oneshot(
+            Request::post("/v1beta/models/gemini-2.5-flash:generateContent")
+                .header("x-goog-api-key", "caller-key")
+                .header("te", "trailers")
+                .header(
+                    "trailer",
+                    "x-goog-api-key, authorization, cookie, x-checksum",
+                )
+                .body(body)
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let (body, trailers) = captured
+        .lock()
+        .unwrap()
+        .take()
+        .expect("provider received request");
+    assert_eq!(body, bytes::Bytes::from_static(br#"{"contents":[]}"#));
+    let trailers = trailers.expect("provider received trailers");
+    assert_eq!(trailers["x-goog-api-key"], "caller-key");
+    assert_eq!(trailers["x-checksum"], "abc");
+    assert!(!trailers.contains_key(AUTHORIZATION));
+    assert!(!trailers.contains_key(axum::http::header::COOKIE));
+    provider_task.abort();
+}

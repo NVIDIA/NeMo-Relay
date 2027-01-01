@@ -568,6 +568,9 @@ HTTP implementations can split or combine DATA frames. Relay keeps body bytes
 in order and makes them available as they arrive. It does not preserve the
 original TCP packets or HTTP frame boundaries.
 
+Managed workers always re-encode Gemini responses, so these details apply to
+Gemini only in pass-through mode; see [Gemini Requests](#gemini-requests).
+
 The shared connection pools reuse HTTP/1.1 connections and support concurrent
 HTTP/2 streams. A slow client slows delivery from the provider. If the client
 disconnects, Relay cancels the corresponding provider request. Relay limits
@@ -585,11 +588,40 @@ recovery before worker forwarding resumes.
 Middleware that needs a complete request must read it within the configured
 request body size limit.
 
+### Gemini Requests
+
+The daemon accepts Gemini `POST /v1beta/models/{model}:generateContent` and
+`:streamGenerateContent` requests and sends them to `gemini_base_url`. Managed
+workers always run these requests through the gateway's managed pipeline, with
+or without middleware, so they follow the
+[Gateway Reference](/nemo-relay-cli/gateway-reference) rules for Gemini and
+support both streaming formats: Server-Sent Events with `alt=sse`, and a
+streamed JSON array otherwise. In pass-through mode, the daemon forwards them
+directly.
+
+Managed workers re-encode Gemini responses: Relay keeps each event's content and
+the stream format, but not SSE comments, heartbeats, event IDs, retry hints, the
+exact body bytes, or HTTP trailers.
+
+On these routes, Relay forwards only the caller's `x-goog-api-key`. It removes
+other credential headers, cookies, the Relay client token, and the Codex client
+proof, including from request trailers before either hop, and never adds
+configured or environment credentials or runs a credential helper or OIDC for
+Gemini, so callers that authenticate with an OAuth bearer token cannot use
+these routes. Other methods return `405`, and requests that name their own
+upstream are rejected. The
+arguments of one function call are limited to 1 MiB of serialized JSON, however
+they are streamed. A first chunk
+that exceeds the limit fails the request with a `502` before the stream starts;
+after the first chunk, exceeding it ends the stream with a Gemini error. The
+cumulative work of assembling arguments in one stream, including replaced values,
+is limited to 8 MiB.
+
 ### LLM Middleware
 
 Daemon workers support all LLM middleware types for OpenAI Chat Completions,
-OpenAI Responses, and Anthropic Messages. This includes calls with and without
-streaming:
+OpenAI Responses, Anthropic Messages, and Gemini `generateContent` and
+`streamGenerateContent`. This includes calls with and without streaming:
 
 - Request intercepts can change a request before Relay sends it to the provider.
 - Conditional execution guardrails can block a call before it reaches the provider.
@@ -613,7 +645,9 @@ If an execution intercept rejects a streaming request before the first chunk,
 Relay returns the corresponding HTTP error and plugin message. Errors after
 managed streaming begins emit a provider-compatible SSE error before ending the
 response: `event: error` for Anthropic Messages and OpenAI Responses, or a
-`data:` payload with an `error` object for OpenAI Chat Completions. The HTTP
+`data:` payload with an `error` object for OpenAI Chat Completions. Gemini
+streams end with a Gemini error object, as a final SSE event or a final element
+of the JSON array. The HTTP
 status remains 200 because Relay has already sent the response headers. Failed
 streams omit successful completion markers, such as `[DONE]` for OpenAI Chat
 Completions. If the provider answers a streaming request with a success status
@@ -625,7 +659,8 @@ without streaming, it includes the wait for the full response. It does not limit
 how long a stream can run after Relay sends its response headers.
 
 Without request intercepts, execution intercepts, or conditional execution
-guardrails, Relay forwards responses unchanged. Observers read
+guardrails, Relay forwards responses unchanged, except managed Gemini responses,
+which the gateway pipeline always re-encodes. Observers read
 a separate copy with a size limit. If an observer falls behind, its copy can be
 incomplete. It must never delay or change the client's response.
 

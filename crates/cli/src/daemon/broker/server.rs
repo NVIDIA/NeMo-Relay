@@ -2118,6 +2118,24 @@ async fn public_proxy_inner(
         )
         .into_response();
     }
+    // Gemini requests are checked and filtered here, before either the pass-through or the worker
+    // hop: a client-named upstream is rejected, and only the caller's Gemini key travels on.
+    if let PublicRoute::Provider(ProviderRoute::Gemini) = route {
+        if let Some(error) = crate::daemon::common::routes::gemini_named_upstream_error(
+            ProviderRoute::Gemini,
+            request.headers(),
+        ) {
+            return error.into_response();
+        }
+        crate::daemon::common::routes::apply_gemini_header_policy(request.headers_mut());
+        // Trailer fields follow the same policy, before either hop is chosen.
+        request = request.map(|body| {
+            Body::new(crate::daemon::common::transport::TrailerFilter::new(
+                body,
+                crate::daemon::common::routes::apply_gemini_trailer_policy,
+            ))
+        });
+    }
     let (target, access) = match credential {
         None => {
             log_anonymous_pass_through(route, AnonymousReason::MissingCredential);
@@ -2369,10 +2387,10 @@ async fn forward_to_provider(
     request
         .headers_mut()
         .remove(crate::agents::pi::alignment::UPSTREAM_BASE_URL_HEADER);
-    if let Err(error) = crate::upstream_auth::apply_for_destination(
+    if let Err(error) = crate::daemon::common::routes::apply_provider_credentials(
         request.headers_mut(),
         &destination,
-        matches!(route, ProviderRoute::Anthropic),
+        route,
         allow_environment_provider_auth,
         &state.config,
     )
@@ -2381,10 +2399,7 @@ async fn forward_to_provider(
         return error.into_response();
     }
     let helper_auth = allow_environment_provider_auth
-        && crate::upstream_auth::mints_credential(
-            &state.config,
-            matches!(route, ProviderRoute::Anthropic),
-        );
+        && crate::daemon::common::routes::mints_provider_credential(&state.config, route);
     if crate::gateway::websocket::is_websocket(&request) {
         return crate::gateway::websocket::forward_to_provider(
             client_named,
@@ -2434,7 +2449,17 @@ async fn forward_to_provider(
     if let Some(failure) = outcome.failure {
         log_upstream_request_failed(route, failure);
     }
-    outcome.response
+    let mut response = outcome.response;
+    if route == ProviderRoute::Gemini {
+        response = response.map(|body| {
+            Body::new(crate::daemon::common::transport::TrailerFilter::new(
+                body,
+                crate::daemon::common::routes::strip_relay_response_headers,
+            ))
+        });
+        crate::daemon::common::routes::strip_relay_response_headers(response.headers_mut());
+    }
+    response
 }
 
 async fn forward_to_worker(

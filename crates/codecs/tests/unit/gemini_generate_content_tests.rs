@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-FileCopyrightText: Copyright (c) 2026-2027, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
 //! Unit tests for GeminiGenerateContentCodec in the NeMo Relay core crate.
@@ -7173,5 +7173,553 @@ fn test_decode_response_token_count_bounds() {
                 "{response}"
             );
         }
+    }
+}
+
+#[test]
+fn test_streaming_limits_the_total_size_of_partial_function_arguments() {
+    let chunk = |fragment: &str| {
+        json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": {
+            "name": "write_file", "willContinue": true,
+            "partialArgs": [{"jsonPath": "$.text", "stringValue": fragment}]
+        }}]}}]})
+    };
+    let over = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(16);
+    let mut collector = over.collector();
+    assert!(collector(chunk("012")).is_ok());
+    assert!(collector(chunk("012")).is_err());
+
+    let exact = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(16);
+    let mut collector = exact.collector();
+    assert!(collector(chunk("012")).is_ok());
+    assert!(collector(chunk("45")).is_ok());
+
+    let whole = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(16);
+    let mut collector = whole.collector();
+    assert!(
+        collector(
+            json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": {
+                "name": "write_file", "willContinue": true, "args": {"text": "0123456789abcdefgh"}
+            }}]}}]})
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn test_streaming_limits_complete_function_call_arguments() {
+    let call = |text: &str| {
+        json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": {
+            "name": "write_file", "args": {"text": text}
+        }}]}}]})
+    };
+    let over = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(16);
+    let mut collector = over.collector();
+    assert!(collector(call("0123456789abcdefgh")).is_err());
+
+    let exact = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(16);
+    let mut collector = exact.collector();
+    assert!(collector(call("01234")).is_ok());
+}
+
+#[test]
+fn test_streaming_rejected_function_arguments_are_not_retained() {
+    let chunk = |fragment: &str| {
+        json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": {
+            "name": "write_file", "willContinue": true,
+            "partialArgs": [{"jsonPath": "$.text", "stringValue": fragment}]
+        }}]}}]})
+    };
+    let codec = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(32);
+    let mut collector = codec.collector();
+    assert!(collector(chunk("accepted")).is_ok());
+    assert!(collector(chunk("rejected-rejected-rejected")).is_err());
+    let aggregate = codec.finalizer()().to_string();
+    assert!(aggregate.contains("accepted"), "{aggregate}");
+    assert!(!aggregate.contains("rejected"), "{aggregate}");
+
+    let slots = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(32);
+    let mut collector = slots.collector();
+    assert!(
+        collector(
+            json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": {
+                "name": "write_file", "willContinue": true,
+                "partialArgs": [{"jsonPath": "$.tags[100000].name", "numberValue": 1}]
+            }}]}}]})
+        )
+        .is_err()
+    );
+    let aggregate = slots.finalizer()().to_string();
+    assert!(
+        aggregate.len() < 1000,
+        "no array slots are expanded: {} bytes",
+        aggregate.len()
+    );
+
+    let keys = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(32);
+    let mut collector = keys.collector();
+    assert!(
+        collector(
+            json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": {
+                "name": "write_file", "willContinue": true,
+                "partialArgs": [{"jsonPath": "$.text", "stringValue": "accepted"}]
+            }}]}}]})
+        )
+        .is_ok()
+    );
+    assert!(
+        collector(
+            json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": {
+                "name": "write_file", "willContinue": true,
+                "args": {"rejected_key": "rejected-value-rejected-value"}
+            }}]}}]})
+        )
+        .is_err()
+    );
+    let aggregate = keys.finalizer()().to_string();
+    assert!(aggregate.contains("accepted"), "{aggregate}");
+    assert!(!aggregate.contains("rejected"), "{aggregate}");
+}
+
+#[test]
+fn test_streaming_limits_function_calls_marked_as_thoughts() {
+    let thought = |text: &str| {
+        json!({"candidates": [{"index": 0, "content": {"parts": [{"thought": true, "functionCall": {
+            "name": "plan", "args": {"text": text}
+        }}]}}]})
+    };
+    let over = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(16);
+    let mut collector = over.collector();
+    assert!(collector(thought("rejected-thought-arguments")).is_err());
+    let aggregate = over.finalizer()().to_string();
+    assert!(!aggregate.contains("rejected-thought"), "{aggregate}");
+
+    let within = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(16);
+    let mut collector = within.collector();
+    assert!(collector(thought("01234")).is_ok());
+
+    let partial = |fragment: &str| {
+        json!({"candidates": [{"index": 0, "content": {"parts": [{"thought": true, "functionCall": {
+            "name": "plan", "willContinue": true,
+            "partialArgs": [{"jsonPath": "$.text", "stringValue": fragment}]
+        }}]}}]})
+    };
+    let streamed_over = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(16);
+    let mut collector = streamed_over.collector();
+    assert!(collector(partial("rejected-thought-arguments")).is_err());
+    let aggregate = streamed_over.finalizer()().to_string();
+    assert!(!aggregate.contains("rejected-thought"), "{aggregate}");
+
+    let streamed = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(16);
+    let mut collector = streamed.collector();
+    assert!(collector(partial("012")).is_ok());
+    assert!(collector(partial("45")).is_ok());
+    assert!(collector(partial("6")).is_err());
+}
+
+#[test]
+fn test_streaming_charges_array_arguments_for_what_they_allocate() {
+    const BUDGET: usize = 20_000;
+    let items: Vec<Json> = (0..1500).map(|i| json!(i)).collect();
+    let complete = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(BUDGET);
+    let mut collector = complete.collector();
+    assert!(
+        collector(
+            json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": {
+                "name": "write_file", "args": {"items": items}
+            }}]}}]})
+        )
+        .is_ok()
+    );
+
+    let streamed = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(BUDGET);
+    let mut collector = streamed.collector();
+    for i in 0..1500 {
+        let chunk = json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": {
+            "name": "write_file", "willContinue": true,
+            "partialArgs": [{"jsonPath": format!("$.items[{i}]"), "numberValue": i}]
+        }}]}}]});
+        assert!(collector(chunk).is_ok(), "element {i}");
+    }
+
+    let sparse = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(BUDGET);
+    let mut collector = sparse.collector();
+    assert!(
+        collector(
+            json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": {
+                "name": "write_file", "willContinue": true,
+                "partialArgs": [{"jsonPath": "$.items[5000]", "numberValue": 1}]
+            }}]}}]})
+        )
+        .is_err()
+    );
+
+    let mut sparse_items = vec![Json::Null; 5000];
+    sparse_items.push(json!(1));
+    let sparse_complete = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(BUDGET);
+    let mut collector = sparse_complete.collector();
+    assert!(
+        collector(
+            json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": {
+                "name": "write_file", "args": {"items": sparse_items}
+            }}]}}]})
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn test_streaming_charges_arguments_by_their_serialized_size_in_both_forms() {
+    let array_args = json!({"x": vec![json!(1); 12]});
+    assert_eq!(array_args.to_string().len(), 31);
+    let array_partials: Vec<Json> = (0..12)
+        .map(|i| json!({"jsonPath": format!("$.x[{i}]"), "numberValue": 1}))
+        .collect();
+    let text_args = json!({"text": "a\nb\nc\n"});
+    let text_partials: Vec<Json> = ["a\n", "b\n", "c\n"]
+        .iter()
+        .map(|fragment| json!({"jsonPath": "$.text", "stringValue": fragment}))
+        .collect();
+    let complete_ok = |budget: usize, args: &Json| {
+        let codec = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(budget);
+        let mut collector = codec.collector();
+        collector(
+            json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": {
+                "name": "write_file", "args": args
+            }}]}}]}),
+        )
+        .is_ok()
+    };
+    let streamed_ok = |budget: usize, partials: &[Json]| {
+        let codec = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(budget);
+        let mut collector = codec.collector();
+        partials.iter().all(|partial| {
+            collector(
+                json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": {
+                    "name": "write_file", "willContinue": true, "partialArgs": [partial]
+                }}]}}]}),
+            )
+            .is_ok()
+        })
+    };
+    assert!(complete_ok(64, &array_args) && streamed_ok(64, &array_partials));
+    for (args, partials) in [(&array_args, &array_partials), (&text_args, &text_partials)] {
+        let size = args.to_string().len();
+        for (budget, accepted) in [(size, true), (size - 1, false)] {
+            assert_eq!(
+                complete_ok(budget, args),
+                accepted,
+                "args {args} at {budget}"
+            );
+            assert_eq!(
+                streamed_ok(budget, partials),
+                accepted,
+                "partialArgs for {args} at {budget}"
+            );
+        }
+    }
+}
+
+#[test]
+fn test_streaming_bounds_retained_fragment_state() {
+    let partial = |path: &str, fragment: &str| {
+        json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": {
+            "name": "write_file", "willContinue": true,
+            "partialArgs": [{"jsonPath": path, "stringValue": fragment}]
+        }}]}}]})
+    };
+    let codec = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(64);
+    let mut collector = codec.collector();
+    for _ in 0..4 {
+        assert!(collector(partial("$.text", "")).is_ok());
+    }
+    let retained = |codec: &GeminiGenerateContentStreamingCodec| {
+        let state = codec.state.lock().unwrap();
+        let active = state.active_call.as_ref().expect("an active call");
+        assert_eq!(active.assembled_bytes, active.args.to_string().len());
+        active.args.clone()
+    };
+    assert_eq!(retained(&codec), json!({"text": ""}));
+    assert!(collector(partial("$.prefix.alpha", "a")).is_ok());
+    assert!(collector(partial("$.prefix.beta", "b")).is_ok());
+    let expected = json!({"text": "", "prefix": {"alpha": "a", "beta": "b"}});
+    assert_eq!(retained(&codec), expected);
+    assert!(collector(partial("$.prefix.gamma", &"g".repeat(64))).is_err());
+    assert_eq!(retained(&codec), expected);
+}
+
+#[test]
+fn test_streaming_records_the_assembled_thought_call() {
+    let streaming_codec = GeminiGenerateContentStreamingCodec::new();
+    let mut collector = streaming_codec.collector();
+    for chunk in [
+        json!({"candidates": [{"index": 0, "content": {"parts": [{
+            "thought": true, "thoughtSignature": "sig",
+            "functionCall": {"name": "get_weather", "id": "call-1", "willContinue": true,
+                "partialArgs": [{"jsonPath": "$.city", "stringValue": "Pa"}]}
+        }]}}]}),
+        json!({"candidates": [{"index": 0, "content": {"parts": [{
+            "thought": true,
+            "functionCall": {"willContinue": true, "partialArgs": [{"jsonPath": "$.city", "stringValue": ""}]}
+        }]}}]}),
+        json!({"candidates": [{"index": 0, "content": {"parts": [{
+            "thought": true,
+            "functionCall": {"willContinue": false, "partialArgs": [{"jsonPath": "$.city", "stringValue": "ris"}]}
+        }]}}]}),
+    ] {
+        collector(chunk).unwrap();
+    }
+    let assembled = streaming_codec.finalizer()();
+    assert_eq!(
+        assembled["candidates"][0]["content"]["parts"],
+        json!([{"thought": true, "thoughtSignature": "sig", "functionCall": {
+            "name": "get_weather", "id": "call-1", "args": {"city": "Paris"}
+        }}])
+    );
+    assert!(
+        GeminiGenerateContentCodec
+            .decode_response(&assembled)
+            .is_ok()
+    );
+}
+
+#[test]
+fn test_streaming_rejects_a_write_beneath_a_scalar() {
+    for thought in [false, true] {
+        let part = |partial: Json| {
+            let mut part = json!({"functionCall": {
+                "name": "get_weather", "willContinue": true, "partialArgs": [partial]
+            }});
+            if thought {
+                part["thought"] = json!(true);
+            }
+            json!({"candidates": [{"index": 0, "content": {"parts": [part]}}]})
+        };
+        let codec = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(1024);
+        let mut collector = codec.collector();
+        assert!(collector(part(json!({"jsonPath": "$.city", "stringValue": "Paris"}))).is_ok());
+        assert!(
+            collector(part(
+                json!({"jsonPath": "$.city.secret", "stringValue": "beneath-a-scalar"})
+            ))
+            .is_err(),
+            "thought: {thought}"
+        );
+        let aggregate = codec.finalizer()().to_string();
+        assert!(!aggregate.contains("beneath-a-scalar"), "{aggregate}");
+    }
+}
+
+#[test]
+fn test_streaming_bounds_cumulative_argument_work() {
+    const WORK: usize = 150;
+    let call = |name: &str, partials: Vec<Json>, more: bool| {
+        json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": {
+            "name": name, "willContinue": more, "partialArgs": partials
+        }}]}}]})
+    };
+    let dense: Vec<Json> = (0..10)
+        .map(|i| json!({"jsonPath": format!("$.a[{i}]"), "numberValue": 1}))
+        .collect();
+    let control = GeminiGenerateContentStreamingCodec::with_max_function_args_work_bytes(WORK);
+    let mut collector = control.collector();
+    assert!(collector(call("dense", dense, false)).is_ok());
+
+    let grow: Vec<Json> = (0..10)
+        .map(|i| json!({"jsonPath": format!("$.a.b[{i}]"), "numberValue": 1}))
+        .collect();
+    let replace = vec![json!({"jsonPath": "$.a", "nullValue": "NULL_VALUE"})];
+    let codec = GeminiGenerateContentStreamingCodec::with_max_function_args_work_bytes(WORK);
+    let mut collector = codec.collector();
+    let mut completed_cycles = 0;
+    let mut rejected = false;
+    for cycle in 0..10 {
+        let name = if cycle % 2 == 0 { "first" } else { "second" };
+        if collector(call(name, grow.clone(), true)).is_err()
+            || collector(call(name, replace.clone(), false)).is_err()
+        {
+            rejected = true;
+            break;
+        }
+        completed_cycles += 1;
+    }
+    assert!(rejected, "growing and replacing across calls is bounded");
+    assert!(completed_cycles >= 1, "at least one cycle fits the budget");
+    let state = codec.state.lock().unwrap();
+    assert!(
+        state.args_work.used <= WORK,
+        "work stops before the budget: {}",
+        state.args_work.used
+    );
+}
+
+#[test]
+fn test_streaming_rejects_malformed_and_oversized_argument_paths() {
+    let long = format!("$.{}", "a".repeat(5000));
+    let cases: Vec<(&str, bool)> = vec![
+        ("$['city']", true),
+        ("$.tags[1]", true),
+        ("$.a[", false),
+        ("$['a", false),
+        (long.as_str(), false),
+    ];
+    for thought in [false, true] {
+        for (path, accepted) in &cases {
+            let mut part = json!({"functionCall": {
+                "name": "write_file", "willContinue": true,
+                "partialArgs": [{"jsonPath": path, "stringValue": "v"}]
+            }});
+            if thought {
+                part["thought"] = json!(true);
+            }
+            let codec = GeminiGenerateContentStreamingCodec::new();
+            let mut collector = codec.collector();
+            let result =
+                collector(json!({"candidates": [{"index": 0, "content": {"parts": [part]}}]}));
+            assert_eq!(
+                result.is_ok(),
+                *accepted,
+                "path {} (thought: {thought})",
+                &path[..path.len().min(20)]
+            );
+        }
+    }
+}
+
+fn gemini_call_chunk(call: Json) -> Json {
+    json!({"candidates": [{"index": 0, "content": {"parts": [{"functionCall": call}]}}]})
+}
+
+#[test]
+fn test_streaming_charges_the_initial_object_to_work_once_per_call() {
+    let forms: [fn(&str) -> Json; 3] = [
+        |name| gemini_call_chunk(json!({"name": name, "args": {"x": 1}})),
+        |name| gemini_call_chunk(json!({"name": name, "willContinue": false, "args": {"x": 1}})),
+        |name| {
+            gemini_call_chunk(json!({"name": name, "willContinue": false,
+                "partialArgs": [{"jsonPath": "$.x", "numberValue": 1}]}))
+        },
+    ];
+    for (form_index, form) in forms.iter().enumerate() {
+        let codec = GeminiGenerateContentStreamingCodec::with_max_function_args_work_bytes(15);
+        let mut collector = codec.collector();
+        assert!(collector(form("first")).is_ok(), "form {form_index}");
+        assert!(collector(form("second")).is_ok(), "form {form_index}");
+        assert_eq!(
+            codec.state.lock().unwrap().args_work.used,
+            14,
+            "form {form_index}"
+        );
+        assert!(collector(form("third")).is_err(), "form {form_index}");
+    }
+
+    for empty in [
+        json!({"name": "empty", "args": {}}),
+        json!({"name": "empty", "willContinue": false}),
+    ] {
+        let codec = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(1);
+        let mut collector = codec.collector();
+        assert!(
+            collector(gemini_call_chunk(empty.clone())).is_err(),
+            "{empty}"
+        );
+    }
+
+    let codec = GeminiGenerateContentStreamingCodec::with_max_function_args_work_bytes(100);
+    let mut collector = codec.collector();
+    assert!(
+        collector(gemini_call_chunk(
+            json!({"name": "continued", "willContinue": true,
+        "partialArgs": [{"jsonPath": "$.x", "numberValue": 1}]})
+        ))
+        .is_ok()
+    );
+    assert!(
+        collector(gemini_call_chunk(json!({"willContinue": false,
+        "partialArgs": [{"jsonPath": "$.y", "numberValue": 2}]})))
+        .is_ok()
+    );
+    assert_eq!(
+        codec.state.lock().unwrap().args_work.used,
+        13,
+        "the continuation reuses the initial charge"
+    );
+}
+
+#[test]
+fn test_streaming_records_a_call_only_after_its_first_part_succeeds() {
+    for blocked in [
+        json!({"name": "blocked", "willContinue": false, "args": {"x": "long"}}),
+        json!({"name": "blocked", "willContinue": false,
+            "partialArgs": [{"jsonPath": "$.x", "stringValue": "long"}]}),
+    ] {
+        let codec = GeminiGenerateContentStreamingCodec::with_max_function_args_work_bytes(14);
+        let mut collector = codec.collector();
+        assert!(collector(gemini_call_chunk(json!({"name": "good", "args": {"x": 1}}))).is_ok());
+        assert!(
+            collector(gemini_call_chunk(blocked.clone())).is_err(),
+            "{blocked}"
+        );
+        let aggregate = codec.finalizer()();
+        let parts = &aggregate["candidates"][0]["content"]["parts"];
+        assert_eq!(parts.as_array().map(Vec::len), Some(1), "{aggregate}");
+        assert_eq!(parts[0]["functionCall"]["name"], "good", "{aggregate}");
+    }
+
+    let codec = GeminiGenerateContentStreamingCodec::with_max_function_args_bytes(32);
+    let mut collector = codec.collector();
+    assert!(
+        collector(gemini_call_chunk(
+            json!({"name": "write_file", "willContinue": true,
+        "partialArgs": [{"jsonPath": "$.text", "stringValue": "accepted"}]})
+        ))
+        .is_ok()
+    );
+    assert!(
+        collector(gemini_call_chunk(json!({"willContinue": true,
+        "partialArgs": [{"jsonPath": "$.text", "stringValue": "rejected-rejected-rejected"}]})))
+        .is_err()
+    );
+    let aggregate = codec.finalizer()();
+    assert_eq!(
+        aggregate["candidates"][0]["content"]["parts"][0]["functionCall"]["args"]["text"],
+        "accepted",
+        "a later failing continuation keeps the parts accepted before it"
+    );
+}
+
+#[test]
+fn test_streaming_rejects_a_stray_closing_bracket_in_a_path() {
+    let codec = GeminiGenerateContentStreamingCodec::new();
+    let mut collector = codec.collector();
+    assert!(
+        collector(gemini_call_chunk(
+            json!({"name": "set", "willContinue": true,
+        "partialArgs": [{"jsonPath": "$.allowed", "boolValue": false}]})
+        ))
+        .is_ok()
+    );
+    assert!(
+        collector(gemini_call_chunk(json!({"willContinue": true,
+        "partialArgs": [{"jsonPath": "$.allowed]", "boolValue": true}]})))
+        .is_err()
+    );
+    let aggregate = codec.finalizer()();
+    assert_eq!(
+        aggregate["candidates"][0]["content"]["parts"][0]["functionCall"]["args"]["allowed"],
+        json!(false)
+    );
+
+    for path in ["$['a]']", "$.items[0]"] {
+        let codec = GeminiGenerateContentStreamingCodec::new();
+        let mut collector = codec.collector();
+        assert!(
+            collector(gemini_call_chunk(
+                json!({"name": "set", "willContinue": true,
+                "partialArgs": [{"jsonPath": path, "boolValue": true}]})
+            ))
+            .is_ok(),
+            "{path}"
+        );
     }
 }

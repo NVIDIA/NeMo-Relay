@@ -241,6 +241,19 @@ pub(crate) fn remove_provider_credentials(headers: &mut HeaderMap) {
     headers.remove(GEMINI_API_KEY_HEADER);
 }
 
+/// Keeps only the caller's Gemini API key, removing every other provider credential header.
+pub(crate) fn retain_only_gemini_credential(headers: &mut HeaderMap) {
+    let keys: Vec<header::HeaderValue> = headers
+        .get_all(GEMINI_API_KEY_HEADER)
+        .iter()
+        .cloned()
+        .collect();
+    remove_provider_credentials(headers);
+    for key in keys {
+        headers.append(header::HeaderName::from_static("x-goog-api-key"), key);
+    }
+}
+
 fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
     left.ct_eq(right).into()
 }

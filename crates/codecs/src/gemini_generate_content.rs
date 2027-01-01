@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-FileCopyrightText: Copyright (c) 2026-2027, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
 //! Built-in codec for the Gemini generateContent API.
@@ -2957,6 +2957,16 @@ pub struct GeminiGenerateContentStreamingCodec {
     state: std::sync::Arc<std::sync::Mutex<GeminiGenerateContentStreamingState>>,
 }
 
+/// Default limit on the serialized JSON size, in bytes, of the arguments one Gemini function call
+/// can assemble, however they are streamed. Gemini's output-token limits keep legitimate
+/// arguments well below it.
+pub const DEFAULT_MAX_STREAMED_FUNCTION_ARGS_BYTES: usize = 1024 * 1024;
+
+/// Default limit, in bytes, on the cumulative work of assembling function arguments in one Gemini
+/// stream: every byte a write allocates and every value it replaces, across all calls. It bounds
+/// repeated growth and replacement that the size limit alone allows.
+pub const DEFAULT_MAX_STREAMED_FUNCTION_ARGS_WORK_BYTES: usize = 8 * 1024 * 1024;
+
 impl GeminiGenerateContentStreamingCodec {
     /// Creates a fresh streaming codec with empty accumulator state.
     pub fn new() -> Self {
@@ -2965,6 +2975,26 @@ impl GeminiGenerateContentStreamingCodec {
                 GeminiGenerateContentStreamingState::default(),
             )),
         }
+    }
+
+    /// Creates a streaming codec whose streamed function calls may assemble at most `max` bytes of
+    /// arguments, instead of [`DEFAULT_MAX_STREAMED_FUNCTION_ARGS_BYTES`].
+    pub fn with_max_function_args_bytes(max: usize) -> Self {
+        let codec = Self::new();
+        if let Ok(mut state) = codec.state.lock() {
+            state.max_function_args_bytes = Some(max);
+        }
+        codec
+    }
+
+    /// Creates a streaming codec whose stream may spend at most `max` bytes of cumulative work
+    /// assembling function arguments, instead of [`DEFAULT_MAX_STREAMED_FUNCTION_ARGS_WORK_BYTES`].
+    pub fn with_max_function_args_work_bytes(max: usize) -> Self {
+        let codec = Self::new();
+        if let Ok(mut state) = codec.state.lock() {
+            state.args_work.max = Some(max);
+        }
+        codec
     }
 }
 
@@ -3107,6 +3137,10 @@ impl LlmStreamInner for GeminiCompletionStream {
 
 #[derive(Debug, Default)]
 struct GeminiGenerateContentStreamingState {
+    /// Limit on a streamed function call's assembled arguments; the default applies when unset.
+    max_function_args_bytes: Option<usize>,
+    /// The cumulative work of assembling function arguments in this stream.
+    args_work: GeminiArgsWork,
     parts: Vec<Json>,
     active_call: Option<GeminiStreamingFunctionCall>,
     candidate_index: Option<u64>,
@@ -3248,7 +3282,11 @@ impl GeminiGenerateContentStreamingState {
                 FlowError::InvalidArgument("Gemini streaming parts entry must be an object".into())
             })?;
             let data_key = validate_single_gemini_part_data_field(part_obj, "streaming")?;
-            if part.get("thought").and_then(Json::as_bool) == Some(true) {
+            // A function call marked as a thought is assembled like any other call, so the recorded
+            // part is the call that was checked, with its thought metadata.
+            if part.get("thought").and_then(Json::as_bool) == Some(true)
+                && !part_obj.contains_key("functionCall")
+            {
                 self.parts.push(part.clone());
             } else {
                 self.observe_part(part, part_obj, data_key)?;
@@ -3296,20 +3334,31 @@ impl GeminiGenerateContentStreamingState {
             !gemini_streamed_call_differs(active.name.as_deref(), call.name.as_deref())
                 && !gemini_streamed_call_differs(active.id.as_deref(), call.id.as_deref())
         });
+        let max_args = self
+            .max_function_args_bytes
+            .unwrap_or(DEFAULT_MAX_STREAMED_FUNCTION_ARGS_BYTES);
         if !joins_active {
             self.flush_function_call();
             if call.partial_args.is_empty() && call.will_continue.is_none() {
+                // A complete call is checked against the same budget before it is kept.
+                let cost = gemini_complete_args_cost(&call.args);
+                if cost > max_args {
+                    return Err(gemini_args_limit_error(max_args));
+                }
+                self.args_work.charge(cost)?;
                 self.parts.push(part.clone());
                 return Ok(());
             }
         }
-        let active = match &mut self.active_call {
+        // A new call stays local until its first part succeeds, so a call whose first part fails is
+        // never recorded. Starting it checks the initial `{}` and charges it to the work once.
+        let mut started = None;
+        let active = match self.active_call.as_mut() {
             Some(active) => active,
-            None => {
-                self.parts.push(Json::Null);
-                self.active_call
-                    .insert(GeminiStreamingFunctionCall::new(self.parts.len() - 1))
-            }
+            None => started.insert(GeminiStreamingFunctionCall::start(
+                max_args,
+                &mut self.args_work,
+            )?),
         };
         if active.name.is_none() {
             active.name = call.name;
@@ -3323,10 +3372,15 @@ impl GeminiGenerateContentStreamingState {
             }
         }
         for (key, value) in call.args {
-            active.set_arg(key, value);
+            active.set_arg(key, value, &mut self.args_work)?;
         }
         for partial in &call.partial_args {
-            active.apply_partial_arg(partial)?;
+            active.apply_partial_arg(partial, &mut self.args_work)?;
+        }
+        if let Some(mut started) = started {
+            self.parts.push(Json::Null);
+            started.slot = self.parts.len() - 1;
+            self.active_call = Some(started);
         }
         if call.will_continue != Some(true) {
             self.flush_function_call();
@@ -3430,6 +3484,9 @@ fn gemini_streamed_call_differs(active: Option<&str>, fragment: Option<&str>) ->
 }
 
 const GEMINI_STREAMED_ARG_MAX_INDEX: usize = 10_000;
+/// The longest `partialArgs` jsonPath accepted, checked before the path is parsed.
+const GEMINI_STREAMED_ARG_MAX_PATH_BYTES: usize = 4096;
+
 const GEMINI_STREAMED_ARG_MAX_DEPTH: usize = 128;
 
 #[derive(Deserialize)]
@@ -3475,54 +3532,111 @@ struct GeminiStreamingFunctionCall {
     name: Option<String>,
     id: Option<String>,
     args: Json,
-    chunks: Vec<(Vec<GeminiArgPathToken>, Vec<String>)>,
+    /// The exact serialized size of `args`.
+    assembled_bytes: usize,
+    /// The most argument bytes this call may assemble.
+    max_bytes: usize,
 }
 
 impl GeminiStreamingFunctionCall {
-    fn new(slot: usize) -> Self {
+    fn new(slot: usize, max_bytes: usize) -> Self {
+        let args = Json::Object(serde_json::Map::new());
         Self {
             slot,
             part: serde_json::Map::new(),
             name: None,
             id: None,
-            args: Json::Object(serde_json::Map::new()),
-            chunks: Vec::new(),
+            assembled_bytes: gemini_json_size(&args),
+            args,
+            max_bytes,
         }
     }
 
-    fn set_arg(&mut self, key: String, value: Json) {
-        self.write_arg(&[GeminiArgPathToken::Key(key)], value);
+    // Starts a call. Its initial `{}` must fit the per-call limit, and its two bytes are charged to the
+    // stream's work once; continuations of the call reuse that charge.
+    fn start(max_bytes: usize, work: &mut GeminiArgsWork) -> Result<Self> {
+        let call = Self::new(0, max_bytes);
+        if call.assembled_bytes > max_bytes {
+            return Err(gemini_args_limit_error(max_bytes));
+        }
+        work.charge(call.assembled_bytes)?;
+        Ok(call)
     }
 
-    fn write_arg(&mut self, tokens: &[GeminiArgPathToken], value: Json) {
-        self.chunks
-            .retain(|(chunked, _)| !chunked.starts_with(tokens));
+    fn set_arg(&mut self, key: String, value: Json, work: &mut GeminiArgsWork) -> Result<()> {
+        self.write_arg(&[GeminiArgPathToken::Key(key)], value, work)
+    }
+
+    // Writes a value only if the arguments' serialized size stays within the budget, and charges the
+    // stream's cumulative work for what the write allocates and for any value it replaces. Gaps in an
+    // array count as `null`, the written value counts once, and a replaced value is subtracted from
+    // the size. A write beneath a value that is not an object or array is rejected.
+    fn write_arg(
+        &mut self,
+        tokens: &[GeminiArgPathToken],
+        value: Json,
+        work: &mut GeminiArgsWork,
+    ) -> Result<()> {
+        let Some((added, removed)) =
+            gemini_arg_write_delta(&self.args, tokens, gemini_json_size(&value))
+        else {
+            return Err(FlowError::InvalidArgument(
+                "Gemini streamed function arguments write beneath a value that is not an object or array"
+                    .into(),
+            ));
+        };
+        let size = self
+            .assembled_bytes
+            .saturating_add(added)
+            .saturating_sub(removed);
+        if size > self.max_bytes {
+            return Err(gemini_args_limit_error(self.max_bytes));
+        }
+        work.charge(added.saturating_add(removed))?;
         set_gemini_arg(&mut self.args, tokens, value);
+        self.assembled_bytes = size;
+        Ok(())
     }
 
-    fn apply_partial_arg(&mut self, partial: &RawPartialArg) -> Result<()> {
+    // Appends a string fragment to the value at its path, so each path keeps one buffer. A path
+    // without a string starts one, which preserves an initial empty value; appending an empty
+    // fragment to an existing string is a no-op.
+    fn append_fragment(
+        &mut self,
+        tokens: &[GeminiArgPathToken],
+        fragment: &str,
+        work: &mut GeminiArgsWork,
+    ) -> Result<()> {
+        if !matches!(get_gemini_arg(&self.args, tokens), Some(Json::String(_))) {
+            return self.write_arg(tokens, Json::String(fragment.to_owned()), work);
+        }
+        let added = gemini_json_size(&Json::String(fragment.to_owned())).saturating_sub(2);
+        if added == 0 {
+            return Ok(());
+        }
+        let size = self.assembled_bytes.saturating_add(added);
+        if size > self.max_bytes {
+            return Err(gemini_args_limit_error(self.max_bytes));
+        }
+        work.charge(added)?;
+        if let Some(Json::String(existing)) = get_gemini_arg_mut(&mut self.args, tokens) {
+            existing.push_str(fragment);
+        }
+        self.assembled_bytes = size;
+        Ok(())
+    }
+
+    fn apply_partial_arg(
+        &mut self,
+        partial: &RawPartialArg,
+        work: &mut GeminiArgsWork,
+    ) -> Result<()> {
         let Some(path) = partial.json_path.as_deref().filter(|path| !path.is_empty()) else {
             return Ok(());
         };
         let tokens = streamed_gemini_arg_path(path)?;
         if let Some(chunk) = &partial.string_value {
-            if let Some((_, chunks)) = self
-                .chunks
-                .iter_mut()
-                .find(|(chunked, _)| *chunked == tokens)
-            {
-                chunks.push(chunk.clone());
-                return Ok(());
-            }
-            let mut chunks: Vec<String> = get_gemini_arg(&self.args, &tokens)
-                .and_then(Json::as_str)
-                .map(str::to_string)
-                .into_iter()
-                .collect();
-            set_gemini_arg(&mut self.args, &tokens, Json::String(String::new()));
-            chunks.push(chunk.clone());
-            self.chunks.push((tokens, chunks));
-            return Ok(());
+            return self.append_fragment(&tokens, chunk, work);
         }
         let value = if let Some(number) = &partial.number_value {
             Json::Number(number.clone())
@@ -3533,8 +3647,7 @@ impl GeminiStreamingFunctionCall {
         } else {
             return Ok(());
         };
-        self.write_arg(&tokens, value);
-        Ok(())
+        self.write_arg(&tokens, value, work)
     }
 
     fn into_part(self) -> Option<Json> {
@@ -3542,14 +3655,10 @@ impl GeminiStreamingFunctionCall {
             mut part,
             name,
             id,
-            mut args,
-            chunks,
+            args,
             ..
         } = self;
         let name = name?;
-        for (tokens, pieces) in chunks {
-            set_gemini_arg(&mut args, &tokens, Json::String(pieces.concat()));
-        }
         let mut call = serde_json::Map::new();
         call.insert("name".into(), Json::String(name));
         if let Some(id) = id {
@@ -3568,7 +3677,12 @@ enum GeminiArgPathToken {
 }
 
 fn streamed_gemini_arg_path(path: &str) -> Result<Vec<GeminiArgPathToken>> {
-    let tokens = parse_gemini_arg_path(path);
+    if path.len() > GEMINI_STREAMED_ARG_MAX_PATH_BYTES {
+        return Err(FlowError::InvalidArgument(format!(
+            "Gemini streaming partialArgs jsonPath is longer than {GEMINI_STREAMED_ARG_MAX_PATH_BYTES} bytes"
+        )));
+    }
+    let tokens = parse_gemini_arg_path(path)?;
     if tokens.is_empty() {
         return Err(FlowError::InvalidArgument(format!(
             "Gemini streaming partialArgs jsonPath '{path}' does not address an argument"
@@ -3589,7 +3703,8 @@ fn streamed_gemini_arg_path(path: &str) -> Result<Vec<GeminiArgPathToken>> {
     Ok(tokens)
 }
 
-fn parse_gemini_arg_path(path: &str) -> Vec<GeminiArgPathToken> {
+// Parses a path in one pass: a malformed bracket is an error rather than a character to skip.
+fn parse_gemini_arg_path(path: &str) -> Result<Vec<GeminiArgPathToken>> {
     let path = path
         .strip_prefix("$.")
         .or_else(|| path.strip_prefix('$'))
@@ -3604,9 +3719,19 @@ fn parse_gemini_arg_path(path: &str) -> Vec<GeminiArgPathToken> {
                     tokens.push(token);
                     i = end;
                 }
-                None => i += 1,
+                None => {
+                    return Err(FlowError::InvalidArgument(
+                        "Gemini streaming partialArgs jsonPath has a malformed bracket".into(),
+                    ));
+                }
             },
-            '.' | ']' => i += 1,
+            '.' => i += 1,
+            // A closing bracket is consumed with its opening one, so any other is malformed.
+            ']' => {
+                return Err(FlowError::InvalidArgument(
+                    "Gemini streaming partialArgs jsonPath has a stray closing bracket".into(),
+                ));
+            }
             _ => {
                 let (key, end) = gemini_arg_path_bare_key(&chars, i);
                 if end == i {
@@ -3618,7 +3743,7 @@ fn parse_gemini_arg_path(path: &str) -> Vec<GeminiArgPathToken> {
             }
         }
     }
-    tokens
+    Ok(tokens)
 }
 
 fn gemini_arg_path_bracket_token(
@@ -3726,6 +3851,138 @@ fn get_gemini_arg<'a>(target: &'a Json, tokens: &[GeminiArgPathToken]) -> Option
             GeminiArgPathToken::Key(key) => current.as_object()?.get(key),
             GeminiArgPathToken::Index(index) => current.as_array()?.get(*index),
         })
+}
+
+// The serialized size of a JSON value, as `serde_json` writes it.
+fn gemini_json_size(value: &Json) -> usize {
+    serde_json::to_string(value).map_or(0, |text| text.len())
+}
+
+// The serialized size of an object member's quoted key and colon.
+fn gemini_member_size(key: &str) -> usize {
+    gemini_json_size(&Json::String(key.to_owned())).saturating_add(1)
+}
+
+// The serialized size of the new structure `set_gemini_arg` creates for `tokens`, ending in a value
+// of `value_size` bytes.
+fn gemini_arg_new_size(tokens: &[GeminiArgPathToken], value_size: usize) -> usize {
+    let Some((token, rest)) = tokens.split_first() else {
+        return value_size;
+    };
+    let inner = gemini_arg_new_size(rest, value_size);
+    match token {
+        GeminiArgPathToken::Key(key) => 2usize
+            .saturating_add(gemini_member_size(key))
+            .saturating_add(inner),
+        GeminiArgPathToken::Index(index) => 2usize
+            .saturating_add(index.saturating_mul(5))
+            .saturating_add(inner),
+    }
+}
+
+// The serialized bytes `set_gemini_arg` would add and remove when writing a value of `value_size`
+// bytes at `tokens`, or `None` when it would leave the arguments unchanged.
+fn gemini_arg_write_delta(
+    current: &Json,
+    tokens: &[GeminiArgPathToken],
+    value_size: usize,
+) -> Option<(usize, usize)> {
+    let (token, rest) = tokens.split_first()?;
+    match token {
+        GeminiArgPathToken::Key(key) => {
+            let object = current.as_object()?;
+            match object.get(key) {
+                Some(old) if rest.is_empty() => Some((value_size, gemini_json_size(old))),
+                Some(child) => gemini_arg_write_delta(child, rest, value_size),
+                None => {
+                    let comma = usize::from(!object.is_empty());
+                    let member = comma.saturating_add(gemini_member_size(key));
+                    Some((
+                        member.saturating_add(gemini_arg_new_size(rest, value_size)),
+                        0,
+                    ))
+                }
+            }
+        }
+        GeminiArgPathToken::Index(index) => {
+            let array = current.as_array()?;
+            match array.get(*index) {
+                Some(old) if rest.is_empty() => Some((value_size, gemini_json_size(old))),
+                Some(Json::Null) => Some((
+                    gemini_arg_new_size(rest, value_size),
+                    gemini_json_size(&Json::Null),
+                )),
+                Some(child) => gemini_arg_write_delta(child, rest, value_size),
+                None => {
+                    let gaps = *index - array.len();
+                    let commas = if array.is_empty() {
+                        gaps
+                    } else {
+                        gaps.saturating_add(1)
+                    };
+                    Some((
+                        gaps.saturating_mul(4)
+                            .saturating_add(commas)
+                            .saturating_add(gemini_arg_new_size(rest, value_size)),
+                        0,
+                    ))
+                }
+            }
+        }
+    }
+}
+
+// The serialized size of a complete set of arguments, as `serde_json` writes the object.
+fn gemini_complete_args_cost(args: &serde_json::Map<String, Json>) -> usize {
+    let members = args
+        .iter()
+        .map(|(key, value)| gemini_member_size(key).saturating_add(gemini_json_size(value)))
+        .fold(0, usize::saturating_add);
+    2usize
+        .saturating_add(members)
+        .saturating_add(args.len().saturating_sub(1))
+}
+
+fn get_gemini_arg_mut<'a>(
+    target: &'a mut Json,
+    tokens: &[GeminiArgPathToken],
+) -> Option<&'a mut Json> {
+    tokens
+        .iter()
+        .try_fold(target, |current, token| match token {
+            GeminiArgPathToken::Key(key) => current.as_object_mut()?.get_mut(key),
+            GeminiArgPathToken::Index(index) => current.as_array_mut()?.get_mut(*index),
+        })
+}
+
+// The cumulative work of assembling function arguments in one stream: every byte a write allocates
+// and every replaced value it serializes. Unlike the size of the arguments, it never goes down.
+#[derive(Debug, Default)]
+struct GeminiArgsWork {
+    used: usize,
+    max: Option<usize>,
+}
+
+impl GeminiArgsWork {
+    fn charge(&mut self, bytes: usize) -> Result<()> {
+        let max = self
+            .max
+            .unwrap_or(DEFAULT_MAX_STREAMED_FUNCTION_ARGS_WORK_BYTES);
+        let used = self.used.saturating_add(bytes);
+        if used > max {
+            return Err(FlowError::InvalidArgument(format!(
+                "Gemini function arguments in this stream exceed {max} bytes of assembly work"
+            )));
+        }
+        self.used = used;
+        Ok(())
+    }
+}
+
+fn gemini_args_limit_error(max: usize) -> FlowError {
+    FlowError::InvalidArgument(format!(
+        "Gemini streamed function arguments exceed {max} bytes"
+    ))
 }
 
 fn set_gemini_arg(target: &mut Json, tokens: &[GeminiArgPathToken], value: Json) {

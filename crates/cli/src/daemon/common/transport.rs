@@ -644,3 +644,50 @@ fn connection_nominated_headers(headers: &HeaderMap) -> Result<Vec<HeaderName>, 
 #[cfg(test)]
 #[path = "../../../tests/coverage/daemon/transport_tests.rs"]
 mod tests;
+
+/// Applies a header filter to trailer frames without changing data frames, demand, or the body's
+/// size hint.
+pub(crate) struct TrailerFilter<B> {
+    inner: B,
+    filter: fn(&mut axum::http::HeaderMap),
+}
+
+impl<B> TrailerFilter<B> {
+    pub(crate) fn new(inner: B, filter: fn(&mut axum::http::HeaderMap)) -> Self {
+        Self { inner, filter }
+    }
+}
+
+impl<B> Body for TrailerFilter<B>
+where
+    B: Body<Data = Bytes> + Unpin,
+{
+    type Data = Bytes;
+    type Error = B::Error;
+
+    fn poll_frame(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<hyper::body::Frame<Self::Data>, Self::Error>>> {
+        let this = self.get_mut();
+        let filter = this.filter;
+        Pin::new(&mut this.inner).poll_frame(cx).map(|frame| {
+            frame.map(|result| {
+                result.map(|mut frame| {
+                    if let Some(trailers) = frame.trailers_mut() {
+                        filter(trailers);
+                    }
+                    frame
+                })
+            })
+        })
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.inner.is_end_stream()
+    }
+
+    fn size_hint(&self) -> hyper::body::SizeHint {
+        self.inner.size_hint()
+    }
+}

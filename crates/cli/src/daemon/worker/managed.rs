@@ -323,6 +323,25 @@ impl ManagedRuntime {
         route: ProviderRoute,
         middleware: ProviderMiddlewareRequirements,
     ) -> Result<Response<RelayBody>, CliError> {
+        if route == ProviderRoute::Gemini {
+            // Gemini always runs through the gateway pipeline, with or without middleware: it applies
+            // Gemini's request rules, both streaming formats, and recording, which the native proxy
+            // modes do not support, so Gemini never falls through to them.
+            self.gateway.require_ready_workers()?;
+            let operational = OperationalContext::take_from_headers(request.headers_mut());
+            strip_worker_headers(request.headers_mut());
+            strip_untrusted_dispatch_headers(request.headers_mut());
+            // Only the caller's Gemini key reaches the gateway pipeline and the upstream.
+            crate::daemon::common::routes::apply_gemini_header_policy(request.headers_mut());
+            return crate::gateway::daemon_execute(self.gateway.clone(), request, operational)
+                .await
+                .map(|mut response| {
+                    crate::daemon::common::routes::strip_relay_response_headers(
+                        response.headers_mut(),
+                    );
+                    response.map(box_body)
+                });
+        }
         let Some(surface) = provider_surface(request.uri().path()) else {
             return dispatch_unmanaged(upstream, request, route, &self.config).await;
         };
@@ -688,10 +707,10 @@ async fn dispatch_unmanaged(
         *request.headers_mut() = aligned;
     }
     strip_internal_headers(request.headers_mut());
-    crate::upstream_auth::apply_for_destination(
+    crate::daemon::common::routes::apply_provider_credentials(
         request.headers_mut(),
         &destination.to_string(),
-        matches!(route, ProviderRoute::Anthropic),
+        route,
         allow_environment_provider_auth,
         config,
     )
@@ -699,10 +718,7 @@ async fn dispatch_unmanaged(
     let upstream = crate::daemon::common::transport::provider_client(
         &upstream,
         allow_environment_provider_auth
-            && crate::upstream_auth::mints_credential(
-                config,
-                matches!(route, ProviderRoute::Anthropic),
-            ),
+            && crate::daemon::common::routes::mints_provider_credential(config, route),
     )
     .map_err(|error| CliError::Launch(error.to_string()))?;
     let strip = [
@@ -764,10 +780,10 @@ async fn dispatch_unbuffered_observed(
         *request.headers_mut() = aligned;
     }
     strip_internal_headers(request.headers_mut());
-    crate::upstream_auth::apply_for_destination(
+    crate::daemon::common::routes::apply_provider_credentials(
         request.headers_mut(),
         &destination.to_string(),
-        matches!(route, ProviderRoute::Anthropic),
+        route,
         allow_environment_provider_auth,
         config,
     )
@@ -775,10 +791,7 @@ async fn dispatch_unbuffered_observed(
     let upstream = crate::daemon::common::transport::provider_client(
         &upstream,
         allow_environment_provider_auth
-            && crate::upstream_auth::mints_credential(
-                config,
-                matches!(route, ProviderRoute::Anthropic),
-            ),
+            && crate::daemon::common::routes::mints_provider_credential(config, route),
     )
     .map_err(|error| CliError::Launch(error.to_string()))?;
     let strip = [
@@ -897,10 +910,10 @@ async fn dispatch_observed(
         .uri(destination.clone())
         .body(Body::from(body))?;
     *request.headers_mut() = headers;
-    crate::upstream_auth::apply_for_destination(
+    crate::daemon::common::routes::apply_provider_credentials(
         request.headers_mut(),
         &destination.to_string(),
-        matches!(route, ProviderRoute::Anthropic),
+        route,
         !explicit_target && allow_environment_provider_auth,
         config,
     )
@@ -909,10 +922,7 @@ async fn dispatch_observed(
         &upstream,
         !explicit_target
             && allow_environment_provider_auth
-            && crate::upstream_auth::mints_credential(
-                config,
-                matches!(route, ProviderRoute::Anthropic),
-            ),
+            && crate::daemon::common::routes::mints_provider_credential(config, route),
     )
     .map_err(|error| CliError::Launch(error.to_string()))?;
     let strip = [
